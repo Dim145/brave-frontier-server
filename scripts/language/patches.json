@@ -1,0 +1,312 @@
+{
+ "source": "scripts/language/language.s",
+ "source_sha256": "923bce28be8f53d7ca143d129fd6f7bbdd641fb7bd29c72532bc9dbc16691c64",
+ "lib": "lib/arm64-v8a/libgame.so",
+ "lib_sha256": "076c8ed12e84d122938255c1530a4d4b1853d876b5928dd0c2389538fc4cad95",
+ "symbols": {
+  "device_language": "0x11d7040",
+  "l_search": "0x11d7098",
+  "l_en": "0x11d70dc",
+  "l_en_short": "0x11d70ec",
+  "l_end": "0x11d7104",
+  "language_button": "0x11d7114",
+  "column_fr": "0x11d7214",
+  "l_abort": "0x11d722c",
+  "string21": "0x11d7230",
+  "t_title": "0x11d7254",
+  "t_desc": "0x11d726b",
+  "t_background1": "0x11d7281",
+  "t_label1": "0x11d7297",
+  "t_background2": "0x11d72ad",
+  "t_label2": "0x11d72c3"
+ },
+ "patches": [
+  {
+   "offset": "0x11be4b4",
+   "address": "0x11be4b4",
+   "role": "LocalisationManager::loadFromDevice: the phone's language (filtered) instead of “en”",
+   "old": "88008052a9cc8d52ffff00a9e8230039e9930078ff2f0039",
+   "new": "e00313aae1230091e16200941f2003d51f2003d51f2003d5",
+   "instructions": [
+    "mov x0, x19",
+    "add x1, sp, #8",
+    "bl #0x11d7040",
+    "nop ",
+    "nop ",
+    "nop "
+   ]
+  },
+  {
+   "offset": "0x177cddc",
+   "address": "0x177cddc",
+   "role": "OptionTopScene::setOptionInfo: title of the recording block -> MENU_OPTION_LANG_TITLE (page)",
+   "old": "c15e00b0",
+   "new": "c1d2fff0",
+   "instructions": [
+    "adrp x1, #0x11d7000"
+   ]
+  },
+  {
+   "offset": "0x177cde4",
+   "address": "0x177cde4",
+   "role": "OptionTopScene::setOptionInfo: title of the recording block -> MENU_OPTION_LANG_TITLE",
+   "old": "215c0091",
+   "new": "21500991",
+   "instructions": [
+    "add x1, x1, #0x254"
+   ]
+  },
+  {
+   "offset": "0x177d028",
+   "address": "0x177d028",
+   "role": "OptionTopScene::setOptionInfo: description of the recording block -> MENU_OPTION_LANG_DESC (page)",
+   "old": "c15e0090",
+   "new": "c1d2ffd0",
+   "instructions": [
+    "adrp x1, #0x11d7000"
+   ]
+  },
+  {
+   "offset": "0x177d030",
+   "address": "0x177d030",
+   "role": "OptionTopScene::setOptionInfo: description of the recording block -> MENU_OPTION_LANG_DESC",
+   "old": "21000191",
+   "new": "21ac0991",
+   "instructions": [
+    "add x1, x1, #0x26b"
+   ]
+  },
+  {
+   "offset": "0x177d510",
+   "address": "0x177d510",
+   "role": "OptionTopScene::setOptionInfo: language button 0x7561, then the recording switch off screen",
+   "old": "3014d497",
+   "new": "0167e997",
+   "instructions": [
+    "bl #0x11d7114"
+   ]
+  },
+  {
+   "offset": "0x1772304",
+   "address": "0x1772304",
+   "role": "OptionLangScene::onCheckLanguageAvailResult: Russian always greyed out",
+   "old": "e1179f1a",
+   "new": "e1031f2a",
+   "instructions": [
+    "mov w1, wzr"
+   ]
+  },
+  {
+   "offset": "0x1772348",
+   "address": "0x1772348",
+   "role": "OptionLangScene::onCheckLanguageAvailResult: Italian always greyed out",
+   "old": "e1179f1a",
+   "new": "e1031f2a",
+   "instructions": [
+    "mov w1, wzr"
+   ]
+  },
+  {
+   "offset": "0x177238c",
+   "address": "0x177238c",
+   "role": "OptionLangScene::onCheckLanguageAvailResult: German always greyed out",
+   "old": "e1179f1a",
+   "new": "e1031f2a",
+   "instructions": [
+    "mov w1, wzr"
+   ]
+  },
+  {
+   "offset": "0x1770c24",
+   "address": "0x1770c24",
+   "role": "OptionLangScene::setLayoutControl: target language instead of the current language (number)",
+   "old": "b704d397",
+   "new": "7237e997",
+   "instructions": [
+    "bl #0x11be9ec"
+   ]
+  },
+  {
+   "offset": "0x1770c38",
+   "address": "0x1770c38",
+   "role": "OptionLangScene::setLayoutControl: target language instead of the current language (button suffix replaced by English)",
+   "old": "02b3d297",
+   "new": "fe32d497",
+   "instructions": [
+    "bl #0xc7d830"
+   ]
+  },
+  {
+   "offset": "0x11bef34",
+   "address": "0x11bef34",
+   "role": "LocalisationManager::getTextLangIndex: French takes the seventh value instead of abort",
+   "old": "37b9ea97",
+   "new": "b8600014",
+   "instructions": [
+    "b #0x11d7214"
+   ]
+  },
+  {
+   "offset": "0x174822c",
+   "address": "0x174822c",
+   "role": "LoginScene::updateEvent: languageChangeComplete instead of isLanguageChanged after Initialize",
+   "old": "55b0d497",
+   "new": "a1d0d397",
+   "instructions": [
+    "bl #0xc3c4b0"
+   ]
+  },
+  {
+   "offset": "0x1ed16e4",
+   "address": "0x1ed16e4",
+   "role": "TagString::parse: target language instead of the current language (Thai word breaking)",
+   "old": "0782b597",
+   "new": "c2b4cb97",
+   "instructions": [
+    "bl #0x11be9ec"
+   ]
+  },
+  {
+   "offset": "0x11d7040",
+   "address": "0x11d7040",
+   "role": "added code (language, batches B1 and B3 of the multilanguage work)",
+   "old": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "new": "ff4301d1fd7b04a9fd030191f35303a9f30300aaf40301aaff7f01a9ff1300f9e8430091ef9eff97e843403988030037097d0153490300343f090071e1000054ea1341782bcd8d525f010b6b610000542b8d8c52eb130178e00313aae1230091e24300913bb2e997080040f9880100b4093940b93f350071280100540ac987524a25c91aca000036e82741a9ea1340f9882600a98a0a00f90b000014e843403968000036e01340f9d6ede9979f7e00a99f0a00f98800805288020039a9cc8d5289120078f35343a9fd7b44a9ff430191c0035fd6ffc303d1fd7b0ea9fd830391e00700a9e20f01a9e41702a9e61f03a9e007082de20f092df35305a9f55b06a9e0c301910100009021040a9139000094e023029101000090215c0a9135000094e08302910100009021b40a9131000094e0e3029101000090210c0b912d000094e0c301914b76ea97f30300aae02302914876ea97f40300aae08302914576ea97f50300aae0e302914276ea97e50300aae007482de24b40bd0028221e03102c1e0008231ee00b40b921ac8e52e20313aae30314aae40315aaf6cee897e00740a9e20f41a9e41742a9e61f43a9e007482de20f492d09e0a8522001271e2201271ef35345a9f55b46a9fd7b4ea9ffc30391f0acea17093440b93f19007181000054c0008052fd7bc1a8c0035fd67958ea971f7c00a91f0800f949058052090000392000c03d29d040f80010803c09e000f8c0035fd64d454e555f4f5054494f4e5f4c414e475f5449544c45004d454e555f4f5054494f4e5f4c414e475f44455343007375625f6d5f6f7074696f6e5f62746e312e706e67006368616e67655f62746e5f6c6162656c312e706e67007375625f6d5f6f7074696f6e5f62746e322e706e67006368616e67655f62746e5f6c6162656c322e706e6700",
+   "instructions": [
+    "sub sp, sp, #0x50",
+    "stp x29, x30, [sp, #0x40]",
+    "add x29, sp, #0x40",
+    "stp x19, x20, [sp, #0x30]",
+    "mov x19, x0",
+    "mov x20, x1",
+    "stp xzr, xzr, [sp, #0x10]",
+    "str xzr, [sp, #0x20]",
+    "add x8, sp, #0x10",
+    "bl #0x11bec20",
+    "ldrb w8, [sp, #0x10]",
+    "tbnz w8, #0, #0x11d70dc",
+    "lsr w9, w8, #1",
+    "cbz w9, #0x11d70dc",
+    "cmp w9, #2",
+    "b.ne #0x11d7098",
+    "ldurh w10, [sp, #0x11]",
+    "mov w11, #0x6e69",
+    "cmp w10, w11",
+    "b.ne #0x11d7098",
+    "mov w11, #0x6469",
+    "sturh w11, [sp, #0x11]",
+    "mov x0, x19",
+    "add x1, sp, #8",
+    "add x2, sp, #0x10",
+    "bl #0xc43990",
+    "ldr x8, [x0]",
+    "cbz x8, #0x11d70dc",
+    "ldr w9, [x8, #0x38]",
+    "cmp w9, #0xd",
+    "b.hi #0x11d70dc",
+    "mov w10, #0x3e48",
+    "lsr w10, w10, w9",
+    "tbz w10, #0, #0x11d70dc",
+    "ldp x8, x9, [sp, #0x10]",
+    "ldr x10, [sp, #0x20]",
+    "stp x8, x9, [x20]",
+    "str x10, [x20, #0x10]",
+    "b #0x11d7104",
+    "ldrb w8, [sp, #0x10]",
+    "tbz w8, #0, #0x11d70ec",
+    "ldr x0, [sp, #0x20]",
+    "bl #0xc52840",
+    "stp xzr, xzr, [x20]",
+    "str xzr, [x20, #0x10]",
+    "mov w8, #4",
+    "strb w8, [x20]",
+    "mov w9, #0x6e65",
+    "sturh w9, [x20, #1]",
+    "ldp x19, x20, [sp, #0x30]",
+    "ldp x29, x30, [sp, #0x40]",
+    "add sp, sp, #0x50",
+    "ret ",
+    "sub sp, sp, #0xf0",
+    "stp x29, x30, [sp, #0xe0]",
+    "add x29, sp, #0xe0",
+    "stp x0, x1, [sp]",
+    "stp x2, x3, [sp, #0x10]",
+    "stp x4, x5, [sp, #0x20]",
+    "stp x6, x7, [sp, #0x30]",
+    "stp s0, s1, [sp, #0x40]",
+    "stp s2, s3, [sp, #0x48]",
+    "stp x19, x20, [sp, #0x50]",
+    "stp x21, x22, [sp, #0x60]",
+    "add x0, sp, #0x70",
+    "adrp x1, #0x11d7000",
+    "add x1, x1, #0x281",
+    "bl #0x11d7230",
+    "add x0, sp, #0x88",
+    "adrp x1, #0x11d7000",
+    "add x1, x1, #0x297",
+    "bl #0x11d7230",
+    "add x0, sp, #0xa0",
+    "adrp x1, #0x11d7000",
+    "add x1, x1, #0x2ad",
+    "bl #0x11d7230",
+    "add x0, sp, #0xb8",
+    "adrp x1, #0x11d7000",
+    "add x1, x1, #0x2c3",
+    "bl #0x11d7230",
+    "add x0, sp, #0x70",
+    "bl #0xc74ab0",
+    "mov x19, x0",
+    "add x0, sp, #0x88",
+    "bl #0xc74ab0",
+    "mov x20, x0",
+    "add x0, sp, #0xa0",
+    "bl #0xc74ab0",
+    "mov x21, x0",
+    "add x0, sp, #0xb8",
+    "bl #0xc74ab0",
+    "mov x5, x0",
+    "ldp s0, s1, [sp, #0x40]",
+    "ldr s2, [sp, #0x48]",
+    "fadd s0, s0, s2",
+    "fmov s3, #0.50000000",
+    "fmul s0, s0, s3",
+    "ldr w0, [sp, #8]",
+    "mov w1, #0x7561",
+    "mov x2, x19",
+    "mov x3, x20",
+    "mov x4, x21",
+    "bl #0xc0adb0",
+    "ldp x0, x1, [sp]",
+    "ldp x2, x3, [sp, #0x10]",
+    "ldp x4, x5, [sp, #0x20]",
+    "ldp x6, x7, [sp, #0x30]",
+    "ldp s0, s1, [sp, #0x40]",
+    "ldp s2, s3, [sp, #0x48]",
+    "mov w9, #0x47000000",
+    "fmov s0, w9",
+    "fmov s2, w9",
+    "ldp x19, x20, [sp, #0x50]",
+    "ldp x21, x22, [sp, #0x60]",
+    "ldp x29, x30, [sp, #0xe0]",
+    "add sp, sp, #0xf0",
+    "b #0xc825d0",
+    "ldr w9, [x0, #0x34]",
+    "cmp w9, #6",
+    "b.ne #0x11d722c",
+    "mov w0, #6",
+    "ldp x29, x30, [sp], #0x10",
+    "ret ",
+    "bl #0xc6d410",
+    "stp xzr, xzr, [x0]",
+    "str xzr, [x0, #0x10]",
+    "mov w9, #0x2a",
+    "strb w9, [x0]",
+    "ldr q0, [x1]",
+    "ldur x9, [x1, #0xd]",
+    "stur q0, [x0, #1]",
+    "stur x9, [x0, #0xe]",
+    "ret "
+   ]
+  }
+ ]
+}

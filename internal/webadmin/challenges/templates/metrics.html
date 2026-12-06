@@ -1,0 +1,58 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Server metrics") "level" 1)}}
+</div>
+<p class="lead">{{tr "What the server counts since its startup: the game requests by handler, their errors and their durations, the HTTP requests by route, the sessions and the Go runtime. These are the series of"}} <span class="mono">/metrics</span>{{tr ", which Prometheus and Grafana read on the operations listener; they start again from zero at each restart. This page gives their state at this instant: the curves are in Grafana."}}</p>
+{{template "df-tabs" .Tabs}}
+{{- if .Known}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Server figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "swords"}}{{tr "Game requests"}}</span><span class="stat-value">{{num lang .GameCalls}}</span><span class="stat-hint">{{tr "mean duration: %s" .GameMean}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "circle-alert"}}{{tr "Game errors"}}</span><span class="stat-value">{{num lang .GameErrors}}</span><span class="stat-hint">{{if .GameCalls}}{{tr "%s of the requests" .ErrorRate}}{{else}}{{tr "no request yet"}}{{end}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Active sessions"}}</span><span class="stat-value">{{num lang .Sessions}}</span><span class="stat-hint">{{tr "game sessions not expired"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "globe"}}{{tr "HTTP requests"}}</span><span class="stat-value">{{num lang .HTTPCalls}}</span><span class="stat-hint">{{tr "%s in 4xx or 5xx · %s in progress" (num lang .HTTPErrors) (num lang .InFlight)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "power"}}{{tr "Startup"}}</span><span class="stat-value stat-value-sm">{{ago lang .StartedAt}}</span><span class="stat-hint">{{dt lang .StartedAt}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "server"}}{{tr "Memory"}}</span><span class="stat-value stat-value-sm">{{.Memory}}</span><span class="stat-hint">{{tr "of which %s of objects · %s goroutine(s) · %s GC cycle(s)" .Heap (num lang .Goroutines) (num lang .GCs)}}</span></div>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-handlers">
+  <h2 id="title-handlers">{{icon "swords"}} {{tr "Game requests by handler"}}</h2>
+  {{- if .Handlers}}
+  <p class="hint">{{tr "The most called first. The 95th percentile is the bound of the histogram bucket that holds 95 percent of the requests: an overestimate."}}</p>
+  {{template "df-handlers" (dict "label" (trs "Most called handlers") "rows" .Handlers)}}
+  {{- if .MoreHandlers}}
+  <details>
+    <summary>{{tr "See the %d other handler(s)" (len .MoreHandlers)}}</summary>
+    {{template "df-handlers" (dict "label" (trs "Other handlers") "rows" .MoreHandlers)}}
+  </details>
+  {{- end}}
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No game request since the startup."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-routes">
+  <h2 id="title-routes">{{icon "globe"}} {{tr "HTTP requests by route"}}</h2>
+  {{- if .Routes}}
+  <p class="hint">{{tr "The requests of the game port, by path: a numeric or very long segment is reduced to {id}, and beyond 64 distinct paths the rest is counted under \"other\". A missing game file counts as a 404 there, except an image, replaced and served as a 200 (Missing files tab)."}}</p>
+  {{template "df-routes" (dict "label" (trs "Most called routes") "rows" .Routes)}}
+  {{- if .MoreRoutes}}
+  <details>
+    <summary>{{tr "See the %d other route(s)" (len .MoreRoutes)}}</summary>
+    {{template "df-routes" (dict "label" (trs "Other routes") "rows" .MoreRoutes)}}
+  </details>
+  {{- end}}
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No HTTP request since the startup."}}</p>
+  {{- end}}
+</section>
+{{- else}}
+<section class="section">
+  {{template "c-empty" (dict "icon" "activity" "title" (trs "Metrics unavailable") "text" (trs "This server does not give its metrics to the web admin."))}}
+</section>
+{{- end}}
+{{end}}{{end}}

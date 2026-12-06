@@ -1,0 +1,50 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}{{$week := .Week}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "calendar.title"}}</h1></div>
+    <p class="page-lead">{{t .Lang "calendar.lead"}}</p>
+  </header>
+
+  {{/* Le portail choisi (?gate=, lot 132b) : ses semaines marquées d'une étoile ; un formulaire GET. */ -}}
+  <search class="cal-filter-wrap" aria-label="{{t .Lang "calendar.gate.label"}}">
+  <form class="cal-filter" method="get" action="{{.Action}}">
+    {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+    <label class="cal-filter-label" for="cal-gate">{{t .Lang "calendar.gate.label"}}</label>
+    <select class="select" id="cal-gate" name="gate">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    <button class="btn btn-blue" type="submit">{{icon "star"}}{{t .Lang "calendar.gate.show"}}</button>
+  </form>
+  </search>
+  {{- with .Pick}}
+  <p class="cal-pick" role="status">{{icon "star"}}<span><a href="{{.Href}}">{{.Title}}</a> — {{if .Weeks}}{{t $.Lang "calendar.gate.weeks" .Weeks}}{{with .Next}} · {{t $.Lang "calendar.gate.next"}} {{.}}{{end}}{{else}}{{t $.Lang "calendar.gate.none"}}{{end}}</span> <a class="cal-clear" href="{{.Clear}}">{{t $.Lang "calendar.gate.clear"}}</a></p>
+  {{- end}}
+
+  <section class="section" aria-labelledby="weeks-title">
+    <h2 id="weeks-title" class="visually-hidden">{{t .Lang "calendar.caption"}}</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="calendar-caption">
+      <table class="table table-airy calendar">
+        <caption id="calendar-caption" class="visually-hidden">{{t .Lang "calendar.caption"}}</caption>
+        <thead><tr><th scope="col">{{t .Lang "calendar.week"}}</th><th scope="col">{{t .Lang "calendar.gates"}}</th><th scope="col">{{t .Lang "calendar.event"}}</th></tr></thead>
+        <tbody>
+          {{- range .Rows}}
+          <tr{{if .Current}} id="now"{{end}}{{if or .Current .Past .Marked}} class="{{if .Current}}is-current{{else if .Past}}is-past{{end}}{{if and .Marked (or .Current .Past)}} {{end}}{{if .Marked}}is-marked{{end}}"{{end}}>
+            <th scope="row">{{if .Current}}<a href="{{$week}}"><time datetime="{{.ISO}}">{{.Range}}</time></a>{{else}}<time datetime="{{.ISO}}">{{.Range}}</time>{{end}}{{if .Current}} <span class="calendar-now">{{t $.Lang "calendar.current"}}</span>{{end}}</th>
+            <td>{{if .Gates}}<ul class="calendar-gates">{{range .Gates}}<li{{if .Marked}} class="cal-marked"{{end}}><a href="{{.Href}}">{{if .Marked}}{{icon "star"}}{{end}}{{.Title}}</a>{{if .Marked}}<span class="visually-hidden"> ({{t $.Lang "calendar.gate.chosen"}})</span>{{end}}</li>{{end}}</ul>{{else}}—{{end}}</td>
+            <td>{{if .Event}}{{.Event}}<span class="calendar-token">{{.Token}}</span>{{else}}—{{end}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="clocks-title">
+    {{template "p-section-head" (dict "ID" "clocks-title" "Eyebrow" (t .Lang "calendar.clocks.eyebrow") "Title" (t .Lang "calendar.clocks") "Lead" (t .Lang "week.resets.lead"))}}
+    <div class="reset-grid">
+      {{- range .Clocks}}
+      {{template "p-reset" .}}
+      {{- end}}
+    </div>
+  </section>
+</div>
+{{end}}{{end}}

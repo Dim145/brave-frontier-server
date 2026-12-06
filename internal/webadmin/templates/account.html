@@ -1,0 +1,92 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .A.Login "level" 1)}}
+  <div class="page-head-actions">{{template "account-role" .A}} {{template "account-state" (dict "a" .A "locked" .Locked)}}</div>
+</div>
+
+<div class="grid-2">
+  <section class="panel" aria-labelledby="title-sheet">
+    <div class="panel-header"><h2 id="title-sheet">{{icon "shield-user"}} {{tr "Record"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Username"}}</dt><dd class="mono">{{.A.Login}}{{if .Self}} <span class="subtle">{{tr "(you)"}}</span>{{end}}</dd>
+      <dt>{{tr "Display name"}}</dt><dd>{{if .A.DisplayName}}{{.A.DisplayName}}{{else}}<span class="subtle">—</span>{{end}}</dd>
+      <dt>{{tr "Created"}}</dt><dd>{{dt lang .A.CreatedAt}} {{tr "by %s" .CreatedBy}}</dd>
+      <dt>{{tr "Password changed"}}</dt><dd>{{dt lang .A.PasswordChangedAt}}{{if .A.MustChange}} · {{template "c-pill" (dict "kind" "warn" "text" (trs "temporary") "icon" "key-round")}}{{end}}</dd>
+      <dt>{{tr "Last sign-in"}}</dt><dd>{{if .A.LastLoginAt}}{{dt lang .A.LastLoginAt}} · <span class="mono">{{.A.LastLoginIP}}</span>{{else}}{{tr "never"}}{{end}}</dd>
+      <dt>{{tr "Two-factor authentication"}}</dt><dd>{{if .A.HasTOTP}}{{template "c-pill" (dict "kind" "active" "text" (trs "enabled") "icon" "shield-check")}}{{else}}<span class="subtle">{{tr "not enabled"}}</span>{{end}}</dd>
+      <dt>{{tr "Recent failures"}}</dt><dd>{{.A.FailedAttempts}}{{if .Locked}} · {{tr "locked until"}} {{dt lang .A.LockedUntil}}{{end}}</dd>
+    </dl>
+  </section>
+
+  <section class="panel" aria-labelledby="title-role">
+    <div class="panel-header"><h2 id="title-role">{{icon "crown"}} {{tr "Role"}}</h2></div>
+    <form class="form" method="post" action="{{url (print "/accounts/" .A.ID)}}/role" data-confirm="{{tr "Change the role of %s? Its permissions change at once." .A.Login}}" data-confirm-title="{{tr "Change the role"}}" data-confirm-danger="false">
+      {{template "c-csrf" $csrf}}
+      <div class="stack stack-sm">
+        {{- $current := printf "%s" .A.Role}}
+        {{- range .Roles}}
+        <label class="choice-card"><input type="radio" name="role" value="{{.}}"{{if eq (printf "%s" .) $current}} checked{{end}}><span><strong>{{tr .Label}}</strong><span>{{tr .Description}}</span></span></label>
+        {{- end}}
+      </div>
+      <div class="form-actions"><button type="submit" class="btn btn-blue btn-sm">{{icon "check"}}{{tr "Save the role"}}</button></div>
+    </form>
+  </section>
+</div>
+
+<section class="section" aria-labelledby="title-actions-account">
+  <h2 id="title-actions-account">{{tr "Actions"}}</h2>
+  <div class="cluster">
+    {{- if not .Self}}
+    <form method="post" action="{{url (print "/accounts/" .A.ID)}}/reset" data-confirm="{{tr "Give a temporary password to %s? Their current password will no longer work and their sessions will be closed." .A.Login}}" data-confirm-title="{{tr "Reset the password"}}" data-confirm-ok="{{tr "Reset"}}">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-gold">{{icon "key-round"}}{{tr "Reset the password"}}</button>
+    </form>
+    {{- end}}
+    {{- if and .A.HasTOTP (not .Self)}}
+    <form method="post" action="{{url (print "/accounts/" .A.ID)}}/two-factor/deactivate" data-confirm="{{tr "Remove the two-factor authentication of %s? Their password will be enough to sign in, until they enable it again." .A.Login}}" data-confirm-title="{{tr "Remove the two-factor authentication"}}" data-confirm-ok="{{tr "Remove"}}">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-gold">{{icon "shield-check"}}{{tr "Remove the two-factor authentication"}}</button>
+    </form>
+    {{- end}}
+    {{- if .Locked}}
+    <form method="post" action="{{url (print "/accounts/" .A.ID)}}/unlock">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-gold">{{icon "lock-open"}}{{tr "Lift the lock"}}</button>
+    </form>
+    {{- end}}
+    {{- if .A.Disabled}}
+    <form method="post" action="{{url (print "/accounts/" .A.ID)}}/reactivate">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue">{{icon "circle-check"}}{{tr "Enable the account again"}}</button>
+    </form>
+    {{- else if not .Self}}
+    <form method="post" action="{{url (print "/accounts/" .A.ID)}}/deactivate" data-confirm="{{tr "Disable %s? Their sessions will be closed and they will no longer be able to sign in. The account stays in the log." .A.Login}}" data-confirm-title="{{tr "Disable the account"}}" data-confirm-ok="{{tr "Disable"}}" data-confirm-type="{{.A.Login}}">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red">{{icon "user-x"}}{{tr "Disable the account"}}</button>
+    </form>
+    {{- end}}
+    {{- if .Sessions}}
+    <form method="post" action="{{url (print "/accounts/" .A.ID)}}/sessions/close" data-confirm="{{tr "Close the %d session(s) of %s?" (len .Sessions) .A.Login}}" data-confirm-title="{{tr "Close the sessions"}}" data-confirm-ok="{{tr "Close"}}">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost">{{icon "log-out"}}{{tr "Close their sessions"}}</button>
+    </form>
+    {{- end}}
+  </div>
+  <p class="hint">{{tr "These actions require your password re-entered less than 10 minutes ago, and are written to the log."}}</p>
+</section>
+
+<section class="section" aria-labelledby="title-sessions-account">
+  <h2 id="title-sessions-account">{{tr "Open sessions"}}</h2>
+  {{- if .Sessions}}
+  <div class="table-wrap" role="region" aria-labelledby="title-sessions-account" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Opened"}}</th><th scope="col">{{tr "Last activity"}}</th><th scope="col">{{tr "Address"}}</th><th scope="col">{{tr "Browser"}}</th></tr></thead>
+      <tbody>{{range .Sessions}}<tr>
+        <td data-label="{{tr "Opened"}}">{{dt lang .CreatedAt}}</td>
+        <td data-label="{{tr "Last activity"}}">{{ago lang .LastSeenAt}}</td>
+        <td data-label="{{tr "Address"}}" class="mono">{{.IP}}</td>
+        <td data-label="{{tr "Browser"}}">{{short 70 .UserAgent}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "monitor" "title" (trs "No session") "text" (trs "This account is not signed in anywhere."))}}
+  {{- end}}
+</section>
+<p><a class="btn btn-ghost btn-sm" href="{{url "/audit-log"}}?actor={{.A.Login}}">{{icon "scroll-text"}}{{tr "Actions of this account in the log"}}</a> <a class="btn btn-ghost btn-sm" href="{{url "/audit-log"}}?target_kind=account&amp;target_id={{.A.ID}}">{{icon "history"}}{{tr "History of this account"}}</a></p>
+{{end}}{{end}}

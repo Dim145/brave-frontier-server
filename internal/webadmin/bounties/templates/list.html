@@ -1,0 +1,112 @@
+{{template "layout/admin" .}}
+{{/* Bounties: the state of the public page, the bounties by category (state, order, edit), the texts of the
+     page, import and export. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$cw := .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Bounties") "level" 1)}}
+  <div class="page-head-actions">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "page on") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "page off") "icon" "power")}}{{end}}</div>
+</div>
+<p class="lead">{{tr "What the server is missing and the community can help find. The public site shows it under"}} <span class="mono">/bounty</span> {{tr "when the page is on. It takes no file: a bounty says what to look for, and the \"How to send\" text says whom to write to."}}</p>
+{{- if .NoDB}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: no bounties, read-only."}}</p></div>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2>
+  <div class="panel">
+    <dl class="kv">
+      <dt>{{tr "Public page"}}</dt>
+      <dd>{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "on") "icon" "circle-check")}} {{tr "served and listed in the site navigation"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "the path"}} <span class="mono">/bounty</span> {{tr "does not exist: bounties are written here without being shown"}}{{end}} <span class="subtle">· {{tr "the switch is on"}} <a href="{{url "/public-site"}}#settings">{{tr "Public site"}}</a> (<span class="mono">bounty.enabled</span>)</span>{{if not .SiteOn}} <span class="subtle">· {{tr "the public site itself is off"}} (<span class="mono">BF_WEB_PUBLIC</span>)</span>{{end}}</dd>
+      <dt>{{tr "Automatic section"}}</dt>
+      <dd>{{if .Auto}}{{template "c-pill" (dict "kind" "ok" "text" (trs "shown") "icon" "circle-check")}} {{tr "requested and missing files, missions without a battle, units with a missing image"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "only the bounties written here are shown"}}{{end}} <span class="subtle">· <span class="mono">bounty.auto</span>, {{tr "in the same place"}}</span></dd>
+      <dt>{{tr "Bounties##count"}}</dt>
+      <dd>{{tr "%s: %d wanted, %d partly found, %d found" (num lang .Total) .Wanted .Partial .Found}}</dd>
+      {{- if .Enabled}}
+      <dt>{{tr "On the site"}}</dt>
+      <dd><span class="cluster cluster-sm">{{range .Open}}{{if .Href}}<a class="btn btn-ghost btn-sm" href="{{.Href}}" rel="noopener noreferrer">{{icon "external-link"}}{{tr "Open"}}<span class="visually-hidden"> {{tr "the bounties page"}}</span> ({{.Lang}})</a>{{else}}<span class="mono">{{.Path}}</span>{{end}}{{end}}</span></dd>
+      {{- end}}
+    </dl>
+  </div>
+  <p class="cluster">
+    {{- if $cw}}
+    <a class="btn btn-gold" href="{{url "/bounties/new"}}">{{icon "plus"}}{{tr "New bounty"}}</a>
+    <a class="btn btn-ghost" href="{{url "/bounties/import"}}">{{icon "upload"}}{{tr "Import"}}</a>
+    {{- end}}
+    <a class="btn btn-ghost" href="{{url "/bounties/export"}}">{{icon "download"}}{{tr "Export (JSON)"}}</a>
+  </p>
+</section>
+
+{{- if .Groups}}
+{{- range .Groups}}{{$g := .}}
+<section class="section stack-sm" aria-labelledby="section-{{.Key}}">
+  <h2 id="section-{{.Key}}">{{icon .Icon}} {{.Label}} ({{len .Rows}})</h2>
+  <div class="table-wrap" role="region" aria-label="{{tr "Bounties: %s" .Label}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Bounty"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Priority"}}</th><th scope="col">{{tr "Content"}}</th>{{if $cw}}<th scope="col">{{tr "Order"}}</th>{{end}}<th scope="col">{{tr "Actions"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr id="bounty-{{.ID}}">
+          <th scope="row"><span class="mono gold-text">{{.Code}}</span><br><span lang="{{.TitleLang}}">{{.Title}}</span></th>
+          <td data-label="{{tr "State"}}">
+            {{- if $cw}}
+            <form method="post" action="{{url (print "/bounties/" .ID)}}/state" class="cluster cluster-sm">
+              {{template "c-csrf" $csrf}}
+              <label class="visually-hidden" for="state-{{.ID}}">{{tr "State of %s" .Code}}</label>
+              <select class="select" id="state-{{.ID}}" name="state">
+                {{- $state := .State}}{{range $v.States}}
+                <option value="{{.Value}}"{{if eq .Value $state}} selected{{end}}>{{.Label}}</option>
+                {{- end}}
+              </select>
+              <button type="submit" class="btn btn-ghost btn-sm">{{icon "check"}}{{tr "Change"}}<span class="visually-hidden"> {{tr "the state of %s" .Code}}</span></button>
+            </form>
+            {{- else}}{{template "c-pill" (dict "kind" .StatePill "text" .StateLabel "icon" .StateIcon)}}{{end}}
+          </td>
+          <td data-label="{{tr "Priority"}}">{{.Priority}}</td>
+          <td data-label="{{tr "Content"}}">{{.Langs}}{{if .Lines}} · {{tr "list of %s line(s)" (num lang .Lines)}}{{end}}{{if .Links}} · {{tr "%d link(s)" (len .Links)}}{{end}}</td>
+          {{- if $cw}}
+          <td data-label="{{tr "Order"}}">
+            <form method="post" action="{{url (print "/bounties/" .ID)}}/order" class="cluster cluster-sm">
+              {{template "c-csrf" $csrf}}
+              <button type="submit" name="direction" value="up" class="btn btn-ghost btn-sm"{{if .First}} disabled{{end}}>{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move %s up" .Code}}</span></button>
+              <button type="submit" name="direction" value="down" class="btn btn-ghost btn-sm"{{if .Last}} disabled{{end}}>{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move %s down" .Code}}</span></button>
+            </form>
+          </td>
+          {{- end}}
+          <td data-label="{{tr "Actions"}}"><a class="btn btn-ghost btn-sm" href="{{url (print "/bounties/" .ID)}}">{{icon "pencil"}}{{if $cw}}{{tr "Edit"}}{{else}}{{tr "See"}}{{end}}<span class="visually-hidden"> {{.Code}}</span></a></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{- end}}
+{{- else}}
+<section class="section">
+  {{- if $cw}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "No bounties") "text" (trs "Write the first one, or import the example shipped with the server (docs/web/examples/bounties.json).") "href" "/bounties/new" "link" (trs "New bounty"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "No bounties") "text" (trs "No bounty has been written."))}}
+  {{- end}}
+</section>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-texts">
+  <h2 id="title-texts">{{icon "book-open"}} {{tr "Texts of the page"}}</h2>
+  <p class="hint">{{tr "In English and in French, in restricted Markdown; they are written in the"}} <a href="{{url "/pages"}}">{{tr "Page texts"}}</a>. {{tr "Without a saved text, the page uses the default text. The Discord button of \"How to send\" only shows when the site's Discord link is filled in."}}</p>
+  <div class="table-wrap" role="region" aria-label="{{tr "Texts of the bounties page, by language"}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Text"}}</th><th scope="col">{{tr "English"}}</th><th scope="col">{{tr "French"}}</th></tr></thead>
+      <tbody>
+        {{- range .Texts}}{{$t := .}}
+        <tr>
+          <th scope="row">{{.Label}}<br><span class="subtle mono">{{.Key}}</span></th>
+          {{- range $lang := (list "en" "fr")}}
+          <td data-label="{{if eq $lang "en"}}{{tr "English"}}{{else}}{{tr "French"}}{{end}}"><a href="{{url (print "/pages/" $t.Key)}}?lang={{$lang}}">{{if index $t.Stored $lang}}{{template "c-pill" (dict "kind" "info" "text" (trs "edited") "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default") "icon" "circle-dot")}}{{end}}<span class="visually-hidden">{{tr ": %s (%s)" $t.Label $lang}}</span></a></td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}{{end}}

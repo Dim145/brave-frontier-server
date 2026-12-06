@@ -1,0 +1,19 @@
+{
+  "%v: %d x %d, %d steps": "%v : %d x %d, %d pas",
+  "%v: field %q": "%v : champ %q",
+  "%v: more than %d lines": "%v : plus de %d lignes",
+  "%v: more than %d pixels to draw": "%v : plus de %d pixels à dessiner",
+  "%v: sprite sheet of %d x %d": "%v : planche de %d x %d",
+  "%v: sprite sheet: %v": "%v : planche : %v",
+  "%v: value out of bounds %q": "%v : valeur hors bornes %q",
+  "CGG, line %d: %v": "CGG, ligne %d : %v",
+  "CGG, line %d: %v: %d fields": "CGG, ligne %d : %v : %d champs",
+  "CGG, line %d: %v: part %d has a negative size": "CGG, ligne %d : %v : morceau %d de taille négative",
+  "CGG: %v": "CGG : %v",
+  "CGS, line %d: %v": "CGS, ligne %d : %v",
+  "CGS, line %d: %v: %d fields": "CGS, ligne %d : %v : %d champs",
+  "CGS: %v": "CGS : %v",
+  "unitanim: empty sequence": "unitanim : séquence vide",
+  "unitanim: sequence too large": "unitanim : séquence trop grande",
+  "unitanim: unreadable file": "unitanim : fichier illisible"
+}

@@ -1,0 +1,122 @@
+{{/* Pièces communes aux pages du site public (lot W12, docs/web/public-site.md). Chaque
+     pièce reçoit sa vue (internal/webpublic/views.go) ; aucun style en ligne. */}}
+
+{{/* En-tête de section. dict "ID" "Eyebrow" "Title" "Lead" (texte ou HTML sûr) "Seal" (sealView) "More" (dict Href, Text). */}}
+{{define "p-section-head"}}<header class="section-head">
+  <div class="section-head-text">
+    {{- with .Eyebrow}}<p class="eyebrow">{{.}}</p>{{end}}
+    <h2 id="{{.ID}}" class="section-title">{{.Title}}</h2>
+    {{- with .Lead}}<p class="section-lead">{{.}}</p>{{end}}
+  </div>
+  {{- with .Seal}}<div class="section-aside">{{template "p-seal" .}}</div>{{end}}
+  {{- with .More}}<div class="section-aside"><a class="more-link" href="{{.Href}}"><span>{{.Text}}</span>{{icon "chevron-right"}}</a></div>{{end}}
+</header>{{end}}
+
+{{/* Sceau de bascule : l'anneau montre le temps qui reste dans la semaine (7 crans, 7 jours). */}}
+{{define "p-seal"}}<div class="seal{{if .Big}} seal-lg{{end}}">
+  <svg class="seal-ring" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <circle class="seal-track" cx="32" cy="32" r="26"/>
+    <circle class="seal-left" cx="32" cy="32" r="26" stroke-dasharray="{{.Dash}} {{.Circ}}" transform="rotate(-90 32 32)"/>
+    <g class="seal-ticks"><line x1="32" y1="2.5" x2="32" y2="9.5"/><line x1="32" y1="2.5" x2="32" y2="9.5" transform="rotate(51.43 32 32)"/><line x1="32" y1="2.5" x2="32" y2="9.5" transform="rotate(102.86 32 32)"/><line x1="32" y1="2.5" x2="32" y2="9.5" transform="rotate(154.29 32 32)"/><line x1="32" y1="2.5" x2="32" y2="9.5" transform="rotate(205.71 32 32)"/><line x1="32" y1="2.5" x2="32" y2="9.5" transform="rotate(257.14 32 32)"/><line x1="32" y1="2.5" x2="32" y2="9.5" transform="rotate(308.57 32 32)"/></g>
+    <g class="seal-glyph" transform="translate(20 20)" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></g>
+  </svg>
+  <p class="seal-text"><span class="seal-label">{{.Label}}</span>
+    <strong class="seal-value">{{.Left}}</strong>
+    <span class="seal-when">{{.When}}</span></p>
+</div>{{end}}
+
+{{/* Vignette d'unité : l'image du jeu si le contenu l'a, sinon un médaillon à la teinte de l'élément. */}}
+{{define "p-thumb"}}{{if .Has}}<img class="thumb" src="{{.Src}}" alt="" width="{{.Size}}" height="{{.Size}}"{{if .Lazy}} loading="lazy"{{end}} decoding="async">{{else}}<span class="thumb thumb-fallback el-{{.El}}" aria-hidden="true">{{icon "swords"}}</span>{{end}}{{end}}
+
+{{/* Scène d'un portail : la porte dessinée en CSS et, devant, les vignettes de ses premières unités. Décor seulement. */}}
+{{define "p-gate-stage"}}<div class="gate-stage light-{{.Light}}" aria-hidden="true"><span class="gate-door"><span class="gate-door-leaf"></span><span class="gate-door-leaf"></span></span>
+  {{- if .Faces}}<span class="gate-cast">{{range .Faces}}<img class="cast-{{.Rank}}" src="{{.Src}}" alt="" width="{{$.Size}}" height="{{$.Size}}"{{if $.Lazy}} loading="lazy"{{end}} decoding="async">{{end}}</span>{{end -}}
+</div>{{end}}
+
+{{/* Carte de portail (gateCardView), dans une liste .gate-grid. */}}
+{{define "p-gate-card"}}<li class="gate-card{{if .Featured}} is-featured{{end}}">
+  {{template "p-gate-stage" .Stage}}
+  {{- with .Flag}}
+  <p class="gate-flag{{with .Class}} {{.}}{{end}}">{{icon .Icon}}{{.Text}}</p>
+  {{- end}}
+  <div class="gate-body">
+    <h3 class="gate-title"><a href="{{.Href}}">{{.Title}}</a></h3>
+    <p class="gate-meta"><span class="gate-price">{{icon .Price.Icon}}<span>{{.Price.Text}}</span></span><span>{{.Units}}</span></p>
+    {{- if .Names}}
+    <p class="gate-names">{{.Names}}{{with .More}} <span class="gate-names-more">{{.}}</span>{{end}}</p>
+    {{- end}}
+    {{- if .Rates}}
+    <div class="gate-rates">{{range .Rates}}{{template "c-rate" (dict "label" .Label "value" .Value "text" .Text)}}{{end}}</div>
+    {{- end}}
+  </div>
+</li>{{end}}
+
+{{/* Répartition d'un portail par rareté : une jauge segmentée, la légende porte les valeurs. */}}
+{{define "p-rate-split"}}<svg class="rate-split" viewBox="0 0 1000 16" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="1000" height="16"/>{{range .Segs}}<rect class="seg seg-{{.Class}}" x="{{.X}}" width="{{.W}}" height="16"/>{{end}}</svg>
+<ul class="rate-legend">
+  {{- range .Legend}}
+  <li class="rate-legend-item"><span class="swatch swatch-{{.Class}}" aria-hidden="true"></span><span class="rate-legend-label">{{.Label}}</span><strong class="rate-legend-value">{{.Value}}</strong><span class="rate-legend-units">{{.Units}}</span></li>
+  {{- end}}
+</ul>{{end}}
+
+{{/* Ligne d'unité (unitRowView), dans une liste .unit-rows. */}}
+{{define "p-unit-row"}}<li class="unit-row">
+  {{template "p-thumb" .Thumb}}
+  <span class="unit-row-text">{{if .Href}}<a class="unit-row-name" href="{{.Href}}">{{.Name}}</a>{{else}}<span class="unit-row-name">{{.Name}}</span>{{end}}
+    {{- with .Sub}}<span class="unit-row-sub">{{.}}</span>{{end}}</span>
+  {{- with .Chance}}<span class="unit-row-chance">{{.}}</span>{{end}}
+</li>{{end}}
+
+{{/* Horloge du serveur (resetView), dans une grille .reset-grid. */}}
+{{define "p-reset"}}<div class="reset">
+  <p class="eyebrow">{{.Title}}</p>
+  {{- with .Name}}<p class="reset-title">{{.}}</p>{{end}}
+  <p class="reset-value">{{.Left}}</p>
+  <p class="reset-when">{{.When}}</p>
+  {{- with .What}}<p class="reset-what">{{.}}</p>{{end}}
+</div>{{end}}
+
+{{/* Fil d'Ariane ([]crumb ; le dernier est la page courante). dict "Label" "Items". */}}
+{{define "p-crumbs"}}<nav class="breadcrumb page-crumb" aria-label="{{.Label}}"><ol>
+  {{- range .Items}}{{if .Href}}<li><a href="{{.Href}}">{{.Label}}</a></li>{{else}}<li aria-current="page">{{.Label}}</li>{{end}}{{end -}}
+</ol></nav>{{end}}
+
+{{/* Navigation dans la page ([]anchorView). dict "Label" "Items". */}}
+{{define "p-anchors"}}<nav class="anchor-nav" aria-label="{{.Label}}">
+  <ul>{{range .Items}}<li><a href="{{.Href}}">{{icon .Icon}}{{.Label}}</a></li>{{end}}</ul>
+</nav>{{end}}
+
+{{/* Cercle d'invocation : décor dessiné ici (SVG), joué une seule fois. */}}
+{{define "p-summon-circle"}}<svg class="summon-circle" viewBox="0 0 400 400" fill="none" stroke="currentColor" aria-hidden="true" focusable="false">
+  <circle cx="200" cy="200" r="190" stroke-width="2"/>
+  <circle cx="200" cy="200" r="178" stroke-width="5" stroke-dasharray="1.5 7"/>
+  <circle cx="200" cy="200" r="166" stroke-width="1"/>
+  <circle cx="200" cy="200" r="150" stroke-width="1.5"/>
+  <path d="M200 50 329.9 275 70.1 275Z M200 350 70.1 125 329.9 125Z" stroke-width="1.5"/>
+  <circle cx="200" cy="200" r="96" stroke-width="1.2"/>
+  <circle cx="200" cy="200" r="86" stroke-width="3" stroke-dasharray="12 6 2 6"/>
+  <g stroke-width="1"><path d="M200 104V50M283.1 152 329.9 125M283.1 248 329.9 275M200 296V350M116.9 248 70.1 275M116.9 152 70.1 125"/></g>
+  <g stroke-width="1.5"><circle cx="200" cy="50" r="8"/><circle cx="329.9" cy="125" r="8"/><circle cx="329.9" cy="275" r="8"/><circle cx="200" cy="350" r="8"/><circle cx="70.1" cy="275" r="8"/><circle cx="70.1" cy="125" r="8"/></g>
+  <path d="M200 150 243.3 225H156.7Z" stroke-width="1"/>
+  <circle cx="200" cy="200" r="22" stroke-width="2"/>
+</svg>{{end}}
+
+{{/* Un groupe de filtres (facetView) : cases ou boutons radio natifs, habillés en pastilles (liste
+     des unités, liste des portails). */}}
+{{define "facet"}}<div class="chip-group" role="{{if .Radio}}radiogroup{{else}}group{{end}}" aria-labelledby="{{.ID}}"><span class="chip-group-label" id="{{.ID}}">{{.Label}}</span><div class="chips">
+      {{- range .Chips}}{{template "chip" .}}{{end -}}
+    </div></div>{{end}}
+
+{{/* Filtre : une case ou un bouton radio natif, habillé en pastille ; son compte à la suite. */}}
+{{define "chip"}}<label class="chip{{if .Zero}} chip-zero{{end}}"><input type="{{if .Radio}}radio{{else}}checkbox{{end}}" name="{{.Name}}" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="chip-face">{{with .Icon}}{{icon .}}{{end}}{{.Label}}{{with .Count}}<span class="chip-count"><span class="visually-hidden">: </span>{{.}}</span>{{end}}</span></label>{{end}}
+
+{{/* Les filtres actifs (activeView), chacun un lien qui le retire, et le lien qui les retire tous. */}}
+{{define "p-active"}}<nav class="active-filters" aria-label="{{.Label}}">
+    <h2 class="active-title">{{.Label}}</h2>
+    <ul class="active-list" role="list">
+      {{- range .Items}}
+      <li><a class="active-chip" href="{{.Href}}"><span class="visually-hidden">{{$.Remove}} </span>{{.Label}}{{icon "x"}}</a></li>
+      {{- end}}
+      <li><a class="active-clear" href="{{.Clear}}">{{.ClearText}}</a></li>
+    </ul>
+  </nav>{{end}}

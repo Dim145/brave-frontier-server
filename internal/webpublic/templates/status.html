@@ -1,0 +1,54 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "status.title"}}</h1></div>
+    <p class="page-lead">{{t .Lang "status.intro"}}</p>
+  </header>
+
+  <section aria-labelledby="figures-title">
+    <h2 id="figures-title" class="visually-hidden">{{t .Lang "status.state"}}</h2>
+    <div class="status-grid">
+      <div class="stat">
+        <span class="stat-label">{{icon "activity"}}{{t .Lang "status.state"}}</span>
+        <span class="stat-value"><span class="dot-online" aria-hidden="true"></span>{{t .Lang "status.online"}}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">{{icon "users"}}{{t .Lang "status.players"}}</span>
+        <span class="stat-value">{{.Players}}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">{{icon "history"}}{{t .Lang "status.active"}}</span>
+        <span class="stat-value">{{.Active}}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">{{icon "swords"}}{{t .Lang "status.sessions"}}</span>
+        <span class="stat-value">{{.Sessions}}</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="resets-title">
+    {{template "p-section-head" (dict "ID" "resets-title" "Eyebrow" (t .Lang "week.resets.eyebrow") "Title" (t .Lang "week.resets.title") "Lead" (t .Lang "status.resets"))}}
+    <div class="reset-grid">
+      {{template "p-reset" .Daily}}
+      {{template "p-reset" .Weekly}}
+    </div>
+    <div class="panel status-facts">
+      <dl class="kv">
+        <dt>{{t .Lang "status.time"}}</dt>
+        <dd>{{.Now}}</dd>
+        <dt>{{t .Lang "status.uptime"}}</dt>
+        <dd>{{.Started}}</dd>
+        <dt>{{t .Lang "status.version"}}</dt>
+        <dd class="mono">{{if $.Version}}{{$.Version}}{{else}}dev{{end}}</dd>
+        {{- with .Catalog}}
+        <dt>{{t $.Lang "status.catalog"}}</dt>
+        <dd>{{.}}</dd>
+        {{- end}}
+      </dl>
+      <p class="hint">{{t .Lang "status.cached"}}</p>
+    </div>
+  </section>
+</div>
+{{end}}{{end}}

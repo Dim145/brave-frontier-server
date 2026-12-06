@@ -1,0 +1,73 @@
+// Test structures: one field "v" per KDL type form, to compare Go reading and
+// writing with glaze 6.5.1 (glaze_vectors.cpp takes the same types with the
+// mapper that get_glz_mapper gives them).
+// Regenerate the Go: scripts/go.sh run ./cmd/genpackets -test -in internal/packets/testdata/vectors.kdl -out internal/packets
+
+int-enum TvEnum start=0 {
+    doc "Test integer enumeration."
+    variant zero { doc "."; }
+    variant one { doc "."; }
+}
+
+str-enum TvStrEnum {
+    doc "Test string enumeration."
+    variant a { doc "."; value "A"; }
+}
+
+json TvInner {
+    doc "Test element."
+    field x type="i32::str" { key "x"; doc "."; }
+    field s type="str" { key "s"; doc "."; }
+}
+
+json TvI32Str { doc "."; field v type="i32::str" { key "v"; doc "."; } }
+json TvU32Str { doc "."; field v type="u32::str" { key "v"; doc "."; } }
+json TvI64Str { doc "."; field v type="i64::str" { key "v"; doc "."; } }
+json TvF32Str { doc "."; field v type="f32::str" { key "v"; doc "."; } }
+json TvU64Str { doc "."; field v type="u64::str" { key "v"; doc "."; } }
+json TvI32Int { doc "."; field v type="i32::int" { key "v"; doc "."; } }
+json TvU32Int { doc "."; field v type="u32::int" { key "v"; doc "."; } }
+json TvI64Int { doc "."; field v type="i64::int" { key "v"; doc "."; } }
+json TvU64Int { doc "."; field v type="u64::int" { key "v"; doc "."; } }
+json TvF32Int { doc "."; field v type="f32::int" { key "v"; doc "."; } }
+json TvBoolStr { doc "."; field v type="bool::str" { key "v"; doc "."; } }
+json TvBoolInt { doc "."; field v type="bool::int" { key "v"; doc "."; } }
+json TvBool { doc "."; field v type="bool" { key "v"; doc "."; } }
+json TvDatetime { doc "."; field v type="datetime" { key "v"; doc "."; } }
+json TvDatetimeUnix { doc "."; field v type="datetime-unix::str" { key "v"; doc "."; } }
+json TvEnumField { doc "."; field v type="TvEnum" { key "v"; doc "."; } }
+json TvStr { doc "."; field v type="str" { key "v"; doc "."; } }
+json TvStrEnumField { doc "."; field v type="TvStrEnum" { key "v"; doc "."; } }
+json TvI32Comma { doc "."; field v type="[i32::str]::sep(comma)" { key "v"; doc "."; } }
+json TvI32Colon { doc "."; field v type="[i32::int]::sep(colon)" { key "v"; doc "."; } }
+json TvI32At { doc "."; field v type="[i32::str]::sep(at)" { key "v"; doc "."; } }
+json TvU32Colon { doc "."; field v type="[u32::str]::sep(colon)" { key "v"; doc "."; } }
+json TvStrComma { doc "."; field v type="[str]::sep(comma)" { key "v"; doc "."; } }
+json TvStrAt { doc "."; field v type="[str]::sep(at)" { key "v"; doc "."; } }
+json TvStrEnumComma { doc "."; field v type="[TvStrEnum]::sep(comma)" { key "v"; doc "."; } }
+json TvOptI32Str { doc "."; field v type="i32::str" { key "v"; doc "."; optional #true; } }
+json TvOptU32Str { doc "."; field v type="u32::str" { key "v"; doc "."; optional #true; } }
+json TvOptI32Int { doc "."; field v type="i32::int" { key "v"; doc "."; optional #true; } }
+json TvOptU32Int { doc "."; field v type="u32::int" { key "v"; doc "."; optional #true; } }
+json TvOptF32Int { doc "."; field v type="f32::int" { key "v"; doc "."; optional #true; } }
+json TvOptBoolInt { doc "."; field v type="bool::int" { key "v"; doc "."; optional #true; } }
+json TvOptBool { doc "."; field v type="bool" { key "v"; doc "."; optional #true; } }
+json TvOptStr { doc "."; field v type="str" { key "v"; doc "."; optional #true; } }
+json TvVecI32 { doc "."; field v type="[i32::int]" { key "v"; doc "."; } }
+json TvVecU32 { doc "."; field v type="[u32::int]" { key "v"; doc "."; } }
+json TvVecInner { doc "."; field v type="[TvInner]" { key "v"; doc "."; } }
+json TvOptVecInner { doc "."; field v type="[TvInner]" { key "v"; doc "."; optional #true; } }
+json TvSingle { doc "."; field v type="[TvInner]::size(1)" { key "v"; doc "."; } }
+json TvOptSingle { doc "."; field v type="[TvInner]::size(1)" { key "v"; doc "."; optional #true; } }
+json TvInnerField { doc "."; field v type="TvInner" { key "v"; doc "."; } }
+json TvOptInner { doc "."; field v type="TvInner" { key "v"; doc "."; optional #true; } }
+json TvEmpty { doc "."; }
+
+json TvMulti {
+    doc "Member order and commas when optional members are omitted."
+    field o1 type="str" { key "o1"; doc "."; optional #true; }
+    field o2 type="i32::str" { key "o2"; doc "."; optional #true; }
+    field a type="i32::int" { key "a"; doc "."; }
+    field o3 type="str" { key "o3"; doc "."; optional #true; }
+    field b type="[TvInner]::size(1)" { key "b"; doc "."; }
+}

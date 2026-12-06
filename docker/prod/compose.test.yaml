@@ -1,0 +1,12 @@
+# Overlay of docker/prod/compose.yaml for testing: the server built from the sources of the
+# repository (the root Dockerfile, the one of the published image), instead of the ghcr.io image.
+#   docker compose -f docker/prod/compose.yaml -f docker/prod/compose.test.yaml up -d --build bfserver
+# BF_TAG names the local image (one tag per stack: -p bf-<name>); without --build, an image already
+# built under this name is used as is (for example from a specific commit:
+#   git archive HEAD Dockerfile go.mod go.sum cmd internal | docker build -t bfserver:prod-test -f Dockerfile -).
+services:
+  bfserver:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: bfserver:${BF_TAG:-prod-test}

@@ -1,0 +1,1194 @@
+{
+ "name": "batch L5: friends, gifts between friends, account reset",
+ "description": "FriendGet (gme::buildHelperLists), FriendSocial (GetAgree, Agree, Refuse, Search, RandomSearch, Favorite), FriendApply, FriendDelete, GetGiftInfo, FixGiftInfo and the reset through the search (AccountReset), between six prepared accounts. The six accounts (Alpha, Beta, Gamma, Epsilon, Zeta: Sandbox pool; Delta: normal pool) are created on the oracle by l5-preparation.json (three runs oracle against oracle), given by SQL in its database (names, Sandbox, zel, Gamma's presents, Zeta's friend list full: a hundred fake NPC friends), then the oracle database is copied into the Go server's (sqlite3 backup in its container, Go server stopped during the copy). The requests carry the identity of the prepared accounts, the same on both sides: the lists seeded by std::hash(user_id) (NPC friends, strangers, spheres, gift of the day) become comparable. The variables <…> are replaced by data/diff/l5/prepare.sh (outside git). The scenarios are played in the order l5-friends, l5-guilds, l5-presents, with -rules cmd/bfdiff/scenarios/l5.rules.json. The Sandbox pool isolates the lists of real strangers from the accounts that other agents create on the oracle in the meantime.",
+ "vars": {
+  "alpha_user": "<alpha : user_id>",
+  "alpha_gumi": "<alpha : gumi_user_id>",
+  "alpha_token": "<alpha : jeton>",
+  "alpha_fid": "<alpha : identifiant public d'ami>",
+  "beta_user": "<beta : user_id>",
+  "beta_gumi": "<beta : gumi_user_id>",
+  "beta_token": "<beta : jeton>",
+  "beta_fid": "<beta : identifiant public d'ami>",
+  "gamma_user": "<gamma : user_id>",
+  "gamma_gumi": "<gamma : gumi_user_id>",
+  "gamma_token": "<gamma : jeton>",
+  "gamma_fid": "<gamma : identifiant public d'ami>",
+  "delta_user": "<delta : user_id>",
+  "delta_gumi": "<delta : gumi_user_id>",
+  "delta_token": "<delta : jeton>",
+  "delta_fid": "<delta : identifiant public d'ami>",
+  "epsilon_user": "<epsilon : user_id>",
+  "epsilon_gumi": "<epsilon : gumi_user_id>",
+  "epsilon_token": "<epsilon : jeton>",
+  "epsilon_fid": "<epsilon : identifiant public d'ami>",
+  "zeta_user": "<zeta : user_id>",
+  "zeta_gumi": "<zeta : gumi_user_id>",
+  "zeta_token": "<zeta : jeton>",
+  "zeta_fid": "<zeta : identifiant public d'ami>",
+  "stranger_1": "NEW00000000",
+  "gift_1": "0"
+ },
+ "normalize": [
+  {
+   "path": "**",
+   "mode": "replace",
+   "pattern": "search \\d{6} within",
+   "with": "search <code> within",
+   "why": "confirmation code of the reset (std::random_device)"
+  }
+ ],
+ "steps": [
+  {
+   "kind": "login",
+   "note": "throwaway account: the identity of the requests is that of the prepared accounts"
+  },
+  {
+   "request": "FriendGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "capture": {
+    "stranger_1": "xZH6EIQ7[edy7fq3L=991000].h7eY3sAK"
+   },
+   "note": "Alpha: choice of the helper: 5 seeded NPC friends, NPC strangers of the day, real strangers of the Sandbox pool"
+  },
+  {
+   "request": "FriendGetAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: no request"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "abc"
+     }
+    ]
+   },
+   "note": "Alpha: not digits: the list alone"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": " {{beta_fid}} "
+     }
+    ]
+   },
+   "note": "Alpha: Beta's id (blanks removed): a row of type 4"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "{{delta_fid}}"
+     }
+    ]
+   },
+   "note": "Alpha: Delta is in the other pool: not found"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "{{alpha_fid}}"
+     }
+    ]
+   },
+   "note": "Alpha: their own id: found (the client says \"it's you\")"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "000000"
+     }
+    ]
+   },
+   "note": "Alpha: reset: the window names the account and gives a code"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "123456"
+     }
+    ]
+   },
+   "note": "Alpha: six digits that are not the code: rejected"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "12345"
+     }
+    ]
+   },
+   "note": "Alpha: five digits: ordinary search, not found"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{beta_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: real player: request sent"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{stranger_1}}"
+     }
+    ]
+   },
+   "note": "Alpha: NPC stranger: recruited right away"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{alpha_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: oneself: ignored"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "UNKNOWN99"
+     }
+    ]
+   },
+   "note": "Alpha: id that names nobody: ignored"
+  },
+  {
+   "request": "FriendGetAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: Alpha's request (type 3)"
+  },
+  {
+   "request": "FriendAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{gamma_user}}"
+     }
+    ]
+   },
+   "note": "Beta: no request from Gamma: list"
+  },
+  {
+   "request": "FriendAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{alpha_user}}"
+     }
+    ]
+   },
+   "note": "Beta: accepts Alpha"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{alpha_user}}"
+     }
+    ]
+   },
+   "note": "Gamma: asks Alpha"
+  },
+  {
+   "request": "FriendRefuse",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{gamma_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: rejects Gamma's request"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{gamma_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: asks Gamma"
+  },
+  {
+   "request": "FriendRefuse",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "",
+      "7f3WL6Mx": "{{gamma_user}},,UNKNOWN99,{{gamma_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: cancels their request through the comma list (duplicates, empty, unknown)"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{beta_user}}"
+     }
+    ]
+   },
+   "note": "Gamma: asks Beta"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{gamma_user}}"
+     }
+    ]
+   },
+   "note": "Beta: Gamma had asked: friends right away"
+  },
+  {
+   "request": "FriendFavorite",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "5JbjC3Pp": "1"
+     }
+    ]
+   },
+   "note": "Alpha: star on a real friend (relation)"
+  },
+  {
+   "request": "FriendFavorite",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{stranger_1}}",
+      "5JbjC3Pp": "1"
+     }
+    ]
+   },
+   "note": "Alpha: star on an NPC friend (user_friends)"
+  },
+  {
+   "request": "FriendFavorite",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{stranger_1}}",
+      "5JbjC3Pp": "0"
+     }
+    ]
+   },
+   "note": "Alpha: star removed"
+  },
+  {
+   "request": "FriendGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: Beta first (real friend), the recruited stranger in the list"
+  },
+  {
+   "request": "FriendRandomSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: real players of the Sandbox pool without a relation, completed by NPC strangers"
+  },
+  {
+   "request": "FriendSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "98WfKiyA": "{{alpha_fid}}"
+     }
+    ]
+   },
+   "note": "Delta: normal pool: Alpha not found"
+  },
+  {
+   "request": "GetGiftInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "capture": {
+    "gift_1": "30uygM9m[0].gNE76SLp"
+   },
+   "note": "Alpha: the gift of the day from the simulated friend"
+  },
+  {
+   "request": "FixGiftInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Gg5c3eM6": [
+     {
+      "s2WnRw9N": "200",
+      "23Xi0jom": "{{gift_1}},{{gift_1}},x",
+      "qD74LPXb": "{{beta_user}}:100,{{beta_user}}:300,{{gamma_user}}:100,bad"
+     }
+    ]
+   },
+   "note": "Alpha: wish, claim (repeated id, unreadable piece), sending to Beta (friend) and to Gamma (not a friend)"
+  },
+  {
+   "request": "FixGiftInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Gg5c3eM6": [
+     {
+      "s2WnRw9N": "",
+      "23Xi0jom": "{{gift_1}}",
+      "qD74LPXb": "{{beta_user}}:100"
+     }
+    ]
+   },
+   "note": "Alpha: same body sent again: nothing twice"
+  },
+  {
+   "request": "GetGiftInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: Alpha's gift"
+  },
+  {
+   "request": "FriendDelete",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{stranger_1}}"
+     }
+    ]
+   },
+   "note": "Alpha: removes the NPC friend"
+  },
+  {
+   "request": "FriendDelete",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{beta_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: removes Beta, on both sides"
+  },
+  {
+   "request": "FriendDelete",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{beta_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: already removed"
+  },
+  {
+   "request": "FriendGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: Gamma first (real friend), Alpha gone"
+  },
+  {
+   "request": "FriendGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{epsilon_user}}",
+      "iN7buP2h": "{{epsilon_gumi}}",
+      "iN7buP1i": "{{epsilon_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{zeta_user}}"
+     }
+    ]
+   },
+   "note": "Epsilon: asks Zeta, whose list is full"
+  },
+  {
+   "request": "FriendGetAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{zeta_user}}",
+      "iN7buP2h": "{{zeta_gumi}}",
+      "iN7buP1i": "{{zeta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Zeta: Epsilon's request"
+  },
+  {
+   "request": "FriendAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{zeta_user}}",
+      "iN7buP2h": "{{zeta_gumi}}",
+      "iN7buP1i": "{{zeta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{epsilon_user}}"
+     }
+    ]
+   },
+   "note": "Zeta: their list is full: rejected"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{zeta_user}}",
+      "iN7buP2h": "{{zeta_gumi}}",
+      "iN7buP1i": "{{zeta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{alpha_user}}"
+     }
+    ]
+   },
+   "note": "Zeta: asks Alpha"
+  },
+  {
+   "request": "FriendAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{zeta_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: Zeta's list is full: rejected"
+  },
+  {
+   "request": "FriendApply",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "BPz1e5tU": [
+     {
+      "h7eY3sAK": "{{zeta_user}}"
+     }
+    ]
+   },
+   "note": "Alpha: Zeta had asked, but their list is full: pending"
+  },
+  {
+   "request": "FriendGetAgree",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: Zeta's request stays"
+  }
+ ]
+}

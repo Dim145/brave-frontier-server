@@ -1,0 +1,5 @@
+{{template "layout/admin" .}}
+{{define "content"}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Player not found") "level" 1)}}</div>
+{{template "c-empty" (dict "icon" "users" "title" (trs "Nothing to show") "text" (trs "Search for the player by name, id, Friend ID or username.") "href" "/players" "link" (trs "Back to the player list"))}}
+{{end}}

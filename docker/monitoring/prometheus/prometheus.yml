@@ -1,0 +1,13 @@
+# Prometheus of the Go server: reads the operations listener of bfserver (BF_ADMIN_LISTEN, /metrics).
+# Target: the "bfserver" service of the compose file, port 9090. For another server, change "targets".
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: bfserver
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["bfserver:9090"]
+        labels:
+          instance: bfserver

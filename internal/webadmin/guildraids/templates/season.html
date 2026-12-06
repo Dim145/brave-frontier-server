@@ -1,0 +1,57 @@
+{{template "layout/admin" .}}
+{{/* A guild raid season: its matches, its opponent, its removal. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$s := .S}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Season %d" .S.ID) "level" 1)}}
+</div>
+<p class="lead">{{tr "Map"}} <span class="mono">{{.S.MapID}}</span>{{tr ", %d match(es), results until %s, end on %s. %d room(s) opened." .S.Matches .Result .S.End .S.Rooms}}</p>
+
+<section class="section stack-sm" aria-labelledby="title-opponent">
+  <h2 id="title-opponent">{{icon "swords"}} {{tr "Opponent"}}</h2>
+  <p>{{if .S.GhostOnly}}{{tr "Each room faces the ghost."}}{{else}}{{tr "The guilds of the same match face each other in pairs; a guild or a room without a counterpart faces the ghost."}}{{end}}</p>
+  {{- if .CanWrite}}
+  <form method="post" action="{{url (printf "/guild-raids/season/%d/opponent" .S.ID)}}" class="cluster">
+    {{template "c-csrf" $csrf}}
+    {{- if .S.GhostOnly}}
+    <input type="hidden" name="ghost" value="0">
+    <button type="submit" class="btn btn-blue">{{icon "users"}}{{tr "Set the guilds against each other"}}</button>
+    {{- else}}
+    <input type="hidden" name="ghost" value="1">
+    <button type="submit" class="btn btn-ghost">{{icon "swords"}}{{tr "Ghost only"}}</button>
+    {{- end}}
+  </form>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-matches">
+  <h2 id="title-matches">{{icon "calendar-days"}} {{tr "Matches"}}</h2>
+  <div class="table-wrap" role="region" aria-label="{{tr "Matches of season %d" .S.ID}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Match"}}</th><th scope="col">{{tr "Preparation"}}</th><th scope="col">{{tr "End of preparation"}}</th><th scope="col">{{tr "Battle"}}</th><th scope="col">{{tr "End of battle"}}</th><th scope="col">{{tr "End of consolidation"}}</th></tr></thead>
+      <tbody>
+      {{- range .Matches}}
+        <tr>
+          <th scope="row" data-label="{{tr "Match"}}">{{.Round}}-{{.Match}}</th>
+          <td data-label="{{tr "Preparation"}}">{{.PrepStart}}</td>
+          <td data-label="{{tr "End of preparation"}}">{{.PrepEnd}}</td>
+          <td data-label="{{tr "Battle"}}">{{.BattleStart}}</td>
+          <td data-label="{{tr "End of battle"}}">{{.BattleEnd}}</td>
+          <td data-label="{{tr "End of consolidation"}}">{{.End}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{{- if and .CanWrite (eq .S.Rooms 0)}}
+<section class="section stack-sm" aria-labelledby="title-removal">
+  <h2 id="title-removal">{{icon "trash-2"}} {{tr "Removal"}}</h2>
+  <p>{{tr "No room was opened: the season can be removed (password asked again)."}}</p>
+  <form method="post" action="{{url (printf "/guild-raids/season/%d/delete" .S.ID)}}">
+    {{template "c-csrf" $csrf}}
+    <button type="submit" class="btn btn-red">{{icon "trash-2"}}{{tr "Remove season %d" .S.ID}}</button>
+  </form>
+</section>
+{{- end}}
+{{end}}{{end}}

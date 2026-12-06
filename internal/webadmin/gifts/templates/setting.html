@@ -1,0 +1,64 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs .E.Title) "level" 1)}}
+</div>
+<p class="lead">{{tr .E.Lead}}</p>
+{{template "cd-tabs" .Tabs}}
+<section class="section stack-sm" aria-label="{{tr "File of the setting"}}">
+  {{- with .File}}{{template "cd-file" .}}{{end}}
+  <p class="cluster cluster-sm mb-0">
+    {{- if .E.Hot}}{{template "c-pill" (dict "kind" "ok" "text" (trs "hot-reloaded") "icon" "activity")}}{{else}}{{template "c-pill" (dict "kind" "pending" "text" (trs "read at startup") "icon" "power")}}{{end}}
+    {{- if not .Present}}<span class="subtle">{{tr "No file in the overlay: the form shows the values in force."}}</span>{{end}}
+  </p>
+  {{- if .Pending}}
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "This file is read at startup: the game still serves its previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  {{- end}}
+</section>
+
+<form method="post" action="{{url .E.Href}}" class="panel stack stack-lg" data-focus-first-error aria-label="{{tr .E.Title}}">
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{template "cd-errors" .Errors}}
+  {{- range .Groups}}
+  <section class="stack-sm" aria-labelledby="group-{{.ID}}">
+    <h2 id="group-{{.ID}}">{{icon .Icon}} {{.Title}}</h2>
+    {{- range .Help}}<p class="hint">{{.}}</p>{{end}}
+    {{- range $name, $value := .Hidden}}<input type="hidden" name="{{$name}}" value="{{$value}}">{{end}}
+    {{- if and .Fields .Fold}}
+    <details{{if .Open}} open{{end}}>
+      <summary>{{tr "%d values" (len .Fields)}}</summary>
+      <div class="grid-2">{{range .Fields}}{{template "cd-field" .}}{{end}}</div>
+    </details>
+    {{- else if .Fields}}
+    <div class="grid-2">{{range .Fields}}{{template "cd-field" .}}{{end}}</div>
+    {{- end}}
+    {{- range .Rows}}{{template "cd-row" .}}{{end}}
+    {{- if .More}}
+    <details>
+      <summary>{{tr "%d more row(s)" (len .More)}}</summary>
+      <div class="stack-sm">{{range .More}}{{template "cd-row" .}}{{end}}</div>
+    </details>
+    {{- end}}
+  </section>
+  {{- end}}
+  {{- if .CanWrite}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url .E.Href}}">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if and .CanWrite .Present}}
+<form method="post" action="{{url .E.Href}}" class="section" data-confirm="{{tr "The file leaves the overlay: %s. A version is kept: you can go back to it." .E.Default}}" data-confirm-title="{{tr "Reset to defaults"}}" data-confirm-ok="{{tr "Confirm"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <button type="submit" name="op" value="default" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Reset to the server's defaults"}}</button>
+</form>
+{{- end}}
+
+{{- with .Report}}{{template "cd-report" (dict "R" . "Hot" $v.E.Hot)}}{{end}}
+{{end}}{{end}}

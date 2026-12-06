@@ -1,0 +1,101 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "News") "level" 1)}}
+  {{- if .CanWrite}}<div class="page-head-actions"><a class="btn btn-gold" href="{{url "/news/new"}}">{{icon "plus"}}{{tr "New announcement"}}</a></div>{{end}}
+</div>
+<p class="lead">{{tr "The game's announcements"}} (<code>news/posts.json</code>){{tr ", reloaded live. The News page (title screen, INFO of the home screen, Menu) and the data: page of NoticeInfo (raid world, patched clients) show them in game order: priority, then most recent start; 30 at most. The NEW badge lights up when an announcement appears (publication or start), at each player's next login."}}</p>
+{{template "an-tabs" .Tabs}}
+{{- if not .Enabled}}
+<section class="section">{{template "c-empty" (dict "icon" "layers" "title" (trs "Overlay disabled") "text" (trs "BF_BALANCE_ROOT is empty: the server reads no announcement. Set BF_BALANCE_ROOT, then restart the server."))}}</section>
+{{- else}}
+<section class="section" aria-label="{{tr "News file"}}">{{template "an-files" (dict "Files" .Files "Pending" false)}}</section>
+{{- with .Problem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}} {{tr "The forms do not rewrite it:"}} <a href="{{url "/overlay/edit/news/posts.json"}}">{{tr "expert mode"}}</a>.</p></div>{{end}}
+{{- if .Over}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "More than 30 announcements are visible: the page only shows 30. Give an end to the oldest ones."}}</p></div>{{end}}
+{{- if .DataBig}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The data: page exceeds 2 MiB (%s): the WebView will refuse to open it. Shorten or end announcements." .DataSize}}</p></div>{{end}}
+
+<section class="section" aria-label="{{tr "At a glance"}}">
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "label" (trs "Visible now") "value" (len .Visible) "icon" "eye" "hint" (trs "in the game page"))}}
+    {{template "c-stat" (dict "label" (trs "Scheduled") "value" (len .Upcoming) "icon" "clock" "hint" (trs "will appear at their start"))}}
+    {{- if .Badge}}
+    {{template "c-stat" (dict "label" (trs "NEW badge sent") "value" .Badge "icon" "badge-check" "hint" (trs "id of NoticeInfo in Initialize and UserInfo"))}}
+    {{- else}}
+    {{template "c-stat" (dict "label" (trs "NEW badge sent") "value" (trs "none") "icon" "badge-check" "hint" (trs "nothing visible: id 0"))}}
+    {{- end}}
+    {{template "c-stat" (dict "label" (trs "data: page") "value" .DataSize "icon" "file-json" "hint" (trs "re-encoded at each login; 2 MiB at most"))}}
+  </div>
+  {{- if .Badge}}<p class="hint">{{tr "Last appearance:"}} {{dt lang .BadgeAt}}{{tr ". The badge rises when an announcement appears, not when it is edited."}}</p>{{end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-visible">
+  <h2 id="title-visible">{{tr "Visible now, in game order"}}</h2>
+  {{- if .Visible}}{{template "an-posts" (dict "Lines" .Visible "Rank" true "CanWrite" .CanWrite "CSRF" $csrf "Base" .Base "Caption" (trs "Announcements visible now, in the order of the game page"))}}
+  {{- else}}{{template "c-empty" (dict "icon" "megaphone" "title" (trs "No visible announcement") "text" (trs "The game page shows \"%s\" (or the text of the page); no NEW badge." "No news right now."))}}{{end}}
+</section>
+{{- if .Upcoming}}
+<section class="section stack-sm" aria-labelledby="title-upcoming">
+  <h2 id="title-upcoming">{{tr "Scheduled"}}</h2>
+  {{template "an-posts" (dict "Lines" .Upcoming "Rank" false "CanWrite" .CanWrite "CSRF" $csrf "Base" .Base "Caption" (trs "Scheduled announcements, by start"))}}
+</section>
+{{- end}}
+{{- if .Past}}
+<section class="section stack-sm" aria-labelledby="title-past">
+  <h2 id="title-past">{{tr "Ended or set aside"}}</h2>
+  {{template "an-posts" (dict "Lines" .Past "Rank" false "CanWrite" .CanWrite "CSRF" $csrf "Base" .Base "Caption" (trs "Announcements ended or set aside by the server"))}}
+</section>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-previews">
+  <h2 id="title-previews">{{tr "What the players see now"}}</h2>
+  <p class="hint">{{tr "At the size of the WebView (320 × 464), rendered by the server with the code of the served pages, without script."}}</p>
+  <div class="cluster">
+    {{- if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" "/news/preview/current/game" "title" (trs "Game page (News, INFO, Menu)"))}}{{end}}
+    {{template "c-phone" (dict "id" "preview-data" "src" "/news/preview/current/data" "title" (trs "data: page (raids, patched clients)"))}}
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-file">
+  <h2 id="title-file">{{tr "The file"}}</h2>
+  <p class="cluster">
+    <a class="btn btn-ghost" href="{{url "/news/export"}}">{{icon "download"}}{{tr "Export posts.json"}}</a>
+    <a class="btn btn-ghost" href="{{url "/import"}}">{{icon "upload"}}{{tr "Import"}}</a>
+    <a class="btn btn-ghost" href="{{url "/overlay/file/news/posts.json"}}">{{icon "history"}}{{tr "Versions and expert mode"}}</a>
+  </p>
+  <p class="hint">{{tr "The export of the domain is the file, in the forge format. The import (a posts.json alone or an envelope) goes through the dry-run validation and the preview of the overlay."}}</p>
+</section>
+{{- end}}
+{{end}}{{end}}
+
+{{define "an-posts"}}{{$csrf := .CSRF}}{{$base := .Base}}{{$cw := .CanWrite}}{{$rank := .Rank}}
+<div class="table-wrap" role="region" aria-label="{{.Caption}}" tabindex="0">
+  <table class="table table-stack">
+    <caption class="visually-hidden">{{.Caption}}</caption>
+    <thead><tr>{{if $rank}}<th scope="col">{{tr "Rank"}}</th>{{end}}<th scope="col">{{tr "Announcement"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Start"}}</th><th scope="col">{{tr "End"}}</th><th scope="col">{{tr "Priority"}}</th><th scope="col">{{tr "Appearance"}}</th><th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th></tr></thead>
+    <tbody>
+      {{- range .Lines}}
+      <tr>
+        {{- if $rank}}<td data-label="{{tr "Rank"}}" class="num">{{.Rank}}</td>{{end}}
+        <th scope="row" data-label="{{tr "Announcement"}}"><a href="{{url (print "/news/" .ID)}}">{{.Title}}</a> <span class="subtle mono">#{{.ID}}</span></th>
+        <td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" .StatusPill "text" (trs .StatusLabel) "icon" .StatusIcon)}}</td>
+        <td data-label="{{tr "Start"}}">{{if .StartAt}}{{dt lang .StartAt}}{{else}}<span class="mono">{{.Start}}</span>{{end}}</td>
+        <td data-label="{{tr "End"}}">{{if .EndAt}}{{dt lang .EndAt}}{{else}}<span class="subtle">{{tr "no end"}}</span>{{end}}</td>
+        <td data-label="{{tr "Priority"}}" class="num">{{.Priority}}</td>
+        <td data-label="{{tr "Appearance"}}">{{if .Appears}}{{dt lang .Appears}}{{else}}—{{end}}</td>
+        <td data-label="{{tr "Actions"}}">
+          <span class="cluster cluster-sm">
+          <a class="btn btn-ghost btn-sm" href="{{url (print "/news/" .ID)}}">{{icon "pencil"}}{{if $cw}}{{tr "Edit"}}{{else}}{{tr "See"}}{{end}}<span class="visually-hidden">{{tr " \"%s\"" .Title}}</span></a>
+          {{- if and $cw (eq .Status "visible")}}
+          <form method="post" action="{{url (print "/news/" .ID)}}/remove" data-confirm="{{tr "\"%s\" will leave the game page from the next request (its end becomes now). It stays in the file." .Title}}" data-confirm-title="{{tr "Withdraw the announcement"}}" data-confirm-ok="{{tr "Withdraw"}}">
+            {{template "c-csrf" $csrf}}<input type="hidden" name="base" value="{{$base}}">
+            <button type="submit" class="btn btn-ghost btn-sm">{{icon "minus"}}{{tr "Withdraw"}}<span class="visually-hidden">{{tr " \"%s\"" .Title}}</span></button>
+          </form>
+          {{- end}}
+          </span>
+        </td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

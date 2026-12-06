@@ -1,0 +1,267 @@
+package challenges
+
+// Operations: the metrics summary, read from the text that the server's registry really
+// writes (internal/metrics), and the game files requested and missing.
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"bfserver/internal/metrics"
+)
+
+// registryText returns what a registry writes on /metrics.
+func registryText(reg *metrics.Registry) string {
+	var b bytes.Buffer
+	reg.Write(&b)
+	return b.String()
+}
+
+// oddHandler is a handler name that the text format must escape.
+const oddHandler = `odd"name\with` + "\nline"
+
+// testRegistry returns MissionStart (20 requests, 2 errors, 18 at 2 ms, one at 40 ms, one
+// at 3 s), a handler whose name must be escaped (one request of one minute), 7 sessions, and
+// five HTTP requests on three routes including a 404.
+func testRegistry() *metrics.Registry {
+	reg := metrics.New()
+	reg.SetSessionsFunc(func() int { return 7 })
+	for i := 0; i < 18; i++ {
+		reg.ObserveHandler("MissionStart", 2*time.Millisecond, false)
+	}
+	reg.ObserveHandler("MissionStart", 40*time.Millisecond, true)
+	reg.ObserveHandler("MissionStart", 3*time.Second, true)
+	reg.ObserveHandler(oddHandler, time.Minute, false)
+	h := reg.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/content/") {
+			http.NotFound(w, r)
+		}
+	}), nil)
+	for _, p := range []string{"/gme/action", "/gme/action", "/gme/action", "/content/x.png", "/users/12345"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, p, nil))
+	}
+	return reg
+}
+
+func TestMetricsSummary(t *testing.T) {
+	v := summarize(parseMetrics([]byte(registryText(testRegistry()))))
+	if !v.Known || v.GameCalls != 21 || v.GameErrors != 2 || v.Sessions != 7 || v.HTTPCalls != 5 || v.HTTPErrors != 1 || v.InFlight != 0 {
+		t.Fatalf("totals: %+v", v)
+	}
+	if v.ErrorRate != "9.5%" || v.Goroutines <= 0 || v.StartedAt <= 0 || v.Memory == "" || v.Heap == "" {
+		t.Errorf("error share, run: %+v", v)
+	}
+	if len(v.Handlers) != 2 || len(v.MoreHandlers) != 0 {
+		t.Fatalf("handlers: %+v", v.Handlers)
+	}
+	// 95 % of 20 requests: the nineteenth, in the 50 ms bucket.
+	want := handlerStat{Name: "MissionStart", Calls: 20, Errors: 2, Rate: "10.0%", Mean: "153.8 ms", P95: "≤ 50 ms"}
+	if v.Handlers[0] != want {
+		t.Errorf("MissionStart: %+v, want %+v", v.Handlers[0], want)
+	}
+	// The escaped name comes back as is; one minute falls beyond the last bucket.
+	want = handlerStat{Name: oddHandler, Calls: 1, Rate: "0.0%", Mean: "60 s", P95: "more than 30 s"}
+	if v.Handlers[1] != want {
+		t.Errorf("escaped name: %+v, want %+v", v.Handlers[1], want)
+	}
+	if len(v.Routes) != 3 {
+		t.Fatalf("routes: %+v", v.Routes)
+	}
+	if r := v.Routes[0]; r.Route != "/gme/action" || r.Total != 3 || r.Errors != 0 || r.Codes != "200 × 3" || r.Mean == "—" || !strings.HasPrefix(r.P95, "≤ ") {
+		t.Errorf("most called route: %+v", r)
+	}
+	// On equal counts, by name; the numeric segment is reduced to {id} by the registry.
+	if r := v.Routes[1]; r.Route != "/content/x.png" || r.Total != 1 || r.Errors != 1 || r.Codes != "404 × 1" {
+		t.Errorf("route in 404: %+v", r)
+	}
+	if r := v.Routes[2]; r.Route != "/users/{id}" || r.Errors != 0 {
+		t.Errorf("route with an id: %+v", r)
+	}
+
+	// Beyond metricsTop, the next ones go into the collapsible section, the most called first.
+	reg := metrics.New()
+	for i := 0; i < metricsTop+2; i++ {
+		for n := 0; n <= i; n++ {
+			reg.ObserveHandler("H"+strconv.Itoa(i), time.Millisecond, false)
+		}
+	}
+	v = summarize(parseMetrics([]byte(registryText(reg))))
+	if len(v.Handlers) != metricsTop || len(v.MoreHandlers) != 2 || v.Handlers[0].Name != "H"+strconv.Itoa(metricsTop+1) ||
+		v.MoreHandlers[1].Name != "H0" || v.MoreHandlers[1].Calls != 1 {
+		t.Errorf("folding: %d at once, %d folded, %+v", len(v.Handlers), len(v.MoreHandlers), v.MoreHandlers)
+	}
+	if v.Routes != nil || v.HTTPCalls != 0 || v.ErrorRate != "0.0%" {
+		t.Errorf("without HTTP request: %+v", v)
+	}
+}
+
+func TestParseMetricsLines(t *testing.T) {
+	text := "# HELP x A help.\n# TYPE x gauge\n" +
+		"go_goroutines 12\n" +
+		"bf_game_requests_total{handler=\"A\",result=\"ok\"} 3\n" +
+		"bf_game_requests_total{handler=\"a\\\\b\\\"c\\nd\",result=\"error\"} 1e+00\n" +
+		"no_value\n" + "unreadable_value{x=\"y\"} abc\n" + "open_brace{x=\"y\n" + "{} 4\n" + "\n" +
+		"bf_http_requests_in_flight +Inf\n"
+	got := parseMetrics([]byte(text))
+	if len(got) != 5 {
+		t.Fatalf("%d series read: %+v", len(got), got)
+	}
+	if got[0].name != "go_goroutines" || got[0].value != 12 || len(got[0].labels) != 0 {
+		t.Errorf("series without label: %+v", got[0])
+	}
+	if got[1].labels["handler"] != "A" || got[1].labels["result"] != "ok" || got[1].value != 3 {
+		t.Errorf("series with labels: %+v", got[1])
+	}
+	if got[2].labels["handler"] != "a\\b\"c\nd" || got[2].labels["result"] != "error" || got[2].value != 1 {
+		t.Errorf("escaped label: %+v", got[2])
+	}
+	if got[3].name != "" || got[3].value != 4 {
+		t.Errorf("series without name: %+v", got[3])
+	}
+	// Nothing, or a text without series: metrics unknown, no panic.
+	for _, empty := range []string{"", "# nothing\n", "\n\n"} {
+		if v := summarize(parseMetrics([]byte(empty))); v.Known || v.Handlers != nil || v.ErrorRate != "—" || v.GameMean != "—" {
+			t.Errorf("%q: %+v", empty, v)
+		}
+	}
+	// Formats.
+	for v, want := range map[float64]string{0: "—", 0.0000004: "less than 1 µs", 0.000002: "2 µs", 0.0004: "400 µs", 0.005: "5 ms", 0.0125: "12.5 ms", 1: "1 s", 2.5: "2.5 s", 30: "30 s"} {
+		if got := seconds(v); got != want {
+			t.Errorf("seconds(%v) = %q, want %q", v, got, want)
+		}
+	}
+	if got := megabytes(3 << 19); got != "1.5 MiB" {
+		t.Errorf("megabytes: %q", got)
+	}
+	var h *histo
+	if _, _, ok := h.quantile(0.95); ok || h.mean() != 0 {
+		t.Error("missing histogram: no percentile")
+	}
+}
+
+func TestMissServed(t *testing.T) {
+	for p, want := range map[string]string{
+		"/content/unit/img/unit_ills_thum_10011.png": "replacement image",
+		"/content/banner/EVENT.PNG":                  "replacement image",
+		"/content/a/b.jpg":                           "replacement image",
+		"/content/a/b.jpeg":                          "replacement image",
+		"/content/.DS_Store":                         "empty response",
+		"/content/a/Thumbs.db":                       "empty response",
+		"/mst/Ver3_F_UNIT_MST.dat":                   "404",
+		"/content/sound/bgm.mp3":                     "404",
+		"/content/no-extension":                      "404",
+	} {
+		if got := missServed(p); got != want {
+			t.Errorf("missServed(%q) = %q, want %q", p, got, want)
+		}
+	}
+	// Without a record: unknown.
+	if rows, known := (&module{}).missRows(); known || rows != nil {
+		t.Errorf("without a snapshot: %v, %v", rows, known)
+	}
+}
+
+func TestOpsPages(t *testing.T) {
+	e := newEnv(t)
+
+	// Without a session: the login.
+	for _, p := range []string{"/operations", "/operations/missing-files", "/operations/missing-files.txt"} {
+		if r := e.browser().get(p); r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/login") {
+			t.Errorf("%s without a session: %d to %q", p, r.code, r.loc)
+		}
+	}
+
+	// The reader reads everything: nothing is written here.
+	v := e.viewer()
+	r := v.get("/operations")
+	checkPage(t, "unknown metrics", r, 200, "Server metrics", "Metrics unavailable", `href="/operations/missing-files"`,
+		`<a href="/operations" aria-current="page">`, "Operations")
+	r = v.get("/operations/missing-files")
+	checkPage(t, "no gap", r, 200, "Missing files", "No missing file", "dlc_404.log", "Filling a gap",
+		`<a href="/operations/missing-files" aria-current="page">`)
+	absent(t, "no gap", r, "Filter by path", "Download the whole list")
+
+	// The metrics: the registry's text, summarised.
+	e.setMetrics(registryText(testRegistry()))
+	r = v.get("/operations")
+	checkPage(t, "metrics", r, 200, "Game requests by handler", "MissionStart", "153.8 ms", "≤ 50 ms", "10.0%", "9.5% of the requests",
+		"more than 30 s", "Active sessions", `<span class="stat-value">7</span>`, "HTTP requests by route", "/gme/action", "200 × 3", "404 × 1",
+		"/users/{id}", "1 in 4xx or 5xx · 0 in progress", "goroutine(s)", "MiB")
+	absent(t, "metrics", r, "Metrics unavailable", "See the", oddHandler)
+	// The name to escape comes out escaped, without breaking the page.
+	if !strings.Contains(r.body, "odd&#34;name\\with") {
+		t.Error("the handler name is not escaped as expected")
+	}
+	before(t, "handlers", r.body, ">MissionStart<", "odd&#34;name")
+
+	// The missing files: the most requested first, what the client received.
+	e.setMisses(map[string]int{
+		"/content/unit/img/unit_ills_thum_10011.png": 12,
+		"/mst/Ver3_F_UNIT_MST.dat":                   40,
+		"/content/.DS_Store":                         3,
+		"/content/<script>alert(1)</script>.jpg":     1,
+		"/content/next\nline\there.dat":              2,
+	})
+	r = v.get("/operations/missing-files")
+	checkPage(t, "gaps", r, 200, "/mst/Ver3_F_UNIT_MST.dat", "unit_ills_thum_10011.png", "replacement image", "empty response",
+		"Filter by path", `href="/operations/missing-files.txt"`, "&lt;script&gt;alert(1)&lt;/script&gt;.jpg",
+		`<span class="stat-value">5</span>`, `<span class="stat-value">58</span>`, `<span class="stat-value">2</span>`)
+	absent(t, "gaps", r, "<script>alert(1)", "No missing file", "Page 1 of")
+	before(t, "order of the gaps", r.body, "Ver3_F_UNIT_MST.dat", "unit_ills_thum_10011.png")
+	before(t, "order of the gaps", r.body, "unit_ills_thum_10011.png", "/content/.DS_Store")
+	if n := strings.Count(r.body, `<td data-label="Requests" class="num">`); n != 5 {
+		t.Errorf("%d row(s), want 5", n)
+	}
+
+	// The filter: case-insensitive, on the path.
+	r = v.get("/operations/missing-files?filter=UNIT")
+	checkPage(t, "filter", r, 200, "2 file(s) out of 5", "Ver3_F_UNIT_MST.dat", "unit_ills_thum_10011.png", `value="UNIT"`, "All the files")
+	absent(t, "filter", r, ".DS_Store</th>")
+	r = v.get("/operations/missing-files?filter=introuvable")
+	checkPage(t, "filter without result", r, 200, "No file matches", "All the files")
+
+	// The list as text: one line per file, by path, tabs and line breaks neutralised.
+	res, err := v.c.Get(e.srv.URL + "/operations/missing-files.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	wantText := "3\t/content/.DS_Store\n" + "1\t/content/<script>alert(1)</script>.jpg\n" + "2\t/content/next line here.dat\n" +
+		"12\t/content/unit/img/unit_ills_thum_10011.png\n" + "40\t/mst/Ver3_F_UNIT_MST.dat\n"
+	if res.StatusCode != 200 || string(body) != wantText {
+		t.Errorf("text list: %d\n%q\nwant\n%q", res.StatusCode, body, wantText)
+	}
+	if ct, cd := res.Header.Get("Content-Type"), res.Header.Get("Content-Disposition"); ct != "text/plain; charset=utf-8" ||
+		cd != `attachment; filename="missing-files.txt"` {
+		t.Errorf("headers of the list: %q, %q", ct, cd)
+	}
+
+	// The pages: 30 files per page, the filter kept in the links.
+	many := map[string]int{"/content/other.dat": 1}
+	for i := 0; i < 120; i++ {
+		many["/content/img/f"+strconv.Itoa(1000+i)+".png"] = 200 - i
+	}
+	e.setMisses(many)
+	r = v.get("/operations/missing-files")
+	checkPage(t, "page 1", r, 200, "Page 1 of 5 · 121 result(s)", "f1000.png", "f1029.png", `href="/operations/missing-files?page=2"`)
+	absent(t, "page 1", r, "f1030.png")
+	if n := strings.Count(r.body, `<td data-label="Requests" class="num">`); n != missesPerPage {
+		t.Errorf("page 1: %d row(s)", n)
+	}
+	r = v.get("/operations/missing-files?filter=png&page=4")
+	checkPage(t, "filtered page 4", r, 200, "Page 4 of 4 · 120 result(s)", "f1090.png", "f1119.png",
+		`href="/operations/missing-files?filter=png&amp;page=3"`, "120 file(s) out of 121")
+	absent(t, "filtered page 4", r, "other.dat</th>", "f1089.png")
+	// A page out of bounds: the last one.
+	checkPage(t, "page out of bounds", v.get("/operations/missing-files?page=99"), 200, "Page 5 of 5", "other.dat")
+
+	// The menu carries the section, and the challenges pages do not change.
+	checkPage(t, "menu", v.get("/challenges"), 200, `href="/operations"`, "Operations")
+}

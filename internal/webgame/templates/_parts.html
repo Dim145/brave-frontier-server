@@ -1,0 +1,25 @@
+{{/* Morceaux communs aux pages du jeu : Close (absent d'une page du navigateur ou d'une fenêtre aux boutons natifs), pied de page, Friend ID, texte, récompense. */}}
+{{define "game-close"}}{{if not .Data.NoClose}}{{template "game-close-button" .}}{{end}}{{end}}
+
+{{define "game-foot"}}{{with .Data}}
+<footer class="game-foot">
+  {{- if .FriendFoot}}
+  <p class="game-foot-id">{{template "game-strong" (parts .Lang "game.foot.friend_id" .FriendID)}}</p>
+  {{- end}}
+  {{- with .Site.Name}}<p class="game-foot-name">{{.}}</p>{{end}}
+  {{- with .Site.Disclaimer}}<p>{{.}}</p>{{end}}
+  {{- with .Site.SourceURL}}<p><a href="{{.}}">{{t $.Lang "game.foot.source"}}</a></p>{{end}}
+</footer>
+{{end}}{{end}}
+
+{{/* Le Friend ID reçu, en évidence. Argument : les données de la page. */}}
+{{define "game-friend-id"}}{{if .FriendID}}<p class="friend-id"><span>{{t .Lang "game.friend_id"}}</span><strong>{{.FriendID}}</strong></p>{{end}}{{end}}
+
+{{/* Le texte modifiable de la page (Markdown restreint). Argument : les données de la page. */}}
+{{define "game-text"}}{{with .Text.Body}}<div class="prose">{{md .}}</div>{{end}}{{end}}
+
+{{/* Un texte du catalogue, ses valeurs en gras. Argument : parts <langue> <clé> <valeurs…>. */}}
+{{define "game-strong"}}{{range .}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{/* Des récompenses, une par ligne. Argument : []rewardView. */}}
+{{define "game-rewards"}}<ul class="rewards">{{range .}}<li>{{.Name}}{{with .Stars}} {{stars .}}{{end}}{{with .Qty}} <span class="qty">{{.}}</span>{{end}}</li>{{end}}</ul>{{end}}

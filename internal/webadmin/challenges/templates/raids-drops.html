@@ -1,0 +1,54 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}{{$action := print $href "/drops/" .Boss.ID}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Drops of %s" .Boss.Name) "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url $href}}#title-boss">{{icon "chevron-left"}}{{.Mission.Name}}</a>
+  </div>
+</div>
+<p class="lead">{{tr "What each destroyed part of boss %s pays" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>){{tr ": a won run gives it to each member who collects it, in their Presents box. The guaranteed drop always drops; each random drop drops when a draw from 1 to 10 000 does not exceed its rate, independently of the others. The same item from several parts makes one line, 99 at most. These drops apply to all the quests of this boss."}}</p>
+{{template "df-tabs" .Tabs}}
+{{template "df-raid-files" .}}
+<p class="hint">{{if .Served}}{{tr "Served since the last startup: the file's drops."}}{{else}}{{tr "Served since the last startup: no drop."}}{{end}}{{if not .InFile}} {{tr "The file has no drop for this boss yet."}}{{end}}</p>
+{{- if not .CanWrite}}
+<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{if .Enabled}}{{tr "Read-only: your role does not edit the content."}}{{else}}{{tr "Read-only: the overlay is disabled."}}{{end}}</p></div>
+{{- end}}
+
+<form id="drops" class="panel form stack" method="post" action="{{url $action}}" data-focus-first-error aria-labelledby="title-drops">
+  <div class="panel-header"><h2 id="title-drops">{{icon "gift"}} {{tr "Drops by part"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{- if .CanWrite}}
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Validate as a dry run"}}</button>
+  {{- end}}
+  {{template "df-raid-errors" .Errors}}
+  <p class="hint mb-0">{{tr "An empty line is ignored; a part without a line pays nothing. The client must know each item (fix E41)."}}</p>
+  {{- range .Parts}}
+  <fieldset class="stack-sm" id="{{.Prefix}}">
+    <legend>{{.Legend}}</legend>
+    {{template "df-raid-drops" (dict "lines" .Guaranteed "random" false "errs" $v.Errors "legend" (trs "Guaranteed") "name" (print .Prefix "-lines-g"))}}
+    {{template "df-raid-drops" (dict "lines" .Random "random" true "errs" $v.Errors "legend" (trs "Random (rate out of 10 000)") "name" (print .Prefix "-lines-r"))}}
+  </fieldset>
+  {{- else}}
+  <p class="subtle mb-0" id="p1-g1-item">{{tr "This boss has no part in RaidBossPartsMst: no drop would be paid."}}</p>
+  {{- end}}
+  {{- if and .CanWrite .Parts}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <button type="submit" name="op" value="lines" class="btn btn-ghost">{{icon "plus"}}{{tr "More lines"}}</button>
+    <a class="btn btn-ghost" href="{{url $href}}#title-boss">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+{{- if and .CanWrite .InFile}}
+<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove all the drops of %s from server/raids.json? At the next startup, its parts will pay nothing any more." .Boss.Name}}" data-confirm-title="{{tr "Remove the drops"}}" data-confirm-ok="{{tr "Remove"}}" aria-label="{{tr "Remove the boss's drops"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="op" value="remove">
+  <button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Remove all the drops"}}</button>
+  <span class="hint">{{tr "A version of the file is kept."}}</span>
+</form>
+{{- end}}
+{{- with .Report}}{{template "df-report" .}}{{end}}
+{{end}}{{end}}

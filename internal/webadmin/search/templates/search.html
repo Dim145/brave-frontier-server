@@ -1,0 +1,87 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Search") "level" 1)}}
+</div>
+<p class="lead">{{tr "Units, items, missions, gates, tokens, tickets, keys, medals, arms and skills of the game, and the players of the database. By name or by ID; players also by Friend ID, username or gumi ID. Case and accents do not matter."}} <span class="kbd-hint">{{tr "Anywhere in the admin:"}} <kbd>Ctrl</kbd> <kbd>K</kbd> {{tr "or"}} <kbd>/</kbd>.</span></p>
+
+<form class="panel panel-tight search-form" method="get" action="{{url "/search"}}" role="search" aria-labelledby="title-search" data-live-search="#results">
+  <div class="panel-header"><h2 id="title-search">{{icon "search"}} {{tr "Search##action"}}</h2></div>
+  <div class="search-fields">
+    <div class="field search-q">
+      <label for="q">{{tr "Name, ID, Friend ID…"}}</label>
+      <input class="input" type="search" id="q" name="q" value="{{.Q}}" maxlength="64" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-describedby="q-help"{{if not .Q}} autofocus{{end}}>
+    </div>
+    <div class="field search-kind">
+      <label for="in">{{tr "In"}}</label>
+      <select class="select" id="in" name="in">
+        <option value="">{{tr "everything"}}</option>
+        {{- range .Kinds}}
+        <option value="{{.Key}}"{{if eq .Key $.Data.Kind.Key}} selected{{end}}>{{lower (trs .Label)}}</option>
+        {{- end}}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search##action"}}</button>
+  </div>
+  <p class="hint" id="q-help">{{tr "Several words: each must be in the name. A number also searches the ID. The results follow your typing."}}</p>
+  <p class="visually-hidden" role="status" data-live-status></p>
+  <nav class="kind-chips" aria-label="{{tr "Search in one kind"}}">
+    <a class="kind-chip" href="{{url "/search"}}{{with .Q}}?q={{.}}{{end}}" data-kind=""{{if eq .Kind.Key ""}} aria-current="page"{{end}}>{{icon "search"}}{{tr "Everything"}}</a>
+    {{- range .Kinds}}
+    <a class="kind-chip" href="{{url (print "/search/" .Key)}}{{with $.Data.Q}}?q={{.}}{{end}}" data-kind="{{.Key}}"{{if eq .Key $.Data.Kind.Key}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a>
+    {{- end}}
+  </nav>
+</form>
+
+<div id="results" class="stack">
+{{- if not .Asked}}
+<section class="section" aria-labelledby="title-catalogue">
+  <h2 id="title-catalogue">{{icon "book-open"}} {{tr "The catalog"}}</h2>
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "icon" "swords" "label" (trs "Units") "value" (num lang .Counts.Units) "hint" (trs "unit_mst, balance overlay included"))}}
+    {{template "c-stat" (dict "icon" "gem" "label" (trs "Items") "value" (num lang .Counts.Items) "hint" "item_mst")}}
+    {{template "c-stat" (dict "icon" "map-pin" "label" (trs "Missions") "value" (num lang .Counts.Missions) "hint" (trs "%d dungeons, %d areas" .Counts.Dungeons .Counts.Areas))}}
+    {{template "c-stat" (dict "icon" "sparkles" "label" (trs "Gates") "value" (num lang .Counts.Gates) "hint" (trs "gacha.json, %d tiles on the rail" .Counts.Tiles))}}
+    {{- range .Refs}}
+    {{template "c-stat" (dict "icon" .Kind.Icon "label" (trs .Kind.Label) "value" (num lang .N) "hint" (trs "reference table"))}}
+    {{- end}}
+  </div>
+  <p class="hint">{{tr "Built from the data loaded at startup"}}{{if .Built}} ({{dt lang .Built}}){{end}}{{tr ": an overlay file read at startup only enters it after a restart."}}</p>
+</section>
+{{- else}}
+<p class="visually-hidden" role="status">{{tr "%d result(s) for \"%s\"." .Total .Q}}</p>
+{{- range $g := .Groups}}
+<section class="section search-group" aria-labelledby="title-{{$g.Kind.Key}}">
+  <div class="cluster cluster-between">
+    <h2 id="title-{{$g.Kind.Key}}" class="mb-0">{{icon $g.Kind.Icon}} {{tr $g.Kind.Label}} <span class="subtle">· {{len $g.Items}}{{if $g.More}}+{{end}}</span></h2>
+    {{- if and $g.More (eq $.Data.Kind.Key "")}}<a class="btn btn-ghost btn-sm" href="{{url (print "/search/" $g.Kind.Key)}}?q={{$.Data.Q}}">{{icon "chevron-right"}}{{tr "All results"}}</a>{{end}}
+  </div>
+  {{- if $g.Error}}
+  <div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{$g.Error}}</p></div>
+  {{- else if $g.Items}}
+  <div class="table-wrap" role="region" aria-labelledby="title-{{$g.Kind.Key}}" tabindex="0">
+    <table class="table table-stack search-table">
+      <thead><tr><th scope="col"><span class="visually-hidden">{{tr "Thumbnail"}}</span></th><th scope="col">{{tr "Name"}}</th><th scope="col">{{tr "Details"}}</th><th scope="col">{{tr "ID"}}</th></tr></thead>
+      <tbody>
+        {{- range $i, $it := $g.Items}}
+        <tr>
+          <td class="search-thumb">{{if $it.Thumb}}<span class="card-thumb thumb-sm"><img src="{{url $it.Thumb}}" alt="" width="44" height="44" loading="lazy" decoding="async"></span>{{else}}<span class="card-thumb thumb-sm" aria-hidden="true">{{icon $g.Kind.Icon}}</span>{{end}}</td>
+          <td>{{if $it.Href}}<a href="{{url $it.Href}}"><strong>{{$it.Label}}</strong></a>{{else}}<strong>{{$it.Label}}</strong>{{end}}{{if eq $g.Kind.Key "units"}}{{if eq $it.Rarity 8}}<br>{{template "c-pill" (dict "kind" "gold" "text" "Omni" "icon" "crown")}}{{else if $it.Rarity}}<br>{{stars $it.Rarity}}{{end}}{{end}}{{with $it.Element}} {{element lang .}}{{end}}</td>
+          <td data-label="{{tr "Details"}}"><span class="muted">{{$it.Info}}</span>{{if $it.Tags}}<br><span class="cluster cluster-sm">{{range $it.Tags}}{{template "c-pill" (dict "kind" .Kind "text" .Text "icon" .Icon)}}{{end}}</span>{{end}}</td>
+          <td data-label="{{tr "ID"}}" class="nowrap"><span class="mono" id="id-{{$g.Kind.Key}}-{{$i}}">{{$it.ID}}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="#id-{{$g.Kind.Key}}-{{$i}}" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the ID of %s" $it.Label}}</span></button></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if $g.More}}<p class="hint">{{tr "More results exist: refine the search."}}</p>{{end}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" $g.Kind.Icon "title" (trs "No results") "text" (trs "No %s matches \"%s\"." (trs $g.Kind.One) $.Data.Q))}}
+  {{- end}}
+</section>
+{{- else}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No results") "text" (trs "Nothing matches \"%s\". Try another word, or an ID." .Q))}}
+{{- end}}
+{{- end}}
+</div>
+{{end}}{{end}}

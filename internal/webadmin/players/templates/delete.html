@@ -1,0 +1,68 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$p := .P}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Delete a player") "level" 1)}}</div>
+<div class="alert alert-err" role="note">{{icon "shield-alert"}}<div class="stack-sm">
+  <p class="mb-0"><strong>{{if $p.Username}}{{$p.Username}}{{else}}{{$p.ID}}{{end}}</strong> (<span class="mono">{{$p.ID}}</span>{{if $p.FriendID}}, Friend ID <span class="mono">{{$p.FriendID}}</span>{{end}}){{tr ": all their game data is deleted, with no way back. Only an export keeps a trace of its content."}}</p>
+  {{- if $p.Activity.Online}}<p class="mb-0">{{range trParts "The player is %s: their session will be closed and the game will restart for them." (trs "online")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}
+</div></div>
+
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-export">
+    <div class="panel-header"><h2 id="title-export">{{icon "download"}} 1. {{tr "Export"}}</h2></div>
+    {{- if .ExportOK}}
+    <p class="mb-0">{{template "c-pill" (dict "kind" "ok" "text" (trs "export done") "icon" "circle-check")}} {{dt lang .LastExport}}{{tr ": deletion is possible for %d minutes after the export." .Freshness}}</p>
+    {{- else}}
+    <p class="mb-0">{{template "c-pill" (dict "kind" "warn" "text" (trs "no recent export") "icon" "triangle-alert")}} {{tr "Deletion requires an export less than %d minutes old" .Freshness}}{{if .LastExport}} {{tr "(the last one dates from"}} {{dt lang .LastExport}}){{end}}.</p>
+    {{- end}}
+    {{- if .CanExport}}
+    <form method="post" action="{{url (print "/players/" $p.ID)}}/export">
+      {{template "c-csrf" $csrf}}
+      <button type="submit" class="btn btn-gold">{{icon "download"}}{{tr "Export (bf-player/1)"}}</button>
+    </form>
+    <p class="hint mb-0">{{tr "Reload this page after the download."}}</p>
+    {{- end}}
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-lines">
+    <div class="panel-header"><h2 id="title-lines">{{icon "layers"}} {{tr "What the deletion affects"}}</h2></div>
+    <p class="hint mb-0">{{tr "First leaving the guild (a Guild Master hands over, or disbands the guild if alone), then a transaction: open raid rooms left, helper chosen by others reset, rows deleted, session closed."}}</p>
+    {{- if .Counts}}
+    <div class="table-wrap" role="region" aria-labelledby="title-lines" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Table"}}</th><th scope="col" class="num">{{tr "Rows"}}</th><th scope="col">{{tr "Fate"}}</th></tr></thead>
+        <tbody>
+          {{- range .Counts}}
+          <tr><th scope="row" data-label="{{tr "Table"}}" class="mono">{{.Name}}</th><td data-label="{{tr "Rows"}}" class="num">{{num lang .Rows}}</td>
+            <td data-label="{{tr "Fate"}}">{{if eq .Name "gumi_live_users"}}{{tr "according to the choice below"}}{{else if .Mixed}}{{template "c-pill" (dict "kind" "warn" "text" (trs "partly") "icon" "triangle-alert")}} <span class="subtle">{{tr "kept: %s" .Kept}}</span>{{else if not .Kept.IsZero}}{{template "c-pill" (dict "kind" "info" "text" (trs "kept") "icon" "lock")}} <span class="subtle">{{tr .Kept}}</span>{{else}}{{template "c-pill" (dict "kind" "err" "text" (trs "deleted") "icon" "trash-2")}}{{end}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- end}}
+  </section>
+</div>
+
+<form class="panel form stack-sm" method="post" action="{{url (print "/players/" $p.ID)}}/delete" data-confirm="{{if $p.Username}}{{tr "Permanently delete %s and all their data?" $p.Username}}{{else}}{{tr "Permanently delete %s and all their data?" $p.ID}}{{end}}" data-confirm-title="{{tr "Delete the player"}}" data-confirm-ok="{{tr "Delete"}}">
+  <div class="panel-header"><h2 id="title-delete">{{icon "trash-2"}} 2. {{tr "Delete"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <fieldset><legend>{{tr "The player's device"}}</legend>
+    <div class="stack stack-sm">
+      <label class="choice-card"><input type="radio" name="device" value="keep" checked><span><strong>{{tr "Keep the device row"}}</strong><span>{{tr "Its session is closed; at the next launch, the device makes a new player."}}</span></span></label>
+      <label class="choice-card"><input type="radio" name="device" value="delete"><span><strong>{{tr "Delete the device too"}}</strong><span>{{tr "The gumi_live_users row goes with the player."}}</span></span></label>
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="confirm">{{tr "Player ID, to confirm"}} <span class="req" aria-hidden="true">*</span></label>
+    <input class="input mono" id="confirm" name="confirm" required autocomplete="off" spellcheck="false" aria-describedby="confirm-help">
+    <p class="hint" id="confirm-help">{{range trParts "Type %s." $p.ID}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  </div>
+  <div class="field">
+    <label for="reason-deletion">{{tr "Reason##form"}} <span class="subtle">{{tr "(optional)"}}</span></label>
+    <input class="input" id="reason-deletion" name="reason" maxlength="200" autocomplete="off" aria-describedby="reason-deletion-help">
+    <p class="hint" id="reason-deletion-help">{{tr "Written to the audit log with the deletion. Your password may be asked again."}}</p>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-red"{{if not .ExportOK}} disabled{{end}}>{{icon "trash-2"}}{{tr "Delete permanently"}}</button>
+    <a class="btn btn-ghost" href="{{url (print "/players/" $p.ID)}}/account">{{tr "Cancel"}}</a>
+  </div>
+</form>
+{{end}}{{end}}

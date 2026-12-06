@@ -1,0 +1,13 @@
+{{/* Pieces shared by the pages of the admin. */}}
+
+{{/* Result of an audit entry. Argument: ok, refused, error. */}}
+{{define "audit-result"}}{{if eq . "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "succeeded") "icon" "check")}}{{else if eq . "refused"}}{{template "c-pill" (dict "kind" "refused" "text" (trs "rejected") "icon" "ban")}}{{else}}{{template "c-pill" (dict "kind" "err" "text" (trs "error") "icon" "circle-x")}}{{end}}{{end}}
+
+{{/* Role of an account. Argument: *adminauth.Account. */}}
+{{define "account-role"}}{{if eq (printf "%s" .Role) "owner"}}{{template "c-pill" (dict "kind" "owner" "text" (trs .Role.Label) "icon" "crown")}}{{else if eq (printf "%s" .Role) "editor"}}{{template "c-pill" (dict "kind" "info" "text" (trs .Role.Label) "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Role.Label) "icon" "eye")}}{{end}}{{end}}
+
+{{/* State of an account. dict "a" (*adminauth.Account) "locked" (bool). */}}
+{{define "account-state"}}{{if .a.Disabled}}{{template "c-pill" (dict "kind" "off" "text" (trs "disabled") "icon" "ban")}}{{else if .locked}}{{template "c-pill" (dict "kind" "locked" "text" (trs "locked") "icon" "lock")}}{{else if .a.MustChange}}{{template "c-pill" (dict "kind" "warn" "text" (trs "password to change") "icon" "key-round")}}{{else}}{{template "c-pill" (dict "kind" "active" "text" (trs "active") "icon" "circle-check")}}{{end}}{{end}}
+
+{{/* Page head: plate and actions. dict "title" "actions" (HTML already rendered, optional). */}}
+{{define "page-head"}}<div class="page-head">{{template "c-plate" (dict "text" .title "level" 1)}}</div>{{end}}

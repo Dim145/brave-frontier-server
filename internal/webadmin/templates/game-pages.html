@@ -1,0 +1,14 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "In-game pages") "level" 1)}}</div>
+<p class="lead">{{tr "The pages opened by the game's WebView, served by the server under"}} <code>/bf/web/…</code> (<code>BF_WEB_GAME_PAGES</code>). {{tr "Preview at the size of the WebView (320 × 464), rendered by the admin with the same templates, without script."}} {{tr "Their texts are edited in"}} <a href="{{url "/pages"}}">{{tr "Page texts"}}</a>.</p>
+{{- if .Pages}}
+<div class="cluster">
+  {{- range $i, $p := .Pages}}
+  {{template "c-phone" (dict "id" (printf "preview-%d" $i) "src" (printf "/preview/game/%s" (index $p 0)) "title" (index $p 1))}}
+  {{- end}}
+</div>
+{{- else}}
+{{template "c-empty" (dict "icon" "smartphone" "title" (trs "No preview") "text" (trs "The in-game pages are not plugged into this server."))}}
+{{- end}}
+{{end}}{{end}}

@@ -1,0 +1,99 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Login calendar") "level" 1)}}
+  <div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=login">{{icon "download"}}{{tr "Export the domain"}}</a></div>
+</div>
+<p class="lead">{{range trParts "login_campaign.json · each distinct game day on which a player logs in (switch at midnight, server time) lights the next cell and pays its prizes into the Presents box, at each player's pace. The calendar stops at the last cell. The days are %s and each prize must exist in the game." (trs "continuous from 1 to n")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "ev-tabs" .Tabs}}
+<section class="section stack-sm" aria-labelledby="title-service">
+  <h2 id="title-service">{{icon "calendar-check"}} {{tr "In service"}}</h2>
+  <dl class="kv">
+    <dt>{{tr "Days served"}}</dt><dd>{{.InService}}</dd>
+    <dt>{{tr "Displayed window"}}</dt><dd>{{with .Window}}{{tr "from %s to %s" (dt lang .Starts) (dt lang .Ends)}} <span class="subtle">{{tr "(\"CAMPAIGN ENDS IN\", computed at startup)"}}</span>{{else}}<span class="subtle">{{tr "none##window"}}</span>{{end}}</dd>
+  </dl>
+  {{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}
+  <p class="hint">{{if .FromOverlay}}{{tr "The calendar of the overlay."}}{{else}}{{tr "The calendar of the image: writing it creates its override in the overlay."}}{{end}}{{with .Problem}} {{tr "%s: the image is shown." .}}{{end}} {{tr "The daily wheel (daily_login.json) accepts no override."}}</p>
+</section>
+
+<form method="post" action="{{url "/login-calendar"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Login calendar"}}">
+  {{template "ev-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="days" value="{{len .Days}}">
+  {{- if .Unfold}}<input type="hidden" name="expand" value="1">{{end}}
+  {{template "ev-errors" .Errors}}
+  <div class="cluster cluster-between">
+    <h2 class="mb-0">{{icon "list-ordered"}} {{tr "Days (%d)" (len .Days)}}</h2>
+    <div class="cluster cluster-sm">
+      {{- if .Dirty}}<p class="mb-0">{{template "c-pill" (dict "kind" "draft" "text" (trs "unwritten draft") "icon" "pencil")}}</p>{{end}}
+      {{- /* A button of the form for who writes: the draft follows; a link for who reads. */}}
+      {{- if .Unfold}}{{if $ro}}<a class="btn btn-ghost btn-sm" href="{{url "/login-calendar"}}">{{icon "chevron-right"}}{{tr "Fold the weeks"}}</a>{{else}}<button class="btn btn-ghost btn-sm" type="submit" name="op" value="collapse">{{icon "chevron-right"}}{{tr "Fold the weeks"}}</button>{{end}}
+      {{- else if .Folded}}{{if $ro}}<a class="btn btn-ghost btn-sm" href="{{url "/login-calendar"}}?expand=1">{{icon "chevron-down"}}{{tr "Unfold all the weeks"}}</a>{{else}}<button class="btn btn-ghost btn-sm" type="submit" name="op" value="expand">{{icon "chevron-down"}}{{tr "Unfold all the weeks"}}</button>{{end}}{{end}}
+    </div>
+  </div>
+  {{- range .Weeks}}
+  <details id="week-{{.From}}"{{if .Open}} open{{end}}>
+  <summary>{{if eq .From .To}}{{tr "Day %d" .From}}{{else}}{{tr "Days %d to %d" .From .To}}{{end}} <span class="subtle">{{tr "(%d prize(s))" .Prizes}}</span></summary>
+  <div class="stack">
+  {{- range .Days}}{{$day := .Day}}
+  <fieldset class="stack-sm">
+    <legend id="day-{{$day}}" tabindex="-1">{{tr "Day %d" $day}}</legend>
+    {{- range .Prizes}}{{$i := .Index}}
+    <div class="cluster" role="group" aria-label="{{tr "Prize %d of day %d" $i $day}}">
+      <input type="hidden" name="pd" value="{{$day}}">
+      <div class="field">
+        <label for="pk-{{$i}}">{{tr "Kind"}}</label>
+        <select class="select" id="pk-{{$i}}" name="pk"{{if $v.Errors.For (print "pk-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>{{$kind := .Kind}}
+          {{- range (list "gem" "zel" "karma" "honor" "unit" "item" "ticket" "selector" "token")}}<option value="{{.}}"{{if eq . $kind}} selected{{end}}>{{.}}</option>{{end}}
+        </select>
+      </div>
+      <div class="field">
+        <label for="pc-{{$i}}">{{tr "Quantity"}}</label>
+        <input class="input num" id="pc-{{$i}}" name="pc" type="number" min="1" value="{{.Count}}" size="7" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "pc-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      </div>
+      <div class="field">
+        <label for="pi-{{$i}}">{{tr "Id (unit, item, selector, token)"}}</label>
+        <input class="input num" id="pi-{{$i}}" name="pi" data-pick-from="pk-{{$i}}" type="number" min="0" value="{{.ID}}" size="9" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "pi-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      </div>
+      <div class="field">
+        <label for="pn-{{$i}}">{{tr "Name"}}</label>
+        <input class="input" id="pn-{{$i}}" name="pn" value="{{.Name}}" maxlength="80" size="18" autocomplete="off"{{if $ro}} readonly{{end}}>
+      </div>
+      <span class="cluster cluster-sm">
+        {{- if .Target.Thumb}}<img class="thumb-sm" src="{{url (print "/content/" .Target.Thumb)}}" alt="" width="44" height="44" loading="lazy">{{end}}
+        {{- if .NeedsID}}<span class="subtle">{{tr .Target.Name}}</span>{{if not .Target.Known}} {{template "c-pill" (dict "kind" "err" "text" (trs "not in the game") "icon" "circle-alert")}}{{end}}{{end}}
+        {{- if not $ro}}<button class="btn btn-ghost btn-sm" type="submit" name="op" value="batch-remove:{{$i}}">{{icon "minus"}}<span class="visually-hidden">{{tr "Remove this prize from day %d" $day}}</span></button>{{end}}
+      </span>
+    </div>
+    {{- end}}
+    {{- if not $ro}}<p class="mb-0"><button class="btn btn-ghost btn-sm" type="submit" name="op" value="batch-add:{{$day}}">{{icon "plus"}}{{tr "Add a prize to day %d" $day}}</button></p>{{end}}
+  </fieldset>
+  {{- end}}
+  </div>
+  </details>
+  {{- end}}
+  <p class="hint">{{tr "Kinds: gem, zel, karma, honor (credited directly), unit (one unit per gift), item, ticket (summon ticket), selector (id of the selector), token (id of the event token). A name left empty takes the target's."}}</p>
+  {{- if not $ro}}
+  <div class="cluster">
+    <button type="submit" name="op" value="day-add" id="day-add" class="btn btn-gold btn-sm">{{icon "plus"}}{{tr "Add a day at the end"}}</button>
+    <button type="submit" name="op" value="day-remove" class="btn btn-ghost btn-sm">{{icon "minus"}}{{tr "Remove the last day"}}</button>
+  </div>
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/login-calendar"}}">{{tr "Discard the draft"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if and .CanWrite .FromOverlay}}
+<form method="post" action="{{url "/login-calendar"}}" class="section" data-confirm="{{tr "The override of the calendar will leave the overlay: the game will take the calendar of the image again at the next startup."}}" data-confirm-title="{{tr "Restore to the image"}}" data-confirm-ok="{{tr "Confirm"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <button type="submit" name="op" value="image" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Restore the calendar to the image"}}</button>
+</form>
+{{- end}}
+
+{{- with .Report}}{{template "ev-report" .}}{{end}}
+{{end}}{{end}}

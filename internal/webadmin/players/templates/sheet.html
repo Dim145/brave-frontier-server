@@ -1,0 +1,18 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{template "pl-head" (dict "v" .)}}
+{{template "pl-tabs" .Tabs}}
+{{- with .Password}}
+<div class="alert alert-ok" role="status">{{icon "key-round"}}<p>{{tr "Generated password:"}} <span class="mono secret" id="pl-password">{{.}}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="#pl-password" hidden>{{icon "copy"}}{{tr "Copy"}}</button><br><span class="subtle">{{tr "Shown only once: it is neither logged nor kept in clear text."}}</span></p></div>
+{{- end}}
+{{- if eq .Tab ""}}{{template "pl-tab-summary" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "currencies"}}{{template "pl-tab-currencies" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "units"}}{{template "pl-tab-units" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "items"}}{{template "pl-tab-items" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "gifts"}}{{template "pl-tab-gifts" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "progression"}}{{template "pl-tab-progression" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "account"}}{{template "pl-tab-account" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "shop"}}{{template "pl-tab-shop" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "audit-log"}}{{template "pl-tab-audit-log" (dict "v" . "csrf" $csrf)}}
+{{- end}}
+{{end}}{{end}}

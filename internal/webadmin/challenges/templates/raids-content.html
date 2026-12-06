@@ -1,0 +1,49 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Raids: content") "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/raids"}}">{{icon "chevron-left"}}Raids</a>
+  </div>
+</div>
+<p class="lead">{{range trParts "The battles and the drops of the existing raid quests, written in %s (extension X8): the route enemy groups, the figures of each boss's parts, the drops of the destroyed parts. The file is read at startup: a save waits for the next restart. A quest it does not describe serves the code's values. The quests themselves come from the client's tables and are not created here." "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "df-tabs" .Tabs}}
+{{template "df-raid-files" .}}
+{{- with .Problem}}
+<div class="alert alert-warn" role="status">{{icon "file-json"}}<p>{{tr "The file cannot be edited with these forms: %s." .}} <a href="{{url "/overlay/edit/server/raids.json"}}">{{tr "Open expert mode"}}</a></p></div>
+{{- end}}
+{{- if .Origin.Applied}}
+<p class="hint">{{tr "At the last startup, the file was taken: %d quest(s), %d route group(s), %d boss(es) with the file's figures, drops of %d boss(es)." .Origin.Quests .Origin.RouteGroups .Origin.Bosses .Origin.DropBosses}}</p>
+{{- else if .Origin.Present}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "At the last startup, the file was rejected:"}} <span lang="en">{{.Origin.Error}}</span> {{tr "The game serves the raids of the code."}}</p></div>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-quests">
+  <h2 id="title-quests">{{icon "swords"}} {{tr "Raid quests (%d)" (len .Rows)}}</h2>
+  <p class="hint">{{tr "\"File\": what the next startup will read. \"Served\": what the game serves since the last startup."}}</p>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-quests" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Quest"}}</th><th scope="col" class="num">{{tr "Class"}}</th><th scope="col">Route</th><th scope="col">Boss</th><th scope="col">{{tr "Drops"}}</th><th scope="col"><span class="visually-hidden">{{tr "Action"}}</span></th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Quest"}}"><a href="{{url .Href}}">{{.Name}}</a> <span class="mono subtle">{{.ID}}</span>{{with .MapName}}<br><span class="subtle">{{.}}</span>{{end}}</th>
+          <td data-label="{{tr "Class"}}" class="num">{{.Class}}</td>
+          <td data-label="Route">{{if .FileGroups}}{{tr "file: %d group(s)" .FileGroups}}{{else}}<span class="subtle">{{tr "file: code values"}}</span>{{end}}<br><span class="subtle">{{if .ServedGroups}}{{tr "served: %d group(s)" .ServedGroups}}{{else}}{{tr "served: code values"}}{{end}}</span></td>
+          <td data-label="Boss">{{if .Bosses}}{{tr "file: %d of %d" .FileBosses .Bosses}}<br><span class="subtle">{{tr "served: %d of %d" .ServedBosses .Bosses}}</span>{{else}}<span class="subtle">{{tr "no boss"}}</span>{{end}}</td>
+          <td data-label="{{tr "Drops"}}">{{if .Bosses}}{{tr "file: %d of %d" .FileDrops .Bosses}}<br><span class="subtle">{{tr "served: %d of %d" .ServedDrops .Bosses}}</span>{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Action"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{icon "pencil"}}{{tr "Open##quest"}}<span class="visually-hidden"> {{tr "quest %s##open" .Name}}</span></a></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "swords" "title" (trs "No raid quest") "text" (trs "The raid_mission_mst table is empty."))}}
+  {{- end}}
+  {{- if .Others}}
+  <p class="hint mb-0">{{tr "The file also has drops for %d boss(es) that no raid quest names" (len .Others)}} ({{range $i, $b := .Others}}{{if $i}}, {{end}}<span class="mono">{{$b}}</span>{{end}}){{tr ": they are edited in"}} <a href="{{url "/overlay/edit/server/raids.json"}}">{{tr "expert mode"}}</a>.</p>
+  {{- end}}
+</section>
+{{end}}{{end}}

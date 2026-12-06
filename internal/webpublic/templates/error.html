@@ -1,0 +1,12 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  <section class="notice-page" aria-labelledby="error-title">
+    {{icon .Icon}}
+    <div class="plate"><h1 id="error-title" class="plate-title gold-text">{{.Title}}</h1></div>
+    <p class="muted">{{.Text}}</p>
+    <p class="subtle">{{.Status}}{{if $.RequestID}} · ref. <span class="mono">{{$.RequestID}}</span>{{end}}</p>
+    <p><a class="btn btn-gold btn-game" href="{{.Home}}">{{t .Lang "coming.back"}}</a></p>
+  </section>
+</div>
+{{end}}{{end}}

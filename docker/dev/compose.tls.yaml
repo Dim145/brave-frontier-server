@@ -1,0 +1,40 @@
+# TLS overlay of the development stack: the API over HTTPS, the files over HTTP.
+# For the APK patched with "scripts/patch-apk.sh --tls ca" (see docs/tls.md).
+#
+#   scripts/tools.sh bash scripts/tls-gen.sh --san 10.0.2.2 --san 192.0.2.23   # once: CA and certificate
+#   BF_TAG=tls docker compose -p bf-tls -f docker/dev/compose.yaml -f docker/dev/compose.tls.yaml up -d --build
+#   BF_TAG=tls docker compose -p bf-tls -f docker/dev/compose.yaml -f docker/dev/compose.tls.yaml down -v
+#
+# The project (-p bf-tls) and BF_TAG are separate from the bf-dev stack: both can run together if
+# their host ports differ (BF_TLS_API_PORT, BF_TLS_FILES_PORT). The hosts announced by /dls
+# (BF_PUBLIC_HOST for the API, BF_RESOURCE_HOST for the files) must be those of the APK.
+#
+#   BF_PUBLIC_HOST     HTTPS host:port of the API     (default 10.0.2.2:9443, the emulator)
+#   BF_RESOURCE_HOST   HTTP host:port of the files    (default 10.0.2.2:9960)
+#   BF_TLS_API_PORT    host port of the TLS proxy     (default 9443)
+#   BF_TLS_FILES_PORT  host port of the files (HTTP)  (default 9960)
+#   BF_TLS_DIR         server certificate directory   (default ../../data/keys/tls: server.crt, server.key)
+name: bf-tls
+
+services:
+  bfserver:
+    environment:
+      BF_PUBLIC_HOST: ${BF_PUBLIC_HOST:-10.0.2.2:9443}
+      BF_RESOURCE_HOST: ${BF_RESOURCE_HOST:-10.0.2.2:9960}
+
+  # Game files (and everything else) over HTTP, through the capture proxy of the base stack
+  capture:
+    ports: !override
+      - "${BF_TLS_FILES_PORT:-9960}:9960"
+
+  tls:
+    # Pinned by tag AND by digest (caddy v2.11.9, checked on 2026-11-08)
+    image: caddy:2.11-alpine@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    ports: ["${BF_TLS_API_PORT:-9443}:9443"]
+    volumes:
+      - ../tls/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${BF_TLS_DIR:-../../data/keys/tls}/server.crt:/certs/server.crt:ro
+      - ${BF_TLS_DIR:-../../data/keys/tls}/server.key:/certs/server.key:ro
+    depends_on: [bfserver]
+    restart: unless-stopped

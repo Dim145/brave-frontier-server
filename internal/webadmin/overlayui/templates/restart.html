@@ -1,0 +1,39 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Restart##noun") "level" 1)}}</div>
+<p class="lead">{{tr "The files read at startup (MST tables, archives, rotations, login calendar) only apply at the next startup of the server. The controlled restart shuts the server down cleanly, like a stop of the container, then Docker starts it again."}}</p>
+{{template "ov-tabs" .Tabs}}
+
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-wait">
+    <div class="panel-header"><h2 id="title-wait">{{icon "clock"}} {{tr "Pending"}}</h2></div>
+    {{- if .Pending}}
+    <ul class="stack-sm">{{range .Pending}}<li><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Spec.Path}}</a> · {{template "ov-verdict" .Verdict}}</li>{{end}}</ul>
+    {{- else}}
+    <p class="mb-0">{{icon "circle-check"}} {{tr "No file pending: everything read at startup is applied."}}</p>
+    {{- end}}
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-sessions">
+    <div class="panel-header"><h2 id="title-sessions">{{icon "activity"}} {{tr "Players"}}</h2></div>
+    {{template "c-stat" (dict "label" (trs "Open game sessions") "value" (num lang .Sessions) "icon" "users" "hint" (trs "a battle in progress may be lost"))}}
+    <p class="hint mb-0">{{tr "The players online see a network error for a few seconds, then the game resumes; a battle started before the shutdown may not be counted."}}</p>
+  </section>
+</div>
+
+<section class="section stack-sm" aria-labelledby="title-restart">
+  <h2 id="title-restart">{{tr "Restart"}}</h2>
+  {{- if .Done}}
+  <p>{{icon "hourglass"}} {{tr "The server is shutting down. This page will not answer for a few seconds: reload it afterwards."}}</p>
+  {{- else if not .Enabled}}
+  <p>{{range trParts "Restart from the admin is disabled. %s enables it (the server then exits with code 3, which Docker's %s, %s and %s policies restart). Otherwise: %s." "BF_WEB_RESTART=true" "unless-stopped" "always" "on-failure" "docker compose restart bfserver"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{- else if not .CanRestart}}
+  <p>{{tr "Only an owner can restart the server."}}</p>
+  {{- else}}
+  <form method="post" action="{{url "/restart"}}" data-confirm="{{tr "Restart the server now? %d open game session(s)." .Sessions}}" data-confirm-title="{{tr "Restart the server"}}" data-confirm-ok="{{tr "Restart"}}">
+    {{template "c-csrf" $csrf}}
+    <button type="submit" class="btn btn-red">{{icon "power"}}{{tr "Restart the server…"}}</button>
+  </form>
+  <p class="hint">{{tr "Your password may be asked again. The restart is recorded in the log."}}</p>
+  {{- end}}
+</section>
+{{end}}{{end}}

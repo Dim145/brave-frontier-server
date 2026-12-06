@@ -1,0 +1,166 @@
+{{/* Parts shared by the gift pages and the settings pages (batch W10). */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "cd-tabs"}}<nav aria-label="{{tr "Sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
+{{define "cd-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* State of a campaign. Argument: dict "C" (admincore.Campaign) "Pill". */}}
+{{define "cd-state"}}{{$icon := "pencil"}}{{if eq .C.State "scheduled"}}{{$icon = "clock"}}{{else if eq .C.State "running"}}{{$icon = "hourglass"}}{{else if eq .C.State "done"}}{{$icon = "circle-check"}}{{else if eq .C.State "failed"}}{{$icon = "octagon-alert"}}{{else if eq .C.State "cancelled"}}{{$icon = "ban"}}{{end}}{{template "c-pill" (dict "kind" .Pill "text" (trs .C.StateLabel) "icon" $icon)}}{{if .C.Withdrawing}} {{template "c-pill" (dict "kind" "pending" "text" (trs "withdrawal in progress") "icon" "hourglass")}}{{end}}{{end}}
+
+{{/* The players of a preview. Argument: admincore.CampaignPreview. */}}
+{{define "cd-preview"}}<div class="stack-sm">
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "icon" "users" "label" (trs "Players targeted now") "value" (num lang .Total) "hint" (trs "recomputed at the start, then at each batch"))}}
+  </div>
+  {{- if .Unknown}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "%d id(s) of the list match no one" (len .Unknown)}}</strong> {{tr "(neither a player id nor a Friend ID):"}} {{range $i, $id := .Unknown}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}.</p></div>
+  {{- end}}
+  {{- if .Sample}}
+  <details>
+    <summary>{{tr "The first %d targeted players" (len .Sample)}}</summary>
+    <div class="table-wrap" role="region" aria-label="{{tr "First targeted players"}}" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Player"}}</th><th scope="col">Friend ID</th><th scope="col">{{tr "Username##username"}}</th><th scope="col" class="num">{{tr "Level"}}</th><th scope="col">{{tr "Activity"}}</th></tr></thead>
+        <tbody>
+          {{- range .Sample}}
+          <tr>
+            <th scope="row" data-label="{{tr "Player"}}"><a href="{{url (print "/players/" .ID)}}"><strong>{{if .Username}}{{.Username}}{{else}}{{.ID}}{{end}}</strong></a> <span class="subtle mono">{{.ID}}</span></th>
+            <td data-label="Friend ID" class="mono">{{if .FriendID}}{{.FriendID}}{{else}}<span class="subtle">—</span>{{end}}</td>
+            <td data-label="{{tr "Username##username"}}">{{if .AccountName}}{{.AccountName}}{{else}}<span class="subtle">—</span>{{end}}</td>
+            <td data-label="{{tr "Level"}}" class="num">{{.Level}}</td>
+            <td data-label="{{tr "Activity"}}">{{if .Last}}{{ago lang .Last}}{{else}}<span class="subtle">{{tr "never seen"}}</span>{{end}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{- else}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No player matches these criteria: the campaign would serve no one."}}</p></div>
+  {{- end}}
+</div>{{end}}
+
+{{/* State of an overlay file. Argument: fileView (overlay.FileState, Dir, Name). */}}
+{{define "cd-file"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}<p class="cluster cluster-sm mb-0"><span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Dir}}<wbr>{{.Name}}</a> {{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}</span></p>{{end}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "cd-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{tr "The server would not start:"}} <span lang="en">{{.}}</span></span></p>{{end}}
+  {{- if .Rejected}}
+  <details>
+    <summary>{{tr "%d element(s) set aside" (len .Rejected)}}</summary>
+    <ul class="stack-sm">{{range .Rejected}}<li><span class="mono">{{.ID}}</span>{{tr ": ##sep"}}<span lang="en">{{.Reason}}</span></li>{{end}}</ul>
+  </details>
+  {{- end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "cd-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr .}}{{tr ": ##sep"}}</span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ": ##sep"}}<span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">{{range trParts "(was %s)" (decode .Old)}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: verdict before and after, effects, differences. Argument: dict "R" (*overlay.Report) "Hot" (hot-reloaded). */}}
+{{define "cd-report"}}{{$hot := .Hot}}{{with .R}}<section class="section stack-sm" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{tr "Preview"}}</h2>
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "The file changed since this page was opened") "text" (trs "The differences below are those between the current file and your change. Reload the page to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would reject this change: the write is blocked. Fix it, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{if $hot}}{{tr "The server would take this change as soon as it is written, without a restart. Review the differences, then write."}}{{else}}{{tr "The server would take this change at the next startup. Review the differences, then write."}}{{end}}</p></div>
+  {{- end}}
+  <div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the write") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "identical") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed") "icon" "pencil")}}
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "depends on the change") "icon" "git-compare")}}{{end}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "cd-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "cd-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "cd-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+  </div>
+</section>{{end}}{{end}}
+
+{{/* A field of a setting. Argument: sField. */}}
+{{define "cd-field"}}{{$f := .}}
+{{- if eq .Kind "check"}}
+<div class="field"><label class="check"><input type="checkbox" name="{{.ID}}" value="1"> {{.Label}}</label></div>
+{{- else if eq .Kind "picker"}}
+<div class="field picker" data-picker="{{url .Picker}}">
+  <label for="{{.ID}}_text">{{.Label}}</label>
+  <input class="input" id="{{.ID}}_text" name="{{.ID}}_text" value="{{.Value}}" role="combobox" aria-expanded="false" aria-controls="{{.ID}}-list" aria-autocomplete="list" autocomplete="off"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  <input type="hidden" name="{{.ID}}">
+  <ul class="picker-results" id="{{.ID}}-list" role="listbox" aria-label="{{.List}}" hidden></ul>
+  {{- with .Hint}}<p class="hint" id="{{$f.ID}}-help">{{.}}</p>{{end}}
+  {{template "c-field-error" (dict "id" (print .ID "-err") "text" .Err)}}
+</div>
+{{- else if eq .Kind "select"}}
+<div class="field">
+  <label for="{{.ID}}">{{.Label}}</label>
+  <select class="select" id="{{.ID}}" name="{{.ID}}"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{- range .Options}}
+    <option value="{{.Value}}"{{if eq .Value $f.Value}} selected{{end}}>{{.Label}}</option>
+    {{- end}}
+  </select>
+  {{- with .Hint}}<p class="hint" id="{{$f.ID}}-help">{{.}}</p>{{end}}
+  {{template "c-field-error" (dict "id" (print .ID "-err") "text" .Err)}}
+</div>
+{{- else}}
+<div class="field">
+  <label for="{{.ID}}">{{.Label}}</label>
+  <input class="input" id="{{.ID}}" name="{{.ID}}" value="{{.Value}}"{{if eq .Kind "number"}} type="number" min="{{.Min}}" max="{{.Max}}" step="{{.Step}}" inputmode="decimal"{{else}} maxlength="{{.Max}}"{{end}} autocomplete="off"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{- with .Hint}}<p class="hint" id="{{$f.ID}}-help">{{.}}</p>{{end}}
+  {{template "c-field-error" (dict "id" (print .ID "-err") "text" .Err)}}
+</div>
+{{- end}}{{end}}
+
+{{/* A repeated row of a setting. Argument: sRow. */}}
+{{define "cd-row"}}<fieldset class="stack-sm">
+  <legend>{{.Legend}}</legend>
+  <div class="grid-2">{{range .Fields}}{{template "cd-field" .}}{{end}}</div>
+</fieldset>{{end}}

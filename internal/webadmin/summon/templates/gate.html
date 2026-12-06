@@ -1,0 +1,236 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Plate "level" 1)}}
+  <div class="page-head-actions">
+    {{- if not .New}}<a class="btn btn-ghost btn-sm" href="{{url (print "/gates/" .D.ID)}}/export">{{icon "download"}}{{tr "Export"}}</a>{{end}}
+    <a class="btn btn-ghost btn-sm" href="{{url "/gates"}}">{{icon "chevron-left"}}{{tr "Gates"}}</a>
+  </div>
+</div>
+{{- if .New}}
+<p class="lead">{{tr "A new gate: a gacha_mst row (name, price; the other columns come from the template), a gacha.json record (pool, visuals, texts) and its place on the rail. It will appear in the game after the next server restart. Its name and its price are shown as they are; a tile or a gate the client does not know yet may need the client tables (batch W15)."}}</p>
+{{- else}}
+<p class="lead"><strong>{{.Title}}</strong>{{if .Type}} · {{tr "type %s" .Type}}{{end}} · {{template "c-pill" (dict "kind" .State.Kind "text" .State.Text "icon" .State.Icon)}}</p>
+<dl class="kv">
+  <dt>{{tr "Rail"}}</dt>
+  <dd>{{if .Tiles}}{{tr "tile(s) %s" (join .Tiles ", ")}}{{else}}<span class="subtle">{{tr "no fixed tile"}}</span>{{end}}{{if .Rotating}} · {{tr "rotation pool"}}{{with .Featured}}{{tr ": featured %s" (join . ", ")}}{{else}}{{tr ": not featured in the coming year"}}{{end}}{{end}}</dd>
+  <dt>{{tr "Windows (rules.json)"}}</dt>
+  <dd>{{range $i, $w := .Windows}}{{if $i}} · {{end}}{{tr "\"%s\"" $w.ID}} {{if $w.Open}}{{template "c-pill" (dict "kind" "active" "text" (trs "open##window") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "ended" "text" (trs "closed##window") "icon" "lock")}}{{with $w.Next}} {{tr "opens on %s" .}}{{end}}{{end}}{{else}}<span class="subtle">{{tr "none: open as long as it is on the rail"}}</span>{{end}}{{range .Unlocks}} · {{tr "condition \"%s\"" .}}{{end}}
+    <br><span class="hint">{{tr "Opening dates and time slots: windows of rules.json, applied hot."}} <a href="{{url "/missions/rules/window"}}?gate={{.D.ID}}">{{tr "Set a window on this gate"}}</a> · <a href="{{url "/missions/rules/condition"}}?gate={{.D.ID}}">{{tr "a condition"}}</a> · <a href="{{url "/missions/rules"}}">{{tr "all the rules"}}</a>.</span></dd>
+  {{- with .Rejected}}<dt>{{tr "Server rejection"}}</dt><dd class="field-error" lang="en">{{.}}</dd>{{end}}
+</dl>
+{{- end}}
+{{template "pt-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "Files of the gate"}}">{{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}</section>
+
+<form method="post" action="{{url .ActionURL}}" class="panel stack" data-pool data-focus-first-error aria-label="{{if .New}}{{tr "New gate"}}{{else}}{{tr "Gate %s" .D.ID}}{{end}}">
+  {{template "pt-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base_mst" value="{{.D.BaseMst}}">
+  <input type="hidden" name="base_gacha" value="{{.D.BaseGacha}}">
+  <input type="hidden" name="tiles_base" value="{{.D.BaseTiles}}">
+  <input type="hidden" name="base_rotation" value="{{.D.BaseRot}}">
+  {{template "pt-errors" .Errors}}
+
+  {{- if .New}}
+  <section class="stack-sm" aria-labelledby="title-creation">
+    <div class="cluster cluster-between"><h2 id="title-creation">{{icon "plus"}} {{tr "Creation"}}</h2></div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="id">{{tr "Gate id"}} <span class="req" aria-hidden="true">*</span></label>
+        <input class="input mono" id="id" name="id" value="{{.D.ID}}" inputmode="numeric" required aria-describedby="id-help{{if $v.ErrFor "id"}} id-err{{end}}"{{if $v.ErrFor "id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="id-help">{{tr "Free in gacha_mst; not from 20161 to 20213 (Race Pick, Unit Pick)."}}</p>
+        {{template "pt-field-error" (dict "id" "id-err" "text" ($v.ErrFor "id"))}}
+      </div>
+      <div class="field">
+        <label for="template">{{tr "Template"}}</label>
+        <div class="cluster cluster-sm">
+          <select class="select" id="template" name="template" aria-describedby="template-help">
+            {{- range .Models}}<option value="{{.ID}}"{{if eq .ID $v.D.Model}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          <button type="submit" name="op" value="template" class="btn btn-ghost btn-sm">{{icon "copy"}}{{tr "Use this template"}}</button>
+        </div>
+        <p class="hint" id="template-help">{{tr "The gacha_mst row (type, dates, columns) and, if you wish, the pool, the visuals and the texts of the template."}}</p>
+      </div>
+    </div>
+    <fieldset>
+      <legend>{{tr "Place on the rail"}}</legend>
+      <div class="stack">
+        <label class="radio"><input type="radio" name="place" value="none"{{if or (eq .D.Place "none") (eq .D.Place "")}} checked{{end}}> {{tr "None (a ticket, a window or a tile later)"}}</label>
+        <label class="radio"><input type="radio" name="place" value="tile"{{if eq .D.Place "tile"}} checked{{end}}> {{tr "Add to a fixed tile"}}</label>
+        <div class="field">
+          <label for="tile">{{tr "Tile"}}</label>
+          <select class="select" id="tile" name="tile">{{range .TileOpts}}<option value="{{.ID}}"{{if eq .ID $v.D.Tile}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+          {{template "pt-field-error" (dict "id" "tile-err" "text" ($v.ErrFor "tile"))}}
+        </div>
+        <label class="radio"><input type="radio" name="place" value="new-tile"{{if eq .D.Place "new-tile"}} checked{{end}}> {{tr "A new tile, at the end of the rail"}}</label>
+        <div class="grid-2">
+          <div class="field">
+            <label for="new_tile">{{tr "Tile id"}}</label>
+            <input class="input mono" id="new_tile" name="new_tile" value="{{.D.NewTile}}" inputmode="numeric" aria-describedby="nt-help">
+            <p class="hint" id="nt-help">{{tr "Not 21 to 23, 101 to 199, 9101 to 9104, 9111 or 9112 (filled by the server)."}}</p>
+            {{template "pt-field-error" (dict "id" "nt-err" "text" ($v.ErrFor "new_tile"))}}
+          </div>
+          <div class="field">
+            <label for="new_tile_image">{{tr "Tile image"}}</label>
+            <input class="input mono" id="new_tile_image" name="new_tile_image" value="{{.D.NewTileImg}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off">
+            {{template "pt-field-error" (dict "id" "nti-err" "text" ($v.ErrFor "new_tile_image"))}}
+          </div>
+        </div>
+        <label class="radio"><input type="radio" name="place" value="rotation"{{if eq .D.Place "rotation"}} checked{{end}}> {{tr "At the end of the rotation pool (recommended: no upcoming week moves)"}}</label>
+        <div class="field">
+          <label for="rotation_image">{{tr "Image of its featured tile"}}</label>
+          <input class="input mono" id="rotation_image" name="rotation_image" value="{{.D.RotArt}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off" aria-describedby="ri-help">
+          <p class="hint" id="ri-help">{{tr "Empty: the default image of the rotation."}}</p>
+          {{template "pt-field-error" (dict "id" "ri-err" "text" ($v.ErrFor "rotation_image"))}}
+        </div>
+      </div>
+    </fieldset>
+  </section>
+  {{- else}}
+  <input type="hidden" name="id" value="{{.D.ID}}">
+  {{- end}}
+
+  <div class="grid-2">
+    <section class="stack-sm" aria-labelledby="title-identity">
+      <div class="cluster cluster-between"><h2 id="title-identity">{{icon "badge-check"}} {{tr "Identity (gacha_mst)"}}</h2></div>
+      <div class="field">
+        <label for="name">{{tr "Name"}} <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="name" name="name" value="{{.D.Name}}" required maxlength="100"{{if $ro}} readonly{{end}}{{if $v.ErrFor "name"}} aria-invalid="true" aria-describedby="name-err" data-server-invalid="1"{{end}}>
+        {{template "pt-field-error" (dict "id" "name-err" "text" ($v.ErrFor "name"))}}
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="gems">{{tr "Price in gems"}}</label>
+          <input class="input" id="gems" name="gems" value="{{.D.Gems}}" type="number" min="0" max="1000000" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.ErrFor "gems"}} aria-invalid="true" aria-describedby="gems-err" data-server-invalid="1"{{end}}>
+          {{template "pt-field-error" (dict "id" "gems-err" "text" ($v.ErrFor "gems"))}}
+        </div>
+        <div class="field">
+          <label for="honor">{{tr "Price in honor"}}</label>
+          <input class="input" id="honor" name="honor" value="{{.D.Honor}}" type="number" min="0" max="1000000" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.ErrFor "honor"}} aria-invalid="true" aria-describedby="honor-err" data-server-invalid="1"{{end}}>
+          {{template "pt-field-error" (dict "id" "honor-err" "text" ($v.ErrFor "honor"))}}
+        </div>
+      </div>
+      <div class="field">
+        <label for="priority">{{tr "Priority (gacha.json)"}}</label>
+        <input class="input" id="priority" name="priority" value="{{.D.Priority}}" type="number" min="0" inputmode="numeric"{{if $ro}} readonly{{end}} aria-describedby="priority-help">
+        <p class="hint" id="priority-help">{{tr "Order of the gates of the same tile. The price shows in the game at the first launch after the restart."}}</p>
+        {{template "pt-field-error" (dict "id" "priority-err" "text" ($v.ErrFor "priority"))}}
+      </div>
+    </section>
+
+    <section class="stack-sm" aria-labelledby="title-visuals">
+      <div class="cluster cluster-between"><h2 id="title-visuals">{{icon "image"}} {{tr "Visuals (gacha.json)"}}</h2></div>
+      <p class="hint">{{tr "Files of content/gacha/ only. Empty: the one of the gacha_mst row."}}</p>
+      {{- range .Visuals}}
+      <div class="field">
+        <label for="{{.Field}}">{{.Label}}</label>
+        <div class="cluster cluster-sm">
+          {{- if .Art}}<img class="thumb-sm" src="{{url (print "/content/" .Art)}}" alt="" width="44" height="44" loading="lazy">{{else if and (not .Value) .FallbackArt}}<img class="thumb-sm" src="{{url (print "/content/" .FallbackArt)}}" alt="" width="44" height="44" loading="lazy">{{end}}
+          <input class="input mono" id="{{.Field}}" name="{{.Field}}" value="{{.Value}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if .Fallback}} placeholder="{{.Fallback}}"{{end}}{{if .Err}} aria-invalid="true" aria-describedby="{{.Field}}-err" data-server-invalid="1"{{end}}>
+        </div>
+        {{- if and (not .Value) .Fallback}}<p class="hint">{{tr "gacha_mst:"}} <span class="mono">{{.Fallback}}</span></p>{{end}}
+        {{template "pt-field-error" (dict "id" (print .Field "-err") "text" .Err)}}
+      </div>
+      {{- end}}
+      <datalist id="images-gacha">{{range .Images}}<option value="{{.}}">{{end}}</datalist>
+    </section>
+  </div>
+
+  <section class="stack-sm" aria-labelledby="title-pool">
+    <div class="cluster cluster-between">
+      <h2 id="title-pool">{{icon "users"}} {{tr "Pool: %d unit(s), total weight" (len .Lines)}} <span data-total-weight>{{num lang .TotalWeight}}</span></h2>
+    </div>
+    <p class="hint">{{tr "Chance of a unit = its weight ÷ the total of the weights (the server's pull); share of a rarity = the sum of its units."}} <span data-rates-status aria-live="polite"></span></p>
+    <div class="stack-sm" aria-label="{{tr "Shares by rarity"}}">
+      {{- range .Rarities}}
+      <div data-rarity-total="{{.Rarity}}">{{template "c-rate" (dict "label" (print .Rarity "★") "value" .Percent "text" .Text)}}</div>
+      {{- end}}
+    </div>
+    <div class="table-wrap" role="region" aria-labelledby="legend-pool" tabindex="0">
+      <table class="table table-stack" data-sortable>
+        <caption id="legend-pool" class="visually-hidden">{{tr "Units of the pool, weights and chances"}}</caption>
+        <thead><tr><th scope="col" data-sort="text">{{tr "Unit"}}</th><th scope="col" data-sort="num">{{tr "Rarity"}}</th><th scope="col" data-sort="num">{{tr "Weight"}}</th><th scope="col">{{tr "Chance"}}</th>{{if not $ro}}<th scope="col">{{tr "Remove"}}</th>{{end}}</tr></thead>
+        <tbody>
+          {{- range .Lines}}
+          <tr data-line data-rarity="{{.Rarity}}"{{if .Err}} class="row-error"{{end}}>
+            <th scope="row" data-label="{{tr "Unit"}}">
+              <span class="cluster cluster-sm">
+                {{- if .Thumb}}<img class="thumb-sm" src="{{url (print "/content/" .Thumb)}}" alt="" width="44" height="44" loading="lazy">{{end}}
+                <span>{{if .Name}}{{.Name}}{{else}}<span class="subtle">{{tr "unknown"}}</span>{{end}}<br><span class="mono subtle">{{.Unit}}</span>{{if not .Known}} {{template "c-pill" (dict "kind" "err" "text" (trs "missing from unit_mst") "icon" "circle-alert")}}{{end}}</span>
+              </span>
+              <input type="hidden" name="unit" value="{{.Unit}}" id="unit-{{.Index}}">
+              <input type="hidden" name="unit_name" value="{{.Name}}">
+            </th>
+            <td data-label="{{tr "Rarity"}}" data-value="{{.Rarity}}">{{if .Rarity}}{{stars .Stars}}{{end}}</td>
+            <td data-label="{{tr "Weight"}}" data-value="{{.Weight}}">
+              <label class="visually-hidden" for="weight-{{.Index}}">{{tr "Weight of %s" .Name}}</label>
+              <input class="input num" id="weight-{{.Index}}" name="weight" value="{{.Weight}}" type="number" min="1" max="1000000" inputmode="numeric"{{if $ro}} readonly{{end}}>
+            </td>
+            <td data-label="{{tr "Chance"}}">{{template "c-rate" (dict "value" .Percent "text" .PercentText "blue" true)}}</td>
+            {{- if not $ro}}
+            <td data-label="{{tr "Remove"}}"><label class="check"><input type="checkbox" name="removed" value="{{.Index}}"><span class="visually-hidden">{{tr "Remove %s" .Name}}</span></label></td>
+            {{- end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- if not $ro}}
+    <div class="cluster" role="group" aria-label="{{tr "Add a unit"}}">
+      <div class="field picker" data-picker="{{url "/search/units"}}">
+        <label for="add_text">{{tr "Add a unit"}}</label>
+        <input class="input" id="add_text" name="add_text" role="combobox" aria-expanded="false" aria-controls="add-list" aria-autocomplete="list" autocomplete="off" aria-describedby="add-help"{{if $v.ErrFor "add_text"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <input type="hidden" name="add">
+        <ul class="picker-results" id="add-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+        <p class="hint" id="add-help">{{tr "Name or id; without script, type the id."}}</p>
+        {{template "pt-field-error" (dict "id" "add-err" "text" ($v.ErrFor "add_text"))}}
+      </div>
+      <div class="field">
+        <label for="add_weight">{{tr "Weight"}}</label>
+        <input class="input num" id="add_weight" name="add_weight" value="100" type="number" min="1" max="1000000" inputmode="numeric">
+      </div>
+      <button type="submit" name="op" value="add" class="btn btn-ghost btn-sm">{{icon "plus"}}{{tr "Add to the pool"}}</button>
+    </div>
+    {{- end}}
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-texts">
+    <div class="cluster cluster-between"><h2 id="title-texts">{{icon "message-circle"}} {{tr "Texts (gacha.json)"}}</h2></div>
+    <div class="field">
+      <label for="legend">{{tr "Caption (caption_msg)"}}</label>
+      <textarea class="textarea mono" id="legend" name="legend" rows="5" spellcheck="false" aria-describedby="legend-help"{{if $ro}} readonly{{end}}>{{.D.Caption}}</textarea>
+      <p class="hint" id="legend-help">{{tr "Game tags (&lt;color=…&gt;, &lt;br&gt;); the title is between the first [ ]; the {featured_until} mark receives the end of the featured week."}}</p>
+      {{template "pt-field-error" (dict "id" "legend-err" "text" ($v.ErrFor "legend"))}}
+    </div>
+    <div class="field">
+      <label for="detail">{{tr "Rates text (detail_msg)"}}</label>
+      <textarea class="textarea mono" id="detail" name="detail" rows="4" spellcheck="false" aria-describedby="detail-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "detail"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.D.Detail}}</textarea>
+      <p class="hint" id="detail-help">{{tr "The text of the confirmation window. The game does not recompute it: regenerate it after a weight change."}}</p>
+      {{- if .DetailStale}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This text no longer matches the weights. Computed text:"}} <span class="mono">{{.Generated}}</span></p></div>{{end}}
+      {{template "pt-field-error" (dict "id" "detail-err" "text" ($v.ErrFor "detail"))}}
+      {{- if and (not $ro) .CanGenerate}}<p><button type="submit" name="op" value="regenerate" class="btn btn-gold btn-sm">{{icon "refresh-cw"}}{{tr "Regenerate the rates text"}}</button></p>{{end}}
+    </div>
+  </section>
+
+  {{- if not $ro}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{if .New}}{{tr "Create"}}{{else}}{{tr "Write"}}{{end}}</button>
+    <span class="subtle">{{tr "at the next server startup"}}</span>
+  </div>
+  {{- end}}
+</form>
+
+{{- if and (not $ro) (not .New) .Overlay}}
+<form method="post" action="{{url (print "/gates/" .D.ID)}}" class="section" data-confirm="{{if .InImage}}{{tr "Gate %s will take back the image's data at the next startup." .D.ID}}{{else}}{{tr "Gate %s will leave the overlay: it will no longer exist at the next startup." .D.ID}}{{end}}" data-confirm-title="{{if .InImage}}{{tr "Revert to the image"}}{{else}}{{tr "Remove the gate"}}{{end}}" data-confirm-ok="{{tr "Confirm"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base_mst" value="{{.D.BaseMst}}">
+  <input type="hidden" name="base_gacha" value="{{.D.BaseGacha}}">
+  <button type="submit" name="op" value="image" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{if .InImage}}{{tr "Revert to the image"}}{{else}}{{tr "Remove this gate from the overlay"}}{{end}}</button>
+</form>
+{{- end}}
+
+{{- with .Report}}{{template "pt-report" .}}{{end}}
+<script type="module" src="{{url .JS}}"></script>
+{{end}}{{end}}

@@ -1,0 +1,152 @@
+{{template "layout/admin" .}}
+{{/* A bounty: identity, texts in both languages, full list, links, preview of the rendering. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{- if .New}}
+  {{template "c-plate" (dict "text" (trs "New bounty") "level" 1)}}
+  {{- else}}
+  {{template "c-plate" (dict "text" (trs "Bounty %s" .N.Code) "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" .StatePill "text" .StateLabel "icon" .StateIcon)}}</div>
+  {{- end}}
+</div>
+<p class="lead">{{if .New}}{{tr "A bounty says what is missing, where it is used, what to look for and what is accepted. It is written in English, in French, or in both: an empty language takes the text of the other one."}}{{else}}{{tr "Modified on %s." (dt lang .N.UpdatedAt)}}{{if .PageOn}} {{tr "On the site:"}} {{range .Open}}{{if .Href}}<a href="{{.Href}}" rel="noopener noreferrer">{{.Path}}</a> {{else}}<span class="mono">{{.Path}}</span> {{end}}{{end}}{{else}} {{tr "The public page is off: the bounty is not shown."}}{{end}}{{end}}</p>
+
+<form method="post" action="{{url .Action}}" class="stack" data-focus-first-error aria-label="{{tr "Bounty##form"}}">
+  <button type="submit" name="op" value="preview" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Preview"}}</button>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="version" value="{{.Version}}">
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "%d error(s) to fix: nothing was written" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+
+  <section class="panel stack-sm" aria-labelledby="title-identity">
+    <div class="panel-header"><h2 id="title-identity">{{icon "flag"}} {{tr "Identity"}}</h2></div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="code">{{tr "Identifier"}}</label>
+        <input class="input mono" id="code" name="code" value="{{.N.Code}}" required maxlength="17" pattern="[A-Za-z][A-Za-z0-9]{0,11}-[0-9]{1,4}" spellcheck="false" autocomplete="off" autocapitalize="characters" aria-describedby="{{if $v.ErrFor "code"}}code-err {{end}}code-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "code"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="code-help">{{range trParts "An uppercase prefix, a hyphen, a number: %s. It is also the anchor of the bounty on the page (%s) and the name of its list." "COMBAT-1" "/bounty#combat-1"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+        {{template "c-field-error" (dict "id" "code-err" "text" ($v.ErrFor "code"))}}
+      </div>
+      <div class="field">
+        <label for="section">{{tr "Category"}}</label>
+        <select class="select" id="section" name="section"{{if $ro}} disabled{{end}}{{if $v.ErrFor "section"}} aria-invalid="true" data-server-invalid="1" aria-describedby="section-err"{{end}}>
+          {{- $cat := .N.Category}}{{range .Categories}}
+          <option value="{{.Key}}"{{if eq .Key $cat}} selected{{end}}>{{tr .Label}}</option>
+          {{- end}}
+        </select>
+        {{template "c-field-error" (dict "id" "section-err" "text" ($v.ErrFor "section"))}}
+      </div>
+      <div class="field">
+        <label for="state">{{tr "State"}}</label>
+        <select class="select" id="state" name="state"{{if $ro}} disabled{{end}}{{if $v.ErrFor "state"}} aria-invalid="true" data-server-invalid="1" aria-describedby="state-err"{{end}}>
+          {{- $state := .N.State}}{{range .States}}
+          <option value="{{.Value}}"{{if eq .Value $state}} selected{{end}}>{{.Label}}</option>
+          {{- end}}
+        </select>
+        {{template "c-field-error" (dict "id" "state-err" "text" ($v.ErrFor "state"))}}
+      </div>
+      <div class="field">
+        <label for="priority">{{tr "Priority"}}</label>
+        <select class="select" id="priority" name="priority"{{if $ro}} disabled{{end}}{{if $v.ErrFor "priority"}} aria-invalid="true" data-server-invalid="1" aria-describedby="priority-err"{{end}}>
+          {{- $prio := .N.Priority}}{{range .Priorities}}
+          <option value="{{.Value}}"{{if eq .Value $prio}} selected{{end}}>{{.Label}}</option>
+          {{- end}}
+        </select>
+        {{template "c-field-error" (dict "id" "priority-err" "text" ($v.ErrFor "priority"))}}
+      </div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    {{- range .Langs}}{{$l := .}}
+    <section class="panel stack-sm" aria-labelledby="title-texts-{{.Lang}}">
+      <div class="panel-header"><h2 id="title-texts-{{.Lang}}">{{icon "book-open"}} {{tr "Texts in %s" .Name}}</h2></div>
+      <div class="field">
+        <label for="title-{{.Lang}}">{{tr "Title, %s" .Name}}</label>
+        <input class="input" id="title-{{.Lang}}" name="title-{{.Lang}}" value="{{.Title}}" maxlength="160" autocomplete="off" lang="{{.Lang}}"{{if $ro}} readonly{{end}}{{if $v.ErrFor (printf "title-%s" .Lang)}} aria-invalid="true" data-server-invalid="1" aria-describedby="title-{{.Lang}}-err"{{end}}>
+        {{template "c-field-error" (dict "id" (printf "title-%s-err" .Lang) "text" ($v.ErrFor (printf "title-%s" .Lang)))}}
+      </div>
+      {{- range (list (dict "id" "what" "label" (trs "What it is") "value" $l.What) (dict "id" "usage" "label" (trs "Where it is used") "value" $l.Where) (dict "id" "seek" "label" (trs "What to look for") "value" $l.Look) (dict "id" "accepted" "label" (trs "What we accept") "value" $l.Accept) (dict "id" "found" "label" (trs "Found so far") "value" $l.Found))}}{{$id := printf "%s-%s" .id $l.Lang}}
+      <div class="field">
+        <label for="{{$id}}">{{.label}}, {{$l.Name}}</label>
+        <textarea class="textarea" id="{{$id}}" name="{{$id}}" rows="4" lang="{{$l.Lang}}"{{if $ro}} readonly{{end}}{{if $v.ErrFor $id}} aria-invalid="true" data-server-invalid="1" aria-describedby="{{$id}}-err"{{end}}>{{.value}}</textarea>
+        {{template "c-field-error" (dict "id" (printf "%s-err" $id) "text" ($v.ErrFor $id))}}
+      </div>
+      {{- end}}
+    </section>
+    {{- end}}
+  </div>
+  <p class="hint">{{tr "Restricted Markdown in the texts:"}} <code>{{tr "**bold**"}}</code>, <code>{{tr "*italic*"}}</code>, <code>`code`</code>, <code>{{tr "[text](https://…)"}}</code>, <code>{{tr "- item"}}</code>, <code>{{tr "1. item"}}</code>, {{tr "empty line: paragraph. No HTML. An empty field is not shown."}}</p>
+
+  <section class="panel stack-sm" aria-labelledby="title-list">
+    <div class="panel-header"><h2 id="title-list">{{icon "list-ordered"}} {{tr "Full list"}}</h2></div>
+    <div class="field">
+      <label for="list">{{tr "One entry per line (file names, mission ids…)"}}</label>
+      <textarea class="textarea mono" id="list" name="list" rows="10" spellcheck="false" aria-describedby="{{if $v.ErrFor "list"}}list-err {{end}}list-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "list"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.N.List}}</textarea>
+      <p class="hint" id="list-help">{{tr "Served as plain text under"}} <span class="mono">/bounty/lists/&lt;{{tr "lowercase identifier"}}&gt;.txt</span>{{if .Lines}}{{tr ": %s line(s)" (num lang .Lines)}}{{end}}. {{tr "Up to twelve lines, the page shows it too; beyond that, it only gives its link. 512 KiB and 20,000 lines at most. Empty: no list."}}</p>
+      {{template "c-field-error" (dict "id" "list-err" "text" ($v.ErrFor "list"))}}
+    </div>
+  </section>
+
+  <section class="panel stack-sm" aria-labelledby="title-links">
+    <div class="panel-header"><h2 id="title-links">{{icon "external-link"}} {{tr "Where it was found"}}</h2></div>
+    <p class="hint">{{tr "The public sources of a recovered piece: a label and an http or https address. An empty line is ignored; twelve links at most."}}</p>
+    {{- range .Links}}{{$lib := printf "link-label-%d" .N}}{{$adr := printf "link-url-%d" .N}}
+    <div class="grid-2">
+      <div class="field">
+        <label for="{{$lib}}">{{tr "Link %d label" .N}}</label>
+        <input class="input" id="{{$lib}}" name="link-label" value="{{.Label}}" maxlength="120" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor $lib}} aria-invalid="true" data-server-invalid="1" aria-describedby="{{$lib}}-err"{{end}}>
+        {{template "c-field-error" (dict "id" (printf "%s-err" $lib) "text" ($v.ErrFor $lib))}}
+      </div>
+      <div class="field">
+        <label for="{{$adr}}">{{tr "Link %d address" .N}}</label>
+        <input class="input mono" id="{{$adr}}" name="link-url" value="{{.URL}}" type="url" maxlength="512" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor $adr}} aria-invalid="true" data-server-invalid="1" aria-describedby="{{$adr}}-err"{{end}}>
+        {{template "c-field-error" (dict "id" (printf "%s-err" $adr) "text" ($v.ErrFor $adr))}}
+      </div>
+    </div>
+    {{- end}}
+  </section>
+
+  {{- if not $ro}}
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="preview" formaction="{{url .Action}}#preview" class="btn btn-blue">{{icon "eye"}}{{tr "Preview"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{if .New}}{{tr "Create the bounty"}}{{else}}{{tr "Save"}}{{end}}</button>
+    <a class="btn btn-link" href="{{url "/bounties"}}">{{tr "Back to bounties"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if .Preview}}
+<section class="section stack" id="preview" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{icon "eye"}} {{tr "Preview"}}</h2>
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The rendering of the texts, as the visitor reads them."}} <strong>{{tr "Nothing is written yet"}}</strong>{{if .New}}{{tr ": \"Create the bounty\" writes it."}}{{else}}{{tr ": \"Save\" writes it."}}{{end}}</p></div>
+  <div class="grid-2">
+    {{- range .Preview}}
+    <article class="panel stack-sm" aria-labelledby="preview-{{.Lang}}" data-preview="{{.Lang}}">
+      <div class="panel-header"><h3 id="preview-{{.Lang}}">{{.Name}}</h3>{{with .TextLang}}<span class="subtle">{{tr "empty: texts of the other language (%s)" .}}</span>{{end}}</div>
+      <div class="stack-sm game-text" lang="{{if .TextLang}}{{.TextLang}}{{else}}{{.Lang}}{{end}}">
+        <p class="mb-0"><span class="mono gold-text">{{$v.N.Code}}</span> {{template "c-pill" (dict "kind" $v.StatePill "text" $v.StateLabel "icon" $v.StateIcon)}}</p>
+        <p class="mb-0"><strong data-preview-title>{{.Title}}</strong></p>
+        {{- range .Fields}}
+        <p class="hint" lang="{{lang}}">{{.Label}}</p>
+        <div>{{.Body}}</div>
+        {{- end}}
+      </div>
+    </article>
+    {{- end}}
+  </div>
+</section>
+{{- end}}
+
+{{- if and (not .New) (not $ro)}}
+<form method="post" action="{{url .Action}}/delete" class="section" aria-label="{{tr "Deletion"}}" data-confirm="{{tr "Bounty %s is deleted, with its list. The log keeps its texts; the full list is not in it: export first if it matters." .N.Code}}" data-confirm-title="{{tr "Delete the bounty"}}" data-confirm-ok="{{tr "Delete"}}">
+  {{template "c-csrf" $csrf}}
+  <button type="submit" class="btn btn-red">{{icon "trash-2"}}{{tr "Delete the bounty"}}</button>
+  <p class="hint">{{tr "Sensitive mode: the password is asked again if it has not been entered in the last ten minutes."}}</p>
+</form>
+{{- end}}
+{{end}}{{end}}

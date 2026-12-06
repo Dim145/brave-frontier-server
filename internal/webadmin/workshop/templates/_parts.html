@@ -1,0 +1,84 @@
+{{/* Pieces shared by the workshop pages. The overlay reports reuse those of the gates. */}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "at-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{tr "The server would not start:"}} <span lang="en">{{.}}</span></span></p>{{end}}
+  {{- if .Rejected}}
+  <details>
+    <summary>{{tr "%d item(s) left out" (len .Rejected)}}</summary>
+    <ul class="stack-sm">{{range .Rejected}}<li><span class="mono">{{.ID}}</span>{{tr ":"}} <span lang="en">{{.Reason}}</span></li>{{end}}</ul>
+  </details>
+  {{- end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "at-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr .}}{{tr ":"}} </span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ":"}} <span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">({{tr "was"}} <span class="mono">{{decode .Old}}</span>)</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: verdict before and after, effects, differences of each file; at the top, the overall verdict. Arguments: dict "r" (*overlay.Report) "h" (the heading level: 2 on the "Publish" page, 3 in the "Preview" step of a content item). */}}
+{{define "at-report"}}{{$h := .h}}{{with .r}}<section class="section stack-sm at-report" aria-labelledby="title-report">
+  {{if eq $h 3}}<h3 id="title-report">{{tr "Overlay report"}}</h3>{{else}}<h2 id="title-report">{{tr "Overlay report"}}</h2>{{end}}
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "A file has changed since this page was opened") "text" (trs "The differences below are those between the current file and your change. Reload the page to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would refuse this change: the writing is blocked. Fix it, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this change at the next startup. Review the effects and the differences, then write."}}</p></div>
+  {{- end}}
+  <div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      {{if eq $h 3}}<h4 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h4>{{else}}<h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>{{end}}
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the writing") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "identical") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "modified") "icon" "pencil")}}
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "depends on the change") "icon" "git-compare")}}{{end}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "at-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "at-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "at-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+  </div>
+</section>{{end}}{{end}}
+
+{{/* State of a content item. Argument: *atelier.Draft. */}}
+{{define "at-state"}}{{if eq .State "published"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .StateLabel) "icon" "circle-check")}}{{else if eq .State "modified"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .StateLabel) "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "info" "text" (trs .StateLabel) "icon" "clock")}}{{end}}{{end}}
+
+{{/* Kept dry-run verdict of a content item. Arguments: dict "status" "text". */}}
+{{define "at-verdict-pill"}}{{if eq .status "ready"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "ready") "icon" "check")}}{{else if eq .status "incomplete"}}{{template "c-pill" (dict "kind" "warn" "text" (trs "incomplete") "icon" "triangle-alert")}}{{else if eq .status "rejected"}}{{template "c-pill" (dict "kind" "err" "text" (trs "rejected") "icon" "octagon-alert")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "not validated") "icon" "circle-dot")}}{{end}}{{end}}
+
+{{/* State of a requested file. Argument: atelier.SlotState. */}}
+{{define "at-file-state"}}{{if eq .State "published"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .StateLabel) "icon" "circle-check")}}{{else if eq .State "game"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .StateLabel) "icon" "check")}}{{else if eq .State "to-write"}}{{template "c-pill" (dict "kind" "info" "text" (trs .StateLabel) "icon" "clock")}}{{else if eq .State "absent"}}{{template "c-pill" (dict "kind" "off" "text" (trs .StateLabel) "icon" "circle-dot")}}{{else if eq .State "missing"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .StateLabel) "icon" "circle-dot")}}{{else}}{{template "c-pill" (dict "kind" "err" "text" (trs .StateLabel) "icon" "octagon-alert")}}{{end}}{{end}}

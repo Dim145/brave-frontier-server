@@ -1,0 +1,260 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Public site") "level" 1)}}
+  <div class="page-head-actions">{{if .Running}}{{template "c-pill" (dict "kind" "ok" "text" (trs "in service") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off##masc") "icon" "power")}}{{end}}</div>
+</div>
+<p class="lead">{{tr "The site visitors read, on the game port: what it shows right now, its caches, its settings and its free pages."}} {{tr "The settings are written through the"}} <a href="{{url "/pages"}}">{{tr "Page texts"}}</a>{{tr ": same validation, same audit log."}} {{tr "The##bounties page"}} <a href="{{url "/bounties"}}">{{tr "bounties##link"}}</a> {{tr "page is turned on and off here."}}</p>
+<nav aria-label="{{tr "Page sections"}}">
+  <p class="cluster">
+    <a class="btn btn-ghost" href="#state">{{icon "activity"}}{{tr "State"}}</a>
+    <a class="btn btn-ghost" href="#settings">{{icon "settings"}}{{tr "Settings"}}</a>
+    <a class="btn btn-ghost" href="#pages">{{icon "book-open"}}{{tr "Free pages"}}</a>
+    <a class="btn btn-ghost" href="#preview">{{icon "eye"}}{{tr "Preview"}}</a>
+  </p>
+</nav>
+
+<section class="section stack" id="state" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2>
+  {{- if not .Enabled}}
+  <div class="alert alert-warn" role="status">{{icon "power"}}<p><strong>{{tr "The public site is off"}}</strong> (<span class="mono">BF_WEB_PUBLIC=false</span>){{tr ": the game port answers as the original server does. The settings stay editable: the in-game pages also read the server name, the source code link and the disclaimer."}}</p></div>
+  {{- else if not .Running}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The public site is allowed"}} (<span class="mono">BF_WEB_PUBLIC=true</span>) {{tr "but is not running in this process."}}</p></div>
+  {{- end}}
+  <div class="panel">
+    <dl class="kv">
+      <dt>{{tr "Public site"}}</dt>
+      <dd>{{if .Enabled}}{{tr "active"}}{{else}}{{tr "off##masc"}}{{end}} <span class="subtle">· <span class="mono">BF_WEB_PUBLIC</span></span></dd>
+      <dt>{{tr "Default language"}}</dt>
+      <dd>{{.LangName}} (<span class="mono">{{.Lang}}</span>), {{tr "the other one through"}} <span class="mono">?lang=</span> <span class="subtle">· <span class="mono">BF_WEB_LANG</span></span></dd>
+      <dt>{{tr "Public address"}}</dt>
+      <dd>{{if .BaseURL}}<a class="mono" href="{{.BaseURL}}/" rel="noopener noreferrer">{{.BaseURL}}</a>{{else}}{{tr "not set: relative language links, no canonical link"}}{{end}} <span class="subtle">· <span class="mono">BF_WEB_BASE_URL</span></span></dd>
+      <dt>{{tr "Indexing"}}</dt>
+      <dd>{{if .Indexing}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##indexing") "icon" "lock-open")}} {{tr "search engines can read the site"}}{{if .IndexingForced}} {{tr "(allowed by the configuration)"}}{{end}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "closed##indexing") "icon" "lock")}} <span class="mono">noindex</span> {{tr "on every page,"}} <span class="mono">robots.txt</span> {{tr "set to##robots"}} <span class="mono">Disallow: /</span>{{end}} <span class="subtle">· {{tr "setting"}} <a href="#site-indexing-{{.Lang}}"><span class="mono">site.indexing</span></a></span></dd>
+      <dt>{{tr "Bounties"}}</dt>
+      <dd>{{if .Bounty}}{{template "c-pill" (dict "kind" "ok" "text" (trs "on") "icon" "circle-check")}} {{tr "the page"}} <span class="mono">/bounty</span> {{tr "is served and linked in the navigation"}}{{with .Over}}{{if .Bounty}}{{tr ": %s bounties (%d wanted, %d partly found, %d found)" (num lang .Bounties) .BountyWanted .BountyPartial .BountyFound}}{{end}}{{end}}{{if .BountyAuto}}{{tr "; automatic section shown"}}{{else}}{{tr "; automatic section off"}}{{end}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "the page"}} <span class="mono">/bounty</span> {{tr "does not exist"}}{{end}} <span class="subtle">· {{tr "settings##lower"}} <a href="#bounty-enabled-{{.Lang}}"><span class="mono">bounty.enabled</span></a> {{tr "and"}} <a href="#bounty-auto-{{.Lang}}"><span class="mono">bounty.auto</span></a> · <a href="{{url "/bounties"}}">{{tr "manage bounties"}}</a></span></dd>
+      <dt>{{tr "Trusted proxies"}}</dt>
+      <dd>{{if .Proxies}}{{range $i, $p := .Proxies}}{{if $i}}, {{end}}<span class="mono">{{$p}}</span>{{end}}{{else}}{{tr "none: a visitor's address is that of their connection"}}{{end}} <span class="subtle">· <span class="mono">BF_WEB_TRUSTED_PROXIES</span></span></dd>
+    </dl>
+  </div>
+  {{- with .Over}}
+  <h3 id="title-shows">{{tr "What the site shows right now"}}</h3>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "sparkles"}}{{tr "Visible gates"}}</span><span class="stat-value">{{num lang $v.Visible}}</span><span class="stat-hint">{{tr "%d featured, %d on the rail, %d rotating" $v.Featured $v.Rail $v.Rotating}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "eye-off"}}{{tr "Hidden gates"}}</span><span class="stat-value">{{num lang (len $v.Hidden)}}</span><span class="stat-hint">{{tr "hidden in the game, so hidden here"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "swords"}}{{tr "Units"}}</span><span class="stat-value">{{num lang .Units}}</span><span class="stat-hint">{{tr "out of %s unit_mst rows; a unit without a name is not shown" (num lang .UnitsTotal)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "map-pin"}}{{tr "Units to capture"}}</span><span class="stat-value">{{num lang .Obtain.Units}}</span><span class="stat-hint">{{tr "in %s map and Vortex mission(s); %s reward(s) give a unit" (num lang .Obtain.Missions) (num lang .Obtain.Rewards)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "megaphone"}}{{tr "Visible announcements"}}</span><span class="stat-value">{{num lang .Posts}}</span><span class="stat-hint">{{tr "the game's, at this moment"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "book-open"}}{{tr "Free pages"}}</span><span class="stat-value">{{num lang (len $v.Pages)}}</span><span class="stat-hint">{{tr "served under /p/"}}</span></div>
+  </div>
+  {{- if $v.Hidden}}
+  <div class="stack-sm">
+    <h4 id="title-caches-gates">{{tr "Hidden gates (%d)" (len $v.Hidden)}}</h4>
+    <div class="table-wrap" role="region" aria-labelledby="title-caches-gates" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Gate"}}</th><th scope="col">{{tr "Why the site does not show it"}}</th></tr></thead>
+        <tbody>
+          {{- range $v.Hidden}}
+          <tr><th scope="row"><span lang="en">{{.Title}}</span> <span class="mono subtle">{{.ID}}</span></th><td data-label="{{tr "Why"}}">{{.Why}}{{if .Until}}{{tr "; reopens on"}} {{dt lang .Until}}{{end}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{- end}}
+  <h3 id="title-caches">{{tr "Caches"}}</h3>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "layers"}}{{tr "Rendered pages"}}</span><span class="stat-value">{{num lang .Cached}}</span><span class="stat-hint">{{tr "out of %s at most; kept 60 s, 30 s for the home page and the status page" (num lang .CacheMax)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "image"}}{{tr "Battle animations"}}</span><span class="stat-value">{{num lang .BattleImages}}</span><span class="stat-hint">{{tr "%s of %s; %s composition(s) since startup" $v.BattleSize $v.BattleMax (num lang .BattleComposed)}}</span></div>
+  </div>
+  {{- if $v.CanWrite}}
+  <form method="post" action="{{url "/public-site/cache"}}" class="stack-sm" aria-label="{{tr "Site cache"}}">
+    {{template "c-csrf" $csrf}}
+    <div><button type="submit" class="btn btn-blue">{{icon "refresh-cw"}}{{tr "Flush the site cache"}}</button></div>
+    <p class="hint">{{tr "The site reloads its texts, its counters and its images, and rebuilds every page at the next request: a change shows at once. No file is touched; the action is recorded in the audit log."}}</p>
+  </form>
+  {{- end}}
+  {{- end}}
+</section>
+
+<section class="section stack" id="settings" aria-labelledby="title-settings">
+  <h2 id="title-settings">{{icon "settings"}} {{tr "Site settings"}}</h2>
+  <p class="hint">{{tr "In English and in French; an empty value, or one equal to the default, is not kept in the database. The other texts (free pages, in-game pages) are in the"}} <a href="{{url "/pages"}}">{{tr "Page texts"}}</a>.</p>
+  {{- if .NoDB}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: default values, read-only."}}</p></div>
+  {{- end}}
+  <form method="post" action="{{url "/public-site"}}" class="stack" data-focus-first-error aria-labelledby="title-settings">
+    <button type="submit" name="op" value="preview" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Preview"}}</button>
+    {{template "c-csrf" $csrf}}
+    {{- if .Errors}}
+    <div class="error-summary" role="alert" tabindex="-1">
+      <h3>{{tr "%d error(s) to fix: nothing was written" (len .Errors)}}</h3>
+      <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+    </div>
+    {{- end}}
+    {{- range .Settings}}{{$s := .}}{{$first := index .Cells 0}}
+    <article class="panel stack-sm" aria-labelledby="setting-{{$first.ID}}">
+      <div class="panel-header">
+        <h3 id="setting-{{$first.ID}}">{{tr .Label}}</h3>
+        <span class="mono subtle">{{.Key}}</span>
+      </div>
+      <p class="hint">{{tr .Help}}{{with .Note}} {{.}}{{end}}</p>
+      <div class="grid-2">
+        {{- range .Cells}}{{$c := .}}
+        <div class="stack-sm">
+          {{- if eq .Kind "markdown"}}
+          <div class="field">
+            <label for="{{.ID}}-title">{{tr "%s: title, %s" $s.Label .LangWord}}</label>
+            <input class="input" id="{{.ID}}-title" name="{{.Name}}:title" value="{{.Title}}" maxlength="200" autocomplete="off" lang="{{.Lang}}"{{if $ro}} readonly{{end}}{{if .TitleErr}} aria-invalid="true" data-server-invalid="1" aria-describedby="{{.ID}}-title-err"{{end}}>
+            {{template "c-field-error" (dict "id" (printf "%s-title-err" .ID) "text" .TitleErr)}}
+          </div>
+          <div class="field">
+            <label for="{{.ID}}">{{tr "%s: text, %s (restricted Markdown)" $s.Label .LangWord}}</label>
+            <textarea class="textarea" id="{{.ID}}" name="{{.Name}}" rows="7" lang="{{.Lang}}" aria-describedby="{{if .BodyErr}}{{.ID}}-err {{end}}{{.ID}}-state"{{if $ro}} readonly{{end}}{{if .BodyErr}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Body}}</textarea>
+            {{template "c-field-error" (dict "id" (printf "%s-err" .ID) "text" .BodyErr)}}
+          </div>
+          {{- else if eq .Kind "bool"}}
+          <div class="field">
+            <label for="{{.ID}}">{{tr $s.Toggle.Question}}</label>
+            <select class="select" id="{{.ID}}" name="{{.Name}}" aria-describedby="{{if .BodyErr}}{{.ID}}-err {{end}}{{.ID}}-state"{{if $ro}} disabled{{end}}{{if .BodyErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              <option value="false"{{if ne .Body "true"}} selected{{end}}>{{tr $s.Toggle.No}}</option>
+              <option value="true"{{if eq .Body "true"}} selected{{end}}>{{tr $s.Toggle.Yes}}</option>
+            </select>
+            {{template "c-field-error" (dict "id" (printf "%s-err" .ID) "text" .BodyErr)}}
+          </div>
+          {{- else}}
+          <div class="field">
+            <label for="{{.ID}}">{{tr $s.Label}}, {{.LangWord}}</label>
+            <input class="input{{if eq .Kind "url"}} mono{{end}}" id="{{.ID}}" name="{{.Name}}" value="{{.Body}}"{{if eq .Kind "url"}} type="url" spellcheck="false" maxlength="512"{{else}} maxlength="300"{{end}} autocomplete="off" lang="{{.Lang}}" aria-describedby="{{if .BodyErr}}{{.ID}}-err {{end}}{{.ID}}-state"{{if $ro}} readonly{{end}}{{if .BodyErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+            {{template "c-field-error" (dict "id" (printf "%s-err" .ID) "text" .BodyErr)}}
+          </div>
+          {{- end}}
+          <div class="hint stack-sm" id="{{.ID}}-state">
+            <p class="mb-0">{{if .Stored}}{{template "c-pill" (dict "kind" "info" "text" (trs "modified") "icon" "pencil")}} {{tr "on##date"}} {{dt lang .UpdatedAt}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default##pill") "icon" "circle-dot")}}{{end}}{{if .Draft}} {{template "c-pill" (dict "kind" "warn" "text" (trs "not saved yet") "icon" "clock")}}{{end}}</p>
+            {{- if eq .Kind "markdown"}}
+            <p class="mb-0">{{tr "Default:"}}{{with .DefTitle}} <strong lang="{{$c.Lang}}">{{.}}</strong>{{end}}</p>
+            <div lang="{{.Lang}}">{{.DefHTML}}</div>
+            {{- else if eq .Kind "bool"}}
+            <p class="mb-0">{{tr "Default:"}} {{if eq .DefBody "true"}}{{tr "yes"}}{{else}}{{tr "no"}}{{end}}.</p>
+            {{- else if .DefBody}}
+            <p class="mb-0">{{tr "Default:"}} <span lang="{{.Lang}}">{{.DefBody}}</span></p>
+            {{- else}}
+            <p class="mb-0">{{tr "An http or https address; empty: none. Default: no address."}}</p>
+            {{- end}}
+          </div>
+          {{- if and .Stored (not $ro)}}
+          <div><button type="submit" form="reset-default" name="key" value="{{.Name}}" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Restore the default value"}}<span class="visually-hidden">{{tr ": %s" $s.Label}}{{if gt (len $s.Cells) 1}}, {{.LangWord}}{{end}}</span></button></div>
+          {{- end}}
+        </div>
+        {{- end}}
+      </div>
+    </article>
+    {{- end}}
+    {{- if not $ro}}
+    <div class="form-actions">
+      <button type="submit" name="op" value="preview" formaction="{{url "/public-site"}}#preview" class="btn btn-blue">{{icon "eye"}}{{tr "Preview"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save the settings"}}</button>
+    </div>
+    {{- end}}
+  </form>
+  {{- if not $ro}}
+  <form id="reset-default" method="post" action="{{url "/public-site/default"}}" aria-label="{{tr "Default value"}}" data-confirm="{{tr "The saved value is erased: the site goes back to the default value. Unsaved changes on this page are lost."}}" data-confirm-title="{{tr "Restore the default value"}}" data-confirm-ok="{{tr "Confirm"}}">
+    {{template "c-csrf" $csrf}}
+  </form>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" id="pages" aria-labelledby="title-pages">
+  <h2 id="title-pages">{{icon "book-open"}} {{tr "Free pages (%d)" (len .Pages)}}</h2>
+  <p class="hint">{{tr "Served under"}} <span class="mono">/p/&lt;{{tr "address##slug"}}&gt;</span> {{tr "and linked in the footer. Their text is written in the Page texts; a page written in a single language is served in that language to both."}}</p>
+  <div class="table-wrap" role="region" aria-labelledby="title-pages" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Page"}}</th><th scope="col">{{tr "English"}}</th><th scope="col">{{tr "French"}}</th><th scope="col">{{tr "On the site"}}</th></tr></thead>
+      <tbody>
+        {{- range .Pages}}{{$p := .}}
+        <tr>
+          <th scope="row"><span class="mono">/p/{{.Slug}}</span>{{if not .Fixed}} {{template "c-pill" (dict "kind" "gold" "text" (trs "created here") "icon" "plus")}}{{end}}</th>
+          {{- range .Langs}}
+          <td data-label="{{if eq .Lang "en"}}{{tr "English"}}{{else}}{{tr "French"}}{{end}}">
+            <div class="cluster cluster-sm">
+              {{- if .Exists}}<span lang="{{.Lang}}">{{if .Title}}{{.Title}}{{else}}{{tr "(untitled)"}}{{end}}</span>{{if .Stored}}{{template "c-pill" (dict "kind" "info" "text" (trs "modified") "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default##pill") "icon" "circle-dot")}}{{end}}
+              {{- else}}<span class="subtle">{{tr "no text"}}</span>{{end}}
+              <a class="btn btn-ghost" href="{{url .EditHref}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden"> /p/{{$p.Slug}}, {{.Name}}</span></a>
+            </div>
+          </td>
+          {{- end}}
+          <td data-label="{{tr "On the site"}}">
+            <div class="cluster cluster-sm">
+              {{- range .Open}}
+              {{- if .Href}}<a class="btn btn-ghost" href="{{.Href}}" rel="noopener noreferrer">{{icon "external-link"}}{{tr "Open"}}<span class="visually-hidden"> /p/{{$p.Slug}},</span> ({{.Lang}})</a>
+              {{- else}}<span class="mono">{{.Path}}</span>{{end}}
+              {{- end}}
+            </div>
+          </td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if .CanWrite}}
+  <p><a class="btn btn-ghost" href="{{url "/pages"}}#title-page-free">{{icon "plus"}}{{tr "New free page"}}</a></p>
+  {{- end}}
+</section>
+
+<section class="section stack" id="preview" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{icon "eye"}} {{tr "Preview"}}</h2>
+  {{- if .Draft}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Preview of values"}} <strong>{{tr "not saved yet##plural"}}</strong>{{tr ": the site still serves the previous ones. \"Save the settings\" writes them."}}</p></div>
+  {{- end}}
+  <div class="stack-sm">
+    <h3 id="title-open">{{tr "Open the site"}}</h3>
+    {{- if not .Running}}
+    <p class="hint">{{tr "The site is off: these paths do not answer."}}</p>
+    {{- else if not .BaseURL}}
+    <p class="hint"><span class="mono">BF_WEB_BASE_URL</span> {{tr "is not set: the admin does not know the public address of the site. These paths open on the game port."}}</p>
+    {{- else}}
+    <p class="hint">{{tr "Each page at the public address of the site"}} (<span class="mono">BF_WEB_BASE_URL</span>){{tr ", in its two languages."}}</p>
+    {{- end}}
+    <div class="table-wrap" role="region" aria-labelledby="title-open" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Page"}}</th><th scope="col">{{tr "English"}}</th><th scope="col">{{tr "French"}}</th></tr></thead>
+        <tbody>
+          {{- range .Links}}{{$l := .}}
+          <tr>
+            <th scope="row">{{tr .Label}} <span class="mono subtle">{{.Path}}</span></th>
+            {{- range .Langs}}
+            <td data-label="{{if eq .Lang "en"}}{{tr "English"}}{{else}}{{tr "French"}}{{end}}">{{if .Href}}<a class="btn btn-ghost" href="{{.Href}}" rel="noopener noreferrer">{{icon "external-link"}}{{tr "Open"}}<span class="visually-hidden"> {{tr $l.Label}}, {{.Name}}</span></a>{{else}}<span class="mono">{{.Path}}</span>{{end}}</td>
+            {{- end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="grid-2">
+    {{- range .Preview}}
+    <article class="panel stack-sm" aria-labelledby="preview-{{.Lang}}">
+      <div class="panel-header"><h3 id="preview-{{.Lang}}">{{if eq .Lang "en"}}{{tr "English texts"}}{{else}}{{tr "French texts"}}{{end}}</h3></div>
+      <div class="stack-sm" lang="{{.Lang}}" data-preview="{{.Lang}}">
+        <p class="hint" lang="{{lang}}">{{tr "Header and home page"}}</p>
+        <p class="mb-0"><strong class="gold-text" data-preview-name>{{.SiteName}}</strong></p>
+        <p class="mb-0 muted" data-preview-tagline>{{.Tagline}}</p>
+        <hr class="rule">
+        <p class="hint" lang="{{lang}}">{{tr "Hero banner"}}</p>
+        {{- with .HeroTitle}}<p class="mb-0"><strong>{{.}}</strong></p>{{end}}
+        <div data-preview-visual>{{.HeroBody}}</div>
+        <hr class="rule">
+        <p class="hint" lang="{{lang}}">{{tr "How to play"}}</p>
+        {{- with .HowTitle}}<p class="mb-0"><strong>{{.}}</strong></p>{{end}}
+        <div data-preview-steps>{{.HowBody}}</div>
+        <hr class="rule">
+        <p class="hint" lang="{{lang}}">{{tr "Links and footer"}}</p>
+        <p class="mb-0" lang="{{lang}}">{{tr "Discord:"}} {{if .Discord}}<span class="mono">{{.Discord}}</span>{{else}}<span class="subtle">{{tr "no button"}}</span>{{end}}</p>
+        <p class="mb-0" lang="{{lang}}">{{tr "Source code:"}} {{if .Source}}<span class="mono">{{.Source}}</span>{{else}}<span class="subtle">{{tr "no link"}}</span>{{end}}</p>
+        <p class="mb-0 subtle" data-preview-footer>{{.Disclaimer}}</p>
+      </div>
+    </article>
+    {{- end}}
+  </div>
+</section>
+{{end}}{{end}}

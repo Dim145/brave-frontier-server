@@ -1,0 +1,24 @@
+# TLS reverse proxy in front of bfserver, for the APK patched in "--tls ca" mode (docs/tls.md).
+# It serves only the API and discovery (HTTPS); the game files stay on HTTP (hard-coded in the client).
+{
+	# No automatic certificate: we install the one from scripts/tls-gen.sh (signed by the CA patched into the APK)
+	auto_https off
+	admin off
+	# Access log: one line per request (proof that the client connected)
+	log {
+		output stdout
+		format console
+	}
+}
+
+:9443 {
+	tls /certs/server.crt /certs/server.key {
+		# The client embeds OpenSSL 1.1.0c: TLS 1.2 at most
+		protocols tls1.2 tls1.3
+	}
+	log
+	# Host kept as received (useful to /dls without BF_PUBLIC_HOST); 7.6 MB responses passed through as is
+	reverse_proxy bfserver:8080 {
+		flush_interval -1
+	}
+}

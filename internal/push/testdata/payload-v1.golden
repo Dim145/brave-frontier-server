@@ -1,0 +1,42 @@
+gift	en	{"b":"A gift has arrived in your gift box.","c":"cadeau","g":"cadeau","t":"A gift is waiting","v":1}
+gift	fr	{"b":"Un cadeau est arrivé dans votre boîte.","c":"cadeau","g":"cadeau","t":"Un cadeau vous attend","v":1}
+gift-description	en	{"b":"A gift has arrived in your gift box: Ten gems \u003cfor\u003e you \u0026 \"friends\"","c":"cadeau","g":"cadeau","t":"A gift is waiting","v":1}
+gift-description	fr	{"b":"Un cadeau est arrivé dans votre boîte : Ten gems \u003cfor\u003e you \u0026 \"friends\"","c":"cadeau","g":"cadeau","t":"Un cadeau vous attend","v":1}
+campaign	en	{"b":"New gifts are waiting in your gift box.","c":"cadeau","g":"campagne-42","t":"Gifts for everyone","v":1}
+campaign	fr	{"b":"De nouveaux cadeaux vous attendent dans votre boîte.","c":"cadeau","g":"campagne-42","t":"Des cadeaux pour tous","v":1}
+campaign-title	en	{"b":"New gifts are waiting in your gift box.","c":"cadeau","g":"campagne-7","t":"Winter campaign","v":1}
+campaign-title	fr	{"b":"De nouveaux cadeaux vous attendent dans votre boîte.","c":"cadeau","g":"campagne-7","t":"Winter campaign","v":1}
+friend-request	en	{"b":"Summoner wants to be your friend.","c":"ami","g":"ami-demande","t":"Friend request","v":1}
+friend-request	fr	{"b":"Summoner veut devenir votre ami.","c":"ami","g":"ami-demande","t":"Demande d'ami","v":1}
+friend-accepted	en	{"b":"Élise accepted your friend request.","c":"ami","g":"ami-accepte","t":"New friend","v":1}
+friend-accepted	fr	{"b":"Élise a accepté votre demande d'ami.","c":"ami","g":"ami-accepte","t":"Nouvel ami","v":1}
+raid-capture-ours	en	{"b":"Your guild took outpost C.","c":"raid","g":"raid-12","t":"Guild raid","v":1}
+raid-capture-ours	fr	{"b":"Votre guilde a pris l'avant-poste C.","c":"raid","g":"raid-12","t":"Raid de guilde","v":1}
+raid-capture-theirs	en	{"b":"The enemy guild took outpost!","c":"raid","g":"raid-13","t":"Guild raid","v":1}
+raid-capture-theirs	fr	{"b":"La guilde adverse a pris l'avant-poste !","c":"raid","g":"raid-13","t":"Raid de guilde","v":1}
+raid-boss	en	{"b":"Your guild defeated the enemy boss!","c":"raid","g":"raid-14","t":"Guild raid","v":1}
+raid-boss	fr	{"b":"Votre guilde a vaincu le boss adverse !","c":"raid","g":"raid-14","t":"Raid de guilde","v":1}
+raid-battle	en	{"b":"Round 2: the battle has begun.","c":"raid","g":"raid-manche","t":"Guild raid","v":1}
+raid-battle	fr	{"b":"Manche 2 : le combat commence.","c":"raid","g":"raid-manche","t":"Raid de guilde","v":1}
+raid-rewards	en	{"b":"Round 3 is over: your rewards are waiting in the guild menu.","c":"raid","g":"raid-recompenses","t":"Guild raid","v":1}
+raid-rewards	fr	{"b":"La manche 3 est finie : vos récompenses vous attendent dans le menu de la guilde.","c":"raid","g":"raid-recompenses","t":"Raid de guilde","v":1}
+week	en	{"b":"Featured event: Hall of Ice. Featured gates: Gate A, Gate B.","c":"evenement","g":"semaine-118","t":"A new week begins","v":1}
+week	fr	{"b":"Événement vedette : Hall of Ice. Portails vedettes : Gate A, Gate B.","c":"evenement","g":"semaine-118","t":"Une nouvelle semaine commence","v":1}
+week-empty	en	{"b":"New events and gates await you.","c":"evenement","g":"semaine-119","t":"A new week begins","v":1}
+week-empty	fr	{"b":"De nouveaux événements et portails vous attendent.","c":"evenement","g":"semaine-119","t":"Une nouvelle semaine commence","v":1}
+server	en	{"b":"Back at 10:00.","c":"serveur","g":"serveur","t":"Maintenance","v":1}
+server	fr	{"b":"Back at 10:00.","c":"serveur","g":"serveur","t":"Maintenance","v":1}
+restart	en	{"b":"The server is restarting. It will be back in a minute.","c":"serveur","g":"serveur","t":"Server restart","v":1}
+restart	fr	{"b":"Le serveur redémarre. Il revient dans une minute.","c":"serveur","g":"serveur","t":"Redémarrage du serveur","v":1}
+long	en	{"b":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…","c":"raid","g":"g","t":"t","v":1}
+long	fr	{"b":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…","c":"raid","g":"g","t":"t","v":1}
+admin-0	en	{"b":"Hello","c":"raid","g":"admin","t":"Test","v":1}
+admin-0	fr	{"b":"Hello","c":"raid","g":"admin","t":"Test","v":1}
+admin-1	en	{"b":"Hello","c":"evenement","g":"admin","t":"Test","v":1}
+admin-1	fr	{"b":"Hello","c":"evenement","g":"admin","t":"Test","v":1}
+admin-2	en	{"b":"Hello","c":"cadeau","g":"admin","t":"Test","v":1}
+admin-2	fr	{"b":"Hello","c":"cadeau","g":"admin","t":"Test","v":1}
+admin-3	en	{"b":"Hello","c":"ami","g":"admin","t":"Test","v":1}
+admin-3	fr	{"b":"Hello","c":"ami","g":"admin","t":"Test","v":1}
+admin-4	en	{"b":"Hello","c":"serveur","g":"admin","t":"Test","v":1}
+admin-4	fr	{"b":"Hello","c":"serveur","g":"admin","t":"Test","v":1}

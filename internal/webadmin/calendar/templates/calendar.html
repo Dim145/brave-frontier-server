@@ -1,0 +1,107 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}{{$m := .Moment}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Calendar") "level" 1)}}
+  <div class="page-head-actions">{{if .Simulated}}{{template "c-pill" (dict "kind" "warn" "text" (trs "simulated date") "icon" "clock")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "now") "icon" "clock")}}{{end}}</div>
+</div>
+<p class="lead">{{tr "Everything the game features, week by week, with its own clocks: game week from Monday midnight, 6★ selector from Friday midnight, Colosseum by month, Vortex and Frontier Hunter at midnight, in the server time zone (%s); rules.json windows (dates in UTC)." zone}}</p>
+
+<form method="get" action="{{url "/calendar"}}" class="panel panel-tight stack-sm section" aria-labelledby="title-at">
+  <div class="panel-header"><h2 id="title-at">{{icon "eye"}} {{tr "View the game at…"}}</h2></div>
+  <div class="cluster">
+    <div class="field">
+      <label for="at">{{tr "Date and time"}}</label>
+      <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="at" name="at" value="{{.Value}}" aria-describedby="au-tz"><span class="addon" id="au-tz">{{zone}}</span></div></div>
+    </div>
+    <button class="btn btn-blue btn-sm" type="submit">{{icon "search"}}{{tr "View"}}</button>
+    {{- if .Simulated}}<a class="btn btn-link" href="{{url "/calendar"}}">{{tr "Back to now"}}</a>{{end}}
+  </div>
+</form>
+
+<section class="section stack-sm" aria-labelledby="title-instant">
+  <h2 id="title-instant">{{icon "clock"}} {{if .Simulated}}{{tr "The game on"}}{{else}}{{tr "The game now,"}}{{end}} {{dt lang .At}}</h2>
+  <div class="grid-2">
+    <div class="panel panel-tight stack-sm">
+      <div class="panel-header"><h3>{{icon "sparkles"}} {{tr "Game week %d" $m.Number}}</h3></div>
+      <dl class="kv">
+        <dt>{{tr "From"}}</dt><dd>{{dt lang $m.Starts}}</dd>
+        <dt>{{tr "Weekly rollover"}}</dt><dd>{{dt lang $m.Ends}}</dd>
+        <dt>{{tr "Daily rollover"}}</dt><dd>{{dt lang $m.NextDaily}}</dd>
+        <dt>{{tr "Featured gates"}}</dt><dd class="link-lines">{{range $i, $g := $m.Featured}}{{if $i}}<br>{{end}}<a href="{{url (print "/gates/" $g.ID)}}">{{$g.Title}}</a> <span class="mono subtle">{{$g.ID}}</span>{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}</dd>
+        <dt>{{tr "Featured event"}}</dt><dd>{{with $m.Event}}{{.Name}}{{with .TokenName}} <span class="subtle">({{.}})</span>{{end}}{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}</dd>
+        <dt>{{tr "6★ selector"}}</dt><dd>{{range $i, $u := $m.Selector.Units}}{{if $i}}, {{end}}{{$u.Name}}{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}{{if $m.Selector.Next}}<br><span class="subtle">{{tr "changes on"}} {{dt lang $m.Selector.Next}}</span>{{end}}</dd>
+      </dl>
+    </div>
+    <div class="panel panel-tight stack-sm">
+      <div class="panel-header"><h3>{{icon "trophy"}} {{tr "Cycles and seasons"}}</h3></div>
+      <dl class="kv">
+        <dt>Frontier Hunter</dt><dd>{{tr "cycle %d, until" $m.Hunter.Number}} {{dt lang $m.Hunter.Ends}}</dd>
+        <dt>{{tr "Colosseum"}}</dt><dd>{{$m.Colosseum.Title}} <span class="mono subtle">{{$m.Colosseum.ID}}</span>, {{tr "until"}} {{dt lang $m.Colosseum.Ends}}</dd>
+        <dt>{{tr "Login campaign"}}</dt><dd>{{with $m.Login}}{{tr "from"}} {{dt lang .Starts}} {{tr "to"}} {{dt lang .Ends}}{{else}}<span class="subtle">{{tr "no campaign"}}</span>{{end}}</dd>
+        <dt>Vortex ({{tr .Day}})</dt><dd>{{range $i, $d := $m.Vortex.Dungeons}}{{if $i}}, {{end}}{{$d.Name}}{{else}}<span class="subtle">{{tr "no dungeon this day"}}</span>{{end}}<br><span class="subtle">{{tr "%d dungeon(s) open every day" (len $m.Vortex.Always)}} · {{tr "changes on"}} {{dt lang $m.Vortex.Next}} · <a href="{{url "/missions/vortex"}}{{if .Simulated}}?at={{.Value}}{{end}}">{{tr "matrix"}}</a></span></dd>
+        <dt>{{tr "Visible announcements"}}</dt><dd>{{range $i, $n := $m.News}}{{if $i}}<br>{{end}}{{$n.Title}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</dd>
+        {{- if .HasThemes}}
+        <dt>{{tr "Seasonal theme"}}</dt><dd>{{if not .Simulated}}{{with .Served}}{{tr "served:"}} <a href="{{url (print "/themes/" .ID)}}">{{.Name}}</a>{{else}}{{tr "served:"}} <span class="subtle">{{if $v.Never}}{{tr "original files (no switch)"}}{{else}}{{tr "no theme"}}{{end}}</span>{{end}}<br>{{end}}
+          {{- if .AtThemes}}{{if .Simulated}}{{tr "planned:"}} {{else}}{{tr "per the rules:"}} {{end}}{{range $i, $t := .AtThemes}}{{if $i}}, {{end}}{{template "cal-theme" $t}}{{end}}{{else}}<span class="subtle">{{if .Simulated}}{{tr "no theme planned"}}{{else}}{{tr "no theme within its dates"}}{{end}}</span>{{end}}
+          <br><span class="subtle"><a href="{{url "/themes"}}">{{tr "themes"}}</a> · {{tr "the manual switch comes first"}}</span></dd>
+        {{- end}}
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-windows">
+  <h2 id="title-windows">{{icon "calendar-check"}} {{tr "rules.json windows (%d)" (len .Windows)}}</h2>
+  {{- if .Windows}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-windows" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-windows" class="visually-hidden">{{tr "State of the windows at the viewed date"}}</caption>
+      <thead><tr><th scope="col">{{tr "Window"}}</th><th scope="col">{{tr "Targets"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+        {{- range .Windows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Window"}}"><a class="mono" href="{{url "/missions/rules/window"}}?id={{.ID}}">{{.ID}}</a></th>
+          <td data-label="{{tr "Targets"}}">{{tr "%d mission(s), %d dungeon(s), %d area(s), %d gate(s)" (len .Missions) (len .Dungeons) (len .Areas) (len .Gates)}}</td>
+          <td data-label="{{tr "State"}}">{{if .State.Open}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open") "icon" "lock-open")}} <span class="subtle">{{if .State.Until}}{{tr "closes on"}} {{dt lang .State.Until}}{{else}}{{tr "no closing planned"}}{{end}}</span>
+            {{- else if .State.Ended}}{{template "c-pill" (dict "kind" "off" "text" (trs "ended") "icon" "ban")}}
+            {{- else}}{{template "c-pill" (dict "kind" "warn" "text" (trs "closed") "icon" "lock")}} <span class="subtle">{{tr "next opening on"}} {{dt lang .State.Next}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle">{{tr "No windows: everything the game offers stays open."}} <a href="{{url "/missions/rules"}}">{{tr "Opening rules"}}</a></p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-weeks">
+  <h2 id="title-weeks">{{icon "calendar-days"}} {{tr "Game weeks"}}</h2>
+  <div class="table-wrap" role="region" aria-labelledby="legend-weeks" tabindex="0">
+    <table class="table calendar">
+      <caption id="legend-weeks" class="visually-hidden">{{tr "Calendar: game weeks as rows, sources as columns"}}</caption>
+      <thead><tr><th scope="col">{{tr "Week (Monday midnight)"}}</th><th scope="col">{{tr "Featured gates"}}</th><th scope="col">{{tr "Event"}}</th><th scope="col">Frontier Hunter</th><th scope="col">{{tr "Colosseum"}}</th><th scope="col">{{tr "Login"}}</th><th scope="col">{{tr "Windows"}}</th><th scope="col">{{tr "Announcements"}}</th>{{if .HasThemes}}<th scope="col">{{tr "Themes"}}</th>{{end}}</tr></thead>
+      <tbody>
+        {{- range $wi, $w := .Weeks}}{{with $w}}
+        <tr{{if .Current}} class="current"{{else if .Past}} class="past"{{end}}>
+          <th scope="row"><a href="{{url .Href}}">{{date lang .Starts}}</a>{{if .Current}} <span class="subtle">{{tr "current"}}</span>{{end}}{{if and (eq .Offset 0) (not .Current)}} <span class="subtle">{{tr "viewed"}}</span>{{end}}</th>
+          <td class="link-lines">{{range $i, $g := .Featured}}{{if $i}}<br>{{end}}<a href="{{url (print "/gates/" $g.ID)}}">{{$g.Title}}</a>{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}</td>
+          <td>{{with .Event}}{{.Name}}{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}</td>
+          <td>{{tr "cycle %d" .Hunter.Number}}</td>
+          <td>{{.Colosseum.Title}}</td>
+          <td>{{with .Login}}{{tr "until"}} {{date lang .Ends}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          <td>{{range $i, $w := .Windows}}{{if $i}}<br>{{end}}<a class="mono" href="{{url "/missions/rules/window"}}?id={{$w.ID}}">{{$w.ID}}</a> {{if $w.All}}<span class="subtle">{{tr "all week"}}</span>{{else}}{{range $j, $p := $w.Periods}}{{if $j}}, {{end}}{{if $p.HasStart}}{{dt lang $p.From}}{{else}}{{tr "already open"}}{{end}} → {{if $p.HasEnd}}{{dt lang $p.To}}{{else}}{{tr "no end"}}{{end}}{{end}}{{end}}{{end}}{{if .Closed}}{{if .Windows}}<br>{{end}}<span class="subtle">{{tr "%d closed" .Closed}}</span>{{end}}{{if and (not .Windows) (not .Closed)}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          <td>{{range $i, $n := .News}}{{if $i}}<br>{{end}}{{$n.Title}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          {{- if $v.HasThemes}}
+          <td class="link-lines">{{range $i, $t := index $v.WeekThemes $wi}}{{if $i}}<br>{{end}}{{template "cal-theme" $t}}{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}</td>
+          {{- end}}
+        </tr>
+        {{- end}}{{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">{{tr "Each row is the game one hour after the Monday rollover. The announcements are those visible at that moment; the Vortex depends only on the day of the week (see the matrix)."}}{{if .HasThemes}} {{tr "The themes are those with a window that touches the week, enabled first, then by priority; \"planned\" marks the planned occurrence of an event condition."}}{{end}}</p>
+</section>
+{{end}}{{end}}
+
+{{define "cal-theme"}}<a href="{{url (print "/themes/" .ID)}}">{{.Name}}</a>{{if .Predicted}} <span class="subtle">{{tr "(planned)"}}</span>{{end}}{{if not .Enabled}} <span class="subtle">{{tr "(disabled)"}}</span>{{end}}{{end}}

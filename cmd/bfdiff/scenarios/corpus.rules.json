@@ -1,0 +1,22 @@
+{
+  "doc": "Rules to add (-add) for the scenarios taken from the phase 0 corpus by bfdiff extract. The daily wheel (DailyLogin) gives a random unit, items or currency, and the summon (GachaAction) a random unit: afterwards, the two accounts no longer own the same units or the same items, and the fusion of the corpus (UnitMix), whose materials come from the wheel, succeeds or fails depending on the draw. These rules remove from the comparison what follows from it, from the first wheel or summon on.",
+  "rules": [
+    {"path": "4ceMWH6k", "mode": "drop", "after": ["DailyLogin", "GachaAction"], "why": "unit list: the number of units differs after the wheel"},
+    {"path": "9wjrh74P", "mode": "drop", "after": ["DailyLogin", "GachaAction"], "why": "item storage: items from the wheel"},
+    {"path": "bd5Rj6pN", "mode": "drop", "after": ["DailyLogin", "GachaAction"], "why": "item encyclopedia"},
+    {"path": "VSRPkdId", "mode": "drop", "after": ["DailyLogin", "GachaAction"], "why": "favorite items (list tied to the item storage)"},
+    {"path": "GV81ctzR", "mode": "drop", "after": ["DailyLogin", "GachaAction"], "why": "unit encyclopedia"},
+    {"path": "edy7fq3L", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "one more unit on one side shifts the numbering of the user_unit_id"},
+    {"path": "Bvkx8s6M", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "copy of the user_unit_id"},
+    {"path": "n6E8iMf3", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "item instances: same shift"},
+    {"path": "fEi17cnx.Najhr8m6", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "zel"},
+    {"path": "fEi17cnx.HTVh8a65", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "karma"},
+    {"path": "fEi17cnx.03UGMHxF", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "gems"},
+    {"path": "fEi17cnx.92uj7oXB", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "summon tickets"},
+    {"path": "fEi17cnx.Px1X7fcd", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "varies with the number of units"},
+    {"path": "YTRJLG65", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "achievement progress (units and items obtained)"},
+    {"path": "h23iRjGN.dUujjBBK", "mode": "ignore", "after": ["DailyLogin", "GachaAction"], "why": "home badges: \"new unit\" depending on what the wheel gave"},
+    {"path": "$.a3vSYuq2", "mode": "drop", "requests": ["UnitMix"], "after": ["DailyLogin", "GachaAction"], "why": "fusion of the corpus: its units come from the wheel; it succeeds or fails depending on what the wheel gave each account"},
+    {"path": "$.b5PH6mZa", "mode": "drop", "requests": ["UnitMix"], "after": ["DailyLogin", "GachaAction"], "why": "same (error \"Fusion material not owned\" on one side only)"}
+  ]
+}

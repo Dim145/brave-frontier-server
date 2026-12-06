@@ -1,0 +1,708 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{- if .New}}
+  {{template "c-plate" (dict "text" (trs "New: %s" (trs .Info.Label)) "level" 1)}}
+  {{- else}}
+  {{template "c-plate" (dict "text" (print (trs .Info.Label) " " .Draft.Ident) "level" 1)}}
+  {{- end}}
+  <div class="page-head-actions cluster cluster-sm">
+    {{- if not .New}}{{template "at-state" .Draft}}{{end}}
+    {{- if and .CanPublish .Pending .Enabled}}<a class="btn btn-gold btn-sm" href="{{url "/workshop/publish"}}">{{icon "upload"}}{{tr "Publish (%d)" .Pending}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{trs .Info.Help}} {{tr "Nothing goes into the game before \"Publish\"; each save validates the draft as a dry run, like the next startup."}}</p>
+
+{{/* The flow (batch UN1): one step per part of the page, its state in words. */}}
+<nav class="at-steps" aria-label="{{tr "Flow"}}">
+  <ol>
+    {{- range .Rail}}
+    <li class="at-steps-item is-{{.State}}">
+      {{- if .Link}}<a href="#step-{{.ID}}"{{if .Current}} aria-current="step"{{end}}>{{else}}<span class="at-steps-off">{{end}}
+        <span class="at-seal" aria-hidden="true">{{if eq .State "done"}}{{icon "check"}}{{else}}{{.Num}}{{end}}</span>
+        <span class="at-steps-text"><span class="visually-hidden">{{tr "Step %d:" .Num}} </span><span class="at-steps-name">{{.Title}}</span><span class="visually-hidden">, </span><span class="at-steps-state">{{.StateText}}</span></span>
+      {{- if .Link}}</a>{{else}}</span>{{end}}
+    </li>
+    {{- end}}
+  </ol>
+</nav>
+
+{{- with .Judgment}}
+<section class="at-verdict stack-sm" aria-labelledby="title-verdict">
+  <h2 id="title-verdict" class="visually-hidden">{{tr "Dry-run validation"}}</h2>
+  {{- if and (eq .Status "ready") $v.Warned}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "Dry-run validation:"}}</strong> {{trs .Text}}. {{tr "The warning is given on the file, in"}} <a href="#files">{{tr "the files"}}</a>{{tr "; it does not block the publication."}}</p></div>
+  {{- else if eq .Status "ready"}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p><strong>{{tr "Dry-run validation:"}}</strong> {{trs .Text}}.</p></div>
+  {{- else if eq .Status "incomplete"}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "Dry-run validation:"}}</strong> {{tr "Incomplete: %s." (trs .Text)}} {{tr "The publication is rejected as long as a requested file is missing: provide it in"}} <a href="#files">{{tr "the files"}}</a>.</p></div>
+  {{- else}}
+  <div class="alert alert-err" role="status">{{icon "octagon-alert"}}<div class="stack-sm"><p><strong>{{tr "Dry-run validation:"}}</strong> {{tr "Rejected: the publication would be too."}}</p>
+    <ul class="stack-sm">{{range .Problems}}<li>{{trs .}}</li>{{end}}</ul></div></div>
+  {{- end}}
+</section>
+{{- end}}
+
+{{/* The small separate forms (no nested form): their fields are in the page, linked by the form attribute. */}}
+{{- if and .New .CanWrite}}{{with .Model}}
+<form method="get" id="template-choice" action="{{url "/workshop/new"}}" hidden><input type="hidden" name="kind" value="{{$v.Info.ID}}"></form>
+{{- end}}{{end}}
+{{- if and (not .New) .CanWrite .Enabled}}
+{{- if gt .CopyModel 0}}<form method="post" id="copy-template" action="{{url (print "/workshop/" .Draft.ID "/copy-template")}}" hidden>{{template "c-csrf" $csrf}}</form>{{end}}
+{{- range .Steps}}{{with .Files}}{{range .Groups}}{{range .Rows}}{{if .Copy}}
+<form method="post" id="copy-{{.Slot.Name}}" action="{{url (print "/workshop/" $v.Draft.ID "/copy")}}" hidden>{{template "c-csrf" $csrf}}<input type="hidden" name="slot" value="{{.Slot.Name}}"></form>
+{{- end}}{{end}}{{end}}{{end}}{{end}}
+{{- end}}
+
+<form method="post" id="form-content" action="{{if .New}}{{url "/workshop/new"}}{{else}}{{url (print "/workshop/" .Draft.ID)}}{{end}}"{{if .Multipart}} enctype="multipart/form-data"{{end}} class="at-form" data-focus-first-error aria-label="{{if .New}}{{tr "New draft"}}{{else}}{{tr "Draft, revision %d" .Revision}}{{end}}">
+  {{template "c-csrf" $csrf}}
+  {{- if .New}}<input type="hidden" name="workshop_kind" value="{{.Info.ID}}">{{else}}<input type="hidden" name="revision" value="{{.Revision}}">{{end}}
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "%d error(s) to fix" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li>{{if .Field}}<a href="#f-{{.Field}}">{{trs .Msg}}</a>{{else}}{{trs .Msg}}{{end}}</li>{{end}}</ul>
+  </div>
+  {{- end}}
+
+  {{- range .Steps}}{{$s := .}}
+  <section class="at-step" id="step-{{.ID}}" aria-labelledby="step-{{.ID}}-title">
+    <header class="at-step-head">
+      <span class="at-seal" aria-hidden="true">{{.Num}}</span>
+      <h2 id="step-{{.ID}}-title">{{trs .Title}}</h2>
+      {{template "at-step-pill" .}}
+    </header>
+    {{- with trs .Hint}}<p class="at-step-hint">{{.}}</p>{{end}}
+
+    {{- with .Model}}{{if $v.CanWrite}}
+    <div class="at-model">
+      <div class="field"><label for="m-template">{{tr "%s: start from another" .Label}}</label>
+        <div class="cluster cluster-sm at-model-row">
+          <input class="input mono" id="m-template" name="template" value="{{.Value}}" maxlength="10" data-pick="{{.Pick}}" spellcheck="false" autocomplete="off"
+            {{- with .WorkshopPick}} data-pick-workshop="{{$v.WorkshopID}}"{{if eq . "published"}} data-pick-workshop-published{{end}}{{end}} aria-describedby="m-template-help" form="template-choice">
+          <button type="submit" form="template-choice" class="btn btn-ghost btn-sm">{{icon "copy"}}{{tr "Start from this template"}}</button>
+        </div>
+        <p class="hint" id="m-template-help">{{tr "Start from another template: the form fills in with its values (nothing is saved)."}}</p></div>
+    </div>
+    {{- end}}{{end}}
+
+    {{- if .Fields}}
+    <div class="panel at-step-panel"><div class="grid-2">
+      {{- range .Fields}}{{template "at-field" (dict "f" . "v" $v)}}{{end}}
+    </div></div>
+    {{- end}}
+
+    {{- with .Files}}{{template "at-files" (dict "fv" . "v" $v)}}{{end}}
+
+    {{- range .Sections}}{{template "at-section" (dict "sec" . "v" $v)}}{{end}}
+  </section>
+  {{- end}}
+
+  {{- if .CanWrite}}
+  <div class="form-actions form-actions-sticky at-savebar">
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{if .New}}{{tr "Create the draft"}}{{else}}{{tr "Save the draft"}}{{end}}</button>
+    <span class="at-savebar-note" data-bulk-count>{{if .New}}{{tr "New draft: nothing goes before \"Publish\"."}}{{else}}{{tr "Draft, revision %d." .Revision}}{{end}}</span>
+    <a class="btn btn-link" href="{{url "/workshop"}}">{{tr "Back to the workshop"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if not .New}}{{$d := .Draft}}
+<section class="at-step" id="step-preview" aria-labelledby="step-preview-title">
+  <header class="at-step-head">
+    <span class="at-seal" aria-hidden="true">{{.PreviewNum}}</span>
+    <h2 id="step-preview-title">{{tr "Preview"}}</h2>
+  </header>
+  {{- with $v.Unit}}{{template "at-unit-preview" (dict "u" . "d" $d)}}{{end}}
+
+  {{- with $v.Fight}}
+  <div class="stack-sm" id="battle">
+    <h3 id="title-battle">{{icon "swords"}} {{tr "Battle"}}</h3>
+    <p class="hint">{{tr "Published with the mission in server/missions/%s.json; its number of waves becomes the number of battles of the mission. The id, the name, the energy and the rewards are those of the form." $d.Ident}}</p>
+    {{- if not .Problem.IsZero}}
+    <div class="alert alert-err" role="status">{{icon "octagon-alert"}}<p>{{trs .Problem}}</p></div>
+    {{- else}}
+    <dl class="kv">
+      <dt>{{tr "Starting point"}}</dt><dd>{{trs .Source}}{{if .Edited}} {{template "c-pill" (dict "kind" "info" "text" (trs "modified") "icon" "pencil")}}{{end}}</dd>
+      <dt>{{tr "Waves"}}</dt><dd>{{tr "%d (%d enemy(ies))" .Waves .Enemies}}</dd>
+    </dl>
+    {{- end}}
+    {{- if and $v.CanWrite $v.Enabled}}
+    <div class="cluster cluster-sm">
+      <a class="btn btn-blue btn-sm" href="{{url .Href}}">{{icon "pencil"}}{{tr "Edit in the wave editor"}}</a>
+      {{- if .Edited}}
+      <button type="submit" form="form-content" name="battle" value="template" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Go back to the template's battle"}}</button>
+      {{- end}}
+    </div>
+    {{- end}}
+  </div>
+  {{- end}}
+
+  {{- if and $v.Children $v.CanWrite $v.Enabled}}
+  <p class="cluster cluster-sm">{{range $v.Children}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{icon "plus"}}{{.Text}}</a>{{end}}</p>
+  {{- end}}
+
+  {{- with $v.Judgment}}{{with .Report}}
+  <details class="at-fold at-report-fold">
+    <summary>{{tr "What the overlay would receive"}}</summary>
+    {{template "at-report" (dict "r" . "h" 3)}}
+  </details>
+  {{- end}}{{end}}
+  {{- if and (not $v.Unit) (not $v.Fight) (not $v.Judgment)}}<p class="subtle">{{tr "Nothing to show: the overlay is disabled."}}</p>{{end}}
+</section>
+
+<section class="at-step" id="step-publish" aria-labelledby="step-publish-title">
+  <header class="at-step-head">
+    <span class="at-seal" aria-hidden="true">{{.PublishNum}}</span>
+    <h2 id="step-publish-title">{{tr "Publish"}}</h2>
+  </header>
+  {{- if and $d.IsPublished (not $d.Pending)}}
+  <p>{{icon "circle-check"}} {{tr "Published on %s (publication no. %d): it can be edited (its row is published again) but not withdrawn, since a player may hold it." (dt lang $d.PublishedAt) $d.PublicationID}}</p>
+  {{- else}}
+  {{- if $d.IsPublished}}<p class="hint">{{tr "Published on %s (publication no. %d), modified since: the change waits for \"Publish\". It cannot be withdrawn, since a player may hold it." (dt lang $d.PublishedAt) $d.PublicationID}}</p>{{end}}
+  {{- if and $v.Judgment (eq $v.Judgment.Status "ready")}}
+  <p>{{tr "Ready: it will go with the next publication, which writes at once all the pending contents (%d), then offers the restart." $v.Pending}}</p>
+  {{- if and $v.CanPublish $v.Enabled}}<p><a class="btn btn-gold" href="{{url "/workshop/publish"}}">{{icon "upload"}}{{tr "See what goes and publish"}}</a></p>{{end}}
+  {{- else}}
+  <p>{{tr "Not yet:"}} <a href="#title-verdict">{{tr "the dry-run validation"}}</a> {{tr "says what is missing."}}</p>
+  {{- end}}
+  {{- end}}
+</section>
+
+{{- if $v.CanDelete}}
+<section class="section stack-sm at-danger" aria-labelledby="title-deletion">
+  <h2 id="title-deletion">{{icon "trash-2"}} {{tr "Delete the draft"}}</h2>
+  <p class="hint">{{tr "Never published: it can be deleted freely, with its pending files."}}</p>
+  <form method="post" action="{{url (print "/workshop/" $d.ID "/delete")}}">
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="revision" value="{{$v.Revision}}">
+    <button type="submit" class="btn btn-danger btn-sm">{{icon "trash-2"}}{{tr "Delete"}}</button>
+  </form>
+</section>
+{{- end}}
+{{- end}}
+{{end}}{{end}}
+
+{{/* The state of a step, in words (never color alone). Argument: stepView. */}}
+{{define "at-step-pill"}}{{if eq .State "done"}}{{template "c-pill" (dict "kind" "ok" "text" .StateText "icon" "check")}}{{else if eq .State "error"}}{{template "c-pill" (dict "kind" "err" "text" .StateText "icon" "circle-alert")}}{{else if eq .State "todo"}}{{template "c-pill" (dict "kind" "warn" "text" .StateText "icon" "circle-dot")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" .StateText "icon" "circle-dot")}}{{end}}{{end}}
+
+{{/* A section of the form, collapsed if the kind wants it, and its collapsed groups. Arguments: dict "sec" (sectionView) "v" (contentView). */}}
+{{define "at-section"}}{{$v := .v}}{{with .sec}}{{$sid := .ID}}
+  {{- if .Collapsed}}
+  <details class="at-fold at-fold-section"{{if .Open}} open{{end}}>
+    <summary>{{trs .Title}}</summary>
+    {{- with trs .Hint}}<p class="hint" id="s-{{$sid}}-help">{{.}}</p>{{end}}
+    <div class="grid-2">
+      {{- range .Fields}}{{template "at-field" (dict "f" . "v" $v)}}{{end}}
+    </div>
+  </details>
+  {{- else}}
+  <fieldset class="stack-sm"{{if not .Hint.IsZero}} aria-describedby="s-{{$sid}}-help"{{end}}>
+    <legend>{{trs .Title}}</legend>
+    {{- with trs .Hint}}<p class="hint" id="s-{{$sid}}-help">{{.}}</p>{{end}}
+    <div class="grid-2">
+      {{- range .Fields}}{{template "at-field" (dict "f" . "v" $v)}}{{end}}
+    </div>
+    {{- range .Folds}}
+    <details class="at-fold"{{if .Open}} open{{end}}{{with .When}} data-fold-when="{{.}}"{{end}}>
+      <summary>{{.Title}}</summary>
+      <div class="grid-2">
+        {{- range .Fields}}{{template "at-field" (dict "f" . "v" $v)}}{{end}}
+      </div>
+    </details>
+    {{- end}}
+  </fieldset>
+  {{- end}}
+{{- end}}{{end}}
+
+{{/* The requested files (batch UN1): the bulk upload, the slots by group, the other ways to make them. Arguments: dict "fv" (filesView) "v" (contentView). */}}
+{{define "at-files"}}{{$v := .v}}{{with .fv}}{{$fv := .}}
+<div class="at-files stack" id="files"{{if .Bulk}} data-bulk-root{{end}}>
+  {{- if .Problems}}
+  <div class="alert alert-err" role="status">{{icon "octagon-alert"}}<div class="stack-sm"><p>{{tr "The files do not go together: the publication is rejected."}}</p>
+    <ul class="stack-sm">{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div></div>
+  {{- end}}
+
+  {{- if .Bulk}}
+  <div class="at-drop" data-bulk>
+    <div class="at-drop-zone" data-drop>
+      {{icon "upload"}}
+      <label class="at-drop-title" for="f-files">{{tr "Upload the files at once"}}</label>
+      <p class="hint" id="f-files-help">{{tr "Drag them here, or choose several. Each one is recognized by its name"}}{{with .Examples}} ({{range $i, $e := .}}{{if $i}}, {{end}}<span class="mono">{{$e}}</span>{{end}}…){{end}} {{tr "and renamed to the id"}} <span class="mono">{{.Ident}}</span>{{tr "; otherwise, choose its role. 8 MiB per file, 40 MiB in all."}}</p>
+      <input class="input at-drop-input" type="file" id="f-files" name="files" multiple accept="{{.Accept}}" aria-describedby="f-files-help{{if .BulkError}} f-files-err{{end}}"
+        {{- if .BulkError}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{template "c-field-error" (dict "id" "f-files-err" "text" .BulkError)}}
+    </div>
+    <p class="at-sent-summary" role="status" data-bulk-status></p>
+    <div class="at-sent" data-bulk-list hidden></div>
+  </div>
+  {{- end}}
+
+  {{- range .Groups}}
+  <div class="at-slot-group">
+    {{- with .Title}}<h3 class="at-group-title">{{.}}</h3>{{end}}
+    <ul class="at-slots" role="list">
+      {{- range .Rows}}{{$r := .}}
+      <li class="at-slot is-{{.State}}"{{if .Upload}} data-slot="{{.Slot.Name}}" data-slot-label="{{trs .Slot.Label}}" data-match="{{.Pattern}}" data-target="{{.Target}}"{{end}}>
+        <span class="at-slot-thumb">
+          {{- if .Preview}}<img src="{{url .Preview}}" alt="{{tr "%s uploaded" (trs .Slot.Label)}}" width="56" height="56" loading="lazy">
+          {{- else if .ModelPreview}}<img class="is-model" src="{{url .ModelPreview}}" alt="{{tr "%s of the template" (trs .Slot.Label)}}" width="56" height="56" loading="lazy">
+          {{- else if or (eq .Slot.Type "cgg") (eq .Slot.Type "cgs")}}{{icon "list-ordered"}}{{else}}{{icon "image"}}{{end}}
+        </span>
+        <div class="at-slot-main">
+          <p class="at-slot-name"><strong>{{trs .Slot.Label}}</strong> {{template "at-file-state" .SlotState}}{{if .ModelPreview}} <span class="subtle at-slot-model">{{tr "preview: the template's"}}</span>{{end}}</p>
+          <p class="at-slot-path mono">content/{{.Slot.Path}}</p>
+          {{- with .File}}
+          <p class="at-slot-meta"><span class="mono">{{.SHA | printf "%.12s"}}…</span>, {{tr "%s bytes" (num lang .Size)}}{{if .Width}}, {{.Width}} × {{.Height}}{{end}}{{tr ";"}} {{if eq .Source "upload"}}{{tr "uploaded"}}{{else if eq .Source "generated"}}{{tr "taken from the artwork"}}{{else if .Imported}}{{tr "imported frame by frame"}}{{else if eq .Source "generated:sprite"}}{{tr "generated from the sprite"}}{{else if eq .Source "repainted"}}{{tr "template's sprite sheet repainted"}}{{else}}{{.Source}}{{end}}, {{dt lang .CreatedAt}}</p>
+          {{- end}}
+          {{- if $r.Slot.W}}<p class="at-slot-meta">{{tr "Required dimensions: %d × %d pixels" $r.Slot.W $r.Slot.H}}</p>{{end}}
+          {{- if $r.ModelW}}<p class="at-slot-meta">{{tr "Template:"}} <span class="mono">content/{{$r.Slot.Model}}</span>, {{$r.ModelW}} × {{$r.ModelH}}{{if $r.DimsDiffer}} {{template "c-pill" (dict "kind" "warn" "text" (trs "different dimensions") "icon" "triangle-alert")}}{{end}}</p>{{end}}
+          {{- with .ViaField}}<p class="at-slot-meta">{{tr "Provided by the \"%s\" field of the form." .}}</p>{{end}}
+          {{- if $r.Slot.Generated}}<p class="at-slot-meta">{{tr "Taken from the artwork by the square of the"}} <a href="#crop">{{tr "crop"}}</a>{{tr "; an uploaded file replaces it."}}</p>{{end}}
+          {{- if and (not .Problem.IsZero) (or .File (ne .State "missing"))}}{{if .Warn}}
+          <p class="at-slot-warn mb-0">{{template "c-pill" (dict "kind" "warn" "text" (trs "warning") "icon" "triangle-alert")}} <span>{{trs .Problem}}</span></p>
+          {{- else}}
+          <p class="field-error mb-0">{{icon "circle-alert"}}<span>{{trs .Problem}}</span></p>
+          {{- end}}{{end}}
+        </div>
+        {{- if .Upload}}
+        <div class="at-slot-input field">
+          <label for="f-file_{{.Slot.Name}}">{{if .Slot.Generated}}{{tr "Upload yours"}}{{else if .File}}{{tr "Replace"}}{{else}}{{tr "Upload"}}{{end}}<span class="visually-hidden">{{tr ": %s" (trs .Slot.Label)}}</span></label>
+          <input class="input" type="file" id="f-file_{{.Slot.Name}}" name="file_{{.Slot.Name}}" accept="{{.Accept}}"
+            {{- if .UploadError}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-file_{{.Slot.Name}}-err"{{end}}>
+          {{template "c-field-error" (dict "id" (print "f-file_" .Slot.Name "-err") "text" .UploadError)}}
+        </div>
+        {{- end}}
+        {{- if .Copy}}
+        <details class="at-fold at-slot-copy">
+          <summary>{{tr "Copy a file from the game"}}</summary>
+          <div class="cluster cluster-sm">
+            <label class="visually-hidden" for="copy-{{.Index}}">{{tr "Game file to copy for %s" (trs .Slot.Label)}}</label>
+            <input class="input mono" id="copy-{{.Index}}" name="source" form="copy-{{.Slot.Name}}" value="{{.Slot.Model}}" spellcheck="false" autocomplete="off"
+              {{- if or (eq .Slot.Type "png") (eq .Slot.Type "jpg")}} data-pick="images:{{.Slot.Dir}}" data-pick-path="folder"{{end}}>
+            <button type="submit" form="copy-{{.Slot.Name}}" class="btn btn-ghost btn-sm">{{icon "copy"}}{{tr "Copy from the game"}}</button>
+          </div>
+        </details>
+        {{- end}}
+      </li>
+      {{- end}}
+    </ul>
+  </div>
+  {{- end}}
+
+  {{- with $v.Crop}}{{template "at-crop" (dict "c" . "v" $v)}}{{end}}
+
+  {{- if or .OfferCopy (gt .CopyModel 0) .Ways}}
+  <div class="at-ways stack-sm">
+    <h3 class="at-group-title">{{if .Ways}}{{tr "Other ways to make the images"}}{{else}}{{tr "Another way"}}{{end}}</h3>
+    <ul class="at-ways-list" role="list">
+      {{- if .OfferCopy}}
+      <li class="at-way">
+        <label class="check" for="f-copy_template"><input type="checkbox" id="f-copy_template" name="copy_template" value="1"{{if .CopyChecked}} checked{{end}}
+          {{- if .CopyError}} aria-invalid="true" aria-describedby="f-copy_template-err"{{end}}>
+          <span><strong>{{tr "Copy what is missing from the template"}}</strong><br><span class="hint">{{tr "The files you do not upload are the template's, under the names of this content: a variant."}}</span></span></label>
+        {{template "c-field-error" (dict "id" "f-copy_template-err" "text" .CopyError)}}
+      </li>
+      {{- else if gt .CopyModel 0}}
+      <li class="at-way">
+        {{icon "copy"}}<div class="stack-sm"><p class="mb-0"><strong>{{tr "Copy from the template"}}</strong>{{tr ": its files under the names of this content (a variant); a file already uploaded stays its own."}}</p>
+        <p class="mb-0"><button type="submit" form="copy-template" class="btn btn-blue btn-sm">{{icon "copy"}}{{tr "Copy the %d missing file(s) from the template" .CopyModel}}</button></p></div>
+      </li>
+      {{- end}}
+      {{- if .Ways}}
+      {{- with $v.Frames}}{{template "at-frames" (dict "fr" . "v" $v)}}{{else}}
+      <li class="at-way is-soon">{{icon "layers"}}<div><p class="mb-0"><strong>{{tr "Frame by frame"}}</strong></p>
+        <p class="hint mb-0">{{tr "A GIF, an APNG, a PNG sequence or an Aseprite export per animation: sprite sheet, frame layout and sequences stored for you. It first needs a valid id and a template unit animated by CGG and CGS."}}</p></div></li>
+      {{- end}}
+      {{- with $v.Sprite}}{{template "at-sprite" .}}{{else}}
+      <li class="at-way is-soon">{{icon "sparkles"}}<div><p class="mb-0"><strong>{{tr "From a sprite"}}</strong></p>
+        <p class="hint mb-0">{{tr "A single image, drawn or made by AI: the server cuts it out and animates it (breathing, jump, rush, bolt), timed on the template's hits. It first needs a valid id and a template unit animated by CGG and CGS."}}</p></div></li>
+      {{- end}}
+      {{- with $v.Repaint}}{{template "at-repaint" .}}{{else}}
+      <li class="at-way is-soon">{{icon "palette"}}<div><p class="mb-0"><strong>{{tr "Repaint the template"}}</strong></p>
+        <p class="hint mb-0">{{tr "The template's sprite sheet and its numbered guide, to repaint in a drawing program; the repaint is checked on return. It first needs a valid id and a template unit animated by CGG and CGS."}}</p></div></li>
+      {{- end}}
+      {{- end}}
+    </ul>
+  </div>
+  {{- end}}
+</div>
+{{- end}}{{end}}
+
+{{/* A field of the form of a content item. Arguments: dict "f" (fieldView) "v" (contentView). */}}
+{{define "at-field"}}{{$v := .v}}{{with .f}}{{$f := .}}
+    <div class="field"><label for="f-{{.Name}}">{{trs .Label}}{{if .Required}} <span class="req" aria-hidden="true">*</span>{{end}}</label>
+      {{- if eq .Type "choice"}}
+      <select class="select" id="f-{{.Name}}" name="{{.Name}}"
+        {{- if .Required}} required{{end}}
+        {{- if not .Hint.IsZero}} aria-describedby="f-{{.Name}}-help"{{end}}
+        {{- if .Error}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{- if not .Required}}<option value="">—</option>{{end}}
+        {{- range .Options}}<option value="{{.Value}}"{{if eq .Value $f.Value}} selected{{end}}>{{trs .Label}}</option>{{end}}
+      </select>
+      {{- else if eq .Type "long"}}
+      <textarea class="textarea" id="f-{{.Name}}" name="{{.Name}}" rows="3" maxlength="{{.MaxLen}}"
+        {{- if .Locked}} readonly{{end}}
+        {{- if .Required}} required{{end}}
+        {{- if not .Hint.IsZero}} aria-describedby="f-{{.Name}}-help"{{end}}
+        {{- if .Error}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Value}}</textarea>
+      {{- else}}
+      {{- if .CanUpload}}<div class="at-icon-row">{{end}}
+      <input class="input{{if or (eq .Type "id") (eq .Type "pick") (eq .Type "int") .Images}} mono{{end}}" id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}" maxlength="{{.MaxLen}}"
+        {{- if or (eq .Type "id") (eq .Type "int")}} inputmode="numeric"{{end}}
+        {{- if or (eq .Type "pick") .Images}} data-pick="{{.PickKind}}" spellcheck="false" autocomplete="off"{{end}}
+        {{- if .Images}} data-pick-workshop="{{$v.WorkshopID}}"{{end}}
+        {{- with .WorkshopPick}} data-pick-workshop="{{$v.WorkshopID}}"{{if eq . "published"}} data-pick-workshop-published{{end}}{{end}}
+        {{- if .Locked}} readonly{{end}}
+        {{- if .Required}} required{{end}}
+        {{- if not .Hint.IsZero}} aria-describedby="f-{{.Name}}-help"{{end}}
+        {{- if .Error}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{- if .CanUpload}}
+        <span class="at-upload"><label for="f-{{.Name}}_file">{{icon "upload"}} {{.UploadLabel}}</label>
+          <input class="input" type="file" id="f-{{.Name}}_file" name="{{.Name}}_file" accept="{{.Accept}}"
+            {{- if not .Hint.IsZero}} aria-describedby="f-{{.Name}}-help"{{end}}
+            {{- if .UploadError}} aria-invalid="true" data-server-invalid="1"{{end}}></span>
+      </div>
+      {{- end}}
+      {{- end}}
+      {{- $name := .Name}}{{with trs .Hint}}<p class="hint" id="f-{{$name}}-help">{{.}}</p>{{end}}
+      {{template "c-field-error" (dict "id" (print "f-" .Name "-err") "text" .Error)}}
+      {{- if .CanUpload}}{{template "c-field-error" (dict "id" (print "f-" .Name "_file-err") "text" .UploadError)}}{{end}}</div>
+{{end}}{{end}}
+
+{{/* The preview of a unit (batch AT5), in the "Preview" step. Arguments: dict "u" (unitView) "d" (the content item). */}}
+{{define "at-unit-preview"}}{{$u := .u}}
+<div class="stack-sm" id="preview">
+  <p class="hint">{{tr "Composed here as the public site composes it (sprite sheet, frame layout, animations), with the files of this content, otherwise those of the template. The artwork is placed by its frames on a 640 × 960 screen; check it on a phone before making it a unit that is given."}}</p>
+  {{- if $u.Seqs}}
+  <h3>{{tr "Battle animation"}}</h3>
+  <div class="at-preview at-stage">
+    {{- range $u.Seqs}}
+    <figure><img class="at-anim" src="{{url .Src}}" alt="{{tr "%s of the unit, composed" .Label}}" loading="lazy"><figcaption>{{.Label}}</figcaption></figure>
+    {{- end}}
+  </div>
+  {{- end}}
+  <h3>{{tr "Artwork in its frames"}}</h3>
+  <div class="at-preview">
+    {{- with $u.Detail}}
+    <figure>
+      <svg class="at-screen" viewBox="0 0 640 960" role="img" aria-labelledby="preview-sheet"><title id="preview-sheet">{{tr "The artwork on the unit page screen"}}</title>
+        <rect class="at-screen-bg" width="640" height="960"/><image href="{{url $u.Illustration}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" preserveAspectRatio="none"/></svg>
+      <figcaption>{{tr "Unit page"}}</figcaption>
+    </figure>
+    {{- end}}
+    {{- with $u.Summon}}
+    <figure>
+      <svg class="at-screen" viewBox="0 0 640 960" role="img" aria-labelledby="preview-summon"><title id="preview-summon">{{tr "The artwork on the summon screen"}}</title>
+        <rect class="at-screen-bg" width="640" height="960"/><image href="{{url $u.Illustration}}" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" preserveAspectRatio="none"/></svg>
+      <figcaption>{{tr "Summon"}}</figcaption>
+    </figure>
+    {{- end}}
+    {{- if and $u.Home $u.ImageW}}{{with $u.Home}}
+    <figure>
+      <svg class="at-screen at-screen-crop" viewBox="{{.X}} {{.Y}} {{.W}} {{.H}}" role="img" aria-labelledby="preview-squad"><title id="preview-squad">{{tr "The crop shown in the squad"}}</title>
+        <image href="{{url $u.Illustration}}" width="{{$u.ImageW}}" height="{{$u.ImageH}}"/></svg>
+      <figcaption>{{tr "Squad (crop)"}}</figcaption>
+    </figure>
+    {{- end}}{{end}}
+  </div>
+</div>
+{{end}}
+
+{{/* The crop of a unit (batch UN2): the square of the portrait and thumbnail, the squad strip, on the artwork; their numeric fields; "generated" or "uploaded". Dragging and the keyboard come from the script (data-crop); without it, the fields and the previews work on their own. Arguments: dict "c" (cropView) "v" (contentView). */}}
+{{define "at-crop"}}{{with .c}}{{$c := .}}
+<section class="at-crop stack" id="crop" aria-labelledby="title-crop">
+  <h3 id="title-crop" class="at-group-title">{{tr "Portrait, thumbnail and squad banner"}}</h3>
+  {{- if .Pending}}
+  <p class="hint mb-0">{{if .New}}{{tr "After the creation, the page of the draft shows the artwork here: the rule proposes a square (the battle portrait and the thumbnail) and a strip (the squad banner of the home screen) on the face, to accept or adjust."}}{{else}}{{tr "They are taken from the whole artwork of the unit: provide it above (or copy the template's), then save. The rule will then propose a square and a strip on the face, to accept or adjust here."}}{{end}}</p>
+  {{- else}}
+  <p class="hint mb-0">{{if .Proposal.Face}}{{tr "The rule found a face and proposes the square"}} <span class="mono">{{.Proposal.Square.SquareText}}</span> {{tr "and the strip"}} <span class="mono">{{.Proposal.Band.BandText}}</span>.{{else}}{{tr "The rule found no face: it proposes the average square of the game's portraits,"}} <span class="mono">{{.Proposal.Square.SquareText}}</span>{{tr ", to adjust."}}{{end}} {{tr "Check them: the portrait is used for the unit's card in battle, the thumbnail for the lists and the squads, the strip for the home screen banner."}}</p>
+  <div class="at-crop-body">
+    <div class="at-crop-stage" data-crop data-w="{{.W}}" data-h="{{.H}}" data-pad="{{.Pad}}" data-crop-src="{{url .PreviewBase}}">
+      <svg class="at-crop-svg" viewBox="{{.ViewBox}}" role="group" aria-labelledby="title-crop">
+        <image href="{{url .Illus}}" width="{{.W}}" height="{{.H}}"/>
+        {{- if .SquareOK}}<path class="at-crop-dim" d="{{.Dim}}" fill-rule="evenodd" data-crop-dim/>{{end}}
+        {{- if .BandOK}}
+        <g class="at-crop-box is-band" data-crop-box="strip" data-ratio="{{.RatioExact}}" data-label="{{tr "Squad strip"}}" data-aria="{{tr "Squad strip: drag to move it, its handle for the size; with the keyboard, arrows to move it, Enter so that the arrows change its size"}}"><rect x="{{.Band.X}}" y="{{.Band.Y}}" width="{{.Band.W}}" height="{{.Band.H}}"/><rect class="at-crop-grip" width="0" height="0"/></g>
+        {{- end}}
+        {{- if and .SquareOK (not .Frozen)}}
+        <g class="at-crop-box is-square" data-crop-box="square" data-ratio="1" data-label="{{tr "Portrait square"}}" data-aria="{{tr "Square of the portrait and thumbnail: drag to move it, its handle for the size; with the keyboard, arrows to move it, Enter so that the arrows change its size"}}"><rect x="{{.Square.X}}" y="{{.Square.Y}}" width="{{.Square.W}}" height="{{.Square.H}}"/><rect class="at-crop-grip" width="0" height="0"/></g>
+        {{- else if .SquareOK}}
+        <g class="at-crop-box is-square is-frozen"><rect x="{{.Square.X}}" y="{{.Square.Y}}" width="{{.Square.W}}" height="{{.Square.H}}"/></g>
+        {{- end}}
+      </svg>
+    </div>
+    <div class="at-crop-previews">
+      {{- if .SquareOK}}
+      <figure><img src="{{url .PortraitSrc}}" width="108" height="108" alt="{{tr "The battle portrait the square gives"}}" data-crop-img="portrait"><figcaption>{{tr "Battle portrait"}}<br><span class="subtle">108 × 108{{if ne .Portrait "generated"}}{{tr ", not used: the uploaded portrait is used"}}{{end}}</span></figcaption></figure>
+      <figure><img src="{{url .ThumbSrc}}" width="102" height="102" alt="{{tr "The thumbnail the square gives"}}" data-crop-img="thumbnail"><figcaption>{{tr "Thumbnail"}}<br><span class="subtle">102 × 102{{if not .Frame}}{{tr ", without element frame (no game thumbnail to take it from)"}}{{end}}{{if ne .Thumbnail "generated"}}{{tr ", not used: the uploaded thumbnail is used"}}{{end}}</span></figcaption></figure>
+      {{- end}}
+      {{- if .BandOK}}
+      <figure><svg class="at-crop-strip" width="59" height="160" viewBox="{{.Band.X}} {{.Band.Y}} {{.Band.W}} {{.Band.H}}" role="img" aria-labelledby="crop-strip" data-crop-strip><title id="crop-strip">{{tr "The squad banner the strip gives"}}</title><image href="{{url .Illus}}" width="{{.W}}" height="{{.H}}"/></svg><figcaption>{{tr "Banner"}}<br><span class="subtle">{{tr "the home screen"}}</span></figcaption></figure>
+      {{- end}}
+    </div>
+  </div>
+  <p class="hint mb-0" id="crop-help" data-crop-help hidden>{{tr "Drag the square or the strip, or their handle for the size. With the keyboard, on one of them: arrows to move (Shift: 10 pixels); Enter or Space switches the arrows to the size, and back to moving; + and − also change the size."}}</p>
+  <p class="visually-hidden" aria-live="polite" data-crop-status></p>
+  {{- end}}
+
+  <div class="at-crop-fields">
+    {{- if not .Pending}}
+    <fieldset class="at-crop-set"{{if .SquareErr}} aria-describedby="f-square-err"{{end}}>
+      <legend>{{tr "Square of the portrait and thumbnail"}}</legend>
+      <div class="at-crop-nums">
+        <div class="field"><label for="f-square">x</label><input class="input mono" type="number" step="1" id="f-square" name="square_x" value="{{.SquareX}}" data-crop-in="square:x"{{if .Frozen}} readonly{{end}}{{if .SquareErr}} aria-invalid="true" data-server-invalid="1"{{end}}></div>
+        <div class="field"><label for="f-square_y">y</label><input class="input mono" type="number" step="1" id="f-square_y" name="square_y" value="{{.SquareY}}" data-crop-in="square:y"{{if .Frozen}} readonly{{end}}></div>
+        <div class="field"><label for="f-square_side">{{tr "Side"}}</label><input class="input mono" type="number" step="1" min="1" id="f-square_side" name="square_side" value="{{.Side}}" data-crop-in="square:h"{{if .Frozen}} readonly{{end}}></div>
+      </div>
+      <p class="hint mb-0">{{tr "In pixels of the artwork (%d × %d); the square can overflow it (dark background)." .W .H}}{{if .Frozen}} {{tr "The generated portrait or thumbnail is published: the square no longer changes."}}{{end}}</p>
+      {{template "c-field-error" (dict "id" "f-square-err" "text" .SquareErr)}}
+    </fieldset>
+    <fieldset class="at-crop-set"{{if .BandErr}} aria-describedby="f-frame_squad-err"{{end}}>
+      <legend>{{tr "Squad strip"}}</legend>
+      <div class="at-crop-nums">
+        <div class="field"><label for="f-frame_squad">x</label><input class="input mono" type="number" step="1" id="f-frame_squad" name="strip_x" value="{{.BandX}}" data-crop-in="strip:x"{{if .BandErr}} aria-invalid="true" data-server-invalid="1"{{end}}></div>
+        <div class="field"><label for="f-strip_y">y</label><input class="input mono" type="number" step="1" id="f-strip_y" name="strip_y" value="{{.BandY}}" data-crop-in="strip:y"></div>
+        <div class="field"><label for="f-strip_h">{{tr "Height"}}</label><input class="input mono" type="number" step="1" min="1" id="f-strip_h" name="strip_h" value="{{.BandH}}" data-crop-in="strip:h"></div>
+      </div>
+      <p class="hint mb-0">{{tr "Width:"}} <output data-crop-width for="f-strip_h">{{.BandW}}</output>{{tr ", that is %s of the height, like the crops of the game. It is published again with the unit's row, even once published." .Ratio}}</p>
+      {{template "c-field-error" (dict "id" "f-frame_squad-err" "text" .BandErr)}}
+    </fieldset>
+    {{- end}}
+    <fieldset class="at-crop-set"{{if .PortraitErr}} aria-describedby="f-portrait-err"{{end}}>
+      <legend>{{tr "Battle portrait"}}</legend>
+      <div class="stack-sm">
+        <label class="choice-card"><input type="radio" id="f-portrait" name="portrait" value="generated"{{if eq .Portrait "generated"}} checked{{end}}{{if $c.Locked}} disabled{{end}}{{if .PortraitErr}} aria-invalid="true"{{end}}><div><strong>{{tr "Generated from the artwork"}}</strong><span>{{tr "With the square, on a dark background."}}</span></div></label>
+        <label class="choice-card"><input type="radio" name="portrait" value="sent"{{if ne .Portrait "generated"}} checked{{end}}{{if $c.Locked}} disabled{{end}}><div><strong>{{tr "Uploaded or copied"}}</strong><span>{{tr "The \"Battle portrait\" file above. Uploading a file chooses it."}}</span></div></label>
+      </div>
+      {{template "c-field-error" (dict "id" "f-portrait-err" "text" .PortraitErr)}}
+    </fieldset>
+    <fieldset class="at-crop-set"{{if .ThumbnailErr}} aria-describedby="f-thumbnail-err"{{end}}>
+      <legend>{{tr "Thumbnail"}}</legend>
+      <div class="stack-sm">
+        <label class="choice-card"><input type="radio" id="f-thumbnail" name="thumbnail" value="generated"{{if eq .Thumbnail "generated"}} checked{{end}}{{if $c.Locked}} disabled{{end}}{{if .ThumbnailErr}} aria-invalid="true"{{end}}><div><strong>{{tr "Generated from the artwork##thumbnail"}}</strong><span>{{tr "With the square, with the frame of the unit's element."}}</span></div></label>
+        <label class="choice-card"><input type="radio" name="thumbnail" value="sent"{{if ne .Thumbnail "generated"}} checked{{end}}{{if $c.Locked}} disabled{{end}}><div><strong>{{tr "Uploaded or copied##thumbnail"}}</strong><span>{{tr "The \"Thumbnail\" file above, frame included. Uploading a file chooses it."}}</span></div></label>
+      </div>
+      {{template "c-field-error" (dict "id" "f-thumbnail-err" "text" .ThumbnailErr)}}
+    </fieldset>
+  </div>
+  {{- if .Locked}}<p class="hint mb-0">{{tr "Published with the unit, the portrait and the thumbnail are never replaced (the phone has kept them): their choice no longer changes."}}</p>{{end}}
+  {{- if and (not .Pending) .Proposed (not .Frozen)}}
+  <label class="check" for="f-crop"><input type="checkbox" id="f-crop" name="crop" value="rule"><span>{{tr "Restore the rule's proposal when saving (the square and the strip)"}}</span></label>
+  {{- end}}
+</section>
+{{- end}}{{end}}
+
+{{/* The frame-by-frame import of a unit (batch UN4): the instants of the template's hits; once imported, each animation on its ground, the anchor as a cross (a click sets it; its x and y fields), its durations; then the import, collapsed once done. Everything goes with the form of the draft. Arguments: dict "fr" (framesView) "v" (contentView). */}}
+{{define "at-frames"}}{{with .fr}}{{$fr := .}}
+      <li class="at-way at-frames" id="frame-by-frame">{{icon "layers"}}
+        <div class="at-frames-main stack">
+          <div class="stack-sm">
+            <h4 class="at-frames-title" id="f-frame_by_frame" tabindex="-1">{{tr "Frame by frame"}}{{if .Imported}} {{template "c-pill" (dict "kind" "ok" "text" (trs "imported") "icon" "check")}}{{end}}</h4>
+            <p class="hint mb-0">{{tr "A GIF, an APNG, a PNG sequence or an Aseprite export per animation, drawn elsewhere. The server makes the sprite sheet from them (each frame trimmed, duplicates kept once, under 2,048 pixels on a side if possible), the frame layout (one piece per frame, placed on the anchor) and the sequences (the order and the durations). Prefer APNG, PNGs or Aseprite: a GIF only has all-or-nothing transparency, and a halo in additive blending, flattened into the image, loses its light there."}}</p>
+            {{- with .HitsText}}
+            <p class="at-frames-hits mb-0">{{icon "swords"}}<span>{{tr "The hits of the attack are the template's, kept: at"}} <strong>{{.}}</strong> {{tr "sixtieths from the start of the animation"}}{{with $fr.ModelAttack}} {{tr "(its attack lasts %s)" .}}{{end}}.{{with $fr.BurstText}} Brave Burst{{with $fr.BurstName}} {{tr "\"%s\"" .}}{{end}}{{tr ":"}} {{.}}.{{end}} {{tr "Time the gestures of the drawing on these instants."}}</span></p>
+            {{- end}}
+          </div>
+          {{template "c-field-error" (dict "id" "f-frame_by_frame-err" "text" .Err)}}
+
+          {{- if .Imported}}
+          <div class="stack-sm">
+            <p class="hint mb-0">{{tr "Sprite sheet of %d × %d pixels, %d images in the frame layout. The anchor, the gold cross, is the point on the ground under the unit: click under its feet in the preview, or change x and y (pixels of the preview). The durations are in sixtieths, one per frame. The settings go with \"Save the draft\"." .SheetW .SheetH .Images}}</p>
+            <ul class="at-anchors" role="list">
+              {{- range .Seqs}}{{if .Imported}}
+              <li class="at-anchor" data-anchor>
+                <figure class="at-anchor-figure">
+                  {{- if .Composed}}
+                  <svg class="at-anchor-svg" viewBox="{{.ViewBox}}" role="img" aria-labelledby="anchor-{{.Name}}-title" data-arm="{{.Arm}}"><title id="anchor-{{.Name}}-title">{{tr "%s composed, the anchor at %d, %d" .Title .AX .AY}}</title>
+                    <image href="{{url .Src}}" width="{{.W}}" height="{{.H}}"/>
+                    <line class="at-anchor-ground" x1="{{.GroundX1}}" y1="{{.AY}}" x2="{{.GroundX2}}" y2="{{.AY}}" data-anchor-ground/>
+                    <path class="at-anchor-mark" d="{{.Mark}}" data-anchor-mark/></svg>
+                  {{- end}}
+                  <figcaption><strong>{{.Title}}</strong>{{tr ": %s, %d image(s)" .Format .Steps}}{{with .Total}}, {{.}}{{end}}</figcaption>
+                </figure>
+                {{- if .GIF}}
+                <p class="at-slot-warn mb-0">{{template "c-pill" (dict "kind" "warn" "text" (trs "warning") "icon" "triangle-alert")}} <span>{{tr "Imported from a GIF: all-or-nothing transparency, and a flattened additive blending loses its light there. An APNG, PNGs or Aseprite would keep it."}}</span></p>
+                {{- end}}
+                {{- with .Short}}
+                <p class="at-slot-warn mb-0">{{template "c-pill" (dict "kind" "warn" "text" (trs "to check") "icon" "triangle-alert")}} <span>{{.}}</span></p>
+                {{- end}}
+                {{- if .Composed}}
+                <div class="at-anchor-nums">
+                  <div class="field"><label for="f-setting_{{.Name}}_x">{{tr "Anchor x"}}<span class="visually-hidden"> ({{.Label}})</span></label>
+                    <input class="input mono" type="number" step="1" id="f-setting_{{.Name}}_x" name="setting_{{.Name}}_x" value="{{.TuneX}}" data-anchor-in="x"{{if or .Published (not $fr.CanWrite)}} readonly{{end}}{{if .TuneErrX}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-setting_{{.Name}}_x-err"{{end}}></div>
+                  <div class="field"><label for="f-setting_{{.Name}}_y">{{tr "Anchor y"}}<span class="visually-hidden"> ({{.Label}})</span></label>
+                    <input class="input mono" type="number" step="1" id="f-setting_{{.Name}}_y" name="setting_{{.Name}}_y" value="{{.TuneY}}" data-anchor-in="y"{{if or .Published (not $fr.CanWrite)}} readonly{{end}}></div>
+                </div>
+                {{template "c-field-error" (dict "id" (print "f-setting_" .Name "_x-err") "text" .TuneErrX)}}
+                <div class="field"><label for="f-setting_{{.Name}}_durations">{{tr "Durations"}}<span class="visually-hidden"> ({{.Label}})</span></label>
+                  <input class="input mono" id="f-setting_{{.Name}}_durations" name="setting_{{.Name}}_durations" value="{{.TuneTicks}}" spellcheck="false" autocomplete="off" aria-describedby="durations-setting-help{{if .TuneErrTick}} f-setting_{{.Name}}_durations-err{{end}}"{{if or .Published (not $fr.CanWrite)}} readonly{{end}}{{if .TuneErrTick}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                  {{template "c-field-error" (dict "id" (print "f-setting_" .Name "_durations-err") "text" .TuneErrTick)}}</div>
+                {{- end}}
+                {{- if .Published}}<p class="hint mb-0">{{tr "Published: it no longer changes."}}</p>{{end}}
+              </li>
+              {{- end}}{{end}}
+            </ul>
+            <p class="hint mb-0" id="durations-setting-help">{{tr "One duration for all the frames, or one per frame, separated by commas (6 sixtieths: 0.1 s)."}}</p>
+          </div>
+          {{- end}}
+
+          {{- if .CanWrite}}{{if .Locked}}
+          <p class="hint mb-0">{{tr "Once published, the sprite sheet, the frame layout and the sequences no longer change (the phone has kept them): for another animation, create another unit."}}</p>
+          {{- else}}
+          <details class="at-fold at-frames-import"{{if .Open}} open{{end}}>
+            <summary>{{if .Imported}}{{tr "Import other images (they replace the sprite sheet, the frame layout and the sequences)"}}{{else}}{{tr "Import the images"}}{{end}}</summary>
+            <div class="stack">
+              <div class="stack-sm">
+                <p class="hint mb-0" id="images-help">{{tr "Images: a GIF, an APNG, several PNGs of the same size (in the order of their names), or an Aseprite export (the JSON and its sprite sheet, chosen together). An export uploaded once serves all the animations whose tag it has; the move can be missing: it reuses the idle. 8 MiB per file, 256 images per animation."}}</p>
+                <p class="hint mb-0" id="durations-help">{{tr "Durations, in sixtieths: one for all the frames, or one per frame; empty, those of the file (0.1 s per frame for PNGs)."}}</p>
+                <p class="hint mb-0" id="label-help">{{tr "Tag: the one of the Aseprite export for this animation; empty, the one that bears its name (idle or attente, move or walk, atk or attack)."}}</p>
+              </div>
+              {{- range .Seqs}}
+              <fieldset class="at-frames-seq">
+                <legend>{{.Title}}</legend>
+                <div class="at-frames-row">
+                  <div class="field"><label for="{{.FilesID}}">Images<span class="visually-hidden"> ({{.Label}})</span></label>
+                    <input class="input" type="file" id="{{.FilesID}}" name="images_{{.Name}}" multiple accept="image/gif,image/png,image/apng,.apng,.json,application/json" aria-describedby="{{.FilesDesc}}"{{if .FilesErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                    {{template "c-field-error" (dict "id" (print .FilesID "-err") "text" .FilesErr)}}</div>
+                  <div class="field"><label for="{{.TicksID}}">{{tr "Durations"}}<span class="visually-hidden"> ({{.Label}})</span></label>
+                    <input class="input mono" id="{{.TicksID}}" name="durations_{{.Name}}" value="{{.Ticks}}" placeholder="{{tr "those of the file"}}" spellcheck="false" autocomplete="off" aria-describedby="{{.TicksDesc}}"{{if .TicksErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                    {{template "c-field-error" (dict "id" (print .TicksID "-err") "text" .TicksErr)}}</div>
+                  <div class="field"><label for="{{.TagID}}">{{tr "Tag"}}<span class="visually-hidden">{{tr " from Aseprite (%s)" .Label}}</span></label>
+                    <input class="input" id="{{.TagID}}" name="label_{{.Name}}" value="{{.Tag}}" placeholder="{{.Name}}" spellcheck="false" autocomplete="off" aria-describedby="{{.TagDs}}"{{if .TagErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                    {{template "c-field-error" (dict "id" (print .TagID "-err") "text" .TagErr)}}</div>
+                </div>
+              </fieldset>
+              {{- end}}
+              <div class="at-frames-actions">
+                <div class="field at-frames-scale"><label for="f-scale">{{tr "Enlarge the images"}}</label>
+                  <select class="select" id="f-scale" name="scale" aria-describedby="scale-help{{if .ScaleErr}} f-scale-err{{end}}"{{if .ScaleErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                    {{- range .Scales}}<option value="{{.}}"{{if eq . $fr.Scale}} selected{{end}}>{{if eq . "1"}}{{tr "No (× 1)"}}{{else}}× {{.}}{{end}}</option>{{end}}
+                  </select>
+                  <p class="hint" id="scale-help">{{tr "Nearest neighbor, for pixel art: the game shows the sprite sheet at half its size."}}</p>
+                  {{template "c-field-error" (dict "id" "f-scale-err" "text" .ScaleErr)}}</div>
+                <button type="submit" class="btn btn-blue">{{icon "upload"}}{{if $fr.New}}{{tr "Import and create the draft"}}{{else}}{{tr "Import and save"}}{{end}}</button>
+              </div>
+            </div>
+          </details>
+          {{- end}}{{end}}
+        </div>
+      </li>
+{{- end}}{{end}}
+
+{{/* The battle animation generated from a sprite (batch UN5): the sprite, its settings, the template's hits the attack is timed on (a ruler); on the draft, the preview of the animations, which the script reloads when a setting changes (data-sprite, data-sprite-img); without script, "Generate and save". Argument: spriteView. */}}
+{{define "at-sprite"}}{{$s := .}}
+      <li class="at-way at-sprite" id="from-a-sprite"{{if and .Has .CanWrite (not .Locked)}} data-sprite{{end}}>{{icon "sparkles"}}
+        <div class="at-sprite-main stack">
+          <div class="stack-sm">
+            <h4 class="at-frames-title">{{tr "From a sprite"}}{{if .Active}} {{template "c-pill" (dict "kind" "ok" "text" (trs "generated") "icon" "check")}}{{else if .Has}} {{template "c-pill" (dict "kind" "off" "text" (trs "not used") "icon" "circle-dot")}}{{end}}</h4>
+            <p class="hint mb-0">{{tr "A single image of the character, a PNG on a transparent background, drawn or made by AI, facing left (towards the enemy). The server cuts it out and animates it: breathing at rest, jumps or a glide for the move, the rush and the bolt for the attack."}}</p>
+            <p class="at-frames-hits mb-0">{{icon "swords"}}<span>{{tr "The attack is timed on the template's hits: the bolt strikes at"}} {{with .HitsText}}<strong>{{.}}</strong> {{tr "sixtieths"}}{{else}}<strong>24</strong> {{tr "sixtieths (the template gives none)"}}{{end}} {{tr "from the start of the animation"}}{{with .EndText}}{{tr ", which lasts %s, like the template's" .}}{{end}}.</span></p>
+            {{- with .Ruler}}
+            <svg class="at-sprite-ruler" viewBox="0 0 600 24" role="img" aria-labelledby="sprite-rule"><title id="sprite-rule">{{.Title}}</title>
+              <line class="at-sprite-ruler-line" x1="12" y1="12" x2="588" y2="12"/>
+              {{- range .Marks}}<path class="at-sprite-ruler-hit" d="M{{.}} 4l8 8-8 8-8-8z"/>{{end}}</svg>
+            {{- end}}
+          </div>
+
+          {{- if .Missing}}
+          <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This unit's sprite is no longer in the overlay (restored without it?): upload it again to adjust the animation."}}</p></div>
+          {{- end}}
+
+          {{- if .Seqs}}
+          <div class="at-preview at-stage at-sprite-stage">
+            <figure class="at-sprite-source"><img src="{{url .SpriteSrc}}" alt="{{if .W}}{{tr "The uploaded sprite, %d × %d pixels once trimmed" .W .H}}{{else}}{{tr "The uploaded sprite"}}{{end}}" loading="lazy"><figcaption>Sprite{{if .W}}<br><span class="subtle">{{.W}} × {{.H}}</span>{{end}}</figcaption></figure>
+            {{- range .Seqs}}
+            <figure><img class="at-anim" src="{{url .Src}}" alt="{{tr "%s generated from the sprite" .Title}}" data-sprite-img="{{url .Src}}" loading="lazy"><figcaption>{{.Title}}</figcaption></figure>
+            {{- end}}
+          </div>
+          {{- if and .CanWrite (not .Locked)}}<p class="hint mb-0">{{tr "The preview follows the tried settings; nothing is saved before \"Generate and save\" (or \"Save the draft\")."}}</p>{{end}}
+          {{- end}}
+
+          {{- if .Locked}}
+          <p class="hint mb-0">{{tr "Once published, the sprite sheet, the frame layout and the sequences no longer change (the phone has kept them): for another animation, create another unit."}}</p>
+          {{- else if .CanWrite}}
+          <fieldset class="at-sprite-set" id="f-sprite_settings" tabindex="-1"{{with index .Err "settings"}} aria-describedby="f-sprite_settings-err"{{end}}>
+            <legend>{{if .Has}}{{tr "Sprite and settings"}}{{else}}{{tr "The sprite and its settings"}}{{end}}</legend>
+            {{template "c-field-error" (dict "id" "f-sprite_settings-err" "text" (index .Err "settings"))}}
+            <div class="at-sprite-grid">
+              <div class="field at-sprite-file"><label for="f-sprite_image">{{if .Has}}{{tr "Replace the sprite"}}{{else}}Sprite (PNG){{end}}</label>
+                <input class="input" type="file" id="f-sprite_image" name="sprite_image" accept="image/png" aria-describedby="f-sprite_image-help{{if index .Err "image"}} f-sprite_image-err{{end}}"{{if index .Err "image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                <p class="hint" id="f-sprite_image-help">{{tr "Transparent background, 8 MiB at most. A single character, whole, feet at the bottom."}}</p>
+                {{template "c-field-error" (dict "id" "f-sprite_image-err" "text" (index .Err "image"))}}</div>
+              {{template "at-sprite-num" (dict "s" $s "key" "size" "label" (trs "Size") "unit" (trs "pixels high") "value" .Size "min" 16 "max" 512 "hint" .SizeHint)}}
+              <div class="field at-sprite-flip"><label class="check" for="f-sprite_flip"><input type="checkbox" id="f-sprite_flip" name="sprite_flip" value="1"{{if .Flip}} checked{{end}}><span>{{tr "The sprite faces right: flip it"}}</span></label></div>
+              {{template "at-sprite-num" (dict "s" $s "key" "breath" "label" (trs "Breathing") "unit" (print "% " (trs "of the height")) "value" .Respiration "min" 0 "max" 6 "hint" (trs "The upper body goes down, then up again. 0: still."))}}
+              <fieldset class="at-sprite-walk"{{with index .Err "walk"}} aria-describedby="f-sprite_walk-err"{{end}}>
+                <legend>{{tr "Move"}}</legend>
+                <div class="cluster cluster-sm">
+                  <label class="radio" for="f-sprite_walk"><input type="radio" id="f-sprite_walk" name="sprite_walk" value="hop"{{if ne .Walk "glide"}} checked{{end}}><span>{{tr "Small jumps"}}</span></label>
+                  <label class="radio" for="f-sprite_walk_glide"><input type="radio" id="f-sprite_walk_glide" name="sprite_walk" value="glide"{{if eq .Walk "glide"}} checked{{end}}><span>{{tr "Leaning glide"}}</span></label>
+                </div>
+                {{template "c-field-error" (dict "id" "f-sprite_walk-err" "text" (index .Err "walk"))}}
+              </fieldset>
+              {{template "at-sprite-num" (dict "s" $s "key" "rush" "label" (trs "Rush") "unit" (print "% " (trs "of the height")) "value" .Rush "min" 0 "max" 60 "hint" (trs "The dash towards the enemy, at each hit."))}}
+              {{template "at-sprite-num" (dict "s" $s "key" "lean" "label" (trs "Lean") "unit" (trs "degrees") "value" .Lean "min" 0 "max" 30 "hint" (trs "In the rush and the glide (free rotation). 0: upright."))}}
+              <div class="field"><label for="f-sprite_color">{{tr "Color of the bolt"}}</label>
+                <input class="input at-sprite-color" type="color" id="f-sprite_color" name="sprite_color" value="{{.Color}}" aria-describedby="f-sprite_color-help{{if index .Err "color"}} f-sprite_color-err{{end}}"{{if index .Err "color"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                <p class="hint" id="f-sprite_color-help">{{tr "The halo of the bolt and the arc of the hit."}}</p>
+                {{template "c-field-error" (dict "id" "f-sprite_color-err" "text" (index .Err "color"))}}</div>
+              {{template "at-sprite-num" (dict "s" $s "key" "intensity" "label" (trs "Intensity of the effects") "unit" "%" "value" .Intensity "min" 0 "max" 100 "hint" (trs "The flash, the arc and the bolt, in additive blending. 0: none."))}}
+            </div>
+          </fieldset>
+          <div class="at-frames-actions">
+            <p class="hint mb-0">{{if .Has}}{{tr "A changed setting remakes the animation when saving; \"Generate\" remakes it even without a change (after another import, for example)."}}{{else}}{{tr "The sprite sheet, the frame layout and the animations go with the draft, in the same write."}}{{end}}</p>
+            <button type="submit" name="sprite_generate" value="1" class="btn btn-blue">{{icon "sparkles"}}{{if .New}}{{tr "Generate and create the draft"}}{{else}}{{tr "Generate and save"}}{{end}}</button>
+          </div>
+          {{- end}}
+        </div>
+      </li>
+{{- end}}
+
+{{/* A numeric setting of the sprite (batch UN5). Arguments: dict "s" (spriteView) "key" "label" "unit" "value" "min" "max" "hint". */}}
+{{define "at-sprite-num"}}{{$err := index .s.Err .key}}
+              <div class="field"><label for="f-sprite_{{.key}}">{{.label}} <span class="subtle">({{.unit}})</span></label>
+                <input class="input mono" type="number" step="1" min="{{.min}}" max="{{.max}}" id="f-sprite_{{.key}}" name="sprite_{{.key}}" value="{{.value}}"{{if eq .key "size"}} placeholder="auto"{{end}} aria-describedby="f-sprite_{{.key}}-help{{if $err}} f-sprite_{{.key}}-err{{end}}"{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                <p class="hint" id="f-sprite_{{.key}}-help">{{.hint}}</p>
+                {{template "c-field-error" (dict "id" (print "f-sprite_" .key "-err") "text" $err)}}</div>
+{{- end}}
+
+{{/* Repainting the model's sheet (batch UN6): the numbered guide, the three files to download (the sheet, the guide, the layer), the steps, the repainted sheet attached to the draft's form. Argument: repaintView. */}}
+{{define "at-repaint"}}
+      <li class="at-way at-repaint" id="repaint-template">{{icon "palette"}}
+        <div class="at-repaint-main stack">
+          <div class="stack-sm">
+            <h4 class="at-frames-title">{{tr "Repaint the template"}}{{if .Active}} {{template "c-pill" (dict "kind" "ok" "text" (trs "repainted") "icon" "check")}}{{end}}</h4>
+            <p class="hint mb-0">{{tr "The sprite sheet of template %s keeps its frame layout and its animations: only the inside of its rectangles is repainted, in a drawing program. All of the game's animation is kept: a recolouring, an armour variant." .Model}}</p>
+          </div>
+          {{- if .Why}}
+          <p class="hint mb-0">{{tr "This template cannot be repainted: %s." .Why}}</p>
+          {{- else}}
+          <div class="at-repaint-body">
+            <figure class="at-repaint-guide">
+              <img src="{{url .GuideSrc}}" width="{{.GuideW}}" height="{{.GuideH}}" alt="{{tr "The guide of the sprite sheet of template %s: its %d rectangles outlined and numbered" .Model .Rects}}" loading="lazy">
+              <figcaption>{{tr "%d rectangle(s): in green, %d part(s) of the character; in orange, %d effect(s) in additive blending (a halo, a bolt)." .Rects .Body .Effects}}</figcaption>
+            </figure>
+            <ol class="at-repaint-steps">
+              <li><strong>{{tr "Download"}}</strong> {{tr "the template's sprite sheet (%d × %d pixels), to repaint; the numbered guide, enlarged, to look at; the layer of the rectangles, at the sheet's size, to put on top." .W .H}}
+                <p class="cluster cluster-sm mb-0">
+                  <a class="btn btn-ghost btn-sm" href="{{url .SheetSrc}}" download>{{icon "download"}}{{tr "The sprite sheet"}}</a>
+                  <a class="btn btn-ghost btn-sm" href="{{url .GuideSrc}}" download>{{icon "download"}}{{tr "The guide"}}</a>
+                  <a class="btn btn-ghost btn-sm" href="{{url .LayerSrc}}" download>{{icon "download"}}{{tr "The layer"}}</a>
+                </p></li>
+              <li><strong>{{tr "Repaint"}}</strong> {{tr "inside the rectangles only, without enlarging, cropping or moving, keeping the transparency, and without emptying a rectangle. Export as PNG, at 100%."}}</li>
+              {{- if .Locked}}
+              <li><strong>{{tr "Send back"}}</strong>{{tr ": the sprite sheet, the frame layout and the sequences of this unit are published and no longer change (the phone has kept them); for another sprite sheet, create another unit."}}</li>
+              {{- else if .CanWrite}}
+              <li><strong>{{tr "Send back"}}</strong> {{tr "the repainted sprite sheet."}}
+                <div class="field at-repaint-file"><label for="f-repaint">{{tr "Repainted sprite sheet (PNG)"}}</label>
+                  <input class="input" type="file" id="f-repaint" name="repaint" accept="image/png" aria-describedby="f-repaint-help{{if .Err}} f-repaint-err{{end}}"{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                  <p class="hint" id="f-repaint-help">{{tr "Checked on return: the template's size, no rectangle emptied; whatever is painted outside the rectangles is put back as in the template's sprite sheet. It then goes in with the template's frame layout and animations."}}</p>
+                  {{template "c-field-error" (dict "id" "f-repaint-err" "text" .Err)}}</div>
+                <p class="mb-0"><button type="submit" class="btn btn-blue">{{icon "upload"}}{{if .New}}{{tr "Check and create the draft"}}{{else}}{{tr "Check and save"}}{{end}}</button></p></li>
+              {{- end}}
+            </ol>
+          </div>
+          {{- end}}
+        </div>
+      </li>
+{{- end}}

@@ -1,0 +1,90 @@
+{{/* Pieces of the Players module (batch W4). */}}
+
+{{/* Header of the sheet: name, state, identity. dict "v" (*sheetView). */}}
+{{define "pl-head"}}{{$v := .v}}{{$p := $v.P}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" $v.Name "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    {{- if $p.Activity.Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "online · %s" (ago lang $p.Activity.LastSeen)) "icon" "circle-dot")}}
+    {{- else if $p.Activity.Last}}{{template "c-pill" (dict "kind" "off" "text" (trs "offline · last activity %s" (ago lang $p.Activity.Last)) "icon" "clock")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "offline · never seen") "icon" "clock")}}{{end}}
+    {{- if $p.Activity.OpenMission}} {{template "c-pill" (dict "kind" "warn" "text" (trs "open battle · mission %d" $p.Activity.OpenMission) "icon" "swords")}}{{end}}
+    {{- if $p.SandboxAt}} {{template "c-pill" (dict "kind" "info" "text" (trs "Sandbox") "icon" "layers")}}{{end}}
+    {{- if not $p.TutorialEnd}} {{template "c-pill" (dict "kind" "draft" "text" (trs "tutorial in progress") "icon" "book-open")}}{{end}}
+  </div>
+</div>
+<section class="panel" aria-label="{{tr "Player identity and state"}}">
+  <div class="grid-2">
+    <dl class="kv">
+      <dt>{{tr "ID"}}</dt><dd><span class="mono" id="pl-id">{{$p.ID}}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="#pl-id" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the ID"}}</span></button></dd>
+      <dt>{{tr "Friend ID"}}</dt><dd>{{if $p.FriendID}}<span class="mono">{{$p.FriendID}}</span>{{else}}<span class="subtle">{{tr "not assigned yet"}}</span>{{end}}</dd>
+      <dt>{{tr "gumi account"}}</dt><dd class="mono">{{$p.GumiUserID}}</dd>
+      <dt>{{tr "Username##player"}}</dt><dd>{{if $p.AccountName}}{{$p.AccountName}}{{else}}<span class="subtle">{{tr "no username account"}}</span>{{end}}</dd>
+    </dl>
+    <dl class="kv">
+      <dt>{{tr "Level"}}</dt><dd class="num">{{$p.Level}} <span class="subtle">/ {{$p.LevelInfo.Max}}</span></dd>
+      <dt>EXP</dt><dd class="num">{{num lang $p.Exp}}{{if $p.LevelInfo.Next}} <span class="subtle">/ {{tr "%s for the next level" (num lang $p.LevelInfo.Next)}}</span>{{else if $p.LevelInfo.AtMax}} <span class="subtle">· {{tr "cap"}}</span>{{end}}</dd>
+      <dt>{{tr "Energy"}}</dt><dd class="num">{{if $p.EnergyKnown}}{{$p.Energy}}{{with $p.LevelInfo.EnergyMax}} <span class="subtle">/ {{.}}</span>{{end}}{{with $v.EnergyFullIn}} <span class="subtle">· {{tr "full in %s" .}}</span>{{end}}{{else}}{{$p.EnergyStored}} <span class="subtle">{{tr "(stored value)"}}</span>{{end}}</dd>
+      <dt>{{tr "Game session"}}</dt><dd>{{if $p.SessionOpen}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##session") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "closed##session"))}}{{end}}{{if $p.DeviceLastLoginAt}} <span class="subtle">· {{tr "login"}} {{dt lang $p.DeviceLastLoginAt}}</span>{{end}}</dd>
+    </dl>
+  </div>
+</section>
+{{end}}
+
+{{/* Tabs of the sheet (links, one per address). Argument: []tabLink. */}}
+{{define "pl-tabs"}}<nav class="section" aria-label="{{tr "Sections of the sheet"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}{{with .Count}} <span class="tab-count">{{.}}</span>{{end}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* Warning: player online, open battle. Argument: *sheetView. */}}
+{{define "pl-online"}}{{with .P}}{{if or .Activity.Online .Activity.OpenMission}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<div class="stack-sm">
+  {{- if .Activity.Online}}<p class="mb-0"><strong>{{tr "The player is online"}}</strong> {{tr "(last request %s). Their own writes (squads, items, locks) can overwrite yours, and what is not in the team header (units, items, inventories) only reaches them at the next launch: offer them the end of session afterwards." (ago lang .Activity.LastSeen)}}</p>{{end}}
+  {{- if .Activity.OpenMission}}<p class="mb-0"><strong>{{tr "A battle is open"}}</strong> {{tr "(mission %d): ending the session now would lose its result." .Activity.OpenMission}}</p>{{end}}
+</div></div>
+{{end}}{{end}}{{end}}
+
+{{/* Read-only: the role does not change players. */}}
+{{define "pl-readonly"}}<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{tr "Read-only: your role does not change players."}}</p></div>{{end}}
+
+{{/* A value to change: operation and number. dict "v" "name" "label" "current" "max" "hint". */}}
+{{define "pl-op"}}{{$op := .v.Value (printf "%s_op" .name)}}<div class="field">
+  <label for="{{.name}}-val">{{.label}} <span class="subtle">· {{.current}}</span></label>
+  <div class="input-group">
+    <label class="visually-hidden" for="{{.name}}-op">{{tr "Operation on %s" .label}}</label>
+    <select class="select" id="{{.name}}-op" name="{{.name}}_op">
+      <option value=""{{if eq $op ""}} selected{{end}}>{{tr "unchanged"}}</option>
+      <option value="add"{{if eq $op "add"}} selected{{end}}>{{tr "add"}}</option>
+      <option value="remove"{{if eq $op "remove"}} selected{{end}}>{{tr "remove"}}</option>
+      <option value="set"{{if eq $op "set"}} selected{{end}}>{{tr "set to"}}</option>
+    </select>
+    <input class="input" id="{{.name}}-val" name="{{.name}}_val" type="number" inputmode="numeric" min="0"{{with .max}} max="{{.}}"{{end}} value="{{.v.Value (printf "%s_val" .name)}}" aria-describedby="{{.name}}-hint">
+  </div>
+  <p class="hint" id="{{.name}}-hint">{{.hint}}</p>
+</div>{{end}}
+
+{{/* Reason written to the audit log. dict "v" "id". */}}
+{{define "pl-reason"}}<div class="field">
+  <label for="{{.id}}">{{tr "Reason##form"}} <span class="subtle">{{tr "(optional)"}}</span></label>
+  <input class="input" id="{{.id}}" name="reason" maxlength="200" value="{{.v.Value "reason"}}" aria-describedby="{{.id}}-hint" autocomplete="off">
+  <p class="hint" id="{{.id}}-hint">{{tr "Written to the audit log with the change."}}</p>
+</div>{{end}}
+
+{{/* Table of items or counters. dict "rows" "caption" "id" "count" (column title) "extra" (title, optional) "total" (bool: column of the total owned) "thumbs" (bool). */}}
+{{define "pl-stocks"}}{{if .rows}}<div class="table-wrap" role="region" aria-labelledby="{{.id}}" tabindex="0">
+  <table class="table table-stack" data-sortable>
+    <caption id="{{.id}}" class="visually-hidden">{{.caption}}</caption>
+    <thead><tr>{{if .thumbs}}<th scope="col"><span class="visually-hidden">{{tr "Thumbnail"}}</span></th>{{end}}<th scope="col" data-sort="text">{{tr "Name"}}</th><th scope="col" data-sort="num" class="num">{{tr "ID"}}</th><th scope="col" data-sort="num" class="num">{{.count}}</th>{{with .extra}}<th scope="col" data-sort="num" class="num">{{.}}</th>{{end}}{{if .total}}<th scope="col" data-sort="num" class="num">{{tr "Total owned"}}</th>{{end}}</tr></thead>
+    <tbody>
+      {{- $thumbs := .thumbs}}{{$extra := .extra}}{{$count := .count}}{{$total := .total}}
+      {{- range .rows}}
+      <tr>{{if $thumbs}}<td>{{if .Thumb}}<span class="card-thumb thumb-sm"><img src="{{url .Thumb}}" alt="" width="36" height="36" loading="lazy" decoding="async"></span>{{else}}<span class="card-thumb thumb-sm" aria-hidden="true">{{icon "gem"}}</span>{{end}}</td>{{end}}<th scope="row" data-label="{{tr "Name"}}">{{.Name}}{{with .Kind}} <span class="subtle">· {{.}}</span>{{end}}</th><td data-label="{{tr "ID"}}" class="num mono">{{.ID}}</td><td data-label="{{$count}}" class="num">{{num lang .Count}}</td>{{if $extra}}<td data-label="{{$extra}}" class="num">{{if .Extra}}{{num lang .Extra}}{{else}}<span class="subtle">—</span>{{end}}</td>{{end}}{{if $total}}<td data-label="{{tr "Total owned"}}" class="num"><strong>{{num lang .Total}}</strong></td>{{end}}</tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{else}}<p class="subtle">{{tr "None."}}</p>{{end}}{{end}}
+
+{{/* The rejection of a form, repeated next to it (the main message is at the top of the page). dict "v" "form". */}}
+{{define "pl-error"}}{{if and .v.Problem (eq .v.Failed .form)}}<div class="alert alert-err">{{icon "circle-alert"}}<p>{{.v.Problem}} <span class="subtle">{{tr "Nothing was changed."}}</span></p></div>{{end}}{{end}}

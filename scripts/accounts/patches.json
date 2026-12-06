@@ -1,0 +1,587 @@
+{
+ "source": "scripts/accounts/accounts.s",
+ "source_sha256": "415c3a8c6ab040ac1bc6a63d319ed25ec92bf80930d4445388c3be7c2fd31129",
+ "lib": "lib/arm64-v8a/libgame.so",
+ "lib_sha256": "076c8ed12e84d122938255c1530a4d4b1853d876b5928dd0c2389538fc4cad95",
+ "symbols": {
+  "account_open": "0x14eb080",
+  "account_request": "0x14eb084",
+  "arq_end": "0x14eb100",
+  "reminder_update": "0x14eb110",
+  "ru_end": "0x14eb1c8",
+  "reminder_yes": "0x14eb1d4",
+  "ry_page": "0x14eb1e4",
+  "account_response": "0x14eb1ec",
+  "ars_menu": "0x14eb204",
+  "reminder_response": "0x14eb20c",
+  "rr_home": "0x14eb224",
+  "account_handle": "0x14eb228",
+  "ah_long": "0x14eb284",
+  "ah_test": "0x14eb28c",
+  "ah_open": "0x14eb2c4",
+  "ah_end": "0x14eb31c",
+  "account_mask": "0x14eb338",
+  "am_long": "0x14eb34c",
+  "am_loop": "0x14eb354",
+  "am_end": "0x14eb368",
+  "label": "0x14eb36c",
+  "t_password": "0x14eb384",
+  "t_empty_id": "0x14eb38d",
+  "t_empty_password": "0x14eb3b9",
+  "t_confirm": "0x14eb3d6",
+  "t_account": "0x14eb43d",
+  "t_done": "0x14eb451",
+  "s_http": "0x14eb4a7",
+  "s_https": "0x14eb4af",
+  "t_reminder": "0x14eb4b8"
+ },
+ "patches": [
+  {
+   "offset": "0x1b87c60",
+   "address": "0x1b87c60",
+   "role": "TitleScene::touchBegan: support button -> transfer input (scene 31)",
+   "old": "0459c297a8c301d1c2dac297a8035938a98359f8",
+   "new": "e00313aae1038052e2031f2afd2ac3976dffff17",
+   "instructions": [
+    "mov x0, x19",
+    "mov w1, #0x1f",
+    "mov w2, wzr",
+    "bl #0xc52860",
+    "b #0x1b87a24"
+   ]
+  },
+  {
+   "offset": "0x1b8cb04",
+   "address": "0x1b8cb04",
+   "role": "TitleTransferCodeInputScene::touchBegan: Back -> title screen (scene 30)",
+   "old": "006880522a04c397f40300aa1c77c29721008052",
+   "new": "e00313aac1038052e2031f2a5417c39736000014",
+   "instructions": [
+    "mov x0, x19",
+    "mov w1, #0x1e",
+    "mov w2, wzr",
+    "bl #0xc52860",
+    "b #0x1b8cbec"
+   ]
+  },
+  {
+   "offset": "0x1b8b1fc",
+   "address": "0x1b8b1fc",
+   "role": "setLayoutControl: Transfer ID, 16 characters",
+   "old": "81018052",
+   "new": "01028052",
+   "instructions": [
+    "mov w1, #0x10"
+   ]
+  },
+  {
+   "offset": "0x1b8b208",
+   "address": "0x1b8b208",
+   "role": "setLayoutControl: Transfer ID, setInputFlag(1) (no suggestions)",
+   "old": "e1031f2a8d90c297",
+   "new": "210080523967c397",
+   "instructions": [
+    "mov w1, #1",
+    "bl #0xc64ef0"
+   ]
+  },
+  {
+   "offset": "0x1b8b214",
+   "address": "0x1b8b214",
+   "role": "setLayoutControl: Transfer ID, text keyboard (mode 6)",
+   "old": "41008052",
+   "new": "c1008052",
+   "instructions": [
+    "mov w1, #6"
+   ]
+  },
+  {
+   "offset": "0x1b8b670",
+   "address": "0x1b8b670",
+   "role": "setLayoutControl: password, 32 characters",
+   "old": "81018052",
+   "new": "01048052",
+   "instructions": [
+    "mov w1, #0x20"
+   ]
+  },
+  {
+   "offset": "0x1b8b680",
+   "address": "0x1b8b680",
+   "role": "setLayoutControl: password, setInputFlag(0) (masked)",
+   "old": "708fc297",
+   "new": "1c66c397",
+   "instructions": [
+    "bl #0xc64ef0"
+   ]
+  },
+  {
+   "offset": "0x1b8c838",
+   "address": "0x1b8c838",
+   "role": "onSceneVisible: Transfer ID, 16 characters",
+   "old": "81018052",
+   "new": "01028052",
+   "instructions": [
+    "mov w1, #0x10"
+   ]
+  },
+  {
+   "offset": "0x1b8c844",
+   "address": "0x1b8c844",
+   "role": "onSceneVisible: Transfer ID, setInputFlag(1) (no suggestions)",
+   "old": "e1031f2afe8ac297",
+   "new": "21008052aa61c397",
+   "instructions": [
+    "mov w1, #1",
+    "bl #0xc64ef0"
+   ]
+  },
+  {
+   "offset": "0x1b8c850",
+   "address": "0x1b8c850",
+   "role": "onSceneVisible: Transfer ID, text keyboard (mode 6)",
+   "old": "41008052",
+   "new": "c1008052",
+   "instructions": [
+    "mov w1, #6"
+   ]
+  },
+  {
+   "offset": "0x1b8c8e0",
+   "address": "0x1b8c8e0",
+   "role": "onSceneVisible: password, 32 characters",
+   "old": "81018052",
+   "new": "01048052",
+   "instructions": [
+    "mov w1, #0x20"
+   ]
+  },
+  {
+   "offset": "0x1b8c8f0",
+   "address": "0x1b8c8f0",
+   "role": "onSceneVisible: password, setInputFlag(0) (masked)",
+   "old": "d48ac297",
+   "new": "8061c397",
+   "instructions": [
+    "bl #0xc64ef0"
+   ]
+  },
+  {
+   "offset": "0x1b8c184",
+   "address": "0x1b8c184",
+   "role": "editBoxTextChanged: Transfer ID filter at 16 characters",
+   "old": "81018052",
+   "new": "01028052",
+   "instructions": [
+    "mov w1, #0x10"
+   ]
+  },
+  {
+   "offset": "0x1b8c3b8",
+   "address": "0x1b8c3b8",
+   "role": "editBoxTextChanged: password filter at 32 characters",
+   "old": "81018052",
+   "new": "01048052",
+   "instructions": [
+    "mov w1, #0x20"
+   ]
+  },
+  {
+   "offset": "0x1b8c508",
+   "address": "0x1b8c508",
+   "role": "editBoxTextChanged: password shown masked",
+   "old": "2a78c297",
+   "new": "8c7be597",
+   "instructions": [
+    "bl #0x14eb338"
+   ]
+  },
+  {
+   "offset": "0x1b8c720",
+   "address": "0x1b8c720",
+   "role": "editBoxReturn: password shown masked",
+   "old": "a477c297",
+   "new": "067be597",
+   "instructions": [
+    "bl #0x14eb338"
+   ]
+  },
+  {
+   "offset": "0x1b8b04c",
+   "address": "0x1b8b04c",
+   "role": "setLayoutControl: first field label “Username or Transfer ID”",
+   "old": "413e00d021f03991",
+   "new": "01cbff9021b00d91",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "add x1, x1, #0x36c"
+   ]
+  },
+  {
+   "offset": "0x1b8b4c8",
+   "address": "0x1b8b4c8",
+   "role": "setLayoutControl: password label “Password”",
+   "old": "413e00d0214c3b91",
+   "new": "01cbff9021100e91",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "add x1, x1, #0x384"
+   ]
+  },
+  {
+   "offset": "0x1b8cc6c",
+   "address": "0x1b8cc6c",
+   "role": "touchBegan: error, empty first field",
+   "old": "413e00b02800805221e43c91",
+   "new": "e1cafff02800805221340e91",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "mov w8, #1",
+    "add x1, x1, #0x38d"
+   ]
+  },
+  {
+   "offset": "0x1b8cce0",
+   "address": "0x1b8cce0",
+   "role": "touchBegan: error, empty password",
+   "old": "413e00b02800805221783d91",
+   "new": "e1cafff02800805221e40e91",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "mov w8, #1",
+    "add x1, x1, #0x3b9"
+   ]
+  },
+  {
+   "offset": "0x1b89ee8",
+   "address": "0x1b89ee8",
+   "role": "TitleTransferCodeConfirmScene::setLayoutControl: confirmation text",
+   "old": "613e0090216c3491",
+   "new": "01cbffd021580f91",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "add x1, x1, #0x3d6"
+   ]
+  },
+  {
+   "offset": "0x1b8a024",
+   "address": "0x1b8a024",
+   "role": "TitleTransferCodeConfirmScene::setLayoutControl: title of the account frame",
+   "old": "413e00f021403591",
+   "new": "01cbffb021f41091",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "add x1, x1, #0x43d"
+   ]
+  },
+  {
+   "offset": "0x1b8d3c4",
+   "address": "0x1b8d3c4",
+   "role": "TitleTransferCodeRequestScene::setLayoutControl: transfer done",
+   "old": "413e00b021241091",
+   "new": "e1caffd021441191",
+   "instructions": [
+    "adrp x1, #0x14eb000",
+    "add x1, x1, #0x451"
+   ]
+  },
+  {
+   "offset": "0x1b8d83c",
+   "address": "0x1b8d83c",
+   "role": "TitleTransferCodeRequestScene::noticeOK: back to the title input (31, not 866)",
+   "old": "416c8052",
+   "new": "e1038052",
+   "instructions": [
+    "mov w1, #0x1f"
+   ]
+  },
+  {
+   "offset": "0x13adca0",
+   "address": "0x13adca0",
+   "role": "TransferRequest::createBody: Ma5GnU0H = altvid (instead of getDeviceID)",
+   "old": "d815e297",
+   "new": "be04ee97",
+   "instructions": [
+    "bl #0xf2ef98"
+   ]
+  },
+  {
+   "offset": "0x175059c",
+   "address": "0x175059c",
+   "role": "MenuTopScene::setLayoutControl: no more call to GCHandler::isUserAuthenticated",
+   "old": "39abd497",
+   "new": "1f2003d5",
+   "instructions": [
+    "nop "
+   ]
+  },
+  {
+   "offset": "0x1751448",
+   "address": "0x1751448",
+   "role": "MenuTopScene::touchBegan: Account button -> account_open",
+   "old": "60e20c917946d4975c21d497",
+   "new": "e00313aa0d67f6971f2003d5",
+   "instructions": [
+    "mov x0, x19",
+    "bl #0x14eb080",
+    "nop "
+   ]
+  },
+  {
+   "offset": "0x14eb080",
+   "address": "0x14eb080",
+   "role": "added code: Account button, home screen window, response, password masking",
+   "old": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "new": "81698052fd7bbca9fd030091f35301a9f51f00f9f30300aaf503012a687241b90803283707addc97f40300aaff7f02a9ff1b00f9e00314aae183009175d6dc97e00314aae18300917a10dd97886a88526828a872686a35b8687241b908011432687201b9000480d2b28add97f40300aaac2dde97e00313aae10314aa9936dd97f51f40f9f35341a9fd7bc4a8c0035fd6fd7bbca9fd030091f35301a9f30300aa54160894e7acdc97f40300aa88de42b9490a8a52a9caaa721f01096b6004005488e244391f0900710104005488e644391fc50071a1030054687241b9c90482521f01096a2103005468da40f9e80200b5e00314aac3a2dc9780020037680240f9e00313aa087941f900013fd6e0010036480a8a52a8caaa7288de02b9e91800100a0f80d24841009108ed7c92080140b2e82b02a9e91b00f9e00313aa612a8852e2830091bb7edd97f35341a9fd7bc4a8c0035fd6692a88523f00096b40000054092b081481a58052a7ffff17094c43b98a6a88526a28a8723f010a6b400000540cab04148169805208000014092c45b98a6a88526a28a8723f010a6b400000545a20081481a58052ff4302d1fd7b05a9fd430191f35306a9f55b07a9f76308a9f30300aae803012a7f6a28b8687241b908791312687201b9e00313aaf5aa049415000012d505003496acdc9714e00491880240398800003716fd41d39706009103000014960640f9970a40f9df1e00f163040054e00317aa61100070e20080d290cadc9700010034df2200f183030054e00317aac10f0070020180d289cadc97e0020035ff7f03a9ff2300f9ff030039ff23003928008052e8430039e00313aae10314aae2c30091e3c30091e4c30091e5c30091e6031f2ae7031f2a0874a8520001271e087da8520101271ead8adc976cacdc97e1c30091e60fdd97e003152af76348a9f55b47a9f35346a9fd7b45a9ff430291c0035fd629004039890000372afd41d32b040091030000142a0440f92b0840f9aa0000b44c0580526c1500384a0500d1fcffff1792fcdc17557365726e616d65206f72205472616e736665722049440050617373776f7264003c63656e7465723e456e74657220796f757220757365726e616d65206f72205472616e736665722049442e003c63656e7465723e456e74657220796f75722070617373776f72642e005472616e7366657220746865206163636f756e742062656c6f7720746f2074686973206465766963653f3c62723e446f206e6f7420706c6179206f6e20796f75722070726576696f75732064657669636520647572696e6720746865207472616e736665722e004163636f756e7420746f207472616e73666572005472616e7366657220636f6d706c6574652e3c62723e3c62723e506c656173652072657374617274207468652061707020746f20706c61792074686973206163636f756e74206f6e2074686973206465766963652e00687474703a2f2f0068747470733a2f2f003c63656e7465723e53656375726520796f7572206163636f756e743f3c2f63656e7465723e3c62723e3c62723e43686f6f7365206120757365726e616d6520616e642070617373776f726420736f20796f752063616e20676574206974206261636b206f6e2061206e65772070686f6e65206c617465722e00",
+   "instructions": [
+    "mov w1, #0x34c",
+    "stp x29, x30, [sp, #-0x40]!",
+    "mov x29, sp",
+    "stp x19, x20, [sp, #0x10]",
+    "str x21, [sp, #0x38]",
+    "mov x19, x0",
+    "mov w21, w1",
+    "ldr w8, [x19, #0x170]",
+    "tbnz w8, #5, #0x14eb100",
+    "bl #0xc164c0",
+    "mov x20, x0",
+    "stp xzr, xzr, [sp, #0x20]",
+    "str xzr, [sp, #0x30]",
+    "mov x0, x20",
+    "add x1, sp, #0x20",
+    "bl #0xc20a90",
+    "mov x0, x20",
+    "add x1, sp, #0x20",
+    "bl #0xc2f2b0",
+    "mov w8, #0x4354",
+    "movk w8, #0x4143, lsl #16",
+    "str w8, [x19, x21]",
+    "ldr w8, [x19, #0x170]",
+    "orr w8, w8, #0x1000",
+    "str w8, [x19, #0x170]",
+    "mov x0, #0x20",
+    "bl #0xc4dbb0",
+    "mov x20, x0",
+    "bl #0xc767a0",
+    "mov x0, x19",
+    "mov x1, x20",
+    "bl #0xc38b60",
+    "ldr x21, [sp, #0x38]",
+    "ldp x19, x20, [sp, #0x10]",
+    "ldp x29, x30, [sp], #0x40",
+    "ret ",
+    "stp x29, x30, [sp, #-0x40]!",
+    "mov x29, sp",
+    "stp x19, x20, [sp, #0x10]",
+    "mov x19, x0",
+    "bl #0x16f0a70",
+    "bl #0xc164c0",
+    "mov x20, x0",
+    "ldr w8, [x20, #0x2dc]",
+    "mov w9, #0x5052",
+    "movk w9, #0x5655, lsl #16",
+    "cmp w8, w9",
+    "b.eq #0x14eb1c8",
+    "ldrb w8, [x20, #0x138]",
+    "cmp w8, #2",
+    "b.ne #0x14eb1c8",
+    "ldrb w8, [x20, #0x139]",
+    "cmp w8, #0x31",
+    "b.ne #0x14eb1c8",
+    "ldr w8, [x19, #0x170]",
+    "mov w9, #0x1026",
+    "tst w8, w9",
+    "b.ne #0x14eb1c8",
+    "ldr x8, [x19, #0x1b0]",
+    "cbnz x8, #0x14eb1c8",
+    "mov x0, x20",
+    "bl #0xc13c80",
+    "tbnz w0, #0, #0x14eb1c8",
+    "ldr x8, [x19]",
+    "mov x0, x19",
+    "ldr x8, [x8, #0x2f0]",
+    "blr x8",
+    "tbz w0, #0, #0x14eb1c8",
+    "mov w8, #0x5052",
+    "movk w8, #0x5655, lsl #16",
+    "str w8, [x20, #0x2dc]",
+    "adr x9, #0x14eb4b8",
+    "mov x10, #0x78",
+    "add x8, x10, #0x10",
+    "and x8, x8, #0xfffffffffffffff0",
+    "orr x8, x8, #1",
+    "stp x8, x10, [sp, #0x20]",
+    "str x9, [sp, #0x30]",
+    "mov x0, x19",
+    "mov w1, #0x4153",
+    "add x2, sp, #0x20",
+    "bl #0xc4acb0",
+    "ldp x19, x20, [sp, #0x10]",
+    "ldp x29, x30, [sp], #0x40",
+    "ret ",
+    "mov w9, #0x4153",
+    "cmp w1, w9",
+    "b.eq #0x14eb1e4",
+    "b #0x16f5e04",
+    "mov w1, #0x52c",
+    "b #0x14eb084",
+    "ldr w9, [x0, #0x34c]",
+    "mov w10, #0x4354",
+    "movk w10, #0x4143, lsl #16",
+    "cmp w9, w10",
+    "b.eq #0x14eb204",
+    "b #0x1615e30",
+    "mov w1, #0x34c",
+    "b #0x14eb228",
+    "ldr w9, [x0, #0x52c]",
+    "mov w10, #0x4354",
+    "movk w10, #0x4143, lsl #16",
+    "cmp w9, w10",
+    "b.eq #0x14eb224",
+    "b #0x16f3388",
+    "mov w1, #0x52c",
+    "sub sp, sp, #0x90",
+    "stp x29, x30, [sp, #0x50]",
+    "add x29, sp, #0x50",
+    "stp x19, x20, [sp, #0x60]",
+    "stp x21, x22, [sp, #0x70]",
+    "stp x23, x24, [sp, #0x80]",
+    "mov x19, x0",
+    "mov w8, w1",
+    "str wzr, [x19, x8]",
+    "ldr w8, [x19, #0x170]",
+    "and w8, w8, #0xffffefff",
+    "str w8, [x19, #0x170]",
+    "mov x0, x19",
+    "bl #0x1615e30",
+    "and w21, w0, #1",
+    "cbz w21, #0x14eb31c",
+    "bl #0xc164c0",
+    "add x20, x0, #0x138",
+    "ldrb w8, [x20]",
+    "tbnz w8, #0, #0x14eb284",
+    "lsr x22, x8, #1",
+    "add x23, x20, #1",
+    "b #0x14eb28c",
+    "ldr x22, [x20, #8]",
+    "ldr x23, [x20, #0x10]",
+    "cmp x22, #7",
+    "b.lo #0x14eb31c",
+    "mov x0, x23",
+    "adr x1, #0x14eb4a7",
+    "mov x2, #7",
+    "bl #0xc1dce0",
+    "cbz w0, #0x14eb2c4",
+    "cmp x22, #8",
+    "b.lo #0x14eb31c",
+    "mov x0, x23",
+    "adr x1, #0x14eb4af",
+    "mov x2, #8",
+    "bl #0xc1dce0",
+    "cbnz w0, #0x14eb31c",
+    "stp xzr, xzr, [sp, #0x30]",
+    "str xzr, [sp, #0x40]",
+    "strb wzr, [sp]",
+    "strb wzr, [sp, #8]",
+    "mov w8, #1",
+    "strb w8, [sp, #0x10]",
+    "mov x0, x19",
+    "mov x1, x20",
+    "add x2, sp, #0x30",
+    "add x3, sp, #0x30",
+    "add x4, sp, #0x30",
+    "add x5, sp, #0x30",
+    "mov w6, wzr",
+    "mov w7, wzr",
+    "mov w8, #0x43a00000",
+    "fmov s0, w8",
+    "mov w8, #0x43e80000",
+    "fmov s1, w8",
+    "bl #0xc0ddc0",
+    "bl #0xc164c0",
+    "add x1, sp, #0x30",
+    "bl #0xc2f2b0",
+    "mov w0, w21",
+    "ldp x23, x24, [sp, #0x80]",
+    "ldp x21, x22, [sp, #0x70]",
+    "ldp x19, x20, [sp, #0x60]",
+    "ldp x29, x30, [sp, #0x50]",
+    "add sp, sp, #0x90",
+    "ret ",
+    "ldrb w9, [x1]",
+    "tbnz w9, #0, #0x14eb34c",
+    "lsr x10, x9, #1",
+    "add x11, x1, #1",
+    "b #0x14eb354",
+    "ldr x10, [x1, #8]",
+    "ldr x11, [x1, #0x10]",
+    "cbz x10, #0x14eb368",
+    "mov w12, #0x2a",
+    "strb w12, [x11], #1",
+    "sub x10, x10, #1",
+    "b #0x14eb354",
+    "b #0xc2a5b0"
+   ]
+  },
+  {
+   "offset": "0x23533d7",
+   "address": "0x23533d7",
+   "role": "button texture (instead of menu_googleplay_btn1.png)",
+   "old": "6d656e755f676f6f676c65706c61795f62746e312e706e6700",
+   "new": "6d656e755f62665f6163636f756e745f62746e312e706e6700",
+   "instructions": [
+    "\"menu_googleplay_btn1.png\" -> \"menu_bf_account_btn1.png\""
+   ]
+  },
+  {
+   "offset": "0x23533f0",
+   "address": "0x23533f0",
+   "role": "pressed button texture (instead of menu_googleplay_btn2.png)",
+   "old": "6d656e755f676f6f676c65706c61795f62746e322e706e6700",
+   "new": "6d656e755f62665f6163636f756e745f62746e322e706e6700",
+   "instructions": [
+    "\"menu_googleplay_btn2.png\" -> \"menu_bf_account_btn2.png\""
+   ]
+  },
+  {
+   "offset": "0x964260",
+   "address": "0x278c380",
+   "role": "vtable of MenuTopScene: checkConnectResult -> account_response",
+   "old": "80c3780200000000010100001bca00000000000000000000",
+   "new": "80c37802000000000304000000000000ecb14e0100000000",
+   "instructions": [
+    "R_AARCH64_ABS64 _ZN9GameScene18checkConnectResultEv -> R_AARCH64_RELATIVE 0x14eb1ec (account_response)"
+   ]
+  },
+  {
+   "offset": "0xab7860",
+   "address": "0x2783500",
+   "role": "vtable of HomeScene2: updateEvent -> reminder_update",
+   "old": "003578020000000001010000fe0701000000000000000000",
+   "new": "0035780200000000030400000000000010b14e0100000000",
+   "instructions": [
+    "R_AARCH64_ABS64 _ZN10HomeScene211updateEventEv -> R_AARCH64_RELATIVE 0x14eb110 (reminder_update)"
+   ]
+  },
+  {
+   "offset": "0xab77d0",
+   "address": "0x27834a8",
+   "role": "vtable of HomeScene2: confirmAnswerYes -> reminder_yes",
+   "old": "a8347802000000000101000000b600000000000000000000",
+   "new": "a8347802000000000304000000000000d4b14e0100000000",
+   "instructions": [
+    "R_AARCH64_ABS64 _ZN10HomeScene216confirmAnswerYesEi -> R_AARCH64_RELATIVE 0x14eb1d4 (reminder_yes)"
+   ]
+  },
+  {
+   "offset": "0xab77b8",
+   "address": "0x2783468",
+   "role": "vtable of HomeScene2: checkConnectResult -> reminder_response",
+   "old": "683478020000000001010000500301000000000000000000",
+   "new": "683478020000000003040000000000000cb24e0100000000",
+   "instructions": [
+    "R_AARCH64_ABS64 _ZN10HomeScene218checkConnectResultEv -> R_AARCH64_RELATIVE 0x14eb20c (reminder_response)"
+   ]
+  }
+ ]
+}

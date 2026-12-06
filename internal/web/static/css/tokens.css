@@ -1,0 +1,222 @@
+/* ==========================================================================
+   Tokens of the "Summoner's grimoire" design system (docs/web.md).
+   The only file where colours are defined: components use only the
+   semantic tokens (--color-*). Dark only, like the game.
+   Contrasts (WCAG) computed on --bf-navy-800 (#0d1330): Go test
+   internal/web/contrast_test.go.
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Night and navy (backgrounds and surfaces) */
+  --bf-night-950: #05070f;
+  --bf-night-900: #070914;
+  --bf-navy-800: #0d1330;
+  --bf-navy-700: #141b3f;
+  --bf-navy-600: #1d2552;
+
+  /* Ink (text) */
+  --bf-ink-50: #fbf6e8;
+  --bf-ink-200: #d9d0b8;
+  --bf-ink-400: #a9a089;
+
+  /* Gold */
+  --bf-gold-300: #f7d27a;
+  --bf-gold-400: #e8b24a;
+  --bf-gold-700: #b08a36;
+  --bf-gold-900: #6b5422;
+  --bf-gold-ink: #2b1a02;
+
+  /* Rules */
+  --bf-line-500: #59618a;
+  --bf-line-700: #3a4370;
+  --bf-outline: #1c0c00;
+
+  /* Buttons and links */
+  --bf-blue-300: #9cc0ff;
+  --bf-blue-600: #2f5fc4;
+  --bf-blue-700: #22479a;
+  --bf-red-500: #c8341c;
+  --bf-red-600: #b8260e;
+
+  /* States */
+  --bf-ok: #6fdc94;
+  --bf-warn: #f5be55;
+  --bf-err: #ff8a7a;
+  --bf-info: #8cc8ff;
+
+  /* Elements (always with the mark and the name) */
+  --bf-el-fire: #ff7a52;
+  --bf-el-water: #5cb4ff;
+  --bf-el-earth: #7ad67a;
+  --bf-el-thunder: #ffd84a;
+  --bf-el-light: #fff1b8;
+  --bf-el-dark: #c08cff;
+
+  /* Rarity */
+  --bf-rarity-silver: #c9d1e0;
+  --bf-rarity-gold: #f7d27a;
+  --bf-rarity-6: #ff9a48;
+  --bf-rarity-7: #ff5a5a;
+  /* Omni: iridescent (text, edging, gauge segment), and the four stops of its gradient
+     (public site, batch W12). */
+  --bf-rarity-omni: #a8e6ff;
+  --bf-omni-1: #7fdcff;
+  --bf-omni-2: #b9a2ff;
+  --bf-omni-3: #ff9fd0;
+  --bf-omni-4: #ffe08a;
+
+  /* ---- Semantic tokens: the only ones components use ---- */
+  --color-bg: var(--bf-night-900);
+  --color-bg-deep: var(--bf-night-950);
+  --color-surface: var(--bf-navy-800);
+  --color-surface-2: var(--bf-navy-700);
+  --color-surface-3: var(--bf-navy-600);
+  --color-text: var(--bf-ink-50);
+  --color-text-muted: var(--bf-ink-200);
+  --color-text-subtle: var(--bf-ink-400);
+  --color-accent: var(--bf-gold-300);
+  --color-accent-strong: var(--bf-gold-400);
+  --color-border: var(--bf-gold-700);
+  --color-border-soft: var(--bf-gold-900);
+  --color-field: var(--bf-line-500);
+  --color-divider: var(--bf-line-700);
+  --color-focus: var(--bf-gold-300);
+  --color-link: var(--bf-blue-300);
+  --color-primary: var(--bf-blue-600);
+  --color-primary-pressed: var(--bf-blue-700);
+  --color-danger: var(--bf-red-500);
+  --color-danger-pressed: var(--bf-red-600);
+  --color-on-strong: #ffffff;
+  --color-on-gold: var(--bf-gold-ink);
+  --color-success: var(--bf-ok);
+  --color-warning: var(--bf-warn);
+  --color-error: var(--bf-err);
+  --color-info: var(--bf-info);
+  --color-outline: var(--bf-outline);
+  --color-scrim: rgba(3, 4, 10, 0.72);
+
+  /* Materials: gradients and veils (game buttons, panels, night sky) */
+  --grad-blue: linear-gradient(180deg, #4b7fe6 0%, var(--bf-blue-600) 48%, var(--bf-blue-700) 100%);
+  --grad-blue-pressed: linear-gradient(180deg, var(--bf-blue-700) 0%, #1c3d86 100%);
+  --grad-red: linear-gradient(180deg, #e65a3c 0%, var(--bf-red-500) 50%, #9e200b 100%);
+  --grad-red-pressed: linear-gradient(180deg, var(--bf-red-600) 0%, #8a1b08 100%);
+  --grad-gold: linear-gradient(180deg, #ffe8a3 0%, var(--bf-gold-400) 55%, #b97a1d 100%);
+  --grad-gold-pressed: linear-gradient(180deg, var(--bf-gold-400) 0%, #a86d16 100%);
+  --grad-gold-text: linear-gradient(180deg, #fffaf0 0%, #ffe9a8 38%, var(--bf-gold-300) 55%, #c8932e 100%);
+  --grad-gold-rule: linear-gradient(90deg, transparent, var(--bf-gold-700) 18%, var(--bf-gold-300) 50%, var(--bf-gold-700) 82%, transparent);
+  --grad-panel: linear-gradient(180deg, rgba(29, 37, 82, 0.96), rgba(13, 19, 48, 0.97));
+  --grad-plate: linear-gradient(180deg, #232c63 0%, var(--bf-navy-700) 52%, #0b1029 100%);
+  --grad-night: radial-gradient(ellipse 120% 80% at 50% -10%, #1f2a64 0%, #10173a 38%, var(--bf-night-900) 72%, var(--bf-night-950) 100%);
+  --grad-track: linear-gradient(180deg, #05070f, #11173a);
+  --grad-fill-gold: linear-gradient(180deg, #ffe9a8 0%, var(--bf-gold-400) 60%, #a8741c 100%);
+  --grad-fill-blue: linear-gradient(180deg, #8fb6ff 0%, #4b7fe6 55%, var(--bf-blue-700) 100%);
+  --grad-omni: linear-gradient(100deg, var(--bf-omni-1) 0%, var(--bf-omni-2) 34%, var(--bf-omni-3) 67%, var(--bf-omni-4) 100%);
+  --grad-veil: radial-gradient(ellipse 90% 70% at 50% 35%, rgba(13, 19, 48, 0.5) 0%, rgba(7, 9, 20, 0.88) 62%, var(--bf-night-950) 100%);
+  --grad-rays: repeating-conic-gradient(from 0deg at 50% 50%, rgba(247, 210, 122, 0.11) 0deg 5deg, transparent 5deg 15deg);
+  --grad-halo: radial-gradient(circle at 50% 50%, rgba(247, 210, 122, 0.28) 0%, rgba(232, 178, 74, 0.08) 38%, transparent 66%);
+  --grad-stars: radial-gradient(1px 1px at 12% 22%, rgba(251, 246, 232, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 72% 12%, rgba(251, 246, 232, 0.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 38% 64%, rgba(247, 210, 122, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 86% 48%, rgba(251, 246, 232, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 22% 82%, rgba(251, 246, 232, 0.5), transparent 60%),
+    radial-gradient(1.5px 1.5px at 58% 30%, rgba(156, 192, 255, 0.6), transparent 60%);
+  --glass: rgba(7, 9, 20, 0.9);
+  --highlight: rgba(255, 255, 255, 0.22);
+  --highlight-soft: rgba(255, 255, 255, 0.08);
+  --shade: rgba(0, 0, 0, 0.35);
+  --tint-gold: rgba(247, 210, 122, 0.08);
+  --tint-gold-strong: rgba(247, 210, 122, 0.16);
+  --tint-ok: rgba(111, 220, 148, 0.12);
+  --tint-warn: rgba(245, 190, 85, 0.12);
+  --tint-err: rgba(255, 138, 122, 0.12);
+  --tint-info: rgba(140, 200, 255, 0.12);
+  --edge-gold-dark: #3d2e0f;
+  --edge-blue-dark: #142d66;
+  --edge-red-dark: #5e1206;
+  --edge-gold-btn: #7a5212;
+
+  /* Ornaments drawn here (SVG as data:, gold colours above) */
+  --ornament-tl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cg fill='none'%3E%3Cpath d='M2 25V10Q2 2 10 2h15' stroke='%23e8b24a' stroke-width='1.6'/%3E%3Cpath d='M6 25V12q0-6 6-6h13' stroke='%236b5422'/%3E%3C/g%3E%3Cpath d='M9 1.6l2.4 2.4L9 6.4 6.6 4z' fill='%23f7d27a'/%3E%3Cpath d='M1.6 9l2.4 2.4L1.6 13.8' fill='%23f7d27a'/%3E%3C/svg%3E");
+  --ornament-tr: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cg transform='rotate(90 13 13)'%3E%3Cg fill='none'%3E%3Cpath d='M2 25V10Q2 2 10 2h15' stroke='%23e8b24a' stroke-width='1.6'/%3E%3Cpath d='M6 25V12q0-6 6-6h13' stroke='%236b5422'/%3E%3C/g%3E%3Cpath d='M9 1.6l2.4 2.4L9 6.4 6.6 4z' fill='%23f7d27a'/%3E%3C/g%3E%3C/svg%3E");
+  --ornament-br: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cg transform='rotate(180 13 13)'%3E%3Cg fill='none'%3E%3Cpath d='M2 25V10Q2 2 10 2h15' stroke='%23e8b24a' stroke-width='1.6'/%3E%3Cpath d='M6 25V12q0-6 6-6h13' stroke='%236b5422'/%3E%3C/g%3E%3Cpath d='M9 1.6l2.4 2.4L9 6.4 6.6 4z' fill='%23f7d27a'/%3E%3C/g%3E%3C/svg%3E");
+  --ornament-bl: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cg transform='rotate(270 13 13)'%3E%3Cg fill='none'%3E%3Cpath d='M2 25V10Q2 2 10 2h15' stroke='%23e8b24a' stroke-width='1.6'/%3E%3Cpath d='M6 25V12q0-6 6-6h13' stroke='%236b5422'/%3E%3C/g%3E%3Cpath d='M9 1.6l2.4 2.4L9 6.4 6.6 4z' fill='%23f7d27a'/%3E%3C/g%3E%3C/svg%3E");
+  --chevron-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23f7d27a' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* Typography (16 px base) */
+  --font-display: "BF Game", "M PLUS 1", "Arial Black", "Helvetica Neue", sans-serif;
+  --font-body: "Fira Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Fira Code", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --text-xs: 0.8125rem;  /* 13: captions, minimum */
+  --text-sm: 0.875rem;   /* 14: dense tables */
+  --text-md: 1rem;       /* 16: text */
+  --text-lg: 1.125rem;   /* 18 */
+  --text-xl: 1.25rem;    /* 20 */
+  --text-2xl: 1.5rem;    /* 24 */
+  --text-3xl: 1.875rem;  /* 30 */
+  --text-4xl: 2.25rem;   /* 36 */
+  --text-5xl: 3rem;      /* 48: large public hero visual */
+  --leading-text: 1.5;
+  --leading-title: 1.2;
+  --tracking-caps: 0.02em;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Radii */
+  --radius-field: 4px;
+  --radius-card: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-2: 0 6px 22px rgba(0, 0, 0, 0.6);
+  --glow-gold: inset 0 0 0 1px #3d2e0f, 0 0 0 3px rgba(176, 138, 54, 0.16);
+
+  /* Motion: enter with ease-out, exit with ease-in and shorter */
+  --dur-press: 120ms;
+  --dur-hover: 200ms;
+  --dur-dialog: 320ms;
+  --dur-hero: 1.1s;
+  --dur-enter: 600ms; /* entrance of the large public hero visual, element by element */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+
+  /* Layers */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-menu: 30;
+  --z-scrim: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+
+  /* Layout (breakpoints: 360, 640, 768, 1024, 1280, 1440) */
+  --content-max: 1280px;
+  --gutter: 16px;
+  --sidebar-width: 264px;
+}
+
+@media (min-width: 768px) {
+  :root { --gutter: 24px; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-border: var(--bf-gold-300);
+    --color-border-soft: var(--bf-gold-700);
+    --color-field: #8e96c0;
+    --color-divider: var(--bf-line-500);
+    --color-text-muted: var(--bf-ink-50);
+    --color-text-subtle: var(--bf-ink-200);
+    --color-scrim: rgba(0, 0, 0, 0.9);
+  }
+}

@@ -1,0 +1,32 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Versions") "level" 1)}}</div>
+<p class="lead">{{tr "Each write of the admin, each import and each rollback keeps the content written; a file found changed outside the admin is kept as an \"outside the admin\" version before being replaced. 50 versions per file."}}</p>
+{{template "ov-tabs" .Tabs}}
+{{- if .Path}}<p><span class="mono">{{.Path}}</span> · <a href="{{url "/overlay/versions"}}">{{tr "all the versions"}}</a></p>{{end}}
+<section class="section"{{if .Rows}} aria-labelledby="legend-versions"{{else}} aria-label="{{tr "Versions"}}"{{end}}>
+{{- if .Rows}}
+<div class="table-wrap" role="region" aria-labelledby="legend-versions" tabindex="0">
+  <table class="table table-stack">
+    <caption id="legend-versions">{{tr "%d version(s)" .Pager.Total}}</caption>
+    <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Origin"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col">{{tr "Fingerprint"}}</th><th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th></tr></thead>
+    <tbody>
+      {{- range .Rows}}
+      <tr>
+        <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .CreatedAt}}</td>
+        <td data-label="{{tr "File"}}"><a class="mono" href="{{url (print "/overlay/file/" .Path)}}">{{.Path}}</a></td>
+        <td data-label="{{tr "Origin"}}">{{tr .OriginLabel}}</td>
+        <td data-label="{{tr "Who"}}">{{if .By}}{{.By}}{{else}}<span class="subtle">—</span>{{end}}</td>
+        <td data-label="{{tr "Fingerprint"}}" class="mono">{{if .Deleted}}<span class="subtle">{{tr "deleted"}}</span>{{else}}{{short 12 .SHA}}{{end}}</td>
+        <td data-label="{{tr "Actions"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url .URL}}">{{icon "eye"}}{{tr "See"}}</a></td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>
+{{template "c-pagination" .Pager}}
+{{- else}}
+{{template "c-empty" (dict "icon" "history" "title" (trs "No version") "text" (trs "The admin has not written any overlay file yet."))}}
+{{- end}}
+</section>
+{{end}}{{end}}

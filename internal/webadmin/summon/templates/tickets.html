@@ -1,0 +1,88 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Summon tickets") "level" 1)}}
+  <div class="page-head-actions">{{if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/gates/tickets"}}?id=new">{{icon "plus"}}{{tr "New ticket"}}</a>{{end}}</div>
+</div>
+<p class="lead">{{tr "summon_ticket_v2_mst: the gate a ticket opens (empty: all), its name and its icon. A player's tickets are given through the Presents box or their record (Players section). Read at startup."}}</p>
+{{template "pt-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "File of the tickets"}}">{{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}</section>
+{{- with .Problem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+
+{{- with .Edit}}
+<form method="post" action="{{url "/gates/tickets"}}" class="panel stack-sm" data-focus-first-error aria-labelledby="title-ticket">
+  {{template "pt-default" "check"}}
+  <div class="panel-header"><h2 id="title-ticket">{{icon "pencil"}} {{if $v.EditNew}}{{tr "New ticket"}}{{else}}{{tr "Ticket %s" .ID}}{{end}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{$v.Base}}">
+  {{- if $v.EditNew}}<input type="hidden" name="new" value="1">{{end}}
+  {{template "pt-errors" $v.Errors}}
+  <div class="grid-2">
+    <div class="field"><label for="ticket-id">{{tr "Id"}}</label>
+      <input class="input mono" id="ticket-id" name="id" value="{{.ID}}" inputmode="numeric"{{if not $v.EditNew}} readonly{{end}}{{if $v.ErrFor "ticket-id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{template "pt-field-error" (dict "id" "tid-err" "text" ($v.ErrFor "ticket-id"))}}</div>
+    <div class="field picker" data-picker="{{url "/search/gates"}}"><label for="ticket-target">{{tr "Gate opened"}}</label>
+      <input class="input mono" id="ticket-target" name="target_id" value="{{.Gate}}" inputmode="numeric" role="combobox" aria-expanded="false" aria-controls="target-list" aria-autocomplete="list" autocomplete="off" aria-describedby="ticket-target-help"{{if $v.ErrFor "ticket-target"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <input type="hidden" name="chosen_target">
+      <ul class="picker-results" id="target-list" role="listbox" aria-label="{{tr "Gates"}}" hidden></ul>
+      <p class="hint" id="ticket-target-help">{{tr "Id of the gate; empty: a universal ticket."}}</p>
+      {{template "pt-field-error" (dict "id" "tci-err" "text" ($v.ErrFor "ticket-target"))}}</div>
+    <div class="field"><label for="ticket-name">{{tr "Name"}}</label>
+      <input class="input" id="ticket-name" name="name" value="{{.Name}}" maxlength="100"{{if $v.ErrFor "ticket-name"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{template "pt-field-error" (dict "id" "tno-err" "text" ($v.ErrFor "ticket-name"))}}</div>
+    <div class="field"><label for="ticket-image">{{tr "Icon"}}</label>
+      <input class="input mono" id="ticket-image" name="image" value="{{.Image}}" data-pick="images:summon_ticket_v2" spellcheck="false" autocomplete="off" aria-describedby="image-help"{{if $v.ErrFor "ticket-image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="image-help">{{tr "A file of content/summon_ticket_v2/. For a new icon, create the ticket in the workshop."}}</p>
+      {{template "pt-field-error" (dict "id" "tim-err" "text" ($v.ErrFor "ticket-image"))}}</div>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/gates/tickets"}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+{{- with $v.Report}}{{template "pt-report" .}}{{end}}
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-tickets">
+  <div class="cluster cluster-between">
+    <h2 id="title-tickets" class="mb-0">{{icon "badge-check"}} {{tr "Tickets (%d)" (len .Tickets)}}</h2>
+    <div class="cluster cluster-sm"><label class="visually-hidden" for="filter-tickets">{{tr "Filter the tickets"}}</label><input class="input" id="filter-tickets" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-tickets"></div>
+  </div>
+  <div class="table-wrap" role="region" aria-labelledby="legend-tickets" tabindex="0">
+    <table class="table table-stack" id="table-tickets" data-sortable>
+      <caption id="legend-tickets" class="visually-hidden">{{tr "Summon tickets"}}</caption>
+      <thead><tr><th scope="col" data-sort="num" class="num">{{tr "Id"}}</th><th scope="col" data-sort="text">{{tr "Name"}}</th><th scope="col" data-sort="num">{{tr "Gate"}}</th><th scope="col">{{tr "Icon"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Tickets}}
+        <tr>
+          <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
+          <th scope="row" data-label="{{tr "Name"}}">{{if .Name}}{{.Name}}{{else}}<span class="subtle">{{tr "no name"}}</span>{{end}}{{if .Overlay}} {{template "c-pill" (dict "kind" "info" "text" (trs "overlay"))}}{{end}}</th>
+          <td data-label="{{tr "Gate"}}" data-value="{{.Gate}}">{{if .GateTitle}}<a href="{{url (print "/gates/" .Gate)}}">{{.GateTitle}}</a> <span class="mono subtle">{{.Gate}}</span>{{else if .Gate}}<span class="mono">#{{.Gate}}</span> <span class="subtle">{{tr "missing from gacha.json"}}</span>{{else}}<span class="subtle">{{tr "all"}}</span>{{end}}</td>
+          <td data-label="{{tr "Icon"}}" class="mono">{{.Image}}</td>
+          {{- if $v.CanWrite}}<td data-label="{{tr "Actions"}}"><a class="btn btn-ghost btn-sm" href="{{url "/gates/tickets"}}?id={{.ID}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden"> {{tr "ticket %s" .ID}}</span></a></td>{{end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-selectors">
+  <h2 id="title-selectors">{{icon "star"}} {{tr "Selectors (read-only)"}}</h2>
+  <p class="hint">{{tr "unit_selector_gacha_ticket_mst: a ticket that makes the player choose a unit; pulled by ticket only. The 6★ selector changes on Friday at midnight, server time."}}</p>
+  <dl class="kv">
+    <dt>{{tr "6★ selector of the week"}}</dt>
+    <dd>{{range $i, $u := .Week}}{{if $i}}, {{end}}{{$u.Name}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}{{if .WeekNext}}<br><span class="subtle">{{tr "changes on"}} {{dt lang .WeekNext}}</span>{{end}}</dd>
+  </dl>
+  {{- if .Selectors}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-selectors" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-selectors" class="visually-hidden">{{tr "Selectors"}}</caption>
+      <thead><tr><th scope="col" class="num">{{tr "Id"}}</th><th scope="col">{{tr "Name"}}</th><th scope="col">{{tr "Gate"}}</th><th scope="col" class="num">{{tr "Units"}}</th></tr></thead>
+      <tbody>{{range .Selectors}}<tr><td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td><th scope="row" data-label="{{tr "Name"}}">{{.Name}}</th><td data-label="{{tr "Gate"}}">{{if .GateTitle}}<a href="{{url (print "/gates/" .Gate)}}">{{.GateTitle}}</a>{{else}}<span class="mono">#{{.Gate}}</span> <span class="subtle">{{tr "missing from gacha.json"}}</span>{{end}}</td><td data-label="{{tr "Units"}}" class="num">{{.Units}}</td></tr>{{end}}</tbody>
+    </table>
+  </div>
+  {{- end}}
+</section>
+{{end}}{{end}}

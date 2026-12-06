@@ -1,0 +1,43 @@
+# bfdiff: differential comparison C++ oracle / Go server (cmd/bfdiff).
+# The container joins the networks of both stacks, without changing them:
+#   - bf-phase0_default (docker/phase0): the oracle answers on http://oracle:9960;
+#   - bf-dev_default (docker/dev): the Go server answers on http://bfserver:8080.
+# Both stacks must exist (running or stopped, not removed by "down").
+# To use only the oracle (calibration oracle against oracle):
+#   BFDIFF_NET_B=bf-phase0_default scripts/bfdiff.sh run …
+#
+#   scripts/bfdiff.sh run -a http://oracle:9960 -b http://bfserver:8080 data/diff/corpus.json
+# is equivalent to:
+#   docker compose -f docker/diff/compose.yaml run --rm bfdiff run -a … -b … data/diff/corpus.json
+# The repository is mounted on /src (current directory): relative paths (data/diff/…) work.
+name: bf-diff
+
+services:
+  bfdiff:
+    image: golang:1.27.4-alpine
+    working_dir: /src
+    # go build then exec (and not go run): the exit code of bfdiff (0, 1, 2) is kept.
+    entrypoint: ["sh", "-c", "go build -o /tmp/bfdiff ./cmd/bfdiff && exec /tmp/bfdiff \"$$@\"", "bfdiff"]
+    environment:
+      CGO_ENABLED: "0"
+      GOFLAGS: -buildvcs=false
+    volumes:
+      - ../..:/src
+      - bf-gomod:/go/pkg/mod
+      - bf-gocache:/root/.cache/go-build
+    networks: [oracle, go]
+
+networks:
+  oracle:
+    name: ${BFDIFF_NET_A:-bf-phase0_default}
+    external: true
+  go:
+    name: ${BFDIFF_NET_B:-bf-dev_default}
+    external: true
+
+# Go caches shared with scripts/go.sh.
+volumes:
+  bf-gomod:
+    external: true
+  bf-gocache:
+    external: true

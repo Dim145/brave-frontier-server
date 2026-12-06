@@ -1,0 +1,6 @@
+# Minimal build context: only the Go code is sent (data/ weighs several GB).
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/

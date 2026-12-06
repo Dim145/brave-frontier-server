@@ -1,0 +1,105 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Handmade battles") "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">{{template "c-pill" (dict "kind" "info" "text" (trs "hot reload: reread in 2 s") "icon" "timer")}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/editor"}}">{{icon "list-ordered"}}{{tr "Wave editor"}}</a></div>
+</div>
+<p class="lead">{{tr "server/missions/&lt;id&gt;.json: a battle written by hand replaces the archive's for a mission of the game, or gives one to a mission that has none. The game reloads this folder every 2 seconds. Before any write, the file is validated by the server's loader, MissionStart test included."}}</p>
+{{template "ms-tabs" .Tabs}}
+
+<section class="section stack-sm" aria-labelledby="title-battles">
+  <h2 id="title-battles">{{icon "swords"}} {{tr "Battles in place (%d)" (len .Fights)}}</h2>
+  {{- if .Fights}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-battles" tabindex="0">
+    <table class="table table-stack" id="table-battles">
+      <caption id="legend-battles" class="visually-hidden">{{tr "Handmade battles of the overlay"}}</caption>
+      <thead><tr><th scope="col" class="num">{{tr "Mission"}}</th><th scope="col">{{tr "Name"}}</th><th scope="col">{{tr "Battle"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Actions"}}</th></tr></thead>
+      <tbody>
+        {{- range .Fights}}
+        <tr>
+          <td data-label="{{tr "Mission"}}" class="num mono">{{.ID}}</td>
+          <th scope="row" data-label="{{tr "Name"}}">{{if .Known}}<a href="{{url (print "/missions/" .ID)}}">{{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}}</a>{{else}}<span class="subtle">{{tr "missing from mission_mst"}}</span>{{end}}</th>
+          <td data-label="{{tr "Battle"}}">{{if .Shape.Readable}}{{tr .Shape.Text}}{{else}}<span class="subtle">{{tr "unreadable"}}</span>{{end}}</td>
+          <td data-label="{{tr "State"}}">{{template "ms-state" .FileState}} <span class="subtle"{{if eq .State "refused"}} lang="en"{{end}}>{{tr .Detail}}</span></td>
+          <td data-label="{{tr "Actions"}}" class="actions"><div class="cluster cluster-sm">
+            {{- if .Workshop}}
+            <a class="btn btn-ghost btn-sm" href="{{url (print "/workshop/" .Workshop)}}">{{icon "image"}}{{tr "Workshop"}}<span class="visually-hidden">{{tr ": mission %d and its battle" .ID}}</span></a>
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/export"}}?mission={{.ID}}">{{icon "download"}}{{tr "Export"}}<span class="visually-hidden">{{tr " the battle of mission %d" .ID}}</span></a>
+            <span class="subtle">{{tr "workshop content: its battle is composed in its draft"}}</span>
+            {{- else}}
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/editor"}}?mission={{.ID}}">{{icon "list-ordered"}}{{tr "Waves"}}<span class="visually-hidden">{{tr " of the battle of mission %d (editor)" .ID}}</span></a>
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/export"}}?mission={{.ID}}">{{icon "download"}}{{tr "Export"}}<span class="visually-hidden">{{tr " the battle of mission %d" .ID}}</span></a>
+            {{- end}}
+            {{- if and $v.CanWrite (not .Workshop)}}
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/battles"}}?mission={{.ID}}#upload">{{icon "pencil"}}{{tr "Replace"}}<span class="visually-hidden">{{tr " the battle of mission %d" .ID}}</span></a>
+            <form method="post" action="{{url "/missions/battles/remove"}}" data-confirm="{{tr "The handmade battle of mission %d will be deleted: the game serves the archive's again, or none at all if the archive has none, within 2 seconds. The last version stays in the overlay." .ID}}" data-confirm-title="{{tr "Remove the handmade battle"}}" data-confirm-ok="{{tr "Remove"}}">
+              {{template "c-csrf" $csrf}}<input type="hidden" name="mission" value="{{.ID}}"><input type="hidden" name="base" value="{{.SHA}}">
+              <button type="submit" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove"}}<span class="visually-hidden">{{tr " the battle of mission %d" .ID}}</span></button>
+            </form>
+            {{- end}}
+          </div></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "swords" "title" (trs "No handmade battle") "text" (trs "The game serves the archive's battles. Upload a file below to replace one."))}}
+  {{- end}}
+  {{- if .Stray}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "%d file(s) of server/missions that the server ignores (only the files named &lt;mission id&gt;.json are read):" (len .Stray)}} {{range $i, $f := .Stray}}{{if $i}}, {{end}}<a class="mono" href="{{url (print "/overlay/file/" $f.Spec.Path)}}">{{$f.Spec.Path}}</a>{{end}}.</p></div>
+  {{- end}}
+</section>
+
+{{- if .CanWrite}}
+<form method="post" action="{{url "/missions/battles"}}" enctype="multipart/form-data" class="panel stack section" id="upload" data-focus-first-error aria-labelledby="title-upload">
+  <div class="panel-header"><h2 id="title-upload">{{icon "upload"}} {{tr "Upload a battle"}}</h2></div>
+  {{template "ms-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="prepared" value="{{.Prepared}}">
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "Nothing was written: %d error(s)" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{if .Forge}}{{range trParts "The server would reject this battle: %s" .Msg}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{.Msg}}{{end}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  <div class="field">
+    <label for="battle-mission">{{tr "Mission"}}</label>
+    <input class="input mono" id="battle-mission" name="mission" data-pick="missions" value="{{.Mission}}" inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="battle-mission-help"{{if .ErrFor "battle-mission"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="battle-mission-help">{{tr "The id of the mission in mission_mst. Empty: the \"id\" written in the battle. The file will be named server/missions/&lt;id&gt;.json. \"Template\" exports the archive's battle in the same format, to start from it."}}</p>
+    {{template "c-field-error" (dict "id" "battle-mission-err" "text" (.ErrFor "battle-mission"))}}
+    {{- if .Workshop}}
+    <div class="alert alert-info" role="status">{{icon "image"}}<p>{{tr "Mission %s is workshop content: its battle is composed in its draft (wave editor in workshop mode) and goes with it at \"Publish\". It is neither uploaded nor removed here." .Mission}} <a href="{{url (print "/workshop/" .Workshop)}}">{{tr "Open the mission in the workshop"}}</a>.</p></div>
+    {{- else}}{{with .Target}}
+    <p class="mb-0"><a href="{{url (print "/missions/" .ID)}}">{{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}}</a> <span class="subtle">· {{.DungeonName}} · {{.AreaName}}</span> {{template "ms-mission-state" .}}</p>
+    <p class="mb-0 cluster cluster-sm">
+      {{- if $v.Exists}}{{template "c-pill" (dict "kind" "warn" "text" (trs "replaces the handmade battle in place") "icon" "pencil")}}{{end}}
+      {{- if $v.InArchive}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/export"}}?mission={{.ID}}&amp;source=archive">{{icon "download"}}{{tr "Template: the archive's battle"}}</a>{{end}}
+      {{- if not $v.Reserved}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/editor"}}?mission={{.ID}}">{{icon "list-ordered"}}{{tr "Edit through forms"}}</a>{{end}}
+    </p>
+    {{- end}}{{end}}
+  </div>
+  <div class="field">
+    <label for="battle-file">{{tr "Battle file"}}</label>
+    <input class="input" id="battle-file" name="file" type="file" accept="application/json,.json" aria-describedby="battle-file-help"{{if .ErrFor "battle-file"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="battle-file-help">{{tr "A MissionRecord in JSON, 4 MiB at most. Or paste it below: a chosen file wins over the text."}}</p>
+    {{template "c-field-error" (dict "id" "battle-file-err" "text" (.ErrFor "battle-file"))}}
+  </div>
+  <div class="field">
+    <label for="battle-text">{{tr "JSON of the battle"}}</label>
+    <textarea class="textarea json-editor mono" id="battle-text" name="text" rows="12" spellcheck="false" data-json="battle-status" aria-describedby="battle-status"{{if .ErrFor "battle-text"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Text}}</textarea>
+    <p class="json-status" id="battle-status" aria-live="polite"></p>
+    {{- with .ErrFor "battle-text"}}<p class="field-error" id="battle-text-err">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+    {{- if .Shape.Readable}}<p class="hint">{{tr "Read:"}} {{tr .Shape.Text}}{{with .Shape.Name}} · {{tr "\"%s\"##name" .}}{{end}}.</p>{{end}}
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/missions/battles"}}">{{tr "Cancel"}}</a>
+  </div>
+  <p class="hint">{{tr "\"Write\" on a battle not yet checked for this mission first shows the preview: a battle in place is never replaced blindly."}}</p>
+</form>
+{{- end}}
+{{- with .Report}}{{template "ms-report" .}}{{end}}
+{{end}}{{end}}

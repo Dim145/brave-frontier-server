@@ -1,0 +1,57 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}{{$E := .Errors}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Purchases") "level" 1)}}
+  {{- if .CanExport}}<div class="page-head-actions"><a class="btn btn-blue" href="{{url .Export}}">{{icon "download"}}{{tr "Export as CSV"}}</a></div>{{end}}
+</div>
+<p class="lead">{{tr "The players' purchases, newest first. They are not admin actions: they are here and in the server log; a refund, however, goes to the audit log."}}</p>
+{{template "bq-tabs" .Tabs}}
+
+<form class="panel form stack-sm" method="get" action="{{url "/shop/purchases"}}" role="search" aria-label="{{tr "Filter the purchases"}}">
+  <div class="grid-2">
+    <div class="field">
+      <label for="offer">{{tr "Offer"}}</label>
+      <select class="select" id="offer" name="offer"{{if $E.For "offer"}} aria-invalid="true"{{end}}>
+        <option value="">{{tr "all"}}</option>
+        {{- range .Offers}}
+        <option value="{{.ID}}"{{if eq $v.OfferID (print .ID)}} selected{{end}}>{{.TitleEN}} ({{tr "no. %d" .ID}})</option>
+        {{- end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="player">{{tr "Player (id)"}}</label>
+      <input class="input mono" id="player" name="player" data-pick="players" value="{{.Player}}" maxlength="64" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="state">{{tr "State"}}</label>
+      <select class="select" id="state" name="state">
+        <option value=""{{if eq .State ""}} selected{{end}}>{{tr "all"}}</option>
+        <option value="done"{{if eq .State "done"}} selected{{end}}>{{tr "done##plural"}}</option>
+        <option value="refunded"{{if eq .State "refunded"}} selected{{end}}>{{tr "refunded##plural"}}</option>
+      </select>
+    </div>
+    <fieldset><legend>{{tr "Dates (server time, %s)" zone}}</legend>
+      <div class="cluster cluster-sm">
+        <div class="field"><label for="from">{{tr "from"}}</label><input class="input" id="from" name="from" type="date" value="{{.From}}"{{if $E.For "from"}} aria-invalid="true"{{end}}></div>
+        <div class="field"><label for="to">{{tr "to"}}</label><input class="input" id="to" name="to" type="date" value="{{.To}}"{{if $E.For "to"}} aria-invalid="true"{{end}}></div>
+      </div>
+      {{template "c-field-error" (dict "id" "from-err" "text" ($E.For "from"))}}
+      {{template "c-field-error" (dict "id" "to-err" "text" ($E.For "to"))}}
+    </fieldset>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-blue">{{icon "funnel"}}{{tr "Filter"}}</button>
+    {{- if .Filtered}}<a class="btn btn-ghost" href="{{url "/shop/purchases"}}">{{icon "x"}}{{tr "Clear the filters"}}</a>{{end}}
+  </div>
+</form>
+
+<section class="section stack-sm" aria-labelledby="title-list">
+  <h2 id="title-list">{{tr "%s purchase(s)" (num lang .Pagination.Total)}}{{if .Filtered}} <span class="subtle">{{tr "· filtered"}}</span>{{end}}</h2>
+  {{- if .Rows}}
+  {{template "bq-purchases" (dict "Rows" .Rows "Label" (trs "Purchases") "Offer" true)}}
+  {{template "c-pagination" .Pagination}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "history" "title" (trs "No purchases") "text" (or (and .Filtered (trs "No purchase matches these filters.")) (trs "No player has bought anything yet.")))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

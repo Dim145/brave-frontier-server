@@ -1,0 +1,14 @@
+{
+  "%d (%d part(s))": "%d (%d morceau(x))",
+  "%s and %s": "%s et %s",
+  "%s, %s": "%s, %s",
+  "it is a JPEG, which loses the transparency and blurs the edges: save the sprite sheet as PNG": "c'est un JPEG, qui perd la transparence et brouille les bords : enregistrez la planche en PNG",
+  "it is not a PNG: save the repainted sprite sheet as PNG": "ce n'est pas un PNG : enregistrez la planche repeinte en PNG",
+  "nothing is repainted inside the rectangles: it is the template's sprite sheet (to take it as it is, \"Copy from the template\" is enough)": "rien n'est repeint dans les rectangles : c'est la planche du modèle (pour la reprendre telle quelle, « Copier du modèle » suffit)",
+  "rectangle %s is empty: its part would disappear from the animation. Repaint it, or leave it as it is in the template's sprite sheet": "le rectangle %s est vide : son morceau disparaîtrait de l'animation. Repeignez-le, ou laissez-le tel qu'il est dans la planche du modèle",
+  "rectangles %s are empty: their parts would disappear from the animation. Repaint them, or leave them as they are in the template's sprite sheet": "les rectangles %s sont vides : leurs morceaux disparaîtraient de l'animation. Repeignez-les, ou laissez-les tels qu'ils sont dans la planche du modèle",
+  "the file is empty": "le fichier est vide",
+  "the repainted sprite sheet is %d × %d pixels, the template's %d × %d: the template's frame layout would no longer fit. Repaint the template's sprite sheet itself, without enlarging, cropping or resizing it, and export it at 100%%": "la planche repeinte fait %d × %d pixels, celle du modèle %d × %d : le découpage du modèle ne tomberait plus juste. Repeignez la planche du modèle elle-même, sans l'agrandir, la rogner ni changer sa taille, et exportez-la à 100 %%",
+  "the repainted sprite sheet is %d × %d pixels, the template's %d × %d: the template's frame layout would no longer fit. Repaint the template's sprite sheet itself, without enlarging, cropping or resizing it, and export it at 100%% (it is %d times the template's size: is it the guide, enlarged? The guide is for looking; the sprite sheet is what you repaint)": "la planche repeinte fait %d × %d pixels, celle du modèle %d × %d : le découpage du modèle ne tomberait plus juste. Repeignez la planche du modèle elle-même, sans l'agrandir, la rogner ni changer sa taille, et exportez-la à 100 %% (elle fait %d fois la taille du modèle : est-ce le guide, agrandi ? Le guide sert à voir ; c'est la planche qu'on repeint)",
+  "unreadable PNG": "PNG illisible"
+}

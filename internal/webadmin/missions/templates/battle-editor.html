@@ -1,0 +1,267 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$e := .Errors}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Wave editor") "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" "info" "text" (trs "hot reload: reread in 2 s") "icon" "timer")}}</div>
+</div>
+<p class="lead">{{tr "A handmade battle (server/missions/&lt;id&gt;.json) composed through forms: waves, enemies, loot and capture, with no JSON to write. Nothing is written before \"Write\"; the battle is first validated by the server's loader, MissionStart test included, and the game reloads it within 2 seconds. The JSON upload stays on"}} <a href="{{url "/missions/battles"}}">{{tr "Handmade battles"}}</a>.</p>
+{{template "ms-tabs" .Tabs}}
+
+{{- if .Start}}
+<form method="get" action="{{url "/missions/battles/editor"}}" class="panel stack section" id="start" data-focus-first-error aria-labelledby="title-start">
+  <div class="panel-header"><h2 id="title-start">{{icon "swords"}} {{tr "Choose the mission"}}</h2></div>
+  {{template "ce-errors" $e}}
+  {{template "ce-input" (dict "id" "start-mission" "name" "mission" "label" (trs "Mission") "value" .Mission "errs" $e "num" true "mono" true "pick" "missions" "hint" (trs "The id of the mission in mission_mst; its battle will be written to server/missions/<id>.json."))}}
+  {{template "ce-start" (dict "v" $v "errs" $e)}}
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-gold">{{icon "pencil"}}{{tr "Open the editor"}}</button>
+    <a class="btn btn-link" href="{{url "/missions/battles"}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+{{- else}}
+
+<section class="section stack-sm" aria-labelledby="title-mission">
+  <h2 id="title-mission">{{icon "swords"}} {{tr "Mission"}} <span class="mono">{{.Mission}}</span>{{with .MissionName}}{{tr ": ##separator"}}{{.}}{{end}}</h2>
+  {{- with .Target}}
+  <p class="mb-0"><a href="{{url (print "/missions/" .ID)}}">{{tr "Record of the mission"}}</a> <span class="subtle">· {{.DungeonName}} · {{.AreaName}}</span> {{template "ms-mission-state" .}}</p>
+  {{- end}}
+  {{- with .Workshop}}
+  <p class="mb-0">{{template "c-pill" (dict "kind" "info" "text" (trs "workshop content") "icon" "image")}} <a href="{{url .Href}}">{{tr "The mission in the workshop"}}</a> <span class="subtle">· {{tr "template"}} <span class="mono">{{.Model}}</span>{{if .Published}} · {{tr "published##fem"}}{{end}}</span></p>
+  {{- end}}
+  <p class="mb-0">{{tr "Start: %s." .SourceText}}{{if .Workshop}} <span class="subtle">{{tr "\"Save in the draft\" does not touch the game: the battle goes with the mission at \"Publish\"."}}</span>{{else if .Exists}} {{template "c-pill" (dict "kind" "warn" "text" (trs "replaces the handmade battle in place") "icon" "pencil")}}{{else if .InArchive}} <span class="subtle">{{tr "Once written, it will replace the archive's battle."}}</span>{{else}} <span class="subtle">{{tr "The archive has no battle for this mission: this one will give it one."}}</span>{{end}}</p>
+  {{- if .Notices}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<ul class="stack-sm mb-0">{{range .Notices}}<li>{{.}}</li>{{end}}</ul></div>
+  {{- end}}
+  <details{{if $e.Find "start-from"}} open{{end}}>
+    <summary>{{tr "Start again from another battle"}}</summary>
+    <form method="get" action="{{url "/missions/battles/editor"}}" class="stack-sm" aria-label="{{tr "Start again from another battle"}}">
+      <input type="hidden" name="mission" value="{{.Mission}}">
+      {{template "ce-start" (dict "v" $v "errs" $e)}}
+      <p class="hint">{{tr "The fields of this page are replaced by the chosen battle: what was not written is lost."}}</p>
+      <div class="cluster cluster-sm"><button type="submit" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Start again"}}</button></div>
+    </form>
+  </details>
+</section>
+
+{{- if not .CanWrite}}
+<div class="alert alert-info section" role="status">{{icon "eye"}}<p>{{tr "Read-only: your role does not change the contents."}}</p></div>
+{{- end}}
+{{- if .TooBig}}
+<div class="alert alert-warn section" role="alert">{{icon "triangle-alert"}}<p>{{tr "This battle would need %d fields: more than a form submission can carry (10,000). Edit it through the" .Fields}} <a href="{{url "/missions/battles"}}?mission={{.Mission}}#upload">{{tr "JSON upload"}}</a> {{tr "(\"Export\", then \"Upload\")."}}</p></div>
+{{- else}}
+<form method="post" action="{{url "/missions/battles/editor"}}" class="stack section" id="editor" data-focus-first-error aria-label="{{tr "Battle of mission %s" .Mission}}">
+  {{- if .CanWrite}}{{template "ms-default" "check"}}{{end}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="mission" value="{{.Mission}}">
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{- with .Workshop}}<input type="hidden" name="revision" value="{{.Revision}}">{{end}}
+  <input type="hidden" name="start" value="{{.StartKind}}">
+  <input type="hidden" name="from" value="{{.From}}">
+  <input type="hidden" name="source" value="{{.SourceText}}">
+  <input type="hidden" name="keep" value="{{.KeptJSON}}">
+  <input type="hidden" name="waves" value="{{len .Waves}}">
+  {{template "ce-errors" $e}}
+
+  <fieldset class="panel stack-sm" id="battle">
+    <legend>{{tr "Battle"}}</legend>
+    <div class="grid-tiles">
+      {{template "ce-input" (dict "id" "name" "label" (trs "Name") "value" .Name "errs" $e "max" 128)}}
+      {{template "ce-input" (dict "id" "zel" "label" (trs "Zel of the clear") "value" .Zel "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" "karma" "label" (trs "Karma of the clear") "value" .Karma "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" "exp" "label" (trs "EXP of the clear") "value" .Exp "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" "energy" "label" (trs "Energy") "value" .Energy "errs" $e "num" true "mono" true "hint" (trs "That of mission_mst: %s (checked)." .Energy))}}
+    </div>
+    <div id="keep" class="stack-sm" tabindex="-1">
+      <p class="mb-0"><strong>{{tr "Kept as is"}}</strong></p>
+      <ul class="stack-sm mb-0">{{range .KeptText}}<li>{{.}}</li>{{end}}</ul>
+      {{template "ce-ferr" (dict "id" "keep" "errs" $e)}}
+    </div>
+  </fieldset>
+
+  <section class="stack" aria-labelledby="waves">
+    <h2 id="waves" tabindex="-1">{{icon "list-ordered"}} {{tr "Waves (%d)" (len .Waves)}}</h2>
+    {{template "ce-ferr" (dict "id" "waves" "errs" $e)}}
+    <details>
+      <summary>{{tr "Help on the fields"}}</summary>
+      <ul class="stack-sm">
+        <li><strong>{{tr "Monster id"}}</strong>{{tr ": its monster row in the battle; the client shows the name it knows for this id, otherwise the name typed."}} <strong>{{tr "Unit"}}</strong>{{tr ": the unit of the archive that draws the enemy and gives its element; an enemy with special visuals (unobtainable boss) keeps its own, the unit stays empty."}}</li>
+        <li><strong>{{tr "Position"}}</strong>{{tr ": \"x:y\" on the field (180:302, 120:248…)."}} <strong>{{tr "HP"}}</strong> {{tr "from 1 to 2,147,483,647."}} <strong>{{tr "AI"}}</strong>{{tr ": an AI of ai.json in service (list offered)."}} <strong>{{tr "Actions per turn"}}</strong>{{tr ": at least, at most; the"}} <strong>{{tr "rate"}}</strong> {{tr "(empty: 100) is the chance of each action beyond the minimum."}}</li>
+        <li><strong>{{tr "Skills"}}</strong>{{tr ": ids of skill_mst separated by commas, \":1\" to show the name (2000:1, 6690)."}} <strong>{{tr "Resistances"}}</strong>{{tr ": all empty, or the six as a percentage (100 and more: immunity)."}} <strong>{{tr "Passives"}}</strong>{{tr ": ids joined by @ (1@5) and their parameters (50,0@1,30)."}}</li>
+        <li><strong>{{tr "Capture"}}</strong>{{tr ": the unit given at the end of the battle, its level and its rate; without \"wanted rate\", the floor of tuning.json (%d%%) raises a lower rate, and makes the enemy's own unit capturable." .Floor}} <strong>{{tr "Loot"}}</strong>{{tr ": zel and karma dropped (at most, number of draws); the chest opens at its chance, and draws a row by the weights (amount \"1\" or \"1-3\")."}}</li>
+        <li>{{tr "An empty slot is ignored; an empty chest row too. After \"Validate as a dry run\", a free slot and an empty row are added again."}}</li>
+      </ul>
+    </details>
+    <datalist id="ai-list">
+      {{- range .Ais}}
+      <option value="{{.ID}}">{{.ID}} · {{.Name}}</option>
+      {{- end}}
+    </datalist>
+    {{- range $w := .Waves}}
+    <details class="panel panel-tight stack-sm" id="{{$w.Prefix}}"{{if $w.Open}} open{{end}}>
+      <summary><strong>{{tr "Wave %d" $w.N}}</strong> · {{tr "%d enemy(ies)" $w.Count}}{{if $w.Boss}} · {{tr "boss"}}{{end}}</summary>
+      <input type="hidden" name="{{$w.Prefix}}-origin" value="{{$w.Origin}}">
+      {{template "ce-ferr" (dict "id" $w.Prefix "errs" $e)}}
+      <div class="grid-tiles">
+        <div class="field"><label class="check"><input type="checkbox" id="{{$w.Prefix}}-boss" name="{{$w.Prefix}}-boss" value="1"{{if $w.Boss}} checked{{end}}> <span>{{tr "Boss wave"}}</span></label></div>
+        {{template "ce-input" (dict "id" (print $w.Prefix "-first") "label" (trs "First attack of the enemies (%)") "value" $w.First "errs" $e "num" true "mono" true)}}
+      </div>
+      {{- if $v.CanWrite}}
+      <div class="cluster cluster-sm" role="group" aria-label="{{tr "Wave %d" $w.N}}">
+        {{- if ne $w.N 1}}<button type="submit" name="op" value="up:{{$w.N}}" class="btn btn-ghost btn-sm">{{icon "arrow-up"}}{{tr "Move up"}}<span class="visually-hidden">{{tr " wave %d" $w.N}}</span></button>{{end}}
+        {{- if not $w.Last}}<button type="submit" name="op" value="down:{{$w.N}}" class="btn btn-ghost btn-sm">{{icon "arrow-down"}}{{tr "Move down"}}<span class="visually-hidden">{{tr " wave %d" $w.N}}</span></button>{{end}}
+        <button type="submit" name="op" value="duplicate:{{$w.N}}" class="btn btn-ghost btn-sm">{{icon "copy"}}{{tr "Duplicate"}}<span class="visually-hidden">{{tr " wave %d" $w.N}}</span></button>
+        <button type="submit" name="op" value="remove:{{$w.N}}" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove"}}<span class="visually-hidden">{{tr " wave %d" $w.N}}</span></button>
+      </div>
+      {{- end}}
+      {{- range $en := $w.Enemies}}
+      {{- if $en.Free}}
+      <details{{if $en.Open}} open{{end}}>
+        <summary>{{tr "Free slot: add an enemy to wave %d" $w.N}}</summary>
+        {{template "ce-enemy" (dict "en" $en "errs" $e "v" $v "wave" $w.N)}}
+      </details>
+      {{- else}}
+      {{template "ce-enemy" (dict "en" $en "errs" $e "v" $v "wave" $w.N)}}
+      {{- end}}
+      {{- end}}
+    </details>
+    {{- end}}
+    {{- if .CanWrite}}
+    <div class="cluster cluster-sm"><button type="submit" name="op" value="add" class="btn btn-ghost btn-sm">{{icon "plus"}}{{tr "Add a wave"}}</button><span class="hint">{{tr "30 waves at most; \"Duplicate\" copies a wave and its enemies right after it."}}</span></div>
+    {{- end}}
+  </section>
+
+  {{- if .CanWrite}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{if .Workshop}}{{tr "Save in the draft"}}{{else}}{{tr "Write"}}{{end}}</button>
+    <a class="btn btn-link" href="{{url "/missions/battles/editor"}}?mission={{.Mission}}">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+{{- end}}
+{{- with .Report}}{{template "ms-report" .}}{{end}}
+{{- end}}
+{{end}}{{end}}
+
+{{/* Summary of the errors; a rejection of the loader is in English. Argument: edErrs. */}}
+{{define "ce-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "Nothing was written: %d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{if .En}}{{range trParts "The server would reject this battle: %s" .Msg}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{.Msg}}{{end}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* The error of a field. dict "id" "errs". */}}
+{{define "ce-ferr"}}{{with .errs.Find .id}}<p class="field-error" id="{{$.id}}-err">{{icon "circle-alert"}}<span{{if .En}} lang="en"{{end}}>{{.Msg}}</span></p>{{end}}{{end}}
+
+{{/* An input field. dict "id" "label" "value" "errs", and optionally "name" (otherwise the id), "hint", "num", "mode" (inputmode), "mono", "pick", "from" (data-pick-from), "list", "max". */}}
+{{define "ce-input"}}{{$err := .errs.Find .id}}<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input{{if .mono}} mono{{end}}" id="{{.id}}" name="{{or .name .id}}" value="{{.value}}"{{if .num}} inputmode="numeric"{{end}}{{with .mode}} inputmode="{{.}}"{{end}}{{with .pick}} data-pick="{{.}}"{{end}}{{with .from}} data-pick-from="{{.}}"{{end}}{{with .list}} list="{{.}}"{{end}}{{with .max}} maxlength="{{.}}"{{end}} autocomplete="off" spellcheck="false"{{if or .hint $err}} aria-describedby="{{if .hint}}{{.id}}-help{{end}}{{if $err}}{{if .hint}} {{end}}{{.id}}-err{{end}}"{{end}}{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{- with .hint}}
+  <p class="hint" id="{{$.id}}-help">{{.}}</p>
+  {{- end}}
+  {{template "ce-ferr" (dict "id" .id "errs" .errs)}}
+</div>{{end}}
+
+{{/* The start of the editor (GET form). dict "v" (editorView) "errs". */}}
+{{define "ce-start"}}{{$v := .v}}
+<div class="field">
+  <label for="start-type">{{tr "Start from"}}</label>
+  <select class="select" id="start-type" name="start">
+    {{- if $v.Workshop}}
+    <option value="place"{{if or (not $v.StartKind) (eq $v.StartKind "place")}} selected{{end}}>{{tr "The draft's battle (workshop)"}}</option>
+    <option value="archive"{{if eq $v.StartKind "archive"}} selected{{end}}>{{tr "The battle of the template mission (copy)"}}</option>
+    {{- else}}
+    <option value=""{{if not $v.StartKind}} selected{{end}}>{{tr "The battle in place, otherwise the archive's"}}</option>
+    <option value="place"{{if eq $v.StartKind "place"}} selected{{end}}>{{tr "The handmade battle in place"}}</option>
+    <option value="archive"{{if eq $v.StartKind "archive"}} selected{{end}}>{{tr "The archive's battle (template)"}}</option>
+    {{- end}}
+    <option value="mission"{{if eq $v.StartKind "mission"}} selected{{end}}>{{tr "The battle of another mission"}}</option>
+    <option value="empty"{{if eq $v.StartKind "empty"}} selected{{end}}>{{tr "An empty battle"}}</option>
+  </select>
+</div>
+{{template "ce-input" (dict "id" "start-from" "name" "from" "label" (trs "Other mission") "value" $v.From "errs" .errs "num" true "mono" true "pick" "missions" "hint" (trs "With \"the battle of another mission\": its handmade battle, otherwise the archive's. Name, energy and script monsters stay those of the targeted mission."))}}
+{{- end}}
+
+{{/* An enemy of a wave. dict "en" (enemyForm) "errs" "v" (editorView) "wave". */}}
+{{define "ce-enemy"}}{{$e := .errs}}{{$v := .v}}{{with .en}}{{$p := .Prefix}}
+<fieldset class="stack-sm" id="{{$p}}">
+  <legend>{{tr "Enemy %d of wave %d" .N $.wave}}{{if and .Name (not .Free)}}{{tr ": ##separator"}}{{.Name}}{{end}}</legend>
+  {{- with .Extra}}<input type="hidden" name="{{$p}}-extra" value="{{.}}">{{end}}
+  <div class="grid-tiles">
+    {{template "ce-input" (dict "id" (print $p "-id") "label" (trs "Monster id") "value" .ID "errs" $e "num" true "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-name") "label" (trs "Name") "value" .Name "errs" $e "max" 64)}}
+    {{- if .Special}}
+    <div class="field">
+      <label for="{{$p}}-look">{{tr "Look"}}</label>
+      <select class="select" id="{{$p}}-look" name="{{$p}}-look" aria-describedby="{{$p}}-look-help">
+        <option value="visuals"{{if eq .Look "visuals"}} selected{{end}}>{{tr "Special visuals"}}</option>
+        <option value="unit"{{if eq .Look "unit"}} selected{{end}}>{{tr "Unit of the archive"}}</option>
+      </select>
+      <p class="hint" id="{{$p}}-look-help">{{tr "Visuals kept:"}} <span class="mono">{{with .Visuals}}{{tr "%s · element %d" .ImgA .Element}}{{end}}</span></p>
+    </div>
+    {{- end}}
+    {{- $unitHint := trs "The unit of the archive that draws the enemy."}}{{if .UnitName}}{{$unitHint = .UnitName}}{{else if eq .Look "visuals"}}{{$unitHint = trs "Empty (0) with special visuals."}}{{end}}
+    {{template "ce-input" (dict "id" (print $p "-unit") "label" (trs "Unit") "value" .Unit "errs" $e "num" true "mono" true "pick" "units" "hint" $unitHint)}}
+    {{template "ce-input" (dict "id" (print $p "-position") "label" (trs "Position (x:y)") "value" .Pos "errs" $e "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-hp") "label" (trs "HP") "value" .Hp "errs" $e "num" true "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-atk") "label" (trs "ATK") "value" .Atk "errs" $e "num" true "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-def") "label" (trs "DEF") "value" .Def "errs" $e "num" true "mono" true)}}
+    {{- $aiHint := ""}}{{if .AiName}}{{$aiHint = .AiName}}{{else if .AiUnknown}}{{$aiHint = trs "This AI is not in service (ai.json)."}}{{end}}
+    {{template "ce-input" (dict "id" (print $p "-ai") "label" (trs "AI") "value" .Ai "errs" $e "num" true "mono" true "list" "ai-list" "hint" $aiHint)}}
+    {{template "ce-input" (dict "id" (print $p "-act-min") "label" (trs "Actions per turn, at least") "value" .ActMin "errs" $e "num" true "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-act-max") "label" (trs "Actions per turn, at most") "value" .ActMax "errs" $e "num" true "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-act-rate") "label" (trs "Action rate (%)") "value" .ActRate "errs" $e "mode" "decimal" "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-wait") "label" (trs "Wait") "value" .Wait "errs" $e "mono" true)}}
+  </div>
+  {{template "ce-input" (dict "id" (print $p "-skills") "label" (trs "Skills") "value" .Skills "errs" $e "mono" true)}}
+  <fieldset class="stack-sm">
+    <legend>{{tr "Resistances to ailments (%)"}}</legend>
+    <div class="grid-tiles">
+      {{- range .ResistFields}}
+      {{template "ce-input" (dict "id" .ID "label" (trs .Label) "value" .Value "errs" $e "num" true "mono" true)}}
+      {{- end}}
+    </div>
+  </fieldset>
+  <div class="grid-tiles">
+    {{template "ce-input" (dict "id" (print $p "-passives") "label" (trs "Passives (ids joined by @)") "value" .Procs "errs" $e "mono" true)}}
+    {{template "ce-input" (dict "id" (print $p "-passives-params") "label" (trs "Parameters of the passives") "value" .Params "errs" $e "mono" true)}}
+  </div>
+  <fieldset class="stack-sm">
+    <legend>{{tr "Capture"}}</legend>
+    <div class="grid-tiles">
+      {{template "ce-input" (dict "id" (print $p "-capture-unit") "label" (trs "Captured unit") "value" .CapUnit "errs" $e "num" true "mono" true "pick" "units" "hint" .CapName)}}
+      {{template "ce-input" (dict "id" (print $p "-capture-level") "label" (trs "Level") "value" .CapLevel "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" (print $p "-capture-rate") "label" (trs "Rate (%)") "value" .CapChance "errs" $e "num" true "mono" true)}}
+      <div class="field"><label class="check"><input type="checkbox" id="{{$p}}-capture-authored" name="{{$p}}-capture-authored" value="1"{{if .CapAuthored}} checked{{end}}> <span>{{tr "Wanted rate: the floor does not raise it"}}</span></label></div>
+    </div>
+    {{- if .Served.Set}}<p class="hint mb-0">{{tr "Served to MissionStart (after the floor of %d%%):" $v.Floor}} {{with .Served}}{{if .None}}{{tr "no capture"}}{{else}}{{tr "unit %d, level %d, %d%%" .Unit .Level .Chance}}{{end}}{{end}}{{if $.en.Raised}} · {{tr "raised by the floor"}}{{end}}.</p>{{end}}
+  </fieldset>
+  <fieldset class="stack-sm">
+    <legend>{{tr "Loot"}}</legend>
+    <div class="grid-tiles">
+      {{template "ce-input" (dict "id" (print $p "-zel-max") "label" (trs "Zel dropped, at most") "value" .ZelMax "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" (print $p "-zel-count") "label" (trs "Zel draws") "value" .ZelCount "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" (print $p "-karma-max") "label" (trs "Karma dropped, at most") "value" .KarmaMax "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" (print $p "-karma-count") "label" (trs "Karma draws") "value" .KarmaCount "errs" $e "num" true "mono" true)}}
+      {{template "ce-input" (dict "id" (print $p "-chest-rate") "label" (trs "Chest chance (%)") "value" .Chest "errs" $e "num" true "mono" true)}}
+    </div>
+    {{- range .Drops}}{{$d := .}}{{$tErr := $e.Find (print .Prefix "-type")}}
+    <div class="grid-tiles" role="group" aria-label="{{if or .Type .Item .Amount .Weight}}{{tr "Chest row %d" .N}}{{else}}{{tr "Chest row %d (empty)" .N}}{{end}}">
+      <div class="field">
+        <label for="{{.Prefix}}-type">{{tr "Chest, row %d" .N}}</label>
+        <select class="select" id="{{.Prefix}}-type" name="{{.Prefix}}-type"{{if $tErr}} aria-describedby="{{.Prefix}}-type-err" aria-invalid="true" data-server-invalid="1"{{end}}>
+          <option value=""{{if not .Type}} selected{{end}}>{{tr "None##fem"}}</option>
+          {{- range $v.Types}}
+          <option value="{{.Value}}"{{if eq .Value $d.Type}} selected{{end}}>{{tr .Label}}</option>
+          {{- end}}
+        </select>
+        {{template "ce-ferr" (dict "id" (print .Prefix "-type") "errs" $e)}}
+      </div>
+      {{template "ce-input" (dict "id" (print .Prefix "-item") "label" (trs "Item (if \"Item\")") "value" .Item "errs" $e "num" true "mono" true "from" (print .Prefix "-type") "hint" .ItemName)}}
+      {{template "ce-input" (dict "id" (print .Prefix "-quantity") "label" (trs "Amount") "value" .Amount "errs" $e "mono" true)}}
+      {{template "ce-input" (dict "id" (print .Prefix "-weight") "label" (trs "Weight") "value" .Weight "errs" $e "num" true "mono" true)}}
+    </div>
+    {{- end}}
+  </fieldset>
+</fieldset>
+{{- end}}{{end}}

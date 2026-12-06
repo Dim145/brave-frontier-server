@@ -1,0 +1,69 @@
+{{template "layout/admin" .}}
+{{/* Import of the bounties: upload and dry-run check, then the plan and its application (sensitive mode). */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Import bounties") "level" 1)}}
+</div>
+<p class="lead">{{tr "The JSON document this section exports"}} (<span class="mono">{"format": "bf-bounties", "version": 1, "bounties": […]}</span>){{tr ", or the example shipped with the server"}} (<span class="mono">docs/web/examples/bounties.json</span>). {{tr "The check does not touch the database: it says what each bounty would become. Applying writes everything, or nothing."}}</p>
+
+{{- if .Plan}}
+<section class="panel panel-ornate stack-sm" aria-labelledby="title-plan">
+  <div class="panel-header"><h2 id="title-plan">{{icon "git-compare"}} {{tr "What the import would do"}}</h2></div>
+  <p class="mb-0"><strong>{{.Summary}}.</strong> {{if .Replace}}{{tr "Bounties missing from the document are"}} <strong>{{tr "deleted"}}</strong>.{{else}}{{tr "Bounties missing from the document are kept."}}{{end}} {{tr "The order of the document becomes that of the page, in each category."}}</p>
+  <div class="table-wrap" role="region" aria-label="{{tr "Outcome of each bounty"}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Bounty"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Outcome"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row"><span class="mono gold-text">{{.Code}}</span><br>{{.Title}}</th>
+          <td data-label="{{tr "State"}}">{{.StateLabel}}</td>
+          <td data-label="{{tr "Outcome"}}">{{template "c-pill" (dict "kind" .Pill "text" .ActionText "icon" .Icon)}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if .Token}}
+  <form method="post" action="{{url "/bounties/import/apply"}}" class="cluster" aria-label="{{tr "Applying the import"}}">
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="token" value="{{.Token}}">
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Apply the import"}}</button>
+    <a class="btn btn-link" href="{{url "/bounties/import"}}?new=1">{{tr "Import another document"}}</a>
+  </form>
+  <p class="hint">{{tr "Sensitive mode: the password is asked again if it has not been entered in the last ten minutes; this page then finds the checked import again (kept thirty minutes)."}}</p>
+  {{- else}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing to write: the document is identical to the bounties in the database."}}</p></div>
+  <p><a class="btn btn-ghost" href="{{url "/bounties/import"}}?new=1">{{icon "upload"}}{{tr "Import another document"}}</a> <a class="btn btn-link" href="{{url "/bounties"}}">{{tr "Back to bounties"}}</a></p>
+  {{- end}}
+</section>
+{{- else}}
+<form method="post" action="{{url "/bounties/import"}}" enctype="multipart/form-data" class="panel stack-sm" data-focus-first-error aria-labelledby="title-upload">
+  <div class="panel-header"><h2 id="title-upload">{{icon "upload"}} {{tr "Upload"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "Import rejected: nothing was written"}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  <div class="field">
+    <label for="import-file">{{tr "JSON file"}}</label>
+    <input class="input" id="import-file" name="file" type="file" accept="application/json,.json" aria-describedby="import-help">
+    <p class="hint" id="import-help">{{tr "4 MiB at most. Or paste the JSON below."}}</p>
+  </div>
+  <div class="field">
+    <label for="import-text">{{tr "Pasted JSON"}}</label>
+    <textarea class="textarea json-editor" id="import-text" name="text" rows="10" spellcheck="false" data-json="import-status">{{.Text}}</textarea>
+    <p class="json-status" id="import-status" aria-live="polite"></p>
+  </div>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="replace" value="1"{{if .Replace}} checked{{end}}> <span>{{tr "Replace the whole list: bounties missing from the document are deleted. Without this box, they are kept."}}</span></label>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Check"}}</button>
+    <a class="btn btn-link" href="{{url "/bounties"}}">{{tr "Back to bounties"}}</a>
+  </div>
+</form>
+{{- end}}
+{{end}}{{end}}

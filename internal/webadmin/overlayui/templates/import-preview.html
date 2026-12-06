@@ -1,0 +1,44 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Import preview") "level" 1)}}</div>
+<p class="lead"><span class="mono">{{.Name}}</span>{{if .Imp.Envelope}} · {{tr "envelope"}}{{with .Imp.Domain}} {{tr "of the domain"}} <strong>{{.}}</strong>{{end}}{{with .Imp.ExportedAt}}, {{tr "exported on"}} {{.}}{{end}}{{with .Imp.Commit}} ({{tr "server"}} <span class="mono">{{.}}</span>){{end}}{{else}} · {{tr "single file"}}{{end}}</p>
+{{template "ov-tabs" .Tabs}}
+
+<section class="section" aria-labelledby="title-summary">
+  <h2 id="title-summary" class="visually-hidden">{{tr "Outcome"}}</h2>
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "label" (trs "Files read") "value" (num lang (len .Imp.Files)) "icon" "file-json")}}
+    {{template "c-stat" (dict "label" (trs "To write") "value" (num lang .Changed) "icon" "pencil")}}
+    {{template "c-stat" (dict "label" (trs "Identical") "value" (num lang .Same) "icon" "check" "hint" (trs "left as they are"))}}
+  </div>
+</section>
+
+{{- if .Sections}}
+<section class="panel panel-tight stack-sm" aria-labelledby="title-sections">
+  <div class="panel-header"><h2 id="title-sections">{{icon "scroll-text"}} {{tr "Data in the database"}}</h2></div>
+  <ul>{{range $name, $sum := .Sections}}<li><span class="mono">{{$name}}</span>{{tr ":"}} {{$sum}}</li>{{end}}</ul>
+</section>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-application">
+  <h2 id="title-application">{{tr "Apply"}}</h2>
+  {{- if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "A file would be rejected by the server (details below): the import cannot be applied. Fix the file, then upload it again."}}</p></div>
+  <p><a class="btn btn-ghost" href="{{url "/import"}}">{{icon "upload"}}{{tr "Upload another file"}}</a></p>
+  {{- else if and (eq .Changed 0) (not .Sections)}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Everything is already identical: nothing to apply."}}</p></div>
+  {{- else}}
+  <p>{{tr "Each file is written in one go, in the order of the dependencies, with its version and its line in the log; at the slightest error, those already written are put back. Your password may be asked again."}}</p>
+  <form class="cluster" method="post" action="{{url (print "/import/" .Token)}}/apply" data-confirm="{{tr "Apply this import: %d file(s) written to the overlay?" .Changed}}" data-confirm-title="{{tr "Apply the import"}}" data-confirm-ok="{{tr "Apply"}}" data-confirm-danger="false">
+    {{template "c-csrf" $csrf}}
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Apply the import…"}}</button>
+    <a class="btn btn-link" href="{{url "/import"}}">{{tr "Cancel"}}</a>
+  </form>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-files">
+  <h2 id="title-files">{{tr "File by file"}}</h2>
+  {{template "ov-report" .Report}}
+</section>
+{{end}}{{end}}

@@ -1,0 +1,38 @@
+{
+  "name": "batch L4: tutorial gate and Sandbox rail",
+  "description": "Second account of the preparation (side B of l4-preparation.json), put back INTO the tutorial (tutorial_end_flag = 0), switched to Sandbox mode (sandbox_at) and given 20 gems in the oracle database, then played on both sides like l4-summons.json (see its description; data/diff/l4/prepare.sh, outside git). GachaList keeps the tile of gate 2000 and shows the whole rotation pool; GachaAction accepts the tutorial gate (a329kbl8 at 0, as in tuto15.txt) and a gate of the pool not featured (8560 in the week of 2 to 9 November 2026).",
+  "login": {"vid": "l4bfdiff-cafe-0000-0000-000000000005"},
+  "vars": {"user_id": "<prepared account>"},
+  "normalize": [
+    {"path": "GV81ctzR", "mode": "drop", "after": ["GachaAction"], "why": "unit encyclopedia: the summons draw different units on each side"},
+    {"path": "fEi17cnx.Px1X7fcd", "mode": "ignore", "after": ["GachaAction"], "why": "unit slots: depends on the material units drawn"}
+  ],
+  "steps": [
+    {"kind": "login", "note": "reserved vid: the new device is linked to the prepared account, on both sides"},
+    {
+      "request": "GachaList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "C7vnXA5T"}]},
+      "note": "tutorial in progress: tile and gate 2000 kept; Sandbox: the whole pool on the featured tiles"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "C7vnXA5T"}], "1IR86sAv": [{"7Ffmi96v": "2000", "a329kbl8": "0", "324b023k": "0"}]},
+      "note": "the tutorial summon: count 0 = one pull (5 gems)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "8560", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "gate of the pool not featured: open for a Sandbox account (3 gems)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "8560", "a329kbl8": "5", "324b023k": "0"}]},
+      "note": "15 gems for 12 left: rejected"
+    },
+    {
+      "request": "GachaList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "rail unchanged (no ticket or pick used)"
+    }
+  ]
+}

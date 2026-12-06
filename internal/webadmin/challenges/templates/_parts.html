@@ -1,0 +1,189 @@
+{{/* Parts shared by the challenges and operations pages (batch W13). */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "df-tabs"}}<nav aria-label="{{tr "Sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* Tabs of a player's profile. Argument: []tab. */}}
+{{define "df-player-tabs"}}<nav class="section" aria-label="{{tr "The player's challenges##tabs"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
+{{define "df-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* Read-only: the role does not edit the players. */}}
+{{define "df-readonly"}}<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{tr "Read-only: your role does not edit the players."}}</p></div>{{end}}
+
+{{/* Search for a player. dict "query" "error". */}}
+{{define "df-player-search"}}<form method="get" action="{{url "/challenges/player"}}" class="section stack-sm" role="search" aria-label="{{tr "Search for a player"}}">
+  <div class="field picker" data-picker="{{url "/search/players"}}">
+    <label for="q_text">{{tr "Player"}}</label>
+    <input class="input" id="q_text" name="q_text" value="{{.query}}" role="combobox" aria-expanded="false" aria-controls="q-list" aria-autocomplete="list" autocomplete="off" aria-describedby="q-help"{{if .error}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <input type="hidden" name="q">
+    <ul class="picker-results" id="q-list" role="listbox" aria-label="{{tr "Players"}}" hidden></ul>
+    <p class="hint" id="q-help">{{tr "Id, Friend ID, username or gumi id, exact; with the script, the name is enough."}}</p>
+    {{template "c-field-error" (dict "id" "q-err" "text" .error)}}
+  </div>
+  <p><button type="submit" class="btn btn-blue btn-sm">{{icon "search"}}{{tr "Open their challenges"}}</button></p>
+</form>{{end}}
+
+{{/* State of a raid room. Argument: admincore.RaidRoom. */}}
+{{define "df-room-state"}}
+{{- if eq .State "run"}}{{template "c-pill" (dict "kind" "info" "text" (trs .StateLabel) "icon" "timer")}}
+{{- else if eq .State "lobby"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .StateLabel) "icon" "circle-dot")}}
+{{- else if eq .State "result"}}{{template "c-pill" (dict "kind" "gold" "text" (trs .StateLabel) "icon" "hourglass")}}
+{{- else if eq .State "abandoned"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .StateLabel) "icon" "triangle-alert")}}
+{{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .StateLabel) "icon" "lock")}}{{end}}
+{{- end}}
+
+{{/* Warning: player online, battle open. Argument: admincore.Activity. */}}
+{{define "df-online"}}{{if or .Online .OpenMission}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<div class="stack-sm">
+  {{- if .Online}}<p class="mb-0"><strong>{{tr "The player is online"}}</strong> {{tr "(last request %s). What you fix here only reaches them the next time they enter the mode concerned, and their own requests may write over it." (ago lang .LastSeen)}}</p>{{end}}
+  {{- if .OpenMission}}<p class="mb-0"><strong>{{tr "A battle is open"}}</strong> {{tr "(mission %d): wait for its end before touching the run it plays." .OpenMission}}</p>{{end}}
+</div></div>
+{{end}}{{end}}
+
+{{/* A ranking: the first ten rows, the next ones collapsed. dict "id" "caption" "rows" ([]boardRow) "value" (title of the column) "runs" (bool) "runsLabel" (title of the participations column) "extra" (title of one more column). */}}
+{{define "df-board"}}{{if .rows}}
+{{- if gt (len .rows) 10}}
+{{template "df-board-table" (dict "id" .id "caption" .caption "rows" (slice .rows 0 10) "value" .value "runs" .runs "runsLabel" .runsLabel "extra" .extra)}}
+<details>
+  <summary>{{tr "See the next %d row(s)" (sub (len .rows) 10)}}</summary>
+  {{template "df-board-table" (dict "id" (print .id "-suite") "caption" (trs "%s, continued" .caption) "rows" (slice .rows 10) "value" .value "runs" .runs "runsLabel" .runsLabel "extra" .extra)}}
+</details>
+{{- else}}
+{{template "df-board-table" .}}
+{{- end}}
+{{- else}}<p class="subtle mb-0">{{tr "Nobody is ranked."}}</p>{{end}}{{end}}
+
+{{/* The table of a ranking (df-board). A row without a player (an orphan row of the database) has no link. */}}
+{{define "df-board-table"}}<div class="table-wrap" role="region" aria-labelledby="{{.id}}" tabindex="0">
+  <table class="table table-stack">
+    <caption id="{{.id}}" class="visually-hidden">{{.caption}}</caption>
+    {{- $value := .value}}{{$runs := .runs}}{{$extra := .extra}}{{$runsLabel := trs "Participations"}}{{with .runsLabel}}{{$runsLabel = .}}{{end}}
+    <thead><tr><th scope="col" class="num">{{tr "Place"}}</th><th scope="col">{{tr "Player"}}</th><th scope="col" class="num">{{.value}}</th>{{if .runs}}<th scope="col" class="num">{{$runsLabel}}</th>{{end}}{{with .extra}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+    <tbody>
+      {{- range .rows}}
+      <tr>
+        <td data-label="{{tr "Place"}}" class="num">{{if .Order}}{{.Order}}{{else}}<span class="subtle">—</span>{{end}}</td>
+        <th scope="row" data-label="{{tr "Player"}}">{{if .UserID}}<a href="{{url (print "/challenges/players/" .UserID)}}/{{.Tab}}">{{if .Name}}{{.Name}}{{else}}{{.UserID}}{{end}}</a> <span class="mono subtle">{{.UserID}}</span>{{else}}<span class="subtle">{{tr "row without a player"}}</span>{{end}}{{if .Level}} <span class="subtle">{{tr "· lv. %d" .Level}}</span>{{end}}{{if .Self}} {{template "c-pill" (dict "kind" "gold" "text" (trs "this player") "icon" "star")}}{{end}}</th>
+        <td data-label="{{$value}}" class="num">{{num lang .Value}}</td>
+        {{- if $runs}}<td data-label="{{$runsLabel}}" class="num">{{num lang .Runs}}</td>{{end}}
+        {{- if $extra}}<td data-label="{{$extra}}">{{with .Extra}}{{.}}{{else}}<span class="subtle">—</span>{{end}}</td>{{end}}
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{end}}
+
+{{/* End-of-week claims of the Frontier Hunter. dict "label" "rows" ([]claimView). */}}
+{{define "df-claims"}}<div class="table-wrap" role="region" aria-label="{{.label}}" tabindex="0">
+  <table class="table table-stack">
+    <thead><tr><th scope="col">{{tr "Player"}}</th><th scope="col">{{tr "Week"}}</th><th scope="col" class="num">{{tr "Place"}}</th><th scope="col" class="num">Service</th><th scope="col">{{tr "Hunter Rank"}}</th><th scope="col">{{tr "Claimed"}}</th></tr></thead>
+    <tbody>
+      {{- range .rows}}
+      <tr>
+        <th scope="row" data-label="{{tr "Player"}}">{{if .UserID}}<a href="{{url (print "/challenges/players/" .UserID)}}/frontier-hunter">{{if .Name}}{{.Name}}{{else}}{{.UserID}}{{end}}</a> <span class="mono subtle">{{.UserID}}</span>{{else}}<span class="subtle">{{tr "row without a player"}}</span>{{end}}</th>
+        <td data-label="{{tr "Week"}}">{{.Week}} <span class="subtle">{{tr "· event %d" .EventID}}</span></td>
+        <td data-label="{{tr "Place"}}" class="num">{{if .FinalRank}}{{.FinalRank}}{{else}}<span class="subtle">—</span>{{end}}</td>
+        <td data-label="Service" class="num">{{num lang .Service}}</td>
+        <td data-label="{{tr "Hunter Rank"}}">{{.HRBefore}} → {{.HRAfter}}</td>
+        <td data-label="{{tr "Claimed"}}" class="nowrap">{{dt lang .ClaimedAt}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{end}}
+
+{{/* The quests of an event: the name of the mission and its id. Argument: []hunterEventQuest. */}}
+{{define "df-event-quests"}}{{if .}}{{range $i, $q := .}}{{if $i}} · {{end}}{{with $q.Name}}{{.}} {{end}}<a class="mono" href="{{url (print "/missions/" $q.MissionID)}}">{{$q.MissionID}}</a>{{end}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}{{end}}
+
+{{/* State of an overlay file. Argument: fileView (overlay.FileState, Dir, Name). */}}
+{{define "df-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
+
+{{/* The files of a page and their state; the "pending restart" banner. dict "Files" "Pending". */}}
+{{define "df-files"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- range .Files}}<span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Dir}}<wbr>{{.Name}}</a> {{template "df-state" .}}</span>{{end}}
+  </p>
+  {{- if .Pending}}
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "This file is read at startup: the game still serves its previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  {{- end}}
+</div>{{end}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "df-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "the startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{range trParts "The server would not start: %s" .}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span></p>{{end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "df-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr "%s: ##word" .}}</span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ": ##separator"}}<span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">{{range trParts "(was %s)" (decode .Old)}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: verdict before and after, effects, differences; at the top, the overall verdict. Argument: *overlay.Report. */}}
+{{define "df-report"}}<section class="section stack-sm" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{tr "Preview"}}</h2>
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "The file has changed since this page was opened") "text" (trs "The differences below are those between the current file and your change. Reload the page to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would reject this change: the write is blocked. Fix it, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this change at the next startup. Read the effects and the differences again, then write."}}</p></div>
+  {{- end}}
+  <div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the write") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "identical") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed##file") "icon" "pencil")}}{{end}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "df-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "df-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "df-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+  </div>
+</section>{{end}}

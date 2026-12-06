@@ -1,0 +1,114 @@
+# Publication of the server image, and only when a GitHub release is published:
+#   release "v1.2.0" → ghcr.io/dim145/brave-frontier-server:1.2.0 and :latest
+#   pre-release "v1.3.0-rc.1" → :1.3.0-rc.1 only (latest does not move)
+# The release tag must be a version: v1.2.0 or 1.2.0 (suffix -rc.1 allowed).
+# The Go tests run first, without game data: those that need it are skipped.
+# The image: the root Dockerfile (the one of docker/dev/compose.yaml), amd64 and arm64,
+# cross-compiled (no emulation). No game data goes into it (.dockerignore).
+name: release
+
+on:
+  release:
+    types: [published]
+
+# Nothing by default; each job asks for the bare minimum.
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/dim145/brave-frontier-server
+
+jobs:
+  tests:
+    name: Go tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag \"$TAG\": expected v1.2.0 or 1.2.0 (suffix -rc.1 allowed)"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # No cache restored in a job that precedes a publication.
+          cache: false
+
+      - name: go vet
+        env:
+          CGO_ENABLED: "0"
+        run: go vet ./cmd/... ./internal/...
+
+      - name: go test
+        env:
+          CGO_ENABLED: "0"
+        run: go test ./cmd/... ./internal/...
+
+  image:
+    name: Multi-architecture image
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # BuildKit pinned by version and digest (otherwise moby/buildkit:buildx-stable-1, a tag
+      # that moves): it is what runs the Dockerfile frontend and produces the published layers.
+      # To upgrade by hand: docker buildx imagetools inspect moby/buildkit:<version>.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: |
+            image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # OCI tags and labels (including org.opencontainers.image.source, which links the ghcr.io
+      # package to the repository); annotations also on the multi-architecture index, which ghcr.io shows.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ github.event.release.tag_name }}
+            type=raw,value=latest,enable=${{ !github.event.release.prerelease }}
+          labels: |
+            org.opencontainers.image.title=brave-frontier-server
+            org.opencontainers.image.description=Brave Frontier private server (Go), without game data
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}

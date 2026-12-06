@@ -1,0 +1,107 @@
+{{/* Pieces shared by the gates pages. */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "pt-tabs"}}<nav aria-label="{{tr "Gates sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* State of an overlay file. Argument: overlay.FileState. */}}
+{{define "pt-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
+
+{{/* The files of a page and their state; the "pending restart" banner. Argument: dict "Files" "Pending". */}}
+{{define "pt-files"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- range .Files}}<span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Spec.Path}}</a> {{template "pt-state" .}}</span>{{end}}
+  </p>
+  {{- if .Pending}}
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "These files are read at startup: the game still serves their previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  {{- end}}
+</div>{{end}}
+
+{{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
+{{define "pt-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* Error under a field. Argument: dict "id" "text". */}}
+{{define "pt-field-error"}}{{template "c-field-error" .}}{{end}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "pt-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{tr "The server would not start:"}} <span lang="en">{{.}}</span></span></p>{{end}}
+  {{- if .Rejected}}
+  <details>
+    <summary>{{tr "%d item(s) set aside" (len .Rejected)}}</summary>
+    <ul class="stack-sm">{{range .Rejected}}<li><span class="mono">{{.ID}}</span>{{tr ":##sep"}} <span lang="en">{{.Reason}}</span></li>{{end}}</ul>
+  </details>
+  {{- end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "pt-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr "%s:" .}} </span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ":##sep"}} <span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">({{tr "was"}} <span class="mono">{{decode .Old}}</span>)</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: verdict before and after, effects, differences of each file; on top, the overall verdict. Argument: *overlay.Report. */}}
+{{define "pt-report"}}<section class="section stack-sm" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{tr "Preview"}}</h2>
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "A file changed since this page was opened") "text" (trs "The differences below are those between the current file and your change. Reload the page to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would reject this change: the write is blocked. Fix it, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this change at the next startup. Review the effects and the differences, then write."}}</p></div>
+  {{- end}}
+  <div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the write") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "unchanged") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed") "icon" "pencil")}}
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "depends on the change") "icon" "git-compare")}}{{end}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "pt-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "pt-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "pt-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+  </div>
+</section>{{end}}
+
+{{/* Default button of a form (Enter in a field): visually hidden, out of the tab order. Argument: the value of op. */}}
+{{define "pt-default"}}<button type="submit" name="op" value="{{.}}" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>{{end}}

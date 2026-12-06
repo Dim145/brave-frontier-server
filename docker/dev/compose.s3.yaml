@@ -1,0 +1,69 @@
+# S3 overlay of docker/dev/compose.yaml: the game data comes from an S3 bucket
+# (RustFS, one node) instead of the volumes. bfserver no longer has any volume for it: it
+# lists the bucket at startup and relays the files by streaming (docs/s3.md).
+#
+#   docker compose -f docker/dev/compose.yaml -f docker/dev/compose.s3.yaml up -d rustfs s3-bucket
+#   scripts/s3-sync.sh                     # uploads data/game/… to the bucket (once)
+#   docker compose -f docker/dev/compose.yaml -f docker/dev/compose.s3.yaml up -d --build bfserver
+#
+# With the PostgreSQL database (batch P), bfserver keeps no volume: add
+#   -f docker/dev/compose.postgres.yaml -f docker/dev/compose.s3-postgres.yaml
+# Several servers in parallel: "-p bf-<lot>" and BF_TAG (the network becomes
+# bf-<lot>_default: BF_S3_NETWORK for scripts/s3-sync.sh).
+#
+# Development keys only: RustFS is not published outside the stack's network.
+
+services:
+  rustfs:
+    image: rustfs/rustfs:1.0.4
+    environment:
+      RUSTFS_ACCESS_KEY: ${BF_S3_ACCESS_KEY:-bfdev}
+      RUSTFS_SECRET_KEY: ${BF_S3_SECRET_KEY:-bfdev-secret}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+    volumes:
+      - s3data:/data
+    expose: ["9000"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Creates the bucket (no effect if it exists), then stops.
+  s3-bucket:
+    image: rclone/rclone:1.75.2
+    environment:
+      RCLONE_CONFIG: /dev/null
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: http://rustfs:9000
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${BF_S3_ACCESS_KEY:-bfdev}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${BF_S3_SECRET_KEY:-bfdev-secret}
+      RCLONE_CONFIG_S3_FORCE_PATH_STYLE: "true"
+    command: ["mkdir", "s3:${BF_S3_BUCKET:-bf-jeu}"]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    restart: "no"
+
+  bfserver:
+    environment:
+      BF_STORAGE: s3
+      BF_S3_ENDPOINT: http://rustfs:9000
+      BF_S3_BUCKET: ${BF_S3_BUCKET:-bf-jeu}
+      BF_S3_ACCESS_KEY: ${BF_S3_ACCESS_KEY:-bfdev}
+      BF_S3_SECRET_KEY: ${BF_S3_SECRET_KEY:-bfdev-secret}
+      BF_S3_PREFIX: ${BF_S3_PREFIX:-}
+      # Default roots on s3: game_content, mst, system, archive (bucket prefixes,
+      # where scripts/s3-sync.sh uploads them); BF_BALANCE_ROOT stays ./balance, absent.
+    # No more volume for the game data: only the SQLite database keeps its own.
+    volumes: !override
+      - bfdb:/data/db
+    depends_on:
+      s3-bucket:
+        condition: service_completed_successfully
+
+volumes:
+  s3data:

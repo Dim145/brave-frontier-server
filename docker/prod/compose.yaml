@@ -1,0 +1,169 @@
+# Production example of the private server (docs/production-data.md; tutorial: docs/installation.md).
+#   - PostgreSQL, empty at first startup: the server creates its tables; no player data
+#     is provided;
+#   - the game files in an S3 bucket, loaded once by scripts/prod-data-s3.sh from the
+#     data bundle (scripts/prod-data.sh); here RustFS, one node, for the example (profile
+#     "s3-local"); for a provider (AWS S3, Scaleway, Garage…): COMPOSE_PROFILES empty and
+#     the provider's BF_S3_* variables;
+#   - the server, without any volume: the game, its pages and the public site on one port, the web
+#     admin on the host's loopback only (remote access: SSH tunnel).
+# The values come from docker/prod/.env (copy of .env.example, to be changed: no secret in git).
+#
+#   install -m 600 docker/prod/.env.example docker/prod/.env   # readable by you only; then change
+#                                                             # every example value
+#   docker compose -f docker/prod/compose.yaml up -d postgres rustfs s3-bucket
+#   (set -a; . docker/prod/.env; set +a; scripts/prod-data-s3.sh brave-frontier-data-<YYYYMMDD>.zip)
+#   docker compose -f docker/prod/compose.yaml up -d bfserver
+#   docker compose -f docker/prod/compose.yaml logs bfserver | grep "initial admin account"   # first account
+#   (random password written to the log: sign in right away to change it, or provide
+#   BF_WEB_ADMIN_PASSWORD; scheduled backups: docs/installation.md § 10)
+#
+# Test with the server built from the repository's sources, instead of the published image:
+#   docker compose -f docker/prod/compose.yaml -f docker/prod/compose.test.yaml up -d --build bfserver
+name: brave-frontier
+
+# Logs of each container rotated by Docker: 5 files of 20 MB at most (100 MB), instead of a
+# file without limit that ends up filling the database's disk. "docker compose logs" also reads the
+# rotated files. To keep them longer ("admin: write" lines): a collector
+# (docs/operations.md § 5).
+x-journal: &journal
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:18.6-alpine
+    logging: *journal
+    environment:
+      POSTGRES_USER: bf
+      # Letters and digits only: it goes as is into DATABASE_URL.
+      POSTGRES_PASSWORD: ${BF_PG_PASSWORD:?BF_PG_PASSWORD is missing (docker/prod/.env)}
+      POSTGRES_DB: bf
+      # C locale: byte-by-byte comparisons and sorts, like SQLite (docs/postgresql.md).
+      POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+    volumes:
+      # PostgreSQL 18: the data under /var/lib/postgresql/18/docker. Backups: docs/operations.md.
+      - pgdata:/var/lib/postgresql
+    expose: ["5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bf -d bf"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+
+  # The example's S3 (profile s3-local). Never published outside the stack's network: only the server reads it.
+  rustfs:
+    profiles: [s3-local]
+    image: rustfs/rustfs:1.0.4
+    logging: *journal
+    environment:
+      RUSTFS_ACCESS_KEY: ${BF_S3_ACCESS_KEY:?BF_S3_ACCESS_KEY is missing (docker/prod/.env)}
+      RUSTFS_SECRET_KEY: ${BF_S3_SECRET_KEY:?BF_S3_SECRET_KEY is missing (docker/prod/.env)}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+    volumes:
+      - s3data:/data
+    expose: ["9000"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Creates the bucket (no effect if it exists), then stops.
+  s3-bucket:
+    profiles: [s3-local]
+    image: rclone/rclone:1.75.2
+    logging: *journal
+    environment:
+      RCLONE_CONFIG: /dev/null
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: Other
+      RCLONE_CONFIG_S3_ENDPOINT: http://rustfs:9000
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${BF_S3_ACCESS_KEY}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${BF_S3_SECRET_KEY}
+      RCLONE_CONFIG_S3_FORCE_PATH_STYLE: "true"
+    command: ["mkdir", "s3:${BF_S3_BUCKET:?BF_S3_BUCKET is missing (docker/prod/.env)}"]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    restart: "no"
+
+  bfserver:
+    image: ghcr.io/dim145/brave-frontier-server:${BF_VERSION:?BF_VERSION is missing (docker/prod/.env)}
+    logging: *journal
+    environment:
+      BF_LOG_LEVEL: ${BF_LOG_LEVEL:-info}
+      # Server time zone (docs/operations.md § 6): game day at midnight in this time zone, times of the
+      # game and of the pages. Empty: UTC.
+      TZ: ${BF_TZ:-}
+      # Database: PostgreSQL (docs/postgresql.md).
+      BF_DB_DRIVER: postgres
+      DATABASE_URL: postgres://bf:${BF_PG_PASSWORD}@postgres:5432/bf?sslmode=disable
+      # Game files: the bucket (docs/s3.md). Default roots in s3: game_content, mst,
+      # archive, system, under BF_S3_PREFIX; the overlay (balance/) is reloaded every 2 s,
+      # the rest at each startup.
+      BF_STORAGE: s3
+      BF_S3_ENDPOINT: ${BF_S3_ENDPOINT:?BF_S3_ENDPOINT is missing (docker/prod/.env)}
+      BF_S3_BUCKET: ${BF_S3_BUCKET}
+      BF_S3_PREFIX: ${BF_S3_PREFIX:-}
+      BF_S3_ACCESS_KEY: ${BF_S3_ACCESS_KEY:-}
+      BF_S3_SECRET_KEY: ${BF_S3_SECRET_KEY:-}
+      BF_S3_REGION: ${BF_S3_REGION:-us-east-1}
+      BF_S3_BUCKET_LOOKUP: ${BF_S3_BUCKET_LOOKUP:-auto}
+      # The bundle's balance overlay (units, French texts, gates, Bazaar, raids,
+      # AI, battles): the admin edits it and keeps its versions in the database.
+      BF_BALANCE_ROOT: ./balance
+      # Unit power rating on the public site, optional: a JSON file of the bundle
+      # (absent: nothing is shown), its source and its link, cited under the rating (empty: none).
+      BF_WEB_POWER_FILE: ${BF_WEB_POWER_FILE:-extras/power.json}
+      BF_WEB_POWER_SOURCE: ${BF_WEB_POWER_SOURCE:-}
+      BF_WEB_POWER_SOURCE_URL: ${BF_WEB_POWER_SOURCE_URL:-}
+      # Public addresses: empty, those each client asks for (local network). Online:
+      # BF_PUBLIC_HOST=bf.example.org[:port] (announced by /dls), BF_WEB_BASE_URL=https://bf.example.org.
+      BF_PUBLIC_HOST: ${BF_PUBLIC_HOST:-}
+      BF_RESOURCE_HOST: ${BF_RESOURCE_HOST:-}
+      BF_WEB_BASE_URL: ${BF_WEB_BASE_URL:-}
+      BF_WEB_LANG: ${BF_WEB_LANG:-}
+      # Web admin (docs/web.md): its own listener, published on the loopback below.
+      # First "admin" account: BF_WEB_ADMIN_PASSWORD, or a random password logged once;
+      # change forced at first login (docs/production-data.md).
+      BF_WEB_ADMIN_LISTEN: ":9091"
+      BF_WEB_ADMIN_PASSWORD: ${BF_WEB_ADMIN_PASSWORD:-}
+      BF_WEB_ADMIN_ORIGIN: ${BF_WEB_ADMIN_ORIGIN:-}
+      # Path prefix (/admin) behind a proxy that passes the path as is; empty: none.
+      BF_WEB_ADMIN_PREFIX: ${BF_WEB_ADMIN_PREFIX:-}
+      BF_WEB_ADMIN_REQUIRE_TOTP: ${BF_WEB_ADMIN_REQUIRE_TOTP:-false}
+      # Language of the admin (en, fr); empty: en.
+      BF_WEB_ADMIN_LANG: ${BF_WEB_ADMIN_LANG:-}
+      BF_WEB_TRUSTED_PROXIES: ${BF_WEB_TRUSTED_PROXIES:-}
+      # "Restart" in the admin (after uploading content to the bucket): exit 3,
+      # restarted by the restart policy.
+      BF_WEB_RESTART: ${BF_WEB_RESTART:-true}
+      # Operations (/metrics, /healthz, /admin/; docs/operations.md): disabled if empty.
+      BF_ADMIN_LISTEN: ${BF_ADMIN_LISTEN:-}
+      BF_ADMIN_TOKEN: ${BF_ADMIN_TOKEN:-}
+      # The rest keeps its defaults, those of bf-dev: "Secure your account?" reminder, fixed
+      # locks, languages es,pt,th,id,vi,fr, shop, in-game pages, public site (docs/s3.md).
+    ports:
+      # The game (API, files, WebView pages, public site). Behind a TLS proxy on the same
+      # host (docs/tls.md): BF_GAME_BIND=127.0.0.1.
+      - "${BF_GAME_BIND:-0.0.0.0}:${BF_GAME_PORT:-9960}:8080"
+      # The admin: host's loopback only.
+      - "127.0.0.1:${BF_WEB_ADMIN_PORT:-9091}:9091"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      s3-bucket:
+        condition: service_completed_successfully
+        required: false
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  s3data:

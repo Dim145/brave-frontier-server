@@ -1,0 +1,39 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{with .R}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Entry %d" .ID) "level" 1)}}
+  <div class="page-head-actions">{{template "audit-result" .Result}}</div>
+</div>
+<div class="grid-2">
+  <section class="panel" aria-labelledby="title-entry">
+    <div class="panel-header"><h2 id="title-entry">{{icon "scroll-text"}} {{.Action}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Date"}}</dt><dd>{{dt lang .CreatedAt}}</dd>
+      <dt>{{tr "Actor"}}</dt><dd>{{.ActorKind}}{{if .ActorName}} · <strong>{{.ActorName}}</strong>{{end}}{{if .ActorID}} <span class="subtle mono">#{{.ActorID}}</span>{{end}}</dd>
+      <dt>{{tr "Address"}}</dt><dd class="mono">{{if .IP}}{{.IP}}{{else}}—{{end}}</dd>
+      <dt>{{tr "Target"}}</dt><dd>{{if .TargetKind}}{{.TargetKind}} <span class="mono">{{.TargetID}}</span>{{else}}—{{end}}</dd>
+      <dt>{{tr "Summary"}}</dt><dd>{{if .Summary}}{{decode .Summary}}{{else}}—{{end}}</dd>
+      {{- if .Error}}<dt>{{tr "Reason"}}</dt><dd class="field-error">{{decode .Error}}</dd>{{end}}
+    </dl>
+  </section>
+  <section class="panel" aria-labelledby="title-diff">
+    <div class="panel-header"><h2 id="title-diff">{{icon "git-compare"}} {{tr "Differences"}}</h2></div>
+    {{- with $.Data.Diff}}
+    <ul class="diff">
+      {{- range .}}
+      <li class="diff-{{.Kind}}"><span class="sym" aria-hidden="true">{{.Sym}}</span><span><strong>{{.Key}}</strong> {{if eq .Kind "add"}}{{tr "added: %s" .After}}{{else if eq .Kind "del"}}{{tr "removed: %s" .Before}}{{else}}{{.Before}} → {{.After}}{{end}}</span></li>
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="subtle">{{tr "No value before or after, or no difference."}}</p>
+    {{- end}}
+  </section>
+</div>
+{{- if or .BeforeJSON .AfterJSON}}
+<div class="grid-2 section">
+  <section aria-labelledby="title-before"><h2 id="title-before">{{tr "Before"}}</h2><pre tabindex="0" role="region" aria-labelledby="title-before"><code>{{if .BeforeJSON}}{{prettyJSON .BeforeJSON}}{{else}}—{{end}}</code></pre></section>
+  <section aria-labelledby="title-after"><h2 id="title-after">{{tr "After"}}</h2><pre tabindex="0" role="region" aria-labelledby="title-after"><code>{{if .AfterJSON}}{{prettyJSON .AfterJSON}}{{else}}—{{end}}</code></pre></section>
+</div>
+{{- end}}
+<p><a class="btn btn-ghost btn-sm" href="{{url "/audit-log"}}">{{icon "chevron-left"}}{{tr "Back to the log"}}</a></p>
+{{end}}{{end}}{{end}}

@@ -1,0 +1,6 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" $.Title "level" 1)}}</div>
+{{template "ov-tabs" .Tabs}}
+<p><a class="btn btn-ghost btn-sm" href="{{url "/overlay"}}">{{icon "chevron-left"}}{{tr "Back to the files"}}</a></p>
+{{end}}{{end}}

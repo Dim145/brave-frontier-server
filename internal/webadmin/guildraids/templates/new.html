@@ -1,0 +1,65 @@
+{{template "layout/admin" .}}
+{{/* A guild raid season, generated: matches that follow one another from a date. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "New season") "level" 1)}}
+</div>
+<p class="lead">{{tr "The matches follow one another: preparation (rooms and guardians), preparation closed, battle, consolidation, then rest until the next match. The times are the server's."}}</p>
+
+<form method="post" action="{{url "/guild-raids/season"}}" class="stack" data-focus-first-error aria-label="{{tr "New season"}}">
+  {{template "c-csrf" $csrf}}
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "%d error(s) to fix: nothing was written" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  <section class="panel stack-sm" aria-labelledby="title-season">
+    <div class="panel-header"><h2 id="title-season">{{icon "calendar-days"}} {{tr "Season"}}</h2></div>
+    <div class="grid-2">
+      {{template "guild-raids/field" (dict "v" $v "id" "id" "label" (trs "Number") "value" .ID "kind" "number" "hint" (trs "The game shows \"Season N\".") )}}
+      <div class="field">
+        <label for="map">{{tr "Map"}}</label>
+        <select class="select" id="map" name="map"{{if $v.ErrFor "map"}} aria-invalid="true" data-server-invalid="1" aria-describedby="map-err"{{end}}>
+          {{- $sel := .MapID}}{{range .Maps}}
+          <option value="{{.}}"{{if eq (printf "%d" .) $sel}} selected{{end}}>{{.}}</option>
+          {{- else}}
+          <option value="{{$sel}}" selected>{{$sel}}</option>
+          {{- end}}
+        </select>
+        {{template "c-field-error" (dict "id" "map-err" "text" ($v.ErrFor "map"))}}
+      </div>
+      {{template "guild-raids/field" (dict "v" $v "id" "start" "label" (trs "Start of the first preparation") "value" .Start "kind" "datetime-local" "hint" "")}}
+      {{template "guild-raids/field" (dict "v" $v "id" "rounds" "label" (trs "Rounds") "value" .Rounds "kind" "number" "hint" (trs "1 to 20."))}}
+      {{template "guild-raids/field" (dict "v" $v "id" "match_count" "label" (trs "Matches per round") "value" .Matches "kind" "number" "hint" (trs "1 to 10 (\"Round No. 1-2\")."))}}
+    </div>
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-durations">
+    <div class="panel-header"><h2 id="title-durations">{{icon "clock"}} {{tr "Durations of each match"}}</h2></div>
+    <div class="grid-2">
+      {{template "guild-raids/field" (dict "v" $v "id" "preparation" "label" (trs "Preparation (hours)") "value" .Prep "kind" "text" "hint" "")}}
+      {{template "guild-raids/field" (dict "v" $v "id" "close" "label" (trs "Preparation closed (minutes)") "value" .Closed "kind" "text" "hint" "")}}
+      {{template "guild-raids/field" (dict "v" $v "id" "battle" "label" (trs "Battle (hours)") "value" .Battle "kind" "text" "hint" (trs "The boss changes place every hour."))}}
+      {{template "guild-raids/field" (dict "v" $v "id" "countdown" "label" (trs "Consolidation (hours)") "value" .Consolidation "kind" "text" "hint" "")}}
+      {{template "guild-raids/field" (dict "v" $v "id" "rest" "label" (trs "Rest between two matches (hours)") "value" .Rest "kind" "text" "hint" "")}}
+      {{template "guild-raids/field" (dict "v" $v "id" "results" "label" (trs "Results after the last match (hours)") "value" .Results "kind" "text" "hint" "")}}
+    </div>
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-opp">
+    <div class="panel-header"><h2 id="title-opp">{{icon "swords"}} {{tr "Opponent"}}</h2></div>
+    <div class="field">
+      <label class="checkbox"><input type="checkbox" name="ghost" value="1"{{if .GhostOnly}} checked{{end}}> {{tr "Each room faces the ghost (otherwise: the guilds of the same match face each other)"}}</label>
+    </div>
+  </section>
+  <p class="cluster"><button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Schedule"}}</button> <a class="btn btn-ghost" href="{{url "/guild-raids"}}">{{tr "Cancel"}}</a></p>
+</form>
+{{end}}{{end}}
+
+{{define "guild-raids/field"}}{{$v := .v}}
+<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input" id="{{.id}}" name="{{.id}}" type="{{.kind}}" value="{{.value}}" required{{if or .hint ($v.ErrFor .id)}} aria-describedby="{{if $v.ErrFor .id}}{{.id}}-err {{end}}{{if .hint}}{{.id}}-help{{end}}"{{end}}{{if $v.ErrFor .id}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{- if .hint}}<p class="hint" id="{{.id}}-help">{{.hint}}</p>{{end}}
+  {{template "c-field-error" (dict "id" (printf "%s-err" .id) "text" ($v.ErrFor .id))}}
+</div>
+{{end}}

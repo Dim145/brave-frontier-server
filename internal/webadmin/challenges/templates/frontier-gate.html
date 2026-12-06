@@ -1,0 +1,71 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$open := .Open}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" "Frontier Gate" "level" 1)}}
+</div>
+<p class="lead">{{tr "The Frontier Gate is always open: the server announces it from 2014 to 2037. A run is a series of battles; each floor or score reward is paid once per player, as soon as the run reaches it. The rewards are read-only: they come from frontier_gate_reward_mst, which the client also holds in its own tables."}}</p>
+{{template "df-tabs" .Tabs}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Frontier Gate figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "flag"}}{{tr "Gates##frontier"}}</span><span class="stat-value">{{num lang .Total}}</span><span class="stat-hint">{{tr "%s offered by the server" (num lang .Offered)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "gift"}}{{tr "Rewards"}}</span><span class="stat-value">{{num lang .Rewards}}</span><span class="stat-hint">{{tr "for a floor or a score"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "timer"}}{{tr "Open runs"}}</span><span class="stat-value">{{num lang .Stats.Runs}}</span><span class="stat-hint">{{tr "one per player at most"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Players"}}</span><span class="stat-value">{{num lang .Stats.Players}}</span><span class="stat-hint">{{tr "with progress"}}</span></div>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-gates">
+  <h2 id="title-gates">{{icon "flag"}} {{tr "Gates and rewards"}}</h2>
+  <form method="get" action="{{url "/challenges/frontier-gate"}}" class="cluster cluster-sm" role="search" aria-label="{{tr "Filter the gates"}}">
+    <div class="field">
+      <label for="filter">{{tr "Filter by name or by id"}}</label>
+      <input class="input" id="filter" name="filter" value="{{.Filter}}" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-blue btn-sm">{{icon "funnel"}}{{tr "Filter"}}</button>
+    {{- if .Filter}}<a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-gate"}}">{{tr "All the gates"}}</a>{{end}}
+  </form>
+  {{- if .Gates}}
+  {{- range .Gates}}
+  <details id="gate-{{.ID}}"{{if eq .ID $open}} open{{end}}>
+    <summary>{{if .Name}}{{.Name}}{{else}}{{tr "Gate %d" .ID}}{{end}} <span class="mono subtle">{{.ID}}</span> · {{tr "%d reward(s)" .PaidRewards}}{{if not .Offered}} · {{tr "not offered"}}{{end}}</summary>
+    <dl class="kv">
+      <dt>{{tr "Dungeon"}}</dt><dd>{{if .DungeonID}}<span class="mono">{{.DungeonID}}</span> · {{tr "%d mission(s)" .Missions}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</dd>
+      <dt>{{tr "Offered"}}</dt><dd>{{if .Offered}}{{template "c-pill" (dict "kind" "ok" "text" (trs "yes") "icon" "check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "no: its dungeon has no mission") "icon" "ban")}}{{end}}</dd>
+    </dl>
+    {{- if .Rewards}}
+    <div class="table-wrap" role="region" aria-label="{{tr "Rewards of gate %d" .ID}}" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">Condition</th><th scope="col">{{tr "Reward"}}</th><th scope="col" class="num">Id</th><th scope="col">{{tr "Paid by the server"}}</th></tr></thead>
+        <tbody>
+          {{- range .Rewards}}
+          <tr>
+            <th scope="row" data-label="Condition">{{tr .CondLabel}}</th>
+            <td data-label="{{tr "Reward"}}">{{.Label}}{{if and .TargetParam (ne .TargetParam "0")}} <span class="mono subtle">{{.TargetParam}}</span>{{end}}</td>
+            <td data-label="Id" class="num mono">{{.ID}}</td>
+            <td data-label="{{tr "Paid by the server"}}">{{if .Paid}}{{tr "yes, once per player"}}{{else}}<span class="subtle">{{tr "no (FG+)"}}</span>{{end}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "This gate has no reward."}}</p>
+    {{- end}}
+  </details>
+  {{- end}}
+  {{template "c-pagination" .Pager}}
+  {{- else if .Filter}}
+  {{template "c-empty" (dict "icon" "flag" "title" (trs "No gate matches") "text" (trs "No gate has this name or this id.") "href" "/challenges/frontier-gate" "link" (trs "All the gates"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "flag" "title" (trs "No gate") "text" (trs "The frontier_gate_mst table is empty."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-player">
+  <h2 id="title-player">{{icon "users"}} {{tr "A player's Frontier Gate"}}</h2>
+  <p class="hint">{{tr "Their progress gate by gate, their open run, and the reset: in their challenges, Frontier Gate tab."}}</p>
+  {{template "df-player-search" (dict "query" "" "error" "")}}
+</section>
+{{end}}{{end}}

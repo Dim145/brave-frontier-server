@@ -1,0 +1,41 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+{{- with .Gate}}
+{{- if .Groups}}
+<section class="panel" aria-labelledby="rates-title">
+  <h2 id="rates-title">{{t $.Lang "game.gate.rates"}}</h2>
+  <div class="gate-rates">
+    {{- range .Groups}}
+    {{template "c-rate" (dict "label" (stars .Stars) "value" .Percent "text" (pct $.Lang .Percent))}}
+    {{- end}}
+  </div>
+</section>
+{{- range $i, $g := .Groups}}
+<details class="gate-group"{{if eq $i 0}} open{{end}}>
+  <summary>{{stars $g.Stars}}<span class="gate-count">{{t $.Lang "game.gate.units" $g.Count}}</span><span class="gate-share">{{pct $.Lang $g.Percent}}</span></summary>
+  <ul class="gate-units">
+    {{- range $g.Units}}
+    <li><span>{{.Name}}</span><span class="num">{{pct $.Lang .Percent}}</span></li>
+    {{- end}}
+  </ul>
+</details>
+{{- end}}
+<p class="hint hunter-note">{{t $.Lang "game.gate.hint"}}</p>
+{{- else}}
+<section class="panel panel-ornate">
+  <p>{{t $.Lang "game.gate.choose"}}</p>
+  {{- if .List}}
+  <ul class="gate-list">
+    {{- range .List}}
+    <li><a href="{{.Href}}"><span>{{.Title}}</span><span class="gate-count">{{t $.Lang "game.gate.units" .Units}}</span></a></li>
+    {{- end}}
+  </ul>
+  {{- else}}
+  <p class="hint">{{t $.Lang "game.gate.none"}}</p>
+  {{- end}}
+</section>
+{{- end}}
+{{- else}}
+<section class="panel panel-ornate"><p class="center mb-0">{{t .Lang "game.gate.unavailable"}}</p></section>
+{{- end}}
+{{end}}{{end}}

@@ -1,0 +1,1208 @@
+[
+  {
+    "type": "index",
+    "name": "account_reset_queue_state",
+    "tbl_name": "account_reset_queue",
+    "sql": "CREATE INDEX account_reset_queue_state ON account_reset_queue(state, user_id)"
+  },
+  {
+    "type": "index",
+    "name": "account_transfer_attempts_req",
+    "tbl_name": "account_transfer_attempts",
+    "sql": "CREATE INDEX account_transfer_attempts_req ON account_transfer_attempts(requester, kind, at)"
+  },
+  {
+    "type": "index",
+    "name": "account_transfer_codes_code",
+    "tbl_name": "account_transfer_codes",
+    "sql": "CREATE UNIQUE INDEX account_transfer_codes_code ON account_transfer_codes(code_hash)"
+  },
+  {
+    "type": "index",
+    "name": "account_transfers_claim",
+    "tbl_name": "account_transfers",
+    "sql": "CREATE INDEX account_transfers_claim ON account_transfers(claim_vid_hash, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "account_transfers_from",
+    "tbl_name": "account_transfers",
+    "sql": "CREATE INDEX account_transfers_from ON account_transfers(from_gumi_user_id, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "arena_battle_attacker",
+    "tbl_name": "arena_battle",
+    "sql": "CREATE INDEX arena_battle_attacker ON arena_battle(attacker_id, status)"
+  },
+  {
+    "type": "index",
+    "name": "colosseum_battle_attacker",
+    "tbl_name": "colosseum_battle",
+    "sql": "CREATE INDEX colosseum_battle_attacker ON colosseum_battle(attacker_id, status)"
+  },
+  {
+    "type": "index",
+    "name": "gumi_live_users_device_hint",
+    "tbl_name": "gumi_live_users",
+    "sql": "CREATE INDEX gumi_live_users_device_hint ON gumi_live_users(device_hint) WHERE device_hint IS NOT NULL"
+  },
+  {
+    "type": "index",
+    "name": "gumi_live_users_device_key",
+    "tbl_name": "gumi_live_users",
+    "sql": "CREATE UNIQUE INDEX gumi_live_users_device_key ON gumi_live_users(device_key) WHERE device_key IS NOT NULL"
+  },
+  {
+    "type": "index",
+    "name": "gumi_live_users_last_login",
+    "tbl_name": "gumi_live_users",
+    "sql": "CREATE INDEX gumi_live_users_last_login ON gumi_live_users(last_login_at)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_frohun_scores_cycle",
+    "tbl_name": "user_frohun_scores",
+    "sql": "CREATE INDEX idx_user_frohun_scores_cycle ON user_frohun_scores (cycle, user_id)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_gifts_from_day",
+    "tbl_name": "user_gifts",
+    "sql": "CREATE INDEX idx_user_gifts_from_day ON user_gifts (from_user_id, day)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_gifts_pair_day",
+    "tbl_name": "user_gifts",
+    "sql": "CREATE INDEX idx_user_gifts_pair_day ON user_gifts (user_id, from_user_id, day)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_gifts_user",
+    "tbl_name": "user_gifts",
+    "sql": "CREATE INDEX idx_user_gifts_user ON user_gifts (user_id, received)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_guild_board_guild",
+    "tbl_name": "user_guild_board",
+    "sql": "CREATE INDEX idx_user_guild_board_guild ON user_guild_board (guild_id, post_id)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_guild_members_member",
+    "tbl_name": "user_guild_members",
+    "sql": "CREATE INDEX idx_user_guild_members_member ON user_guild_members (member_id)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_guild_requests_user",
+    "tbl_name": "user_guild_requests",
+    "sql": "CREATE INDEX idx_user_guild_requests_user ON user_guild_requests (user_id, kind)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_helper_lends_borrower",
+    "tbl_name": "user_helper_lends",
+    "sql": "CREATE INDEX idx_user_helper_lends_borrower ON user_helper_lends (borrower_id)"
+  },
+  {
+    "type": "index",
+    "name": "idx_user_presents_user",
+    "tbl_name": "user_presents",
+    "sql": "CREATE INDEX idx_user_presents_user ON user_presents (user_id, is_receipt)"
+  },
+  {
+    "type": "index",
+    "name": "raid_blacklist_target",
+    "tbl_name": "raid_blacklist",
+    "sql": "CREATE INDEX raid_blacklist_target ON raid_blacklist(target_user_id)"
+  },
+  {
+    "type": "index",
+    "name": "raid_chat_room",
+    "tbl_name": "raid_chat",
+    "sql": "CREATE INDEX raid_chat_room ON raid_chat(room_id, log_id)"
+  },
+  {
+    "type": "index",
+    "name": "raid_chat_user",
+    "tbl_name": "raid_chat",
+    "sql": "CREATE INDEX raid_chat_user ON raid_chat(user_id, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_account_transfer_codes_1",
+    "tbl_name": "account_transfer_codes",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_gumi_live_users_1",
+    "tbl_name": "gumi_live_users",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_level_race_1",
+    "tbl_name": "level_race",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_migration_status_1",
+    "tbl_name": "migration_status",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_blacklist_1",
+    "tbl_name": "raid_blacklist",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_clear_1",
+    "tbl_name": "raid_clear",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_equip_items_1",
+    "tbl_name": "raid_equip_items",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_mission_bag_1",
+    "tbl_name": "raid_mission_bag",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_mission_boss_1",
+    "tbl_name": "raid_mission_boss",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_mission_event_1",
+    "tbl_name": "raid_mission_event",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_mission_kill_1",
+    "tbl_name": "raid_mission_kill",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_mission_party_1",
+    "tbl_name": "raid_mission_party",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_mission_user_1",
+    "tbl_name": "raid_mission_user",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_room_member_1",
+    "tbl_name": "raid_room_member",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_user_1",
+    "tbl_name": "raid_user",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_raid_user_stat_1",
+    "tbl_name": "raid_user_stat",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_server_state_1",
+    "tbl_name": "server_state",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_transfer_device_claims_1",
+    "tbl_name": "transfer_device_claims",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_achievement_deliver_1",
+    "tbl_name": "user_achievement_deliver",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_achievement_subjects_1",
+    "tbl_name": "user_achievement_subjects",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_achievement_trades_1",
+    "tbl_name": "user_achievement_trades",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_arena_1",
+    "tbl_name": "user_arena",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_brave_medals_1",
+    "tbl_name": "user_brave_medals",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_campaign_deck_pos_1",
+    "tbl_name": "user_campaign_deck_pos",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_campaign_decks_1",
+    "tbl_name": "user_campaign_decks",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_campaign_missions_1",
+    "tbl_name": "user_campaign_missions",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_campaign_state_1",
+    "tbl_name": "user_campaign_state",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_colosseum_1",
+    "tbl_name": "user_colosseum",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_colosseum_class_1",
+    "tbl_name": "user_colosseum_class",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_colosseum_reward_1",
+    "tbl_name": "user_colosseum_reward",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_colosseum_season_1",
+    "tbl_name": "user_colosseum_season",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_daily_challenges_1",
+    "tbl_name": "user_daily_challenges",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_daily_spin_1",
+    "tbl_name": "user_daily_spin",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_daily_task_claims_1",
+    "tbl_name": "user_daily_task_claims",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_daily_tasks_1",
+    "tbl_name": "user_daily_tasks",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_decks_1",
+    "tbl_name": "user_decks",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_dungeon_keys_1",
+    "tbl_name": "user_dungeon_keys",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_entered_features_1",
+    "tbl_name": "user_entered_features",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_equip_bonus_items_1",
+    "tbl_name": "user_equip_bonus_items",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_equip_items_1",
+    "tbl_name": "user_equip_items",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_event_tokens_1",
+    "tbl_name": "user_event_tokens",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_exchange_purchases_1",
+    "tbl_name": "user_exchange_purchases",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_friends_1",
+    "tbl_name": "user_friends",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_frohun_claims_1",
+    "tbl_name": "user_frohun_claims",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_frohun_rewards_1",
+    "tbl_name": "user_frohun_rewards",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_frohun_scores_1",
+    "tbl_name": "user_frohun_scores",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_frontier_gate_run_1",
+    "tbl_name": "user_frontier_gate_run",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_frontier_gates_1",
+    "tbl_name": "user_frontier_gates",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_guild_members_1",
+    "tbl_name": "user_guild_members",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_guild_requests_1",
+    "tbl_name": "user_guild_requests",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_helper_lends_1",
+    "tbl_name": "user_helper_lends",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_info_1",
+    "tbl_name": "user_info",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_items_1",
+    "tbl_name": "user_items",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_journal_tasks_1",
+    "tbl_name": "user_journal_tasks",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_login_campaign_1",
+    "tbl_name": "user_login_campaign",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_mission_continue_receipts_1",
+    "tbl_name": "user_mission_continue_receipts",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_mission_continues_1",
+    "tbl_name": "user_mission_continues",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_mystery_boxes_1",
+    "tbl_name": "user_mystery_boxes",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_race_pick_1",
+    "tbl_name": "user_race_pick",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_recipe_crafts_1",
+    "tbl_name": "user_recipe_crafts",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_relations_1",
+    "tbl_name": "user_relations",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_scenarios_1",
+    "tbl_name": "user_scenarios",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_selector_tickets_1",
+    "tbl_name": "user_selector_tickets",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_sounds_1",
+    "tbl_name": "user_sounds",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_summon_tickets_v2_1",
+    "tbl_name": "user_summon_tickets_v2",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_summoner_1",
+    "tbl_name": "user_summoner",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_summoner_arm_levels_1",
+    "tbl_name": "user_summoner_arm_levels",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_summoner_arms_1",
+    "tbl_name": "user_summoner_arms",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_team_archive_1",
+    "tbl_name": "user_team_archive",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_town_facilities_1",
+    "tbl_name": "user_town_facilities",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_town_locations_1",
+    "tbl_name": "user_town_locations",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_trial_decks_1",
+    "tbl_name": "user_trial_decks",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_unit_alt_art_1",
+    "tbl_name": "user_unit_alt_art",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_unit_dbb_1",
+    "tbl_name": "user_unit_dbb",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_unit_dictionary_1",
+    "tbl_name": "user_unit_dictionary",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "sqlite_autoindex_user_unit_pick_1",
+    "tbl_name": "user_unit_pick",
+    "sql": null
+  },
+  {
+    "type": "index",
+    "name": "user_colosseum_class_rank",
+    "tbl_name": "user_colosseum_class",
+    "sql": "CREATE INDEX user_colosseum_class_rank ON user_colosseum_class(class_id, season_id, points)"
+  },
+  {
+    "type": "index",
+    "name": "user_colosseum_season_rank",
+    "tbl_name": "user_colosseum_season",
+    "sql": "CREATE INDEX user_colosseum_season_rank ON user_colosseum_season(season_id, class_id, points)"
+  },
+  {
+    "type": "index",
+    "name": "user_info_friend_id",
+    "tbl_name": "user_info",
+    "sql": "CREATE UNIQUE INDEX user_info_friend_id ON user_info(friend_id) WHERE friend_id IS NOT NULL"
+  },
+  {
+    "type": "index",
+    "name": "user_info_gumi_user_id",
+    "tbl_name": "user_info",
+    "sql": "CREATE INDEX user_info_gumi_user_id ON user_info(gumi_user_id)"
+  },
+  {
+    "type": "index",
+    "name": "user_info_sandbox",
+    "tbl_name": "user_info",
+    "sql": "CREATE INDEX user_info_sandbox ON user_info(id) WHERE sandbox_at \u003e 0"
+  },
+  {
+    "type": "index",
+    "name": "user_relations_other",
+    "tbl_name": "user_relations",
+    "sql": "CREATE INDEX user_relations_other ON user_relations(other_id, state)"
+  },
+  {
+    "type": "index",
+    "name": "user_units_user_id",
+    "tbl_name": "user_units",
+    "sql": "CREATE INDEX user_units_user_id ON user_units(user_id)"
+  },
+  {
+    "type": "index",
+    "name": "warehouse_equipment",
+    "tbl_name": "user_warehouse_rows",
+    "sql": "CREATE UNIQUE INDEX warehouse_equipment ON user_warehouse_rows(user_id,equip_unit_id,equip_slot) WHERE equip_unit_id != 0"
+  },
+  {
+    "type": "index",
+    "name": "warehouse_live_rows",
+    "tbl_name": "user_warehouse_rows",
+    "sql": "CREATE INDEX warehouse_live_rows ON user_warehouse_rows(user_id,instance_id) WHERE item_num\u003e0 OR equip_unit_id!=0"
+  },
+  {
+    "type": "index",
+    "name": "warehouse_owner_item",
+    "tbl_name": "user_warehouse_rows",
+    "sql": "CREATE INDEX warehouse_owner_item ON user_warehouse_rows(user_id,item_id)"
+  },
+  {
+    "type": "table",
+    "name": "account_reset_queue",
+    "tbl_name": "account_reset_queue",
+    "sql": "CREATE TABLE account_reset_queue(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,gumi_user_id TEXT NOT NULL DEFAULT '',requested_at INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'queued',handled_at INTEGER,note TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "account_transfer_attempts",
+    "tbl_name": "account_transfer_attempts",
+    "sql": "CREATE TABLE account_transfer_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT,requester TEXT NOT NULL, kind TEXT NOT NULL,ok INTEGER NOT NULL, at INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "account_transfer_codes",
+    "tbl_name": "account_transfer_codes",
+    "sql": "CREATE TABLE account_transfer_codes(user_id TEXT PRIMARY KEY NOT NULL,code_hash TEXT NOT NULL,password_hash TEXT NOT NULL,issued_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,failed_attempts INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0,last_check_ok_at INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "account_transfers",
+    "tbl_name": "account_transfers",
+    "sql": "CREATE TABLE account_transfers(id INTEGER PRIMARY KEY AUTOINCREMENT,from_gumi_user_id TEXT, from_user_id TEXT NOT NULL DEFAULT '',from_token_hash TEXT, claim_vid_hash TEXT,to_gumi_user_id TEXT NOT NULL, to_user_id TEXT NOT NULL,via TEXT NOT NULL, created_at INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "arena_battle",
+    "tbl_name": "arena_battle",
+    "sql": "CREATE TABLE arena_battle(battle_id INTEGER PRIMARY KEY AUTOINCREMENT,attacker_id TEXT NOT NULL,defender_id TEXT NOT NULL,is_bot INTEGER NOT NULL DEFAULT 0,enemy_points INTEGER NOT NULL DEFAULT 0,enemy_team TEXT NOT NULL,enemy_party TEXT NOT NULL,enemy_units TEXT NOT NULL,enemy_message TEXT NOT NULL DEFAULT '',my_party TEXT NOT NULL DEFAULT '[]',my_units TEXT NOT NULL DEFAULT '[]',bonus_type TEXT NOT NULL DEFAULT '',bonus_param TEXT NOT NULL DEFAULT '',status INTEGER NOT NULL DEFAULT 0,result_json TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT 0,settled_at INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "colosseum_battle",
+    "tbl_name": "colosseum_battle",
+    "sql": "CREATE TABLE colosseum_battle(battle_id INTEGER PRIMARY KEY AUTOINCREMENT,attacker_id TEXT NOT NULL,defender_id TEXT NOT NULL,class_id INTEGER NOT NULL,season_id TEXT NOT NULL DEFAULT '',is_bot INTEGER NOT NULL DEFAULT 0,tickets INTEGER NOT NULL DEFAULT 1,enemy_json TEXT NOT NULL DEFAULT '',party_json TEXT NOT NULL DEFAULT '',bonus_type TEXT NOT NULL DEFAULT '',bonus_param TEXT NOT NULL DEFAULT '',status INTEGER NOT NULL DEFAULT 0,result_json TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL DEFAULT 0,settled_at INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "gumi_live_users",
+    "tbl_name": "gumi_live_users",
+    "sql": "CREATE TABLE gumi_live_users(id TEXT PRIMARY KEY NOT NULL, device_key TEXT, token_hash TEXT, created_at INTEGER NOT NULL DEFAULT 0, last_login_at INTEGER NOT NULL DEFAULT 0, unbound_at INTEGER NOT NULL DEFAULT 0, device_hint TEXT, device_hint_key TEXT)"
+  },
+  {
+    "type": "table",
+    "name": "level_race",
+    "tbl_name": "level_race",
+    "sql": "CREATE TABLE level_race (seq        INTEGER PRIMARY KEY AUTOINCREMENT,user_id    TEXT    NOT NULL UNIQUE,reached_at INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "migration_status",
+    "tbl_name": "migration_status",
+    "sql": "CREATE TABLE migration_status(hash TEXT PRIMARY KEY NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "raid_blacklist",
+    "tbl_name": "raid_blacklist",
+    "sql": "CREATE TABLE raid_blacklist(user_id TEXT NOT NULL,target_user_id TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(user_id, target_user_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_chat",
+    "tbl_name": "raid_chat",
+    "sql": "CREATE TABLE raid_chat(log_id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,user_id TEXT NOT NULL,chat_type TEXT NOT NULL,content TEXT NOT NULL,created_at INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "raid_clear",
+    "tbl_name": "raid_clear",
+    "sql": "CREATE TABLE raid_clear(user_id TEXT NOT NULL,mission_id TEXT NOT NULL,cleared_at INTEGER NOT NULL,PRIMARY KEY(user_id, mission_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_equip_items",
+    "tbl_name": "raid_equip_items",
+    "sql": "CREATE TABLE raid_equip_items(user_id TEXT NOT NULL,kind INTEGER NOT NULL,disp_order INTEGER NOT NULL,item_id INTEGER NOT NULL,item_num INTEGER NOT NULL,PRIMARY KEY(user_id, kind, disp_order))"
+  },
+  {
+    "type": "table",
+    "name": "raid_mission_bag",
+    "tbl_name": "raid_mission_bag",
+    "sql": "CREATE TABLE raid_mission_bag(room_mission_id INTEGER NOT NULL,user_id TEXT NOT NULL,frame_id INTEGER NOT NULL,item_id TEXT NOT NULL,num INTEGER NOT NULL, new_flg INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(room_mission_id, user_id, frame_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_mission_boss",
+    "tbl_name": "raid_mission_boss",
+    "sql": "CREATE TABLE raid_mission_boss(room_mission_id INTEGER NOT NULL,mission_boss_id TEXT NOT NULL,boss_id TEXT NOT NULL,current_point INTEGER NOT NULL,visible INTEGER NOT NULL DEFAULT 1,parts_json TEXT NOT NULL,PRIMARY KEY(room_mission_id, mission_boss_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_mission_event",
+    "tbl_name": "raid_mission_event",
+    "sql": "CREATE TABLE raid_mission_event(room_mission_id INTEGER NOT NULL,user_id TEXT NOT NULL,event_id INTEGER NOT NULL,type INTEGER NOT NULL,applied_at INTEGER NOT NULL,PRIMARY KEY(room_mission_id, user_id, event_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_mission_kill",
+    "tbl_name": "raid_mission_kill",
+    "sql": "CREATE TABLE raid_mission_kill(room_mission_id INTEGER NOT NULL,monster_id TEXT NOT NULL,num INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(room_mission_id, monster_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_mission_party",
+    "tbl_name": "raid_mission_party",
+    "sql": "CREATE TABLE raid_mission_party(room_mission_id INTEGER NOT NULL,user_id TEXT NOT NULL,disp_order INTEGER NOT NULL,user_unit_id TEXT NOT NULL,unit_id TEXT NOT NULL,unit_lv INTEGER NOT NULL DEFAULT 1,member_type INTEGER NOT NULL DEFAULT 1,friend_id TEXT NOT NULL DEFAULT '',unit_type_id TEXT NOT NULL DEFAULT '',img_type INTEGER NOT NULL DEFAULT 0,max_hp INTEGER NOT NULL,now_hp INTEGER NOT NULL,hel INTEGER NOT NULL DEFAULT 0,bb_gauge INTEGER NOT NULL DEFAULT 0,sb_gauge INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(room_mission_id, user_id, disp_order))"
+  },
+  {
+    "type": "table",
+    "name": "raid_mission_user",
+    "tbl_name": "raid_mission_user",
+    "sql": "CREATE TABLE raid_mission_user(room_mission_id INTEGER NOT NULL,user_id TEXT NOT NULL,now_point INTEGER NOT NULL,dst_point INTEGER NOT NULL,player_rest INTEGER NOT NULL DEFAULT 3,camp_flg INTEGER NOT NULL DEFAULT 0,search_info TEXT NOT NULL DEFAULT '',battle_serial INTEGER NOT NULL DEFAULT 0,battle_boss INTEGER NOT NULL DEFAULT 0,battle_boss_id TEXT NOT NULL DEFAULT '',battle_point INTEGER NOT NULL DEFAULT 0,last_event_id INTEGER NOT NULL DEFAULT 0,warp_pending INTEGER NOT NULL DEFAULT 0,boss_escape INTEGER NOT NULL DEFAULT 0,status INTEGER NOT NULL DEFAULT 1,ended INTEGER NOT NULL DEFAULT 0,drops TEXT NOT NULL DEFAULT '',result_json TEXT NOT NULL DEFAULT '', camp_since INTEGER NOT NULL DEFAULT 0, healed_until INTEGER NOT NULL DEFAULT 0, boss_encounters TEXT NOT NULL DEFAULT '',PRIMARY KEY(room_mission_id, user_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_room",
+    "tbl_name": "raid_room",
+    "sql": "CREATE TABLE raid_room(room_id INTEGER PRIMARY KEY AUTOINCREMENT,world_id TEXT NOT NULL,master_user_id TEXT NOT NULL,mission_id TEXT NOT NULL DEFAULT '',quick_start INTEGER NOT NULL DEFAULT 0,playstyle_id TEXT NOT NULL DEFAULT '1',comment TEXT NOT NULL DEFAULT '',password TEXT NOT NULL DEFAULT '',min_rc INTEGER NOT NULL DEFAULT 1,min_lv INTEGER NOT NULL DEFAULT 1,kick_flg INTEGER NOT NULL DEFAULT 0,midway_joinable INTEGER NOT NULL DEFAULT 0,quick_matching INTEGER NOT NULL DEFAULT 0,status INTEGER NOT NULL DEFAULT 0,helper_json TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL, mission_start_flg INTEGER NOT NULL DEFAULT 0, current_room_mission_id INTEGER NOT NULL DEFAULT 0, closed_at INTEGER NOT NULL DEFAULT 0, mission_started_at INTEGER NOT NULL DEFAULT 0, password_flg INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "raid_room_member",
+    "tbl_name": "raid_room_member",
+    "sql": "CREATE TABLE raid_room_member(room_id INTEGER NOT NULL,user_id TEXT NOT NULL,ready INTEGER NOT NULL DEFAULT 0,kicked INTEGER NOT NULL DEFAULT 0,mission_status INTEGER NOT NULL DEFAULT 0,joined_at INTEGER NOT NULL,last_seen INTEGER NOT NULL, helper_json TEXT NOT NULL DEFAULT '',PRIMARY KEY(room_id, user_id))"
+  },
+  {
+    "type": "table",
+    "name": "raid_room_mission",
+    "tbl_name": "raid_room_mission",
+    "sql": "CREATE TABLE raid_room_mission(room_mission_id INTEGER PRIMARY KEY AUTOINCREMENT,room_id INTEGER NOT NULL,mission_id TEXT NOT NULL,result INTEGER NOT NULL DEFAULT 1,started_at INTEGER NOT NULL,time_limit INTEGER NOT NULL,ended_at INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "raid_user",
+    "tbl_name": "raid_user",
+    "sql": "CREATE TABLE raid_user(user_id TEXT PRIMARY KEY NOT NULL,rc INTEGER NOT NULL DEFAULT 1,agreement INTEGER NOT NULL DEFAULT 0,login_world_id TEXT NOT NULL DEFAULT '',login_room_id TEXT NOT NULL DEFAULT '',aube INTEGER NOT NULL DEFAULT 3,aube_ts INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "raid_user_stat",
+    "tbl_name": "raid_user_stat",
+    "sql": "CREATE TABLE raid_user_stat(user_id TEXT NOT NULL,stat TEXT NOT NULL,value INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id, stat))"
+  },
+  {
+    "type": "table",
+    "name": "server_state",
+    "tbl_name": "server_state",
+    "sql": "CREATE TABLE server_state (name  TEXT    PRIMARY KEY NOT NULL,value INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "sqlite_sequence",
+    "tbl_name": "sqlite_sequence",
+    "sql": "CREATE TABLE sqlite_sequence(name,seq)"
+  },
+  {
+    "type": "table",
+    "name": "transfer_device_claims",
+    "tbl_name": "transfer_device_claims",
+    "sql": "CREATE TABLE transfer_device_claims(vid_hash TEXT PRIMARY KEY NOT NULL,to_gumi_user_id TEXT NOT NULL,created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "unit_stat_basis",
+    "tbl_name": "unit_stat_basis",
+    "sql": "CREATE TABLE unit_stat_basis(unit_id INTEGER PRIMARY KEY,max_lv INTEGER NOT NULL,min_hp INTEGER NOT NULL,max_hp INTEGER NOT NULL,min_atk INTEGER NOT NULL,max_atk INTEGER NOT NULL,min_def INTEGER NOT NULL,max_def INTEGER NOT NULL,min_rec INTEGER NOT NULL,max_rec INTEGER NOT NULL,imp_caps TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "user_achievement_deliver",
+    "tbl_name": "user_achievement_deliver",
+    "sql": "CREATE TABLE user_achievement_deliver (user_id TEXT    NOT NULL,kind    INTEGER NOT NULL,day     TEXT    NOT NULL,points  INTEGER NOT NULL DEFAULT 0,amount  INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, kind, day))"
+  },
+  {
+    "type": "table",
+    "name": "user_achievement_subjects",
+    "tbl_name": "user_achievement_subjects",
+    "sql": "CREATE TABLE user_achievement_subjects (user_id         TEXT    NOT NULL,subject_id      TEXT    NOT NULL,reward_received INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, subject_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_achievement_trades",
+    "tbl_name": "user_achievement_trades",
+    "sql": "CREATE TABLE user_achievement_trades (user_id  TEXT    NOT NULL,trade_id TEXT    NOT NULL,count    INTEGER NOT NULL DEFAULT 0, period INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, trade_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_arena",
+    "tbl_name": "user_arena",
+    "sql": "CREATE TABLE user_arena(user_id TEXT PRIMARY KEY NOT NULL,rank_id INTEGER NOT NULL DEFAULT 1,max_rank_id INTEGER NOT NULL DEFAULT 1,points INTEGER NOT NULL DEFAULT 0,battle_cnt INTEGER NOT NULL DEFAULT 0,win_cnt INTEGER NOT NULL DEFAULT 0,battle_cnt_accept INTEGER NOT NULL DEFAULT 0,win_cnt_accept INTEGER NOT NULL DEFAULT 0,atk_series_win INTEGER NOT NULL DEFAULT 0,max_atk_series_win INTEGER NOT NULL DEFAULT 0,def_series_win INTEGER NOT NULL DEFAULT 0,max_def_series_win INTEGER NOT NULL DEFAULT 0,defeat_unit_cnt INTEGER NOT NULL DEFAULT 0,max_turn_damage INTEGER NOT NULL DEFAULT 0,max_turn_spark INTEGER NOT NULL DEFAULT 0,sum_b_crystal INTEGER NOT NULL DEFAULT 0,sum_h_crystal INTEGER NOT NULL DEFAULT 0,offer_user_id TEXT NOT NULL DEFAULT '',orb_ts INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_brave_medals",
+    "tbl_name": "user_brave_medals",
+    "sql": "CREATE TABLE user_brave_medals (user_id    TEXT    NOT NULL,medal_id   TEXT    NOT NULL,possession INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, medal_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_campaign_deck_pos",
+    "tbl_name": "user_campaign_deck_pos",
+    "sql": "CREATE TABLE user_campaign_deck_pos (user_id       TEXT    NOT NULL,deck_num      INTEGER NOT NULL,now_point_num INTEGER NOT NULL DEFAULT 0,arrival_order INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, deck_num))"
+  },
+  {
+    "type": "table",
+    "name": "user_campaign_decks",
+    "tbl_name": "user_campaign_decks",
+    "sql": "CREATE TABLE user_campaign_decks (user_id      TEXT    NOT NULL,deck_num     INTEGER NOT NULL,member_type  INTEGER NOT NULL,user_unit_id INTEGER NOT NULL,disporder    INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, deck_num, disporder))"
+  },
+  {
+    "type": "table",
+    "name": "user_campaign_missions",
+    "tbl_name": "user_campaign_missions",
+    "sql": "CREATE TABLE user_campaign_missions (user_id          TEXT    NOT NULL,mission_id       TEXT    NOT NULL,state            INTEGER NOT NULL DEFAULT 0,attain_percent   INTEGER NOT NULL DEFAULT 0,clear_count      INTEGER NOT NULL DEFAULT 0,last_cleared_at  INTEGER NOT NULL DEFAULT 0,reward_claimed   INTEGER NOT NULL DEFAULT 0, rewards_got TEXT NOT NULL DEFAULT '', no_continue INTEGER NOT NULL DEFAULT 0, best_turns INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, mission_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_campaign_state",
+    "tbl_name": "user_campaign_state",
+    "sql": "CREATE TABLE user_campaign_state (user_id            TEXT PRIMARY KEY,active_mission_id  TEXT    NOT NULL DEFAULT '',active_battle_seed INTEGER NOT NULL DEFAULT 0,saved_state        TEXT    NOT NULL DEFAULT '', run_zel INTEGER NOT NULL DEFAULT 0, run_karma INTEGER NOT NULL DEFAULT 0, run_open INTEGER NOT NULL DEFAULT 0, eqp_items TEXT NOT NULL DEFAULT '', rsv_items TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "user_colosseum",
+    "tbl_name": "user_colosseum",
+    "sql": "CREATE TABLE user_colosseum(user_id TEXT PRIMARY KEY NOT NULL,cbp INTEGER NOT NULL DEFAULT 0,total_cbp INTEGER NOT NULL DEFAULT 0,ticket_day INTEGER NOT NULL DEFAULT 0,notice TEXT NOT NULL DEFAULT '',last_enemy TEXT NOT NULL DEFAULT '', reward_stage INTEGER NOT NULL DEFAULT 1)"
+  },
+  {
+    "type": "table",
+    "name": "user_colosseum_class",
+    "tbl_name": "user_colosseum_class",
+    "sql": "CREATE TABLE user_colosseum_class(user_id TEXT NOT NULL,class_id INTEGER NOT NULL,season_id TEXT NOT NULL DEFAULT '',points INTEGER NOT NULL DEFAULT 0,season_battle_cnt INTEGER NOT NULL DEFAULT 0,battle_cnt INTEGER NOT NULL DEFAULT 0,win_cnt INTEGER NOT NULL DEFAULT 0,battle_cnt_accept INTEGER NOT NULL DEFAULT 0,win_cnt_accept INTEGER NOT NULL DEFAULT 0,atk_series_win INTEGER NOT NULL DEFAULT 0,max_atk_series_win INTEGER NOT NULL DEFAULT 0,all_win_cnt INTEGER NOT NULL DEFAULT 0,all_series_win INTEGER NOT NULL DEFAULT 0,max_all_series_win INTEGER NOT NULL DEFAULT 0,atk_party TEXT NOT NULL DEFAULT '[]',def_party TEXT NOT NULL DEFAULT '[]',atk_formation INTEGER NOT NULL DEFAULT 101,atk_support INTEGER NOT NULL DEFAULT 600,def_formation INTEGER NOT NULL DEFAULT 201,def_support INTEGER NOT NULL DEFAULT 400,updated_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, class_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_colosseum_reward",
+    "tbl_name": "user_colosseum_reward",
+    "sql": "CREATE TABLE user_colosseum_reward(user_id TEXT NOT NULL,reward_id INTEGER NOT NULL,received_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, reward_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_colosseum_season",
+    "tbl_name": "user_colosseum_season",
+    "sql": "CREATE TABLE user_colosseum_season(user_id TEXT NOT NULL,season_id TEXT NOT NULL,class_id INTEGER NOT NULL,points INTEGER NOT NULL DEFAULT 0,position INTEGER NOT NULL DEFAULT 0,battle_cnt INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, season_id, class_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_daily_challenges",
+    "tbl_name": "user_daily_challenges",
+    "sql": "CREATE TABLE user_daily_challenges (user_id         TEXT    NOT NULL,window_day      INTEGER NOT NULL,subject_id      INTEGER NOT NULL,state           INTEGER NOT NULL DEFAULT 1,progress        INTEGER NOT NULL DEFAULT 0,reward_received INTEGER NOT NULL DEFAULT 0,fail_notified   INTEGER NOT NULL DEFAULT 0,accepted_at     INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, window_day, subject_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_daily_spin",
+    "tbl_name": "user_daily_spin",
+    "sql": "CREATE TABLE user_daily_spin (user_id           TEXT    NOT NULL,spin_day          INTEGER NOT NULL DEFAULT 1,spins_used        INTEGER NOT NULL DEFAULT 0,last_spin_utc_day INTEGER NOT NULL DEFAULT 0,last_reward_id    INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_daily_task_claims",
+    "tbl_name": "user_daily_task_claims",
+    "sql": "CREATE TABLE user_daily_task_claims (user_id     TEXT    NOT NULL,prize_id    INTEGER NOT NULL,claim_count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, prize_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_daily_tasks",
+    "tbl_name": "user_daily_tasks",
+    "sql": "CREATE TABLE user_daily_tasks (user_id         TEXT    NOT NULL,task_key        TEXT    NOT NULL,times_completed INTEGER NOT NULL DEFAULT 0,utc_day         INTEGER NOT NULL DEFAULT 0,rewarded        INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, task_key))"
+  },
+  {
+    "type": "table",
+    "name": "user_decks",
+    "tbl_name": "user_decks",
+    "sql": "CREATE TABLE user_decks (user_id TEXT NOT NULL,user_unit_id INTEGER NOT NULL,deck_type INTEGER NOT NULL,deck_num INTEGER NOT NULL,member_type INTEGER NOT NULL,disp_order INTEGER NOT NULL,PRIMARY KEY (user_id, deck_type, deck_num, disp_order))"
+  },
+  {
+    "type": "table",
+    "name": "user_dungeon_keys",
+    "tbl_name": "user_dungeon_keys",
+    "sql": "CREATE TABLE user_dungeon_keys (user_id          TEXT    NOT NULL,dungeon_key_id   INTEGER NOT NULL,possession       INTEGER NOT NULL DEFAULT 0,last_receipt_day INTEGER NOT NULL DEFAULT 0,active_type      INTEGER NOT NULL DEFAULT 0, active_until INTEGER NOT NULL DEFAULT 0, active_tier INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, dungeon_key_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_entered_features",
+    "tbl_name": "user_entered_features",
+    "sql": "CREATE TABLE user_entered_features (user_id TEXT NOT NULL, feature_id INTEGER NOT NULL CHECK(feature_id \u003e= 0),dungeon_id INTEGER NOT NULL CHECK(dungeon_id \u003e= 0),PRIMARY KEY(user_id, feature_id, dungeon_id),CHECK(feature_id \u003e 0 OR dungeon_id \u003e 0))"
+  },
+  {
+    "type": "table",
+    "name": "user_equip_bonus_items",
+    "tbl_name": "user_equip_bonus_items",
+    "sql": "CREATE TABLE user_equip_bonus_items (user_id     TEXT    NOT NULL,disp_order  INTEGER NOT NULL,item_id     INTEGER NOT NULL,item_num    INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, disp_order))"
+  },
+  {
+    "type": "table",
+    "name": "user_equip_items",
+    "tbl_name": "user_equip_items",
+    "sql": "CREATE TABLE user_equip_items (user_id     TEXT    NOT NULL,disp_order  INTEGER NOT NULL,item_id     INTEGER NOT NULL,item_num    INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, disp_order))"
+  },
+  {
+    "type": "table",
+    "name": "user_event_tokens",
+    "tbl_name": "user_event_tokens",
+    "sql": "CREATE TABLE user_event_tokens (user_id  TEXT    NOT NULL,token_id TEXT    NOT NULL,count    INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, token_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_exchange_purchases",
+    "tbl_name": "user_exchange_purchases",
+    "sql": "CREATE TABLE user_exchange_purchases (user_id TEXT NOT NULL, shop TEXT NOT NULL, offer_id TEXT NOT NULL,count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id,shop,offer_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_friends",
+    "tbl_name": "user_friends",
+    "sql": "CREATE TABLE user_friends (user_id       TEXT    NOT NULL,friend_id     TEXT    NOT NULL,handle_name   TEXT    NOT NULL,base_unit_id  INTEGER NOT NULL,is_dev        INTEGER NOT NULL DEFAULT 0,favorite      INTEGER NOT NULL DEFAULT 0,added_day     TEXT    NOT NULL DEFAULT '', sphere_1 INTEGER NOT NULL DEFAULT 0, sphere_2 INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, friend_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_frohun_claims",
+    "tbl_name": "user_frohun_claims",
+    "sql": "CREATE TABLE user_frohun_claims (user_id    TEXT    NOT NULL,cycle      INTEGER NOT NULL,event_id   INTEGER NOT NULL DEFAULT 0,final_rank INTEGER NOT NULL DEFAULT 0,service    INTEGER NOT NULL DEFAULT 0,hr_before  INTEGER NOT NULL DEFAULT 1,hr_after   INTEGER NOT NULL DEFAULT 1,claimed_at INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, cycle))"
+  },
+  {
+    "type": "table",
+    "name": "user_frohun_rewards",
+    "tbl_name": "user_frohun_rewards",
+    "sql": "CREATE TABLE user_frohun_rewards (user_id   TEXT    NOT NULL,cycle     INTEGER NOT NULL,reward_id INTEGER NOT NULL,paid_at   INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, cycle, reward_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_frohun_scores",
+    "tbl_name": "user_frohun_scores",
+    "sql": "CREATE TABLE user_frohun_scores (user_id    TEXT    NOT NULL,cycle      INTEGER NOT NULL,mission_id INTEGER NOT NULL,event_id   INTEGER NOT NULL DEFAULT 0,best_score INTEGER NOT NULL DEFAULT 0,service    INTEGER NOT NULL DEFAULT 0,runs       INTEGER NOT NULL DEFAULT 0,clears     INTEGER NOT NULL DEFAULT 0,sparks     INTEGER NOT NULL DEFAULT 0,overkills  INTEGER NOT NULL DEFAULT 0,multikills INTEGER NOT NULL DEFAULT 0,bbkills    INTEGER NOT NULL DEFAULT 0,oneturns   INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0,best_at       INTEGER NOT NULL DEFAULT 0,service_at    INTEGER NOT NULL DEFAULT 0,runs_at       INTEGER NOT NULL DEFAULT 0,sparks_at     INTEGER NOT NULL DEFAULT 0,overkills_at  INTEGER NOT NULL DEFAULT 0,multikills_at INTEGER NOT NULL DEFAULT 0,bbkills_at    INTEGER NOT NULL DEFAULT 0,oneturns_at   INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, cycle, mission_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_frontier_gate_run",
+    "tbl_name": "user_frontier_gate_run",
+    "sql": "CREATE TABLE user_frontier_gate_run (user_id         TEXT    NOT NULL PRIMARY KEY,frogate_id      INTEGER NOT NULL,frogate_num     INTEGER NOT NULL DEFAULT 0,mission_status  INTEGER NOT NULL DEFAULT 0,sel_support_id  INTEGER NOT NULL DEFAULT 0, party_deck_json TEXT NOT NULL DEFAULT '', party_units_json TEXT NOT NULL DEFAULT '', run_score INTEGER NOT NULL DEFAULT 0, run_progress INTEGER NOT NULL DEFAULT 0, run_note TEXT NOT NULL DEFAULT '', run_od_info TEXT NOT NULL DEFAULT '', run_rewards TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "user_frontier_gates",
+    "tbl_name": "user_frontier_gates",
+    "sql": "CREATE TABLE user_frontier_gates (user_id         TEXT    NOT NULL,frogate_id      INTEGER NOT NULL,state           INTEGER NOT NULL DEFAULT 0,progress        INTEGER NOT NULL DEFAULT 0,score           INTEGER NOT NULL DEFAULT 0,mission_id      TEXT    NOT NULL DEFAULT '',sel_support_id  INTEGER NOT NULL DEFAULT 0, rewards_got TEXT NOT NULL DEFAULT '',PRIMARY KEY (user_id, frogate_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_gifts",
+    "tbl_name": "user_gifts",
+    "sql": "CREATE TABLE user_gifts (id           INTEGER PRIMARY KEY AUTOINCREMENT,user_id      TEXT    NOT NULL,from_user_id TEXT    NOT NULL,gift_id      INTEGER NOT NULL,day          TEXT    NOT NULL,received     INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_guild_board",
+    "tbl_name": "user_guild_board",
+    "sql": "CREATE TABLE user_guild_board (post_id    INTEGER PRIMARY KEY AUTOINCREMENT,guild_id   INTEGER NOT NULL,user_id    TEXT    NOT NULL,message    TEXT    NOT NULL,created_at INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_guild_members",
+    "tbl_name": "user_guild_members",
+    "sql": "CREATE TABLE user_guild_members (guild_id   INTEGER NOT NULL,member_id  TEXT    NOT NULL,joined_day TEXT    NOT NULL DEFAULT '', member_type INTEGER NOT NULL DEFAULT 4, board_seen_post INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (guild_id, member_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_guild_requests",
+    "tbl_name": "user_guild_requests",
+    "sql": "CREATE TABLE user_guild_requests (request_id   INTEGER PRIMARY KEY AUTOINCREMENT,guild_id     INTEGER NOT NULL,user_id      TEXT    NOT NULL,kind         INTEGER NOT NULL,from_user_id TEXT    NOT NULL DEFAULT '',created_at   INTEGER NOT NULL DEFAULT 0,UNIQUE (guild_id, user_id, kind))"
+  },
+  {
+    "type": "table",
+    "name": "user_guilds",
+    "tbl_name": "user_guilds",
+    "sql": "CREATE TABLE user_guilds (guild_id       INTEGER PRIMARY KEY AUTOINCREMENT,owner_user_id  TEXT    NOT NULL,name           TEXT    NOT NULL,description    TEXT    NOT NULL DEFAULT '',guild_art_id   INTEGER NOT NULL DEFAULT 1,experience     INTEGER NOT NULL DEFAULT 0,prestige_point INTEGER NOT NULL DEFAULT 0,created_day    TEXT    NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "user_helper_lends",
+    "tbl_name": "user_helper_lends",
+    "sql": "CREATE TABLE user_helper_lends (user_id     TEXT    NOT NULL,borrower_id TEXT    NOT NULL,day         TEXT    NOT NULL,honor       INTEGER NOT NULL,created_at  INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, borrower_id, day))"
+  },
+  {
+    "type": "table",
+    "name": "user_info",
+    "tbl_name": "user_info",
+    "sql": "CREATE TABLE user_info(id TEXT PRIMARY KEY NOT NULL,gumi_user_id TEXT NOT NULL,device_id TEXT NOT NULL,username TEXT NOT NULL DEFAULT '',level INTEGER(10) NOT NULL DEFAULT 1,debug_mode INTEGER(1) NOT NULL DEFAULT 0,exp INTEGER(10) NOT NULL DEFAULT 0,max_unit_count INTEGER(9) NOT NULL DEFAULT 0,max_friend_count INTEGER(9) NOT NULL DEFAULT 0,zel INTEGER(9) NOT NULL DEFAULT 0,karma INTEGER(9) NOT NULL DEFAULT 0,brave_coin INTEGER(9) NOT NULL DEFAULT 0,max_warehouse_count INTEGER(9) NOT NULL DEFAULT 0,want_gift TEXT NOT NULL DEFAULT '',friend_points INTEGER(9) NOT NULL DEFAULT 0,gems INTEGER(4) NOT NULL DEFAULT 0,active_deck INTEGER(1) NOT NULL DEFAULT 0,tutorial_status INTEGER(3) NOT NULL DEFAULT 1,summon_tickets INTEGER(4) NOT NULL DEFAULT 0,rainbow_coins INTEGER(4) NOT NULL DEFAULT 0,colosseum_tickets INTEGER(4) NOT NULL DEFAULT 0,active_arena_deck INTEGER(1) NOT NULL DEFAULT 0,total_brave_points INTEGER(9) NOT NULL DEFAULT 0,avail_brave_points INTEGER(9) NOT NULL DEFAULT 0,energy INTEGER(10) NOT NULL DEFAULT 0,energy_full_ts INTEGER(10) NOT NULL DEFAULT 0, special_scenario_info TEXT NOT NULL DEFAULT '', fight_point INTEGER NOT NULL DEFAULT 3, max_fight_point INTEGER NOT NULL DEFAULT 3, scenario_info TEXT NOT NULL DEFAULT '', tutorial_end_flag INTEGER NOT NULL DEFAULT 0, achieve_point INTEGER NOT NULL DEFAULT 0, reinforce_user_id TEXT NOT NULL DEFAULT '', hunter_orbs INTEGER NOT NULL DEFAULT 3, hunter_orb_rest_ts INTEGER NOT NULL DEFAULT 0, mission_break_serial TEXT NOT NULL DEFAULT '', mission_break_info TEXT NOT NULL DEFAULT '', mission_break_state INTEGER NOT NULL DEFAULT 0, starter_selector_granted INTEGER NOT NULL DEFAULT 0, guild_tokens INTEGER NOT NULL DEFAULT 0, open_mission_id INTEGER, warehouse_seen_id INTEGER NOT NULL DEFAULT 0, open_mission_serial INTEGER, model_change_count INTEGER NOT NULL DEFAULT 0, friend_id TEXT, friends_seeded INTEGER NOT NULL DEFAULT 0, hunter_rank INTEGER NOT NULL DEFAULT 1, achieve_point_total INTEGER NOT NULL DEFAULT 0, sandbox_at INTEGER NOT NULL DEFAULT 0, sandbox_asked_at INTEGER NOT NULL DEFAULT 0, auto_sell INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_items",
+    "tbl_name": "user_items",
+    "sql": "CREATE TABLE user_items (instance_id  INTEGER PRIMARY KEY AUTOINCREMENT,user_id      TEXT    NOT NULL,item_id      INTEGER NOT NULL,item_num     INTEGER NOT NULL DEFAULT 1,favorite_flg INTEGER NOT NULL DEFAULT 0,disp_order   INTEGER NOT NULL DEFAULT 0,UNIQUE(user_id, item_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_journal_tasks",
+    "tbl_name": "user_journal_tasks",
+    "sql": "CREATE TABLE user_journal_tasks (user_id  TEXT    NOT NULL,task_key TEXT    NOT NULL,progress INTEGER NOT NULL DEFAULT 0,claimed  INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, task_key))"
+  },
+  {
+    "type": "table",
+    "name": "user_login_campaign",
+    "tbl_name": "user_login_campaign",
+    "sql": "CREATE TABLE user_login_campaign (user_id      TEXT    NOT NULL PRIMARY KEY,current_day  INTEGER NOT NULL DEFAULT 0,last_day     TEXT    NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "user_mission_continue_receipts",
+    "tbl_name": "user_mission_continue_receipts",
+    "sql": "CREATE TABLE user_mission_continue_receipts (user_id      TEXT    NOT NULL,run_serial   TEXT    NOT NULL,fingerprint  TEXT    NOT NULL,seq          INTEGER NOT NULL,accepted     INTEGER NOT NULL,gems_charged INTEGER NOT NULL DEFAULT 0,first_seen   INTEGER NOT NULL,last_seen    INTEGER NOT NULL,deliveries   INTEGER NOT NULL DEFAULT 1,PRIMARY KEY (user_id, run_serial, fingerprint))"
+  },
+  {
+    "type": "table",
+    "name": "user_mission_continues",
+    "tbl_name": "user_mission_continues",
+    "sql": "CREATE TABLE user_mission_continues (user_id    TEXT    NOT NULL,mission_id TEXT    NOT NULL,PRIMARY KEY (user_id, mission_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_mission_runs",
+    "tbl_name": "user_mission_runs",
+    "sql": "CREATE TABLE user_mission_runs (serial INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL, mission_id INTEGER NOT NULL,started_at INTEGER NOT NULL DEFAULT 0, hunter_orb_paid_at INTEGER NOT NULL DEFAULT 0, hunter_orb_tag TEXT NOT NULL DEFAULT '')"
+  },
+  {
+    "type": "table",
+    "name": "user_mystery_boxes",
+    "tbl_name": "user_mystery_boxes",
+    "sql": "CREATE TABLE user_mystery_boxes (user_id   TEXT    NOT NULL,box_id    TEXT    NOT NULL,chest_key TEXT    NOT NULL,reward_ts INTEGER NOT NULL DEFAULT 0,expiry_ts INTEGER NOT NULL DEFAULT 0,claimed   INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, box_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_presents",
+    "tbl_name": "user_presents",
+    "sql": "CREATE TABLE user_presents (present_id   INTEGER PRIMARY KEY AUTOINCREMENT,user_id      TEXT    NOT NULL,present_type INTEGER NOT NULL,target_id    TEXT    NOT NULL DEFAULT '',target_cnt   INTEGER NOT NULL DEFAULT 1,target_param TEXT    NOT NULL DEFAULT '',receipt_type INTEGER NOT NULL DEFAULT 0,description  TEXT    NOT NULL DEFAULT '',present_date INTEGER NOT NULL DEFAULT 0,receipt_date INTEGER NOT NULL DEFAULT 0,is_receipt   INTEGER NOT NULL DEFAULT 0, unit_extra_skill INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_race_pick",
+    "tbl_name": "user_race_pick",
+    "sql": "CREATE TABLE user_race_pick (user_id      TEXT    NOT NULL PRIMARY KEY,place        INTEGER NOT NULL,granted_at   INTEGER NOT NULL,unit_id      INTEGER,unit_type    INTEGER,ticket_id    TEXT,user_unit_id INTEGER,reply_json   TEXT,picked_at    INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_recipe_crafts",
+    "tbl_name": "user_recipe_crafts",
+    "sql": "CREATE TABLE user_recipe_crafts (user_id     TEXT    NOT NULL,recipe_id   INTEGER NOT NULL,craft_count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, recipe_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_relations",
+    "tbl_name": "user_relations",
+    "sql": "CREATE TABLE user_relations(user_id TEXT NOT NULL, other_id TEXT NOT NULL,state INTEGER NOT NULL, favorite INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,PRIMARY KEY (user_id, other_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_scenarios",
+    "tbl_name": "user_scenarios",
+    "sql": "CREATE TABLE user_scenarios (user_id     TEXT    NOT NULL,scenario_id INTEGER NOT NULL,viewed_at   INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, scenario_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_selector_tickets",
+    "tbl_name": "user_selector_tickets",
+    "sql": "CREATE TABLE user_selector_tickets (user_id   TEXT    NOT NULL,ticket_id TEXT    NOT NULL,count     INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, ticket_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_sounds",
+    "tbl_name": "user_sounds",
+    "sql": "CREATE TABLE user_sounds (user_id  TEXT    NOT NULL,sound_id INTEGER NOT NULL,PRIMARY KEY (user_id, sound_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_summon_tickets_v2",
+    "tbl_name": "user_summon_tickets_v2",
+    "sql": "CREATE TABLE user_summon_tickets_v2 (user_id   TEXT    NOT NULL,ticket_id INTEGER NOT NULL,count     INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, ticket_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_summoner",
+    "tbl_name": "user_summoner",
+    "sql": "CREATE TABLE user_summoner (user_id TEXT    NOT NULL,sp      INTEGER NOT NULL DEFAULT 0, sex INTEGER NOT NULL DEFAULT 1, element INTEGER NOT NULL DEFAULT 1, hair_id TEXT NOT NULL DEFAULT '', level INTEGER NOT NULL DEFAULT 1, exp INTEGER NOT NULL DEFAULT 0, level1 INTEGER NOT NULL DEFAULT 1, exp1 INTEGER NOT NULL DEFAULT 0, level2 INTEGER NOT NULL DEFAULT 1, exp2 INTEGER NOT NULL DEFAULT 0, level3 INTEGER NOT NULL DEFAULT 1, exp3 INTEGER NOT NULL DEFAULT 0, level4 INTEGER NOT NULL DEFAULT 1, exp4 INTEGER NOT NULL DEFAULT 0, level5 INTEGER NOT NULL DEFAULT 1, exp5 INTEGER NOT NULL DEFAULT 0, level6 INTEGER NOT NULL DEFAULT 1, exp6 INTEGER NOT NULL DEFAULT 0, friend_point INTEGER NOT NULL DEFAULT 0, summon_limit INTEGER NOT NULL DEFAULT 1, ability_info TEXT NOT NULL DEFAULT '', arm_id TEXT NOT NULL DEFAULT '10', eqp_item_id TEXT NOT NULL DEFAULT '', extra_passive_skill_id TEXT NOT NULL DEFAULT '', extra_passive_skill_id2 TEXT NOT NULL DEFAULT '', ls_spheres_created INTEGER NOT NULL DEFAULT 0, st_points_total INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_summoner_arm_levels",
+    "tbl_name": "user_summoner_arm_levels",
+    "sql": "CREATE TABLE user_summoner_arm_levels (user_id TEXT    NOT NULL,arm_id  TEXT    NOT NULL,lv      INTEGER NOT NULL DEFAULT 1,exp     INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, arm_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_summoner_arms",
+    "tbl_name": "user_summoner_arms",
+    "sql": "CREATE TABLE user_summoner_arms (user_id         TEXT    NOT NULL,summoner_arm_id TEXT    NOT NULL,exp             INTEGER NOT NULL DEFAULT 0,level           INTEGER NOT NULL DEFAULT 1,PRIMARY KEY (user_id, summoner_arm_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_team_archive",
+    "tbl_name": "user_team_archive",
+    "sql": "CREATE TABLE user_team_archive (user_id                TEXT    NOT NULL,b_crystal              INTEGER NOT NULL DEFAULT 0,h_crystal              INTEGER NOT NULL DEFAULT 0,battle_spark_cnt       INTEGER NOT NULL DEFAULT 0,battle_skill_cnt       INTEGER NOT NULL DEFAULT 0,quest_mimic_cnt        INTEGER NOT NULL DEFAULT 0,battle_turn_max_damage INTEGER NOT NULL DEFAULT 0,battle_turn_max_spark  INTEGER NOT NULL DEFAULT 0,turn_max_unit_damage   INTEGER NOT NULL DEFAULT 0, zel_get INTEGER NOT NULL DEFAULT 0, karma_get INTEGER NOT NULL DEFAULT 0, zel_use INTEGER NOT NULL DEFAULT 0, karma_use INTEGER NOT NULL DEFAULT 0, zel_unit_sale INTEGER NOT NULL DEFAULT 0, unit_mix_cnt INTEGER NOT NULL DEFAULT 0, unit_mix_elem_cnt INTEGER NOT NULL DEFAULT 0, unit_evo_cnt INTEGER NOT NULL DEFAULT 0, town_harvest_cnt INTEGER NOT NULL DEFAULT 0, quest_challenge_cnt INTEGER NOT NULL DEFAULT 0, quest_clear_cnt INTEGER NOT NULL DEFAULT 0, zel_item_sale     INTEGER NOT NULL DEFAULT 0, unit_sum_cnt      INTEGER NOT NULL DEFAULT 0, item_mix_cnt      INTEGER NOT NULL DEFAULT 0, item_mix_elem_cnt INTEGER NOT NULL DEFAULT 0, sphere_mix_cnt    INTEGER NOT NULL DEFAULT 0, b_crystal_max     INTEGER NOT NULL DEFAULT 0, h_crystal_max     INTEGER NOT NULL DEFAULT 0, quest_win_cnt     INTEGER NOT NULL DEFAULT 0, login_cnt INTEGER NOT NULL DEFAULT 0, serial_login_day INTEGER NOT NULL DEFAULT 0, last_login_day INTEGER NOT NULL DEFAULT 0, friend_p_get INTEGER NOT NULL DEFAULT 0, friend_p_use INTEGER NOT NULL DEFAULT 0, spark_cnt_max INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_town_facilities",
+    "tbl_name": "user_town_facilities",
+    "sql": "CREATE TABLE user_town_facilities (user_id     TEXT    NOT NULL,facility_id INTEGER NOT NULL,lv          INTEGER NOT NULL DEFAULT 1,karma       INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, facility_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_town_locations",
+    "tbl_name": "user_town_locations",
+    "sql": "CREATE TABLE user_town_locations (user_id     TEXT    NOT NULL,location_id INTEGER NOT NULL,lv          INTEGER NOT NULL DEFAULT 1,karma       INTEGER NOT NULL DEFAULT 0, period_start INTEGER NOT NULL DEFAULT 0, tap_cnt INTEGER NOT NULL DEFAULT 0, drop_info TEXT NOT NULL DEFAULT '', period_lv INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, location_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_trial_decks",
+    "tbl_name": "user_trial_decks",
+    "sql": "CREATE TABLE user_trial_decks (user_id      TEXT    NOT NULL,deck_num     INTEGER NOT NULL,disp_order   INTEGER NOT NULL,member_type  INTEGER NOT NULL,user_unit_id INTEGER NOT NULL,PRIMARY KEY (user_id, deck_num, disp_order))"
+  },
+  {
+    "type": "table",
+    "name": "user_unit_alt_art",
+    "tbl_name": "user_unit_alt_art",
+    "sql": "CREATE TABLE user_unit_alt_art (user_id TEXT    NOT NULL,unit_id INTEGER NOT NULL,PRIMARY KEY (user_id, unit_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_unit_dbb",
+    "tbl_name": "user_unit_dbb",
+    "sql": "CREATE TABLE user_unit_dbb (user_id             TEXT    NOT NULL,user_unit_id        INTEGER NOT NULL,bonded_user_unit_id INTEGER NOT NULL,dbb_id              TEXT    NOT NULL,bond_level          INTEGER NOT NULL DEFAULT 1,PRIMARY KEY (user_id, user_unit_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_unit_dictionary",
+    "tbl_name": "user_unit_dictionary",
+    "sql": "CREATE TABLE user_unit_dictionary (user_id TEXT NOT NULL,unit_id INTEGER NOT NULL,img_type_flag INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (user_id, unit_id))"
+  },
+  {
+    "type": "table",
+    "name": "user_unit_pick",
+    "tbl_name": "user_unit_pick",
+    "sql": "CREATE TABLE user_unit_pick (user_id      TEXT    NOT NULL PRIMARY KEY,unit_id      INTEGER NOT NULL,unit_type    INTEGER NOT NULL,ticket_id    TEXT    NOT NULL,user_unit_id INTEGER,reply_json   TEXT,picked_at    INTEGER NOT NULL)"
+  },
+  {
+    "type": "table",
+    "name": "user_units",
+    "tbl_name": "user_units",
+    "sql": "CREATE TABLE user_units (user_unit_id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,unit_id INTEGER NOT NULL,unit_type_id INTEGER NOT NULL,unit_lvl INTEGER NOT NULL DEFAULT 0,base_hp INTEGER NOT NULL,base_atk INTEGER NOT NULL,base_def INTEGER NOT NULL,base_rec INTEGER NOT NULL,ext_hp INTEGER NOT NULL DEFAULT 0,ext_atk INTEGER NOT NULL DEFAULT 0,ext_def INTEGER NOT NULL DEFAULT 0,ext_rec INTEGER NOT NULL DEFAULT 0,bb_id TEXT NOT NULL DEFAULT '',bb_lvl INTEGER NOT NULL DEFAULT 0,sbb_id TEXT NOT NULL DEFAULT '',sbb_lvl INTEGER NOT NULL DEFAULT 0,new INTEGER NOT NULL DEFAULT 0, add_hp INTEGER NOT NULL DEFAULT 0, add_atk INTEGER NOT NULL DEFAULT 0, add_def INTEGER NOT NULL DEFAULT 0, add_rec INTEGER NOT NULL DEFAULT 0, limit_over_hp INTEGER NOT NULL DEFAULT 0, limit_over_atk INTEGER NOT NULL DEFAULT 0, limit_over_def INTEGER NOT NULL DEFAULT 0, limit_over_rec INTEGER NOT NULL DEFAULT 0, exp INTEGER NOT NULL DEFAULT 1, total_exp INTEGER NOT NULL DEFAULT 1, skill_id INTEGER NOT NULL DEFAULT 0, skill_lv INTEGER NOT NULL DEFAULT 0, extra_skill_id INTEGER NOT NULL DEFAULT 0, extra_skill_lv INTEGER NOT NULL DEFAULT 0, leader_skill_id INTEGER NOT NULL DEFAULT 0, element TEXT NOT NULL DEFAULT 'fire', fe_bp INTEGER NOT NULL DEFAULT 100, fe_max_usable_bp INTEGER NOT NULL DEFAULT 200, eqip_item_id INTEGER NOT NULL DEFAULT 0, eqip_item_frame_id INTEGER NOT NULL DEFAULT 0, eqip_item_id2 INTEGER NOT NULL DEFAULT 0, eqip_item_frame_id2 INTEGER NOT NULL DEFAULT 0, favorite_flg INTEGER NOT NULL DEFAULT 0, sphere_ext INTEGER NOT NULL DEFAULT 0, dbb_unlocked INTEGER NOT NULL DEFAULT 0, fe_sp INTEGER NOT NULL DEFAULT 10, fe_used_sp INTEGER NOT NULL DEFAULT 0, fe_max_sp INTEGER NOT NULL DEFAULT 100, fe_skill_info TEXT NOT NULL DEFAULT '', extra_passive_skill_id2 INTEGER NOT NULL DEFAULT 0, add_extra_passive_skill_id INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', omni_level INTEGER NOT NULL DEFAULT 0, unit_img_type INTEGER NOT NULL DEFAULT 0)"
+  },
+  {
+    "type": "table",
+    "name": "user_warehouse_rows",
+    "tbl_name": "user_warehouse_rows",
+    "sql": "CREATE TABLE user_warehouse_rows (instance_id INTEGER PRIMARY KEY AUTOINCREMENT CHECK(instance_id BETWEEN 1 AND 2147483647),user_id TEXT NOT NULL, item_id INTEGER NOT NULL,item_num INTEGER NOT NULL DEFAULT 0 CHECK(item_num \u003e= 0),favorite_flg INTEGER NOT NULL DEFAULT 0, disp_order INTEGER NOT NULL DEFAULT 0,equip_unit_id INTEGER NOT NULL DEFAULT 0, equip_slot INTEGER NOT NULL DEFAULT 0)"
+  }
+]

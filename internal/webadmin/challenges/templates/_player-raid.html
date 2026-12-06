@@ -1,0 +1,120 @@
+{{/* Raid tab of a player's profile. dict "v" (playerView) "csrf". */}}
+{{define "df-player-raid"}}{{$v := .v}}{{$p := $v.Raid}}{{$csrf := .csrf}}
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-state-raid">
+    <div class="panel-header"><h2 id="title-state-raid">{{icon "swords"}} {{tr "Raid state"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Raid class"}}</dt><dd class="num"><strong>{{$p.Class}}</strong> <span class="subtle">/ {{len $v.ClassRange}}</span></dd>
+      <dt>{{tr "Orbs (dawn)"}}</dt><dd class="num"><strong>{{$p.Aube}}</strong> <span class="subtle">/ {{$p.AubeMax}}</span>{{if $p.RestTimer}} <span class="subtle">{{tr "· the next one in %s" $p.RestText}}</span>{{end}}</dd>
+      <dt>{{tr "Missions allowed"}}</dt><dd class="num">{{$p.Permitted}} <span class="subtle">(<a href="{{url "/challenges/raids"}}#title-classes">{{tr "by class"}}</a>)</span></dd>
+      <dt>{{tr "Raid terms"}}</dt><dd>{{if $p.Agreement}}{{tr "accepted"}}{{else}}<span class="subtle">{{tr "not accepted yet"}}</span>{{end}}</dd>
+      <dt>{{tr "Login room"}}</dt><dd>{{if $p.LoginRoom}}<a href="{{url (print "/challenges/raids/rooms/" $p.LoginRoom)}}">{{tr "room no. %s" $p.LoginRoom}}</a>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</dd>
+    </dl>
+    {{- if not $p.Known}}
+    <p class="hint mb-0">{{tr "This player has not opened the raids yet: they have no raid_user row, the values are those it will have. A fix creates it, like the game at its first contact."}}</p>
+    {{- end}}
+  </section>
+
+  <section class="panel stack-sm" aria-labelledby="title-rooms-player">
+    <div class="panel-header"><h2 id="title-rooms-player">{{icon "users"}} {{tr "Their rooms"}}</h2></div>
+    {{- with $p.OpenRun}}
+    <div class="alert alert-info" role="status">{{icon "lock"}}<p><strong>{{tr "Engaged in an open run"}}</strong>{{tr ": room no. %d, mission" .RoomID}} {{with .MissionName}}{{.}} {{end}}<span class="mono">{{.MissionID}}</span>{{tr ", ends"}} {{dt lang .Deadline}}{{tr ". No write to the raid tables before its end."}}</p></div>
+    {{- end}}
+    {{- if $p.Rooms}}
+    <ul class="stack-sm">
+      {{- range $p.Rooms}}
+      <li><a href="{{url (print "/challenges/raids/rooms/" .ID)}}">{{tr "Room no. %d" .ID}}</a> {{template "df-room-state" .}}{{if .MissionID}} <span class="subtle">· {{with .MissionName}}{{.}} {{end}}<span class="mono">{{.MissionID}}</span></span>{{end}}</li>
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "They are a member of no open room."}}</p>
+    {{- end}}
+  </section>
+</div>
+
+{{- if not $v.CanWrite}}
+{{template "df-readonly"}}
+{{- else if $p.OpenRun}}
+<section class="panel stack-sm" aria-labelledby="title-fix">
+  <div class="panel-header"><h2 id="title-fix">{{icon "pencil"}} {{tr "Fix the class or the dawn"}}</h2></div>
+  {{- range $v.Errors}}
+  <div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Msg}} <span class="subtle">{{tr "Nothing was changed."}}</span></p></div>
+  {{- end}}
+  <p class="mb-0">{{tr "The fix waits for the end of the open run: neither the class nor the dawn is written while it runs."}}</p>
+</section>
+{{- else}}
+{{template "df-online" $v.Activity}}
+<form class="panel form stack-sm" method="post" action="{{url (print "/challenges/players/" $v.ID)}}/raid" data-focus-first-error aria-labelledby="title-fix">
+  <div class="panel-header"><h2 id="title-fix">{{icon "pencil"}} {{tr "Fix the class or the dawn"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  {{template "df-errors" $v.Errors}}
+  <div class="grid-2">
+    <div class="field">
+      <label for="class">{{tr "Raid class"}} <span class="subtle">· {{$p.Class}}</span></label>
+      <select class="select" id="class" name="class" aria-describedby="class-help{{if $v.Errors.For "class"}} class-err{{end}}"{{if $v.Errors.For "class"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <option value=""{{if eq $v.RaidForm.Class ""}} selected{{end}}>{{tr "unchanged##class"}}</option>
+        {{- range $v.ClassRange}}
+        <option value="{{.}}"{{if eq (print .) $v.RaidForm.Class}} selected{{end}}>{{tr "class %d" .}}</option>
+        {{- end}}
+      </select>
+      <p class="hint" id="class-help">{{tr "The class opens the missions of its class and of the previous ones. No class-up reward is paid by a fix."}}</p>
+      {{template "c-field-error" (dict "id" "class-err" "text" ($v.Errors.For "class"))}}
+    </div>
+    <div class="field">
+      <label for="dawn">{{tr "Orbs (dawn)"}} <span class="subtle">· {{$p.Aube}}</span></label>
+      <select class="select" id="dawn" name="dawn" aria-describedby="dawn-help{{if $v.Errors.For "dawn"}} dawn-err{{end}}"{{if $v.Errors.For "dawn"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <option value=""{{if eq $v.RaidForm.Aube ""}} selected{{end}}>{{tr "unchanged##orbs"}}</option>
+        {{- range $v.AubeRange}}
+        <option value="{{.}}"{{if eq (print .) $v.RaidForm.Aube}} selected{{end}}>{{tr "%d orb(s)" .}}</option>
+        {{- end}}
+      </select>
+      <p class="hint" id="dawn-help">{{tr "One orb per mission start, one orb regained per hour. Under the cap, the recharge starts again from now."}}</p>
+      {{template "c-field-error" (dict "id" "dawn-err" "text" ($v.Errors.For "dawn"))}}
+    </div>
+    <div class="field">
+      <label for="reason-raid">{{tr "Reason##form"}} <span class="subtle">{{tr "(optional)"}}</span></label>
+      <input class="input" id="reason-raid" name="reason" maxlength="200" value="{{$v.RaidForm.Reason}}" autocomplete="off" aria-describedby="reason-raid-help">
+      <p class="hint" id="reason-raid-help">{{tr "Written to the audit log with the fix."}}</p>
+    </div>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save the fix"}}</button>
+  </div>
+</form>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-clears">
+  <h2 id="title-clears">{{icon "flag"}} {{tr "Raid missions cleared (%d)" (len $p.Clears)}}</h2>
+  {{- if $p.Clears}}
+  <details{{if le (len $p.Clears) 8}} open{{end}}>
+    <summary>{{tr "See the %d mission(s) cleared" (len $p.Clears)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="title-clears" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Mission"}}</th><th scope="col">{{tr "Cleared on"}}</th></tr></thead>
+        <tbody>
+          {{- range $p.Clears}}
+          <tr><th scope="row" data-label="{{tr "Mission"}}">{{with .Name}}{{.}} {{end}}<span class="mono subtle">{{.MissionID}}</span></th><td data-label="{{tr "Cleared on"}}" class="nowrap">{{dt lang .At}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No raid mission cleared."}}</p>
+  {{- end}}
+</section>
+
+{{- if $p.Stats}}
+<section class="section stack-sm" aria-labelledby="title-archives">
+  <h2 id="title-archives">{{icon "history"}} {{tr "Raid records"}}</h2>
+  <details{{if le (len $p.Stats) 8}} open{{end}}>
+    <summary>{{tr "See the %d counter(s)" (len $p.Stats)}}</summary>
+    <dl class="kv">
+      {{- range $p.Stats}}
+      <dt class="mono">{{.Name}}</dt><dd class="num">{{num lang .Value}}</dd>
+      {{- end}}
+    </dl>
+  </details>
+</section>
+{{- end}}
+{{end}}

@@ -1,0 +1,6 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Overlay") "level" 1)}}</div>
+{{template "ov-tabs" .Tabs}}
+{{template "c-empty" (dict "icon" "layers" "title" (trs "Overlay disabled") "text" .Text)}}
+{{end}}{{end}}

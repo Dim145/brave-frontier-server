@@ -1,0 +1,59 @@
+{
+  "name": "new account: tutorial cleared, Presents box",
+  "description": "Hand-written scenario, without game data: new account, name and element, end of the tutorial (chapter 12), home screen, then Presents box (one present, then all). The requests are designated by their class; Initialize is sent without the list of MST versions (KeC10fuL).",
+  "steps": [
+    {"kind": "login", "note": "new account: device ids specific to the run"},
+    {
+      "request": "Initialize",
+      "body": {"IKqx1Cn9": [{"iN7buP0j": "bfdiff_android17", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "Ma5GnU0H": "00000000-0000-0000-0000-000000000000", "DFY3k6qp": "2", "hceYTcAK": "FR", "h7LYasNK": "en", "6K7LToCD": "00000000-0000-0000-0000-000000000000"}]},
+      "note": "chapter 0: IKqx1Cn9 without a name or game id"
+    },
+    {
+      "request": "NgwordCheck",
+      "body": {"6FrKacq7": [{"Kn51uR4Y": "C7vnXA5T"}], "IKqx1Cn9": [{"B5JQyV8j": "Testeur", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}"}]}
+    },
+    {
+      "request": "CreateUser",
+      "body": {"IKqx1Cn9": [{"B5JQyV8j": "Testeur", "iN7buP0j": "bfdiff_android17", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "Ma5GnU0H": "00000000-0000-0000-0000-000000000000", "DFY3k6qp": "2", "6K7LToCD": "00000000-0000-0000-0000-000000000000", "37d2Hi5p": "0"}], "9u45RGcV": [{"Kn51uR4Y": "2"}]},
+      "note": "starting element 2 (water)"
+    },
+    {
+      "request": "GetUserInfo",
+      "body": {"IKqx1Cn9": [{"iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "C7vnXA5T"}], "563Dtye3": [{"ad37Bdr1": "1"}]},
+      "capture": {"user_id": "IKqx1Cn9[0].h7eY3sAK"},
+      "note": "account created: game id captured for what follows"
+    },
+    {
+      "request": "TutorialUpdate",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2", "9sQM2XcN": "12", "sv6BEI8X": "1"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "tutorial finished: drops the end-of-tutorial bonus"
+    },
+    {
+      "request": "GetUserInfo",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "563Dtye3": [{"ad37Bdr1": "1"}]}
+    },
+    {
+      "request": "HomeInfo",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]}
+    },
+    {
+      "request": "PresentList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "capture": {"present_1": "sEA41vFK[0].S1B82FHK"}
+    },
+    {
+      "request": "PresentReceipt",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "o6uWU0Z7": [{"i1WQkh4G": "1", "S1B82FHK": "{{present_1}}"}]},
+      "note": "receiving a single present, the first of the list"
+    },
+    {
+      "request": "PresentReceipt",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "o6uWU0Z7": [{"i1WQkh4G": "2"}]},
+      "note": "receiving all the presents"
+    },
+    {
+      "request": "PresentList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]}
+    }
+  ]
+}

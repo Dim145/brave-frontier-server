@@ -1,0 +1,97 @@
+{{/* Frontier Gate tab of a player's profile. dict "v" (playerView) "csrf". */}}
+{{define "df-player-gate"}}{{$v := .v}}{{$p := $v.Gate}}{{$csrf := .csrf}}
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-run-gate">
+    <div class="panel-header"><h2 id="title-run-gate">{{icon "timer"}} {{tr "Current run"}}</h2></div>
+    {{- with $p.Run}}
+    <dl class="kv">
+      <dt>{{tr "Gate##frontier"}}</dt><dd><a href="{{url "/challenges/frontier-gate"}}?gate={{.GateID}}#porte-{{.GateID}}">{{if .Name}}{{.Name}}{{else}}{{tr "Gate %d" .GateID}}{{end}}</a> <span class="mono subtle">{{.GateID}}</span></dd>
+      <dt>{{tr "Run"}}</dt><dd>{{tr "no."}} <span class="mono">{{.Num}}</span>{{if .MissionStatus}} <span class="subtle">{{tr "· suspended in state %d" .MissionStatus}}</span>{{end}}</dd>
+      <dt>{{tr "Floors cleared"}}</dt><dd class="num">{{.Progress}}</dd>
+      <dt>{{tr "Run score"}}</dt><dd class="num">{{num lang .Score}}</dd>
+      <dt>{{tr "Rewards paid"}}</dt><dd>{{if .Paid}}{{tr "%d: ##count" (len .Paid)}}{{range $i, $r := .Paid}}{{if $i}}, {{end}}<span class="mono">{{$r}}</span>{{end}}{{else}}<span class="subtle">{{tr "none during this run"}}</span>{{end}}</dd>
+    </dl>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "No run is open."}}</p>
+    {{- end}}
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-orbs-gate">
+    <div class="panel-header"><h2 id="title-orbs-gate">{{icon "circle-dot"}} {{tr "Hunter orbs"}}</h2></div>
+    {{- if $p.OrbsKnown}}
+    <dl class="kv">
+      <dt>{{tr "Orbs"}}</dt><dd class="num"><strong>{{$p.Orbs}}</strong> <span class="subtle">/ {{$p.OrbMax}}</span>{{if $p.OrbRest}} <span class="subtle">{{tr "· the next one in %s" $p.OrbRestText}}</span>{{end}}</dd>
+    </dl>
+    {{- end}}
+    <p class="hint mb-0">{{tr "Opening a run costs one orb; resuming the open run costs none. The orbs are also used by the Frontier Hunter."}}</p>
+  </section>
+</div>
+
+<section class="section stack-sm" aria-labelledby="title-gates-player">
+  <h2 id="title-gates-player">{{icon "flag"}} {{tr "Gates (%d)" (len $p.Gates)}}</h2>
+  {{- if $p.Gates}}
+  <div class="table-wrap" role="region" aria-labelledby="title-gates-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Gate##frontier"}}</th><th scope="col" class="num">{{tr "Best score"}}</th><th scope="col">{{tr "Grade"}}</th><th scope="col">{{tr "Rewards paid"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Gates}}
+        <tr>
+          <th scope="row" data-label="{{tr "Gate##frontier"}}"><a href="{{url "/challenges/frontier-gate"}}?gate={{.GateID}}#porte-{{.GateID}}">{{if .Name}}{{.Name}}{{else}}{{tr "Gate %d" .GateID}}{{end}}</a> <span class="mono subtle">{{.GateID}}</span></th>
+          <td data-label="{{tr "Best score"}}" class="num">{{num lang .Score}}</td>
+          <td data-label="{{tr "Grade"}}">{{with .GradeLetter}}{{.}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Rewards paid"}}">{{tr "%d of %d" (len .RewardsGot) .RewardsTotal}}{{if .RewardsGot}} <span class="subtle">({{range $i, $r := .RewardsGot}}{{if $i}}, {{end}}<span class="mono">{{$r}}</span>{{end}})</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint mb-0">{{tr "The best score is written at the end of a run; a reward is paid as soon as the run reaches it."}}</p>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "This player has no progress on any gate yet."}}</p>
+  {{- end}}
+</section>
+
+{{- if not $v.CanWrite}}
+{{template "df-readonly"}}
+{{- else if or $p.Gates $p.Run}}
+{{template "df-online" $v.Activity}}
+<form class="panel form stack-sm" method="post" action="{{url (print "/challenges/players/" $v.ID)}}/frontier-gate" data-focus-first-error data-confirm="{{tr "Reset the Frontier Gate of %s? What is erased cannot be recovered." $v.Name}}" data-confirm-title="{{tr "Reset##gate"}}" data-confirm-ok="{{tr "Reset##gate"}}" aria-labelledby="title-reset">
+  <div class="panel-header"><h2 id="title-reset">{{icon "rotate-ccw"}} {{tr "Reset##gate"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  {{template "df-errors" $v.Errors}}
+  <p class="mb-0">{{tr "Nothing is taken back from the player: what was paid stays paid. A reset gate loses its best score and the list of its paid rewards, which the player can therefore earn again."}}</p>
+  <fieldset class="stack-sm">
+    <legend>{{tr "What is reset"}}</legend>
+    {{- if $p.Run}}
+    <label class="choice-card"><input type="radio" id="scope-run" name="scope" value="run"{{if or (eq $v.GateForm.Scope "run") (eq $v.GateForm.Scope "")}} checked{{end}}><span><strong>{{tr "The open run only"}}</strong><span>{{tr "It is closed without paying anything more; its score is not kept. The gates keep their progress."}}</span></span></label>
+    {{- end}}
+    {{- if $p.Gates}}
+    <label class="choice-card"><input type="radio" id="scope-gate" name="scope" value="gate"{{if or (eq $v.GateForm.Scope "gate") (and (not $p.Run) (eq $v.GateForm.Scope ""))}} checked{{end}}><span><strong>{{tr "One gate"}}</strong><span>{{tr "Its best score, its paid rewards, and its run if one is open there."}}</span></span></label>
+    <div class="field">
+      <label for="gate">{{tr "Gate##frontier"}}</label>
+      <select class="select" id="gate" name="gate"{{if $v.Errors.For "gate"}} aria-invalid="true" data-server-invalid="1" aria-describedby="gate-err"{{end}}>
+        {{- range $p.Gates}}
+        <option value="{{.GateID}}"{{if eq (print .GateID) $v.GateForm.Gate}} selected{{end}}>{{if .Name}}{{.Name}}{{else}}{{tr "Gate %d" .GateID}}{{end}} ({{.GateID}})</option>
+        {{- end}}
+      </select>
+      {{template "c-field-error" (dict "id" "gate-err" "text" ($v.Errors.For "gate"))}}
+    </div>
+    {{- end}}
+    <label class="choice-card"><input type="radio" id="scope-all" name="scope" value="all"{{if eq $v.GateForm.Scope "all"}} checked{{end}}><span><strong>{{tr "Everything"}}</strong><span>{{tr "All their gates and their open run."}}</span></span></label>
+    {{template "c-field-error" (dict "id" "scope-err" "text" ($v.Errors.For "scope-run"))}}
+  </fieldset>
+  <div class="field">
+    <label for="reason-gate">{{tr "Reason##form"}} <span class="subtle">{{tr "(optional)"}}</span></label>
+    <input class="input" id="reason-gate" name="reason" maxlength="200" value="{{$v.GateForm.Reason}}" autocomplete="off" aria-describedby="reason-gate-help">
+    <p class="hint" id="reason-gate-help">{{tr "Written to the audit log with the reset. Your password may be asked again."}}</p>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-red">{{icon "rotate-ccw"}}{{tr "Reset##gate"}}</button>
+  </div>
+</form>
+{{- else}}
+{{- range $v.Errors}}
+<div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Msg}} <span class="subtle">{{tr "Nothing was changed."}}</span></p></div>
+{{- end}}
+<p class="subtle">{{tr "Nothing to reset: this player has neither progress nor a run at the Frontier Gate."}}</p>
+{{- end}}
+{{end}}

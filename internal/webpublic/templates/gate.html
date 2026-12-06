@@ -1,0 +1,60 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  {{template "p-crumbs" (dict "Label" (t .Lang "a11y.breadcrumb") "Items" .Crumbs)}}
+
+  <section class="gate-hero" aria-labelledby="gate-title">
+    {{template "p-gate-stage" .Stage}}
+    <div class="gate-hero-body">
+      <p class="eyebrow">{{.Eyebrow}}</p>
+      <h1 id="gate-title" class="gate-name">{{.Title}}</h1>
+      {{- range .Notes}}
+      <p class="gate-note">{{.}}</p>
+      {{- end}}
+      <ul class="fact-row" role="list">
+        <li>{{icon .Icon}}<span>{{.Price}}</span></li>
+        <li>{{icon "users"}}<span>{{.Units}}</span></li>
+      </ul>
+      <p class="gate-status"><span class="pill pill-{{.State.Pill}}">{{icon .State.Icon}}{{.State.Text}}</span>{{with .State.Note}}<span class="gate-ends">{{.}}</span>{{end}}</p>
+      {{- with .Calendar}}
+      <p class="gate-calendar"><a class="more-link" href="{{.}}">{{icon "calendar-days"}}<span>{{t $.Lang "gate.calendar"}}</span>{{icon "chevron-right"}}</a></p>
+      {{- end}}
+      {{- if .Split.Segs}}
+      <div class="gate-rarity">
+        <h2 class="gate-rarity-title">{{t .Lang "gate.rates"}}</h2>
+        {{template "p-rate-split" .Split}}
+      </div>
+      {{- end}}
+    </div>
+  </section>
+  {{- if .Groups}}
+
+  <div class="pool-head">
+    <div>
+      <h2 class="section-title pool-title" id="pool-title">{{t .Lang "gate.pool.title"}}</h2>
+      <p class="section-lead">{{t .Lang "gate.pool.lead"}}</p>
+      {{- with .Filter}}
+      <p class="section-more"><a class="more-link" href="{{.}}">{{icon "funnel"}}<span>{{t $.Lang "gate.pool.filter"}}</span>{{icon "chevron-right"}}</a></p>
+      {{- end}}
+    </div>
+    <nav class="jump-nav" aria-label="{{t .Lang "a11y.rarities"}}">
+      <ul>{{range .Jump}}<li><a href="{{.Href}}">{{.Label}}<span class="jump-count">{{.Count}}</span></a></li>{{end}}</ul>
+    </nav>
+  </div>
+  {{- range .Groups}}
+  <section class="rarity-group" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+    <header class="rarity-head light-{{.Light}}">
+      <h3 id="{{.ID}}-title" class="rarity-title">{{.Title}}</h3>
+      <p class="rarity-count">{{.Count}}</p>
+      <p class="rarity-total"><span class="visually-hidden">{{t $.Lang "gate.total"}} </span><strong>{{.Total}}</strong></p>
+    </header>
+    <ul class="unit-rows" role="list">
+      {{- range .Rows}}
+      {{template "p-unit-row" .}}
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+  {{- end}}
+</div>
+{{end}}{{end}}

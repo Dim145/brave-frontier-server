@@ -1,0 +1,140 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Opening rules") "level" 1)}}
+  <div class="page-head-actions">{{if .CanWrite}}
+    <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/window"}}">{{icon "plus"}}{{tr "Window"}}</a>
+    <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/condition"}}">{{icon "plus"}}{{tr "Condition"}}</a>
+    <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/squad"}}">{{icon "plus"}}{{tr "Squad rule"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{tr "server/rules.json, reloaded by the game every 2 seconds: windows (dates and weekly time slots, in UTC), conditions (missions to finish) and squad rules, on missions, dungeons, areas or gates. A rule only restricts: it does not make a dungeon appear that the game does not offer."}}</p>
+{{template "ms-tabs" .Tabs}}
+<section class="section stack-sm" aria-label="{{tr "Rules file"}}">
+  {{- if not .Enabled}}
+  <div class="alert alert-warn" role="status">{{icon "layers"}}<p>{{tr "BF_BALANCE_ROOT is empty: the overlay is disabled, the game reads no rule."}}</p></div>
+  {{- end}}
+  {{template "ms-files" (dict "Files" .Files "Pending" false)}}
+  {{- range .Files}}{{if not .Detail.IsZero}}<p class="subtle mb-0">{{tr .Detail}}</p>{{end}}{{end}}
+  {{- if .LoadedAt}}<p class="subtle mb-0">{{tr "Last read by the game:"}} {{dt lang .LoadedAt}}.</p>{{end}}
+  {{- with .LiveErr}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{range trParts "The game rejected the last version of the file and keeps the previous rules: %s" .}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>{{end}}
+  {{- with .Problem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><span lang="en">{{.}}</span> <a href="{{url "/overlay/edit/server/rules.json"}}">{{tr "Open expert mode"}}</a></p></div>{{end}}
+</section>
+
+<form method="get" action="{{url "/missions/rules"}}" class="panel panel-tight stack-sm" aria-labelledby="title-sim">
+  <div class="panel-header"><h2 id="title-sim">{{icon "clock"}} {{if .At.Simulated}}{{tr "State on"}} {{dt lang .At.At}} {{tr "(simulation)"}}{{else}}{{tr "State now"}}{{end}}</h2></div>
+  <div class="cluster">
+    <div class="field">
+      <label for="at">{{tr "See the windows at this date"}}</label>
+      <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="at" name="at" value="{{.At.Value}}" aria-describedby="au-tz"><span class="addon" id="au-tz">{{zone}}</span></div></div>
+    </div>
+    <button class="btn btn-blue btn-sm" type="submit">{{icon "search"}}{{tr "Simulate"}}</button>
+    {{- if .At.Simulated}}<a class="btn btn-link" href="{{url "/missions/rules"}}">{{tr "Back to now"}}</a>{{end}}
+  </div>
+</form>
+
+<section class="section stack-sm" aria-labelledby="title-windows">
+  <h2 id="title-windows">{{icon "calendar-check"}} {{tr "Windows (%d)" (len .Windows)}}</h2>
+  {{- if .Windows}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-windows" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-windows" class="visually-hidden">{{tr "Opening windows"}}</caption>
+      <thead><tr><th scope="col">{{tr "Window"}}</th><th scope="col">{{tr "Targets"}}</th><th scope="col">{{tr "Dates and time slots (UTC)"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Message to the player"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Windows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Window"}}"><span class="mono">{{.ID}}</span></th>
+          <td data-label="{{tr "Targets"}}">{{template "ms-targets" .Targets}}</td>
+          <td data-label="{{tr "Dates and time slots"}}">
+            {{- if .Open}}{{tr "from##date"}} <span class="mono">{{.Open}}</span><br>{{end}}
+            {{- if .Close}}{{tr "to##date"}} <span class="mono">{{.Close}}</span><br>{{end}}
+            {{- range .Weekly}}<span>{{.}}</span><br>{{end}}
+            {{- if and (not .Open) (not .Close) (not .Weekly)}}<span class="subtle">{{tr "always"}}</span>{{end}}
+          </td>
+          <td data-label="{{tr "State"}}">{{if .Dropped}}{{template "ms-dropped" .Dropped}}{{else if .Known}}{{template "ms-window-state" .State}}{{else}}<span class="subtle">{{tr "unknown##masc"}}</span>{{end}}</td>
+          <td data-label="{{tr "Message"}}">{{if .Message}}<span lang="en">{{.Message}}</span>{{else}}<span class="subtle">{{tr "game's message"}}</span>{{end}}</td>
+          {{- if $v.CanWrite}}
+          <td data-label="{{tr "Actions"}}" class="actions"><div class="cluster cluster-sm">
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/rules/window"}}?id={{.ID}}{{$v.At.Amp}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden">{{tr " the window %s" .ID}}</span></a>
+            <form method="post" action="{{url "/missions/rules/remove"}}" data-confirm="{{tr "Window %s will leave rules.json: its targets will no longer be restricted by it, within 2 seconds." .ID}}" data-confirm-title="{{tr "Remove the window"}}" data-confirm-ok="{{tr "Remove"}}">
+              {{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="window"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="base" value="{{$v.Base}}">
+              <button type="submit" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove"}}<span class="visually-hidden">{{tr " the window %s" .ID}}</span></button>
+            </form>
+          </div></td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "calendar-check" "title" (trs "No window") "text" (trs "Without a window, everything the game offers stays open all the time."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-conditions">
+  <h2 id="title-conditions">{{icon "lock"}} {{tr "Conditions (%d)" (len .Unlocks)}}</h2>
+  {{- if .Unlocks}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-conditions" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-conditions" class="visually-hidden">{{tr "Unlock conditions"}}</caption>
+      <thead><tr><th scope="col">{{tr "Condition"}}</th><th scope="col">{{tr "Targets"}}</th><th scope="col">{{tr "Missions to finish"}}</th><th scope="col">{{tr "Message to the player"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Unlocks}}
+        <tr>
+          <th scope="row" data-label="{{tr "Condition"}}"><span class="mono">{{.ID}}</span>{{template "ms-dropped" .Dropped}}</th>
+          <td data-label="{{tr "Targets"}}">{{template "ms-targets" .Targets}}</td>
+          <td data-label="{{tr "Missions to finish"}}"><span class="subtle">{{if .All}}{{tr "all of them:"}}{{else}}{{tr "a single one is enough:"}}{{end}}</span><br>{{template "ms-targets" .Needs}}</td>
+          <td data-label="{{tr "Message"}}">{{if .Message}}<span lang="en">{{.Message}}</span>{{else}}<span class="subtle">{{tr "game's message"}}</span>{{end}}</td>
+          {{- if $v.CanWrite}}
+          <td data-label="{{tr "Actions"}}" class="actions"><div class="cluster cluster-sm">
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/rules/condition"}}?id={{.ID}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden">{{tr " the condition %s" .ID}}</span></a>
+            <form method="post" action="{{url "/missions/rules/remove"}}" data-confirm="{{tr "Condition %s will leave rules.json: its targets will open to everyone, within 2 seconds." .ID}}" data-confirm-title="{{tr "Remove the condition"}}" data-confirm-ok="{{tr "Remove"}}">
+              {{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="condition"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="base" value="{{$v.Base}}">
+              <button type="submit" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove"}}<span class="visually-hidden">{{tr " the condition %s" .ID}}</span></button>
+            </form>
+          </div></td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "lock" "title" (trs "No condition") "text" (trs "A condition keeps a target closed as long as the player has not finished the missions asked for."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-squads">
+  <h2 id="title-squads">{{icon "users"}} {{tr "Squad rules (%d)" (len .Squads)}}</h2>
+  {{- if .Squads}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-squads" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-squads" class="visually-hidden">{{tr "Squad rules"}}</caption>
+      <thead><tr><th scope="col">{{tr "Rule"}}</th><th scope="col">{{tr "Targets"}}</th><th scope="col">{{tr "Constraints"}}</th><th scope="col">{{tr "Message to the player"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Squads}}
+        <tr>
+          <th scope="row" data-label="{{tr "Rule"}}"><span class="mono">{{.ID}}</span>{{template "ms-dropped" .Dropped}}</th>
+          <td data-label="{{tr "Targets"}}">{{template "ms-targets" .Targets}}</td>
+          <td data-label="{{tr "Constraints"}}">{{range $i, $l := .Limits}}{{if $i}}<br>{{end}}{{$l}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          <td data-label="{{tr "Message"}}">{{if .Message}}<span lang="en">{{.Message}}</span>{{else}}<span class="subtle">{{tr "game's message"}}</span>{{end}}</td>
+          {{- if $v.CanWrite}}
+          <td data-label="{{tr "Actions"}}" class="actions"><div class="cluster cluster-sm">
+            <a class="btn btn-ghost btn-sm" href="{{url "/missions/rules/squad"}}?id={{.ID}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden">{{tr " the rule %s" .ID}}</span></a>
+            <form method="post" action="{{url "/missions/rules/remove"}}" data-confirm="{{tr "Squad rule %s will leave rules.json, within 2 seconds." .ID}}" data-confirm-title="{{tr "Remove the squad rule"}}" data-confirm-ok="{{tr "Remove"}}">
+              {{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="squad"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="base" value="{{$v.Base}}">
+              <button type="submit" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove"}}<span class="visually-hidden">{{tr " the rule %s" .ID}}</span></button>
+            </form>
+          </div></td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "users" "title" (trs "No squad rule") "text" (trs "Allowed elements, cost, number of units, banned or required units, helper: checked when the mission starts."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

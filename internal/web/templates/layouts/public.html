@@ -1,0 +1,87 @@
+{{/* Site public (lot W12, docs/web/public-site.md) : en-tête, navigation, contenu, pied de page.
+     Bilingue (anglais par défaut), sans cookie : la langue passe par ?lang=. La navigation est une
+     seule liste : barre d'onglets fixe en bas sur téléphone, en ligne dans l'en-tête sur grand écran. */}}
+{{define "layout/public"}}<!doctype html>
+<html lang="{{.Lang}}" class="{{.ArtClass}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070914">
+{{- with .Shell}}{{if not .Indexing}}
+<meta name="robots" content="noindex">{{end}}{{end}}
+<title>{{if .Title}}{{.Title}} · {{end}}{{template "public-name" .}}</title>
+{{- if .Desc}}
+<meta name="description" content="{{.Desc}}">{{end}}
+{{- with .Shell}}{{with .Canonical}}
+<link rel="canonical" href="{{.}}">{{end}}{{end}}
+{{- range .Alternates}}
+<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+<link rel="icon" href="{{asset "icons/favicon.svg"}}" type="image/svg+xml">
+<link rel="preload" href="{{asset "fonts/fira-sans-latin-400-normal.woff2"}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{asset "public.css"}}">
+<script type="module" src="{{asset "js/public.js"}}"></script>
+</head>
+<body class="public">
+<a class="skip-link" href="#content">{{t .Lang "a11y.skip"}}</a>
+{{/* Le dégradé irisé de la rareté Omni, pour les parts de jauge (fill: url(#omni-fill)). */ -}}
+<svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="omni-fill" x1="0" y1="0" x2="1" y2="0"><stop class="omni-stop-1" offset="0"/><stop class="omni-stop-2" offset=".34"/><stop class="omni-stop-3" offset=".67"/><stop class="omni-stop-4" offset="1"/></linearGradient></defs></svg>
+{{template "public-header" .}}
+<main id="content" class="public-main" tabindex="-1">
+{{template "content" .}}
+</main>
+{{template "public-footer" .}}
+</body>
+</html>
+{{end}}
+
+{{/* Le nom du serveur : le texte modifiable (site.name), sinon celui du catalogue. */}}
+{{define "public-name"}}{{$name := ""}}{{with .Shell}}{{$name = .Name}}{{end}}{{if $name}}{{$name}}{{else}}{{t .Lang "site.name"}}{{end}}{{end}}
+
+{{define "public-header"}}<header class="site-header">
+  <div class="container">
+    <a class="site-logo" href="/{{.Shell.LangQuery}}">
+      <span class="brand-mark">{{icon "swords"}}</span>
+      <span class="site-logo-text"><span class="gold-text">{{template "public-name" .}}</span><small>{{with .Shell.Kicker}}{{.}}{{else}}{{t $.Lang "site.kicker"}}{{end}}</small></span>
+    </a>
+    <nav class="site-nav" aria-label="{{t .Lang "a11y.nav"}}">
+      <ul>
+        {{- range .Shell.Nav}}
+        <li{{if .Wide}} class="nav-wide"{{end}}><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{with .Icon}}{{icon .}}{{end}}<span>{{.Label}}</span></a></li>
+        {{- end}}
+      </ul>
+    </nav>
+    <div class="site-tools">
+      {{- with .Shell.StatusHref}}
+      <a class="status-chip" href="{{.}}"><span class="dot-online" aria-hidden="true"></span><span>{{t $.Lang "hero.online"}}</span><span class="visually-hidden">, {{t $.Lang "hero.status"}}</span></a>
+      {{- end}}
+      <div class="lang-switch" role="group" aria-label="{{t .Lang "a11y.lang"}}">
+        {{- range .Shell.Langs}}
+        <a href="{{.Href}}" lang="{{.Lang}}" hreflang="{{.Lang}}" title="{{.Name}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>
+        {{- end}}
+      </div>
+    </div>
+  </div>
+</header>{{end}}
+
+{{define "public-footer"}}<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <p class="footer-name"><span class="brand-mark">{{icon "swords"}}</span><span class="gold-text">{{template "public-name" .}}</span></p>
+        <p>{{with .Shell.About}}{{.}}{{else}}{{t $.Lang "footer.readonly"}}{{end}}</p>
+      </div>
+      {{- range .Shell.Footer}}
+      <nav class="footer-nav" aria-label="{{.Title}}">
+        <h2>{{.Title}}</h2>
+        <ul>
+          {{- range .Items}}
+          <li><a href="{{.Href}}"{{if hasPrefix .Href "http"}} rel="noopener noreferrer"{{end}}>{{.Label}}</a></li>
+          {{- end}}
+        </ul>
+      </nav>
+      {{- end}}
+    </div>
+    <p class="footer-legal">{{with .Shell.Disclaimer}}{{.}}{{else}}{{t $.Lang "footer.disclaimer"}}{{end}} {{t .Lang "footer.version"}} {{if .Version}}{{.Version}}{{else}}dev{{end}}.</p>
+  </div>
+</footer>{{end}}

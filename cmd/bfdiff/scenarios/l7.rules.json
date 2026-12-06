@@ -1,0 +1,19 @@
+{
+  "doc": "Rules of the scenario l7-raids.json (to pass with -add, on top of the default rules). Both sides play the SAME accounts, oracle database copied: only the timers (clock of each server), the global AUTOINCREMENT ids (which other agents can advance on the shared oracle), the item drawn by the gathering (std::mt19937 seeded by std::random_device) and the HH:MM time of the lobby differ.",
+  "rules": [
+    {"path": "6d2XBDUu", "mode": "time", "tolerance": 30, "why": "rest_timer: seconds before the next raid orb (aube_ts set at the clock of each server)"},
+    {"path": "8n7oG4fS", "mode": "time", "tolerance": 30, "why": "rest_time: seconds left in the run (started_at at the clock of each server)"},
+    {"path": "4Qf8RePm", "mode": "time", "tolerance": 30, "why": "mission_joinable_rest_time: window for arriving during the quest"},
+    {"path": "ToSxkU34", "mode": "ignore", "why": "HH:MM time (UTC) of a lobby row: differs when the minute turns between the two servers"},
+    {"path": "6nqGvdY1.nbu1dyP5", "mode": "time", "tolerance": 30, "why": "Playtime: duration of a run (ended_at - started_at, clock of each server)"},
+    {"path": "6nqGvdY1.54imIPa2", "mode": "time", "tolerance": 30, "why": "FastestPlaytime: the same duration"},
+    {"path": "8VYd6xSX", "mode": "alias", "as": "raid_room", "why": "room_id: global AUTOINCREMENT of raid_room (also login_room_id)"},
+    {"path": "FV6MU5nQ", "mode": "alias", "as": "raid_run", "why": "current_room_mission_id: global AUTOINCREMENT of raid_room_mission"},
+    {"path": "2cBk5WH8.j28VNcUW", "mode": "alias", "as": "raid_run", "why": "RaidMissionBattleInfo.room_mission_id"},
+    {"path": "NLKce95n", "mode": "alias", "as": "raid_chat", "why": "log_id: global AUTOINCREMENT of raid_chat"},
+    {"path": "1kisc6IF", "mode": "alias", "as": "mission_run", "why": "number of the open battle: global AUTOINCREMENT of user_mission_runs"},
+    {"path": "EqgF1H8M", "mode": "alias", "as": "mission_run", "why": "battle_num: the number of the open battle (0 if none)"},
+    {"path": "UsDq1E6o[0].kixHbe54", "mode": "ignore", "requests": ["RaidMissionHarvest"], "why": "the gathering at point 2 draws 10610 or 10300 (rollHarvest, std::mt19937 seeded by std::random_device)"},
+    {"path": "UsDq1E6o[0].kixHbe54", "mode": "ignore", "after": ["RaidMissionHarvest"], "why": "stack 1 of A's bag keeps the item drawn by the gathering (emptied afterwards, kept at 0)"}
+  ]
+}

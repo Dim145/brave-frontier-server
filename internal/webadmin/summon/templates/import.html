@@ -1,0 +1,39 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Import a gate") "level" 1)}}
+</div>
+<p class="lead">{{tr "The file exported from a gate's page (bf-web-export envelope, domain \"portail\"): its gacha_mst row, its gacha.json record and its tiles are merged by key into the overlay; the other gates do not move. A whole file (rotation, export of a domain) goes through"}} <a href="{{url "/import"}}">{{tr "Overlay › Import"}}</a>.</p>
+{{template "pt-tabs" .Tabs}}
+
+{{- if .Token}}
+<section class="panel panel-ornate stack-sm" aria-labelledby="title-apply">
+  <div class="panel-header"><h2 id="title-apply">{{icon "upload"}} {{tr "Gate(s) %s" (join .Gates ", ")}}</h2></div>
+  <p class="mb-0">{{tr "The preview below says what the server would do at the next startup. Applying writes all the files or none."}}</p>
+  <form method="post" action="{{url "/gates/import/apply"}}" class="cluster">
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="token" value="{{.Token}}">
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Apply the import"}}</button>
+    <a class="btn btn-link" href="{{url "/gates/import"}}">{{tr "Cancel"}}</a>
+  </form>
+</section>
+{{- else}}
+<form method="post" action="{{url "/gates/import"}}" enctype="multipart/form-data" class="panel stack-sm" data-focus-first-error aria-labelledby="title-upload">
+  <div class="panel-header"><h2 id="title-upload">{{icon "upload"}} {{tr "Upload"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  {{template "pt-errors" .Errors}}
+  <div class="field">
+    <label for="import-file">{{tr "JSON file"}}</label>
+    <input class="input" id="import-file" name="file" type="file" accept="application/json,.json" aria-describedby="import-help">
+    <p class="hint" id="import-help">{{tr "16 MiB at most. Or paste the JSON below."}}</p>
+  </div>
+  <div class="field">
+    <label for="import-text">{{tr "Pasted JSON"}}</label>
+    <textarea class="textarea json-editor" id="import-text" name="text" rows="10" spellcheck="false" data-json="import-status">{{.Text}}</textarea>
+    <p class="json-status" id="import-status" aria-live="polite"></p>
+  </div>
+  <div class="form-actions cluster"><button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Check"}}</button></div>
+</form>
+{{- end}}
+{{- with .Report}}{{template "pt-report" .}}{{end}}
+{{end}}{{end}}

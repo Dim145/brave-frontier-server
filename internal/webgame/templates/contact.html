@@ -1,0 +1,21 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+<section class="panel panel-ornate">
+  {{template "game-text" .}}
+  {{- with .Site.DiscordURL}}
+  <p class="contact-action"><a class="btn btn-gold btn-game" href="{{.}}">{{icon "message-circle"}}{{t $.Lang "game.contact.discord"}}</a></p>
+  <p class="contact-url">{{.}}</p>
+  {{- end}}
+</section>
+{{- if .Contact}}
+<section class="panel" aria-labelledby="ident-title">
+  <h2 id="ident-title">{{t .Lang "game.contact.details"}}</h2>
+  <dl class="kv ident">
+    {{- if .FriendID}}<dt>{{t .Lang "game.contact.friend_id"}}</dt><dd><strong>{{.FriendID}}</strong></dd>{{end}}
+    {{- with .Contact.Name}}<dt>{{t $.Lang "game.contact.name"}}</dt><dd>{{.}}</dd>{{end}}
+    {{- with .Contact.Device}}<dt>{{t $.Lang "game.contact.device"}}</dt><dd>{{.}}</dd>{{end}}
+  </dl>
+  <p class="hint">{{t .Lang "game.contact.hint"}}</p>
+</section>
+{{- end}}
+{{end}}{{end}}

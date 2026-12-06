@@ -1,0 +1,122 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" "Raids" "level" 1)}}
+</div>
+<p class="lead">{{tr "The raid rooms open in the database, their run and what keeps them open. The game only closes a room when a player comes by: a room nobody comes back to stays open, and is closed here. Nothing is stamped: orbs, mission time and the members' silence are deduced from the dates at each read."}}</p>
+{{template "df-tabs" .Tabs}}
+{{- if and .Features.Known (not .Features.Raid)}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "The raids are disabled: the %s flag of %s is false, the client does not show the raids entrance. The rooms below are those left in the database." "raid" "BF_FEATURES"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- end}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Raid figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "swords"}}{{tr "Open rooms"}}</span><span class="stat-value">{{num lang .Open}}</span><span class="stat-hint">{{tr "in the database, not closed"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "timer"}}{{tr "Running##stat"}}</span><span class="stat-value">{{num lang .Running}}</span><span class="stat-hint">{{tr "no write possible"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "triangle-alert"}}{{tr "Abandoned##stat"}}</span><span class="stat-value">{{num lang .Abandoned}}</span><span class="stat-hint">{{tr "can be closed"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Players in a room"}}</span><span class="stat-value">{{num lang .Players}}</span><span class="stat-hint">{{tr "members not kicked out"}}</span></div>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-rooms">
+  <h2 id="title-rooms">{{icon "swords"}} {{tr "Open rooms"}}</h2>
+  <nav aria-label="{{tr "Filter the rooms by state"}}"><ul class="tabs">
+    {{- range .Filters}}
+    <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{tr .Label}} <span class="tab-count">{{.Count}}</span></a></li>
+    {{- end}}
+  </ul></nav>
+  {{- if .Truncated}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Only the 1 000 most recent rooms are read."}}</p></div>
+  {{- end}}
+  {{- if .Rooms}}
+  <div class="table-wrap" role="region" aria-labelledby="title-rooms" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Room"}}</th><th scope="col">{{tr "Master"}}</th><th scope="col">{{tr "Mission"}}</th><th scope="col" class="num">{{tr "Members"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Last sign of life"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rooms}}
+        <tr>
+          <th scope="row" data-label="{{tr "Room"}}"><a href="{{url (print "/challenges/raids/rooms/" .ID)}}"><strong>{{tr "no. %d" .ID}}</strong></a>{{if .QuickStart}} <span class="subtle">{{tr "· solo"}}</span>{{end}}{{with .WorldName}} <span class="subtle">· {{.}}</span>{{end}}</th>
+          <td data-label="{{tr "Master"}}">{{if .MasterName}}{{.MasterName}} {{end}}<span class="mono subtle">{{.MasterID}}</span></td>
+          <td data-label="{{tr "Mission"}}">{{if .MissionID}}{{with .MissionName}}{{.}} {{end}}<span class="mono subtle">{{.MissionID}}</span>{{else}}<span class="subtle">{{tr "not chosen yet"}}</span>{{end}}</td>
+          <td data-label="{{tr "Members"}}" class="num">{{.Present}} / {{.Capacity}}</td>
+          <td data-label="{{tr "State"}}">{{template "df-room-state" .}}{{if and .Run .Run.Open}} <span class="subtle nowrap">{{tr "ends##countdown"}} {{template "c-countdown" (dict "until" .Run.Deadline "lang" lang)}}</span>{{end}}</td>
+          <td data-label="{{tr "Last sign of life"}}" class="nowrap">{{if .LastSeen}}{{dt lang .LastSeen}}{{else}}<span class="subtle">{{tr "no member"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else if .Filter}}
+  {{template "c-empty" (dict "icon" "swords" "title" (trs "No room in this state") "text" (trs "No open room is in this state right now.") "href" "/challenges/raids" "link" (trs "All the rooms"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "swords" "title" (trs "No open room") "text" (trs "Nobody is in a raid, and no room has stayed open in the database."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-worlds">
+  <h2 id="title-worlds">{{icon "globe"}} {{tr "Worlds"}}</h2>
+  {{- if .Worlds}}
+  <div class="table-wrap" role="region" aria-labelledby="title-worlds" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "World"}}</th><th scope="col">Code</th><th scope="col" class="num">{{tr "Players present"}}</th></tr></thead>
+      <tbody>
+        {{- range .Worlds}}
+        <tr><th scope="row" data-label="{{tr "World"}}">{{.Name}} <span class="mono subtle">{{.ID}}</span></th><td data-label="Code" class="mono">{{.Code}}</td><td data-label="{{tr "Players present"}}" class="num">{{num lang .Members}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint mb-0">{{tr "Present: the members of the open rooms seen less than ten minutes ago, which the game counts for the crowd of a world."}}</p>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "The raid_world_mst table is empty."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-classes">
+  <h2 id="title-classes">{{icon "list-ordered"}} {{tr "Missions allowed by class"}}</h2>
+  <p class="hint">{{tr "A player of class N plays the missions of class N and below (%d mission(s) in all). Clearing a class-up mission at their class moves them to the next one. The quests come from the client's tables and are not created here; their battles and their drops are edited in" .Missions}} <a href="{{url "/challenges/raids/content"}}">{{tr "Raids: content"}}</a>.</p>
+  {{- /* Extension X8: what server/raids.json serves. */}}
+  {{- if .Origin.Applied}}
+  <div class="alert alert-info" role="status" id="raids-origin">{{icon "file-json"}}<p><strong>{{tr "Original raids served"}}</strong> (<a class="mono" href="{{url "/overlay/file/server/raids.json"}}">server/raids.json</a>{{tr ", taken at startup): %d quest(s) with %d route enemy group(s) and %d boss(es) with the figures of the original capture; original drops for %d boss(es). %d mission(s) get something from it: the \"Battles served\" column says what. The rest comes from the server's code." .Origin.Quests .Origin.RouteGroups .Origin.Bosses .Origin.DropBosses .OriginMissions}}</p></div>
+  {{- else if .Origin.Present}}
+  <div class="alert alert-warn" role="status" id="raids-origin">{{icon "triangle-alert"}}<p><a class="mono" href="{{url "/overlay/file/server/raids.json"}}">server/raids.json</a> {{tr "was rejected at startup:"}} <span lang="en">{{.Origin.Error}}</span> {{tr "All the raid battles are those of the server's code, and no boss part pays a drop."}}</p></div>
+  {{- else}}
+  <p class="hint" id="raids-origin">{{range trParts "No %s file was taken at startup: all the raid battles are those of the server's code (a wave of a story mission for the route, design numbers for the bosses), and no boss part pays a drop. The original raids are imported through" "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}} <a href="{{url "/import"}}">{{tr "Overlay › Import"}}</a>{{tr ", or are written quest by quest in"}} <a href="{{url "/challenges/raids/content"}}">{{tr "Raids: content"}}</a>.</p>
+  {{- end}}
+  {{- range .Classes}}
+  <details>
+    <summary>{{tr "Class %d · %d mission(s) of this class · %d allowed in all" .Class (len .Missions) .Permitted}}</summary>
+    {{- if .Rewards}}<p class="hint">{{tr "Rewards for reaching this class (raid_rc_mst):"}} {{range $i, $r := .Rewards}}{{if $i}}, {{end}}<span class="mono">{{$r}}</span>{{end}}.</p>{{end}}
+    {{- if .Missions}}
+    <div class="table-wrap" role="region" aria-label="{{tr "Missions of class %d" .Class}}" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Mission"}}</th><th scope="col">{{tr "Map"}}</th><th scope="col" class="num">{{tr "Time"}}</th><th scope="col" class="num">{{tr "Slots##room"}}</th><th scope="col">{{tr "Prerequisites"}}</th><th scope="col">{{tr "Battles served"}}</th></tr></thead>
+        <tbody>
+          {{- range .Missions}}
+          <tr>
+            <th scope="row" data-label="{{tr "Mission"}}">{{.Name}} <span class="mono subtle">{{.ID}}</span>{{if .ClassUp}} {{template "c-pill" (dict "kind" "gold" "text" (trs "class-up") "icon" "arrow-up")}}{{end}}</th>
+            <td data-label="{{tr "Map"}}">{{if .MapName}}{{.MapName}}{{else}}<span class="mono subtle">{{.MapID}}</span>{{end}}</td>
+            <td data-label="{{tr "Time"}}" class="num">{{.Minutes}} min</td>
+            <td data-label="{{tr "Slots##room"}}" class="num">{{.Capacity}}</td>
+            <td data-label="{{tr "Prerequisites"}}">{{if .Needs}}{{range $i, $n := .Needs}}{{if $i}}, {{end}}<span class="mono">{{$n}}</span>{{end}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</td>
+            <td data-label="{{tr "Battles served"}}">
+              {{- if .OriginRoute}}{{tr "route:"}} <strong>{{tr "original capture"}}</strong> {{tr "(%d group(s))" .OriginRoute}}{{else}}<span class="subtle">{{tr "route: code values"}}</span>{{end}}
+              {{- if .OriginBosses}} · {{tr "bosses:"}} <strong>{{tr "original capture"}}</strong> ({{range $i, $b := .OriginBosses}}{{if $i}}, {{end}}{{$b}}{{end}}){{end}}
+              {{- if .CodeBosses}} · <span class="subtle">{{tr "bosses: code values"}} ({{range $i, $b := .CodeBosses}}{{if $i}}, {{end}}{{$b}}{{end}})</span>{{end}}
+              {{- if .DropBosses}} · {{tr "original drops"}} ({{range $i, $b := .DropBosses}}{{if $i}}, {{end}}{{$b}}{{end}}){{end}}
+              <br><a href="{{url (print "/challenges/raids/content/" .ID)}}">{{tr "Battles and drops"}}<span class="visually-hidden"> {{tr "of %s##raid" .Name}}</span></a>
+            </td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "No mission is of this class."}}</p>
+    {{- end}}
+  </details>
+  {{- end}}
+</section>
+{{end}}{{end}}

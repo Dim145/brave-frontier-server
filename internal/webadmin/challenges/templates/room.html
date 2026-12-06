@@ -1,0 +1,105 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$room := .Room}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Raid room no. %d" $room.ID) "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">{{template "df-room-state" $room}}<a class="btn btn-ghost btn-sm" href="{{url "/challenges/raids"}}">{{icon "chevron-left"}}{{tr "All the rooms"}}</a></div>
+</div>
+{{template "df-tabs" .Tabs}}
+
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-room">
+    <div class="panel-header"><h2 id="title-room">{{icon "swords"}} {{tr "The room"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "State"}}</dt><dd>{{template "df-room-state" $room}}{{if not $room.Why.IsZero}}<br><span class="subtle">{{tr "What keeps it open: %s." $room.Why}}</span>{{end}}</dd>
+      <dt>{{tr "World"}}</dt><dd>{{if $room.WorldName}}{{$room.WorldName}} {{end}}<span class="mono subtle">{{$room.WorldID}}</span></dd>
+      <dt>{{tr "Master"}}</dt><dd>{{if $room.MasterID}}<a href="{{url (print "/challenges/players/" $room.MasterID)}}">{{if $room.MasterName}}{{$room.MasterName}}{{else}}{{$room.MasterID}}{{end}}</a> <span class="mono subtle">{{$room.MasterID}}</span>{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</dd>
+      <dt>{{tr "Mission"}}</dt><dd>{{if $room.MissionID}}{{with $room.MissionName}}{{.}} {{end}}<span class="mono subtle">{{$room.MissionID}}</span>{{else}}<span class="subtle">{{tr "not chosen yet"}}</span>{{end}}</dd>
+      <dt>{{tr "Slots##room"}}</dt><dd class="num">{{$room.Present}} / {{$room.Capacity}}</dd>
+      <dt>{{tr "Settings"}}</dt><dd>{{if $room.QuickStart}}{{tr "quick-start solo room"}}{{else}}{{tr "shared room"}}{{end}}{{if $room.HasPassword}} · {{tr "password##room"}}{{end}} · {{tr "class %d at least" $room.MinClass}} · {{tr "level %d at least" $room.MinLevel}}{{if $room.Midway}} · {{tr "joining mid-mission"}}{{end}}{{if $room.QuickMatching}} · {{tr "quick matching"}}{{end}}</dd>
+      {{- with $room.Comment}}<dt>{{tr "Comment"}}</dt><dd>{{.}}</dd>{{end}}
+      <dt>{{tr "Created##room"}}</dt><dd>{{dt lang $room.CreatedAt}}</dd>
+      <dt>{{tr "Last sign of life"}}</dt><dd>{{if $room.LastSeen}}{{dt lang $room.LastSeen}} <span class="subtle">({{ago lang $room.LastSeen}})</span>{{else}}<span class="subtle">{{tr "no member"}}</span>{{end}}</dd>
+      {{- if $room.ClosedAt}}<dt>{{tr "Closed"}}</dt><dd>{{dt lang $room.ClosedAt}}</dd>{{end}}
+    </dl>
+  </section>
+
+  <section class="panel stack-sm" aria-labelledby="title-run">
+    <div class="panel-header"><h2 id="title-run">{{icon "timer"}} {{tr "The run"}}</h2></div>
+    {{- with $room.Run}}
+    <dl class="kv">
+      <dt>{{tr "Run"}}</dt><dd>{{tr "no."}} <span class="mono">{{.ID}}</span></dd>
+      <dt>{{tr "Mission"}}</dt><dd>{{with .MissionName}}{{.}} {{end}}<span class="mono subtle">{{.MissionID}}</span></dd>
+      <dt>{{tr "Result"}}</dt><dd>{{if .Open}}{{template "c-pill" (dict "kind" "info" "text" (trs .ResultLabel) "icon" "timer")}}{{else if .TimedOut}}{{template "c-pill" (dict "kind" "warn" "text" (trs .ResultLabel) "icon" "hourglass")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs .ResultLabel) "icon" "flag")}}{{end}}</dd>
+      <dt>{{tr "Start##run"}}</dt><dd>{{dt lang .StartedAt}}</dd>
+      <dt>{{tr "Mission time"}}</dt><dd>{{.Minutes}} min · {{tr "ends##countdown"}} {{dt lang .Deadline}}{{if .Open}} · {{template "c-countdown" (dict "until" .Deadline "lang" lang)}}{{end}}</dd>
+      {{- if .EndedAt}}<dt>{{tr "Ended"}}</dt><dd>{{dt lang .EndedAt}}</dd>{{end}}
+    </dl>
+    {{- if .Open}}
+    <div class="alert alert-info" role="status">{{icon "lock"}}<p>{{tr "A run is open: the admin writes to no raid table before its end."}}</p></div>
+    {{- else if .TimedOut}}
+    <p class="hint mb-0">{{tr "The time is up and no player came back: the game will record \"time up\" at the first read, or when the room is closed."}}</p>
+    {{- end}}
+    {{- else}}
+    <p class="subtle mb-0">{{tr "This room has not run a mission yet."}}</p>
+    {{- end}}
+  </section>
+</div>
+
+<section class="section stack-sm" aria-labelledby="title-members">
+  <h2 id="title-members">{{icon "users"}} {{tr "Members (%d)" (len $room.Members)}}</h2>
+  {{- if $room.Members}}
+  <div class="table-wrap" role="region" aria-labelledby="title-members" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Player"}}</th><th scope="col" class="num">{{tr "Level"}}</th><th scope="col" class="num">{{tr "Class"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "In the run"}}</th><th scope="col">{{tr "Seen"}}</th></tr></thead>
+      <tbody>
+        {{- range $room.Members}}
+        <tr>
+          <th scope="row" data-label="{{tr "Player"}}">{{if .UserID}}<a href="{{url (print "/challenges/players/" .UserID)}}">{{if .Name}}{{.Name}}{{else}}{{.UserID}}{{end}}</a> <span class="mono subtle">{{.UserID}}</span>{{else}}<span class="subtle">{{tr "row without a player"}}</span>{{end}}{{if .Master}} {{template "c-pill" (dict "kind" "gold" "text" (trs "master") "icon" "crown")}}{{end}}</th>
+          <td data-label="{{tr "Level"}}" class="num">{{if .Level}}{{.Level}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Class"}}" class="num">{{if .Class}}{{.Class}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "State"}}">{{tr .StatusLabel}}</td>
+          <td data-label="{{tr "In the run"}}">{{if .InRun}}{{tr "point %d · %d heart(s)" .Point .Hearts}}{{if .InBattle}} · {{tr "open battle"}}{{end}}{{if .Ended}} · {{tr "part over"}}{{end}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Seen"}}" class="nowrap">{{dt lang .LastSeen}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No member left."}}</p>
+  {{- end}}
+</section>
+
+{{- if eq $room.State "closed"}}
+{{- range .Errors}}
+<div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Msg}} <span class="subtle">{{tr "Nothing was changed."}}</span></p></div>
+{{- end}}
+<div class="alert alert-info" role="status">{{icon "lock"}}<p>{{tr "This room is closed: its rows are kept, nothing is written to it any more."}}</p></div>
+{{- else if not .CanWrite}}
+{{template "df-readonly"}}
+{{- else if $room.Closable}}
+<form class="panel form stack-sm" method="post" action="{{url (print "/challenges/raids/rooms/" $room.ID)}}/close" data-focus-first-error data-confirm="{{tr "Close room no. %d? Its members leave it and its run, if there is one, is closed." $room.ID}}" data-confirm-title="{{tr "Close the room"}}" data-confirm-ok="{{tr "Close the room"}}" aria-labelledby="title-close">
+  <div class="panel-header"><h2 id="title-close">{{icon "lock"}} {{tr "Close this abandoned room"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  {{template "df-errors" .Errors}}
+  <p class="mb-0">{{tr "Nobody has given a sign of life in it for ten minutes, and no run is open in it. The closing is the game's: the room is marked closed, its members leave it, their login ids are cleared and the lobby is erased. A player who comes back sees the list of worlds again."}}</p>
+  <div class="field">
+    <label for="reason">{{tr "Reason##form"}} <span class="subtle">{{tr "(optional)"}}</span></label>
+    <input class="input" id="reason" name="reason" maxlength="200" value="{{.Reason}}" autocomplete="off" aria-describedby="reason-help{{if .Errors.For "reason"}} reason-err{{end}}"{{if .Errors.For "reason"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="reason-help">{{tr "Written to the audit log with the closing. Your password may be asked again."}}</p>
+    {{template "c-field-error" (dict "id" "reason-err" "text" (.Errors.For "reason"))}}
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-red">{{icon "lock"}}{{tr "Close the room"}}</button>
+  </div>
+</form>
+{{- else}}
+<section class="panel stack-sm" aria-labelledby="title-close">
+  <div class="panel-header"><h2 id="title-close">{{icon "lock"}} {{tr "Close this room"}}</h2></div>
+  {{- range .Errors}}
+  <div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Msg}} <span class="subtle">{{tr "Nothing was changed."}}</span></p></div>
+  {{- end}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "This room cannot be closed now: %s. Only an abandoned room is closed here; its master can dissolve it in the game." $room.Why}}</p></div>
+</section>
+{{- end}}
+{{end}}{{end}}

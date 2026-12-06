@@ -1,0 +1,37 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Sessions") "level" 1)}}
+  <form class="page-head-actions" method="post" action="{{url "/sessions/close-all"}}" data-confirm="{{tr "Close all your sessions, this one included? You will have to sign in again."}}" data-confirm-title="{{tr "Sign out everywhere"}}" data-confirm-ok="{{tr "Sign out everywhere"}}">
+    {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red">{{icon "log-out"}}{{tr "Sign out everywhere"}}</button>
+  </form>
+</div>
+<p class="lead">{{if .All}}{{tr "All the open sessions of the admin (owner)."}}{{else}}{{tr "Your open sessions."}}{{end}} {{tr "A session closes after 30 minutes of inactivity, and at the latest 12 hours after the sign-in."}}</p>
+{{- if .Sessions}}
+<div class="table-wrap" role="region" aria-labelledby="legend-sessions" tabindex="0">
+  <table class="table table-stack">
+    <caption id="legend-sessions">{{tr "%d session(s)" (len .Sessions)}}</caption>
+    <thead><tr>{{if .All}}<th scope="col">{{tr "Account"}}</th>{{end}}<th scope="col">{{tr "Opened"}}</th><th scope="col">{{tr "Last activity"}}</th><th scope="col">{{tr "Ends at the latest"}}</th><th scope="col">{{tr "Address"}}</th><th scope="col">{{tr "Browser"}}</th><th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th></tr></thead>
+    <tbody>
+      {{- range .Sessions}}
+      <tr{{if eq .ID $.Data.CurrentID}} class="row-selected"{{end}}>
+        {{if $.Data.All}}<td data-label="{{tr "Account"}}"><strong>{{.Login}}</strong></td>{{end}}
+        <td data-label="{{tr "Opened"}}">{{dt lang .CreatedAt}}{{if eq .ID $.Data.CurrentID}} {{template "c-pill" (dict "kind" "gold" "text" (trs "this session") "icon" "circle-dot")}}{{end}}</td>
+        <td data-label="{{tr "Last activity"}}">{{ago lang .LastSeenAt}}</td>
+        <td data-label="{{tr "Ends at the latest"}}">{{dt lang .ExpiresAt}}</td>
+        <td data-label="{{tr "Address"}}" class="mono">{{.IP}}</td>
+        <td data-label="{{tr "Browser"}}">{{short 60 .UserAgent}}</td>
+        <td class="actions">
+          <form method="post" action="{{url (print "/sessions/" .ID)}}/close"{{if ne .ID $.Data.CurrentID}} data-confirm="{{tr "Close this session of %s?" .Login}}" data-confirm-title="{{tr "Close the session"}}" data-confirm-ok="{{tr "Close"}}"{{end}}>
+            {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "x"}}{{if eq .ID $.Data.CurrentID}}{{tr "Sign me out"}}{{else}}{{tr "Close"}}{{end}}</button>
+          </form>
+        </td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>
+{{- else}}
+{{template "c-empty" (dict "icon" "monitor" "title" (trs "No session") "text" (trs "No open session."))}}
+{{- end}}
+{{end}}{{end}}

@@ -1,0 +1,11 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  <article{{with .TextLang}} lang="{{.}}"{{end}}>
+    <header class="page-head page-head-center">
+      <div class="plate"><h1 class="plate-title gold-text">{{.Title}}</h1></div>
+    </header>
+    <div class="prose page-prose">{{.Body}}</div>
+  </article>
+</div>
+{{end}}{{end}}

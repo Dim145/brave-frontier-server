@@ -1,0 +1,26 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Confirm your identity") "level" 1)}}</div>
+<section class="panel measure" aria-labelledby="title-reauth">
+  <h2 id="title-reauth" class="visually-hidden">{{tr "Re-enter the password"}}</h2>
+  <p class="lead">{{tr "This action is sensitive: re-enter your password. You will not have to do it again for 10 minutes."}}</p>
+  {{- with .Error}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+  <form class="form" method="post" action="{{url "/reauth"}}">
+    {{template "c-csrf" $.CSRF}}
+    {{- if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+    <input type="text" name="username" value="{{.Login}}" autocomplete="username" hidden>
+    {{template "c-password" (dict "id" "password" "name" "password" "label" (trs "Password") "autocomplete" "current-password" "required" true)}}
+    {{- if .TOTP}}
+    <div class="field">
+      <label for="code">{{tr "Two-factor code"}}</label>
+      <input class="input" id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required maxlength="32">
+      <p class="hint">{{tr "The six-digit code of your app, or a recovery code."}}</p>
+    </div>
+    {{- end}}
+    <div class="form-actions">
+      <button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{tr "Confirm"}}</button>
+      <a class="btn btn-ghost" href="{{url "/"}}">{{tr "Cancel"}}</a>
+    </div>
+  </form>
+</section>
+{{end}}{{end}}

@@ -1,0 +1,212 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$E := .Errors}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (or (and .ID (trs "Edit the draft")) (trs "New campaign")) "level" 1)}}
+</div>
+<p class="lead">{{tr "A draft sends nothing. Once saved, it shows the targeted players; you then send it right away, or schedule it."}}</p>
+{{template "cd-tabs" .Tabs}}
+{{- with .Model}}
+<div class="alert alert-info" role="status">{{icon "sparkles"}}<p><strong>{{tr "Template \"%s\"." .Name}}</strong> {{tr "The gifts, the text and the target are pre-filled: review and adjust them."}}</p></div>
+{{- end}}
+
+<form method="post" action="{{url .Action}}" class="panel stack stack-lg" data-focus-first-error aria-label="{{tr "Gift campaign"}}">
+  <button type="submit" name="op" value="count" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Count the players"}}</button>
+  {{template "c-csrf" $csrf}}
+  {{template "cd-errors" .Errors}}
+
+  <section class="stack-sm" aria-labelledby="title-campaign">
+    <h2 id="title-campaign">{{icon "gift"}} {{tr "Campaign"}}</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="title">{{tr "Title"}} <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="title" name="title" value="{{.Title}}" maxlength="80" required autocomplete="off" aria-describedby="title-help"{{if $E.For "title"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="title-help">{{tr "To find your way in the list and the audit log; players do not see it."}}</p>
+        {{template "c-field-error" (dict "id" "title-err" "text" ($E.For "title"))}}
+      </div>
+      <div class="field">
+        <label for="description">{{tr "Gift text, shown in game"}}</label>
+        <input class="input" id="description" name="description" value="{{.Description}}" maxlength="200" autocomplete="off" lang="en" placeholder="{{.DefaultText}}" aria-describedby="description-help"{{if $E.For "description"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="description-help">{{tr "The line of the Presents box, 200 characters at most (the game is in English). Empty: \"%s\"." .DefaultText}}</p>
+        {{template "c-field-error" (dict "id" "description-err" "text" ($E.For "description"))}}
+      </div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="title-gifts">
+    <h2 id="title-gifts">{{icon "gem"}} {{tr "Gifts, for each player"}}</h2>
+    <p class="hint">{{tr "Each filled row becomes a gift of the box. The player claims it in game, which applies its caps (gems 9,999, zel and karma 99,999,999…)."}}</p>
+    <fieldset class="stack-sm">
+      <legend>{{tr "Currencies and counters"}}</legend>
+      <div class="grid-2">
+        {{- range .Amounts}}
+        <div class="field">
+          <label for="{{.Name}}">{{.Label}}</label>
+          <input class="input" id="{{.Name}}" name="{{.Name}}" type="number" min="0" max="{{.Max}}" value="{{.Value}}" inputmode="numeric" aria-describedby="{{.Name}}-help"{{if $E.For .Name}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <p class="hint" id="{{.Name}}-help">{{tr "%s; empty: none." .Hint}}</p>
+          {{template "c-field-error" (dict "id" (print .Name "-err") "text" ($E.For .Name))}}
+        </div>
+        {{- end}}
+      </div>
+    </fieldset>
+    <details{{if .UnitsOpen}} open{{end}}>
+      <summary>{{tr "Units"}}</summary>
+      <div class="stack-sm">
+      {{- range .Units}}{{$p := print "unit" .N}}
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/units"}}">
+          <label for="{{$p}}_text">{{tr "Unit %d" .Rank}}</label>
+          <input class="input" id="{{$p}}_text" name="{{$p}}_text" value="{{.ID}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="{{$p}}">
+          <ul class="picker-results" id="{{$p}}-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+          <p class="hint" id="{{$p}}-help">{{tr "Name or id; without script, type the id. The unit must be in the unit archive."}}</p>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_text")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Quantity (unit %d)" .Rank}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" max="99" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+      </div>
+      {{- end}}
+      </div>
+    </details>
+    <details{{if .ItemsOpen}} open{{end}}>
+      <summary>{{tr "Items, materials, spheres"}}</summary>
+      <div class="stack-sm">
+      {{- range .Items}}{{$p := print "item" .N}}
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/items"}}">
+          <label for="{{$p}}_text">{{tr "Item %d" .Rank}}</label>
+          <input class="input" id="{{$p}}_text" name="{{$p}}_text" value="{{.ID}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="{{$p}}">
+          <ul class="picker-results" id="{{$p}}-list" role="listbox" aria-label="{{tr "Items"}}" hidden></ul>
+          <p class="hint" id="{{$p}}-help">{{tr "Name or id; without script, type the id. The type of the gift (item, material, sphere) follows item_mst."}}</p>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_text")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Quantity (item %d)" .Rank}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" max="9999" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+      </div>
+      {{- end}}
+      </div>
+    </details>
+    <details{{if .OthersOpen}} open{{end}}>
+      <summary>{{tr "Other gifts: dungeon key, medal, v2 ticket, event token, selector ticket, summoner weapon"}}</summary>
+      <div class="stack-sm">
+        {{- range .Others}}{{$p := print "other" .N}}{{$row := .}}
+        <fieldset class="stack-sm">
+          <legend>{{tr "Other gift %d" .Rank}}</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="{{$p}}_type">{{tr "Type"}}</label>
+              <select class="select" id="{{$p}}_type" name="{{$p}}_type">
+                {{- range $v.OtherKinds}}
+                <option value="{{.Name}}"{{if eq $row.Type .Name}} selected{{end}}>{{tr "%s (%s at most)" .Label (num lang .Max)}}</option>
+                {{- end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="{{$p}}_id">{{tr "ID"}}</label>
+              <input class="input mono" id="{{$p}}_id" name="{{$p}}_id" data-pick-from="{{$p}}_type" value="{{.ID}}" maxlength="32" spellcheck="false" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_id")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              <p class="hint" id="{{$p}}-help">{{tr "The id of the key, ticket, token or weapon in its table; an unknown id would stay unclaimed."}}</p>
+              {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_id")))}}
+            </div>
+            <div class="field">
+              <label for="{{$p}}_n">{{tr "Quantity"}}</label>
+              <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+            </div>
+          </div>
+        </fieldset>
+        {{- end}}
+      </div>
+    </details>
+  </section>
+
+  <section class="stack" aria-labelledby="title-target">
+    <h2 id="title-target">{{icon "users"}} {{tr "Targeted players"}}</h2>
+    <fieldset class="stack-sm">
+      <legend>{{tr "Target"}}</legend>
+      <label class="choice-card"><input type="radio" id="target-all" name="audience" value="all"{{if .All}} checked{{end}}{{if $E.For "target-all"}} aria-invalid="true" data-server-invalid="1"{{end}}><span><strong>{{tr "All players"}}</strong><span>{{tr "All those that exist at the start of the campaign. The filters below do not count."}}</span></span></label>
+      <label class="choice-card"><input type="radio" id="target-selection" name="audience" value="selection"{{if not .All}} checked{{end}}><span><strong>{{tr "A selection"}}</strong><span>{{tr "The players who match all the filters filled below."}}</span></span></label>
+      {{template "c-field-error" (dict "id" "target-err" "text" ($E.For "target-all"))}}
+    </fieldset>
+    <details{{if .FiltersOpen}} open{{end}}>
+      <summary>{{tr "Filters of the selection"}}</summary>
+      <div class="stack-sm">
+      <div class="grid-2">
+        <div class="field">
+          <label for="min_level">{{tr "Minimum level"}}</label>
+          <input class="input" id="min_level" name="min_level" type="number" min="1" max="9999" value="{{.MinLevel}}" inputmode="numeric"{{if $E.For "min_level"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" "min_level-err" "text" ($E.For "min_level"))}}
+        </div>
+        <div class="field">
+          <label for="max_level">{{tr "Maximum level"}}</label>
+          <input class="input" id="max_level" name="max_level" type="number" min="1" max="9999" value="{{.MaxLevel}}" inputmode="numeric"{{if $E.For "max_level"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" "max_level-err" "text" ($E.For "max_level"))}}
+        </div>
+        <div class="field">
+          <label for="active_days">{{tr "Active since (days)"}}</label>
+          <input class="input" id="active_days" name="active_days" type="number" min="1" max="3650" value="{{.ActiveDays}}" inputmode="numeric" aria-describedby="active_days-help"{{if $E.For "active_days"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <p class="hint" id="active_days-help">{{tr "A login or a game request in the N days before the start. 7: active this week."}}</p>
+          {{template "c-field-error" (dict "id" "active_days-err" "text" ($E.For "active_days"))}}
+        </div>
+        <div class="field">
+          <label class="check"><input type="checkbox" name="with_username" value="1"{{if .WithAccount}} checked{{end}}> {{tr "Only the players who have a username account"}}</label>
+        </div>
+        <div class="field">
+          <label for="registered_after">{{tr "Registered after##date"}}</label>
+          <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="registered_after" name="registered_after" value="{{.RegAfter}}" aria-describedby="registered_after-tz registered-help"{{if $E.For "registered_after"}} aria-invalid="true" data-server-invalid="1"{{end}}><span class="addon" id="registered_after-tz">{{zone}}</span></div></div>
+          {{template "c-field-error" (dict "id" "registered_after-err" "text" ($E.For "registered_after"))}}
+        </div>
+        <div class="field">
+          <label for="registered_before">{{tr "Registered before##date"}}</label>
+          <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="registered_before" name="registered_before" value="{{.RegBefore}}" aria-describedby="registered_before-tz registered-help"{{if $E.For "registered_before"}} aria-invalid="true" data-server-invalid="1"{{end}}><span class="addon" id="registered_before-tz">{{zone}}</span></div></div>
+          {{template "c-field-error" (dict "id" "registered_before-err" "text" ($E.For "registered_before"))}}
+        </div>
+      </div>
+      <p class="hint" id="registered-help">{{tr "Registration is the creation of the device account. An account older than this date carries none: it counts as \"registered before\"."}}</p>
+      <details{{if or .IDs ($E.For "ids")}} open{{end}}>
+        <summary>{{tr "List of players"}}</summary>
+        <div class="field">
+          <label for="ids">{{tr "Ids or Friend IDs, one per line"}}</label>
+          <textarea class="textarea mono" id="ids" name="ids" rows="5" spellcheck="false" autocomplete="off" aria-describedby="ids-help"{{if $E.For "ids"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.IDs}}</textarea>
+          <p class="hint" id="ids-help">{{tr "The 8-character id or the 9-digit Friend ID (spaces allowed), separated by line breaks or commas. The preview reports those that match no one."}}</p>
+          {{template "c-field-error" (dict "id" "ids-err" "text" ($E.For "ids"))}}
+        </div>
+      </details>
+      </div>
+    </details>
+    <div class="field">
+      <label class="check"><input type="checkbox" name="sandbox" value="1"{{if .Sandbox}} checked{{end}}> {{tr "Also serve the players in Sandbox mode"}}</label>
+      <p class="hint">{{tr "Excluded by default: a player in Sandbox mode gave themselves what they wanted."}}</p>
+    </div>
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-start">
+    <h2 id="title-start">{{icon "clock"}} {{tr "Start time"}}</h2>
+    <div class="field">
+      <label for="scheduled_at">{{tr "Scheduled start (optional)"}}</label>
+      <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="scheduled_at" name="scheduled_at" value="{{.ScheduledAt}}" aria-describedby="scheduled_at-tz scheduled_at-help"{{if $E.For "scheduled_at"}} aria-invalid="true" data-server-invalid="1"{{end}}><span class="addon" id="scheduled_at-tz">{{zone}}</span></div></div>
+      <p class="hint" id="scheduled_at-help">{{tr "Entered in server time (%s); now: %s. Empty: you send by hand. With a time, the draft is scheduled and the server launches it by itself, within 30 seconds." zone (dt lang .Now)}}</p>
+      {{template "c-field-error" (dict "id" "scheduled_at-err" "text" ($E.For "scheduled_at"))}}
+    </div>
+  </section>
+
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="count" class="btn btn-blue">{{icon "users"}}{{tr "Count the players"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save the draft"}}</button>
+    <a class="btn btn-link" href="{{if .ID}}{{url (print "/gifts/campaigns/" .ID)}}{{else}}{{url "/gifts"}}{{end}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+
+{{- with .Preview}}
+<section class="section stack-sm" aria-labelledby="title-preview" id="preview">
+  <h2 id="title-preview">{{icon "search"}} {{tr "Preview of the targeted players"}}</h2>
+  <p class="hint">{{tr "Nothing is saved or sent: this is the count of now, with the target of the form."}}</p>
+  {{template "cd-preview" .}}
+</section>
+{{- end}}
+{{end}}{{end}}

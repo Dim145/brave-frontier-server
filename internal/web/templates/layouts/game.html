@@ -1,0 +1,26 @@
+{{/* Pages du jeu : une colonne (320 px dans la WebView, 420 au plus), une plaque, le contenu, Close. Aucun script. En anglais.
+     Un module peut redéfinir « game-close » (page ouverte hors de la WebView : pas de pont bfcall://) et « game-foot » (pied de page). */}}
+{{define "game-close-button"}}<p class="game-close"><a class="btn btn-blue btn-game" href="bfcall://closewebview">{{t .Lang "game.close"}}</a></p>{{end}}
+{{define "layout/game"}}<!doctype html>
+<html lang="{{.Lang}}" class="{{.ArtClass}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="{{url (asset "game.css")}}">
+</head>
+<body class="game">
+<main class="game-page">
+  <header class="game-head">
+    <div class="plate"><h1 class="plate-title gold-text">{{.Title}}</h1></div>
+  </header>
+  {{template "content" .}}
+  {{block "game-close" .}}{{template "game-close-button" .}}{{end}}
+  {{block "game-foot" .}}{{end}}
+</main>
+</body>
+</html>
+{{end}}

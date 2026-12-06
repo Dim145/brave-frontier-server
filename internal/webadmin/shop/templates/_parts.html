@@ -1,0 +1,99 @@
+{{/* Parts shared by the shop pages (batch B2). */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "bq-tabs"}}<nav aria-label="{{tr "Shop sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
+{{define "bq-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* State of an offer. Argument: dict "pill" "label". */}}
+{{define "bq-state"}}{{$icon := "pencil"}}{{if eq .pill "ok"}}{{$icon = "circle-check"}}{{else if eq .pill "scheduled"}}{{$icon = "clock"}}{{else if eq .pill "warn"}}{{$icon = "hourglass"}}{{else if eq .pill "off"}}{{$icon = "ban"}}{{end}}{{template "c-pill" (dict "kind" .pill "text" .label "icon" $icon)}}{{end}}
+
+{{/* A table of purchases. Argument: dict "Rows" ([]purchaseRow) "Label" (name of the region) "Offer" (offer column). */}}
+{{define "bq-purchases"}}<div class="table-wrap" role="region" aria-label="{{.Label}}" tabindex="0">
+  <table class="table table-stack">
+    <thead><tr><th scope="col">{{tr "Purchase"}}</th><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Player"}}</th>{{if .Offer}}<th scope="col">{{tr "Offer"}}</th>{{end}}<th scope="col" class="num">{{tr "Quantity"}}</th><th scope="col">{{tr "Cost"}}</th><th scope="col">{{tr "Content"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+    <tbody>
+      {{- range .Rows}}
+      <tr>
+        <th scope="row" data-label="{{tr "Purchase"}}"><a href="{{url (print "/shop/purchases/" .ID)}}"><strong>{{tr "no. %d" .ID}}</strong></a> <span class="subtle">{{if eq .Channel "native"}}{{tr "native"}}{{else}}{{tr "page"}}{{end}}</span></th>
+        <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .CreatedAt}}</td>
+        <td data-label="{{tr "Player"}}"><a class="mono" href="{{url (print "/players/" .UserID)}}">{{.UserID}}</a></td>
+        {{- if $.Offer}}<td data-label="{{tr "Offer"}}"><a href="{{url (print "/shop/offers/" .OfferID)}}">{{if .Offer}}{{.Offer}}{{else}}{{tr "offer %d" .OfferID}}{{end}}</a> <span class="subtle">v{{.OfferVersion}}</span></td>{{end}}
+        <td data-label="{{tr "Quantity"}}" class="num">{{num lang .Quantity}}</td>
+        <td data-label="{{tr "Cost"}}">{{short 80 .Cost}}</td>
+        <td data-label="{{tr "Content"}}">{{short 80 .Rewards}}</td>
+        <td data-label="{{tr "State"}}">{{if eq .State "refunded"}}{{template "c-pill" (dict "kind" "off" "text" (trs "refunded") "icon" "rotate-ccw")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "done") "icon" "check")}}{{end}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{end}}
+
+{{/* Verdict of an overlay file. Argument: overlay.Verdict. */}}
+{{define "bq-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{tr "The server would not start:"}} <span lang="en">{{.}}</span></span></p>{{end}}
+</div>{{end}}
+
+{{/* Preview of an overlay change. Argument: *overlay.Report. */}}
+{{define "bq-report"}}<section class="section stack-sm" aria-labelledby="title-check">
+  <h2 id="title-check">{{icon "search"}} {{tr "Dry-run check"}}</h2>
+  {{- if .Conflict}}
+  <div class="alert alert-warn" role="status">{{icon "git-compare"}}<p>{{tr "The override has changed since this page was opened: reload it."}}</p></div>
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would reject this change: the write is blocked."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing would be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take these prices at the next startup. Write them, then restart the server."}}</p></div>
+  {{- end}}
+  {{- range .Files}}
+  <dl class="kv">
+    <dt>{{tr "File"}}</dt><dd class="mono">{{.Spec.Path}}</dd>
+    <dt>{{tr "Today"}}</dt><dd>{{template "bq-verdict" .Before}}</dd>
+    <dt>{{tr "After the change"}}</dt><dd>{{template "bq-verdict" .After}}</dd>
+  </dl>
+  {{- end}}
+</section>{{end}}
+
+{{/* The fields of a category. Argument: categoryForm. */}}
+{{define "bq-category-fields"}}{{$E := .Errors}}<div class="grid-2">
+  <div class="field">
+    <label for="title_en">{{tr "Title in English"}} <span class="req" aria-hidden="true">*</span></label>
+    <input class="input" id="title_en" name="title_en" value="{{.TitleEN}}" maxlength="80" required autocomplete="off" lang="en"{{if $E.For "title_en"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "c-field-error" (dict "id" "title_en-err" "text" ($E.For "title_en"))}}
+  </div>
+  <div class="field">
+    <label for="title_fr">{{tr "Title in French"}}</label>
+    <input class="input" id="title_fr" name="title_fr" value="{{.TitleFR}}" maxlength="80" autocomplete="off" lang="fr"{{if $E.For "title_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "c-field-error" (dict "id" "title_fr-err" "text" ($E.For "title_fr"))}}
+  </div>
+  <div class="field">
+    <label for="image">{{tr "Image (native)"}}</label>
+    <input class="input mono" id="image" name="image" value="{{.Image}}" maxlength="200" spellcheck="false" autocomplete="off" aria-describedby="image-help" list="images-category" data-pick="images:bundleshop" data-pick-path="folder"{{if $E.For "image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <datalist id="images-category">{{range .NativeImages}}<option value="{{.}}">{{end}}</datalist>
+    <p class="hint" id="image-help">{{tr "A file of the game content that the client already has, required to file a native bundle: one of the %d banners offered (" (len .NativeImages)}}<span class="mono">bundleshop/banner_…png</span>{{tr ", 600 × 150). A missing file makes its download loop."}}</p>
+    {{template "c-field-error" (dict "id" "image-err" "text" ($E.For "image"))}}
+  </div>
+  <div class="field">
+    <label for="sort_order">{{tr "Order"}}</label>
+    <input class="input" id="sort_order" name="sort_order" type="number" value="{{.SortOrder}}" inputmode="numeric"{{if $E.For "sort_order"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "c-field-error" (dict "id" "sort_order-err" "text" ($E.For "sort_order"))}}
+  </div>
+</div>{{end}}

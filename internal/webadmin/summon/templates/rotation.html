@@ -1,0 +1,135 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Gate rotation") "level" 1)}}
+  <div class="page-head-actions">
+    <a class="btn btn-ghost btn-sm" href="{{url "/rotation/export"}}">{{icon "download"}}{{tr "Export the rotation"}}</a>
+    {{- if .CanWrite}}<a class="btn btn-ghost btn-sm" href="{{url "/import"}}">{{icon "upload"}}{{tr "Import (Overlay)"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{tr "summon_rotation.json · switches on Monday at midnight, server time. Each week takes the next %d gates of the pool:" (len .R.SlotTiles)}} <strong>{{tr "the order of the pool is the calendar"}}</strong>{{tr ", each gate appears in it only once and is open only during its weeks (pull grace period after the switch). Adding at the end moves no upcoming week."}}</p>
+{{template "pt-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "File of the rotation"}}">
+  {{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}
+  <p class="hint">{{if .FromOverlay}}{{tr "The rotation of the overlay."}}{{else}}{{tr "The rotation of the image: writing it creates its override in the overlay."}}{{end}}{{with .Problem}} {{tr "%s: the image is shown." .}}{{end}}</p>
+</section>
+
+<form method="post" action="{{url "/rotation"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Gate rotation"}}">
+  {{template "pt-default" "preview"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="about" value="{{.R.About}}">
+  {{template "pt-errors" .Errors}}
+
+  <section class="stack-sm" aria-labelledby="title-weeks">
+    <div class="cluster cluster-between">
+      <h2 id="title-weeks" class="mb-0">{{icon "calendar-days"}} {{tr "Weeks"}}</h2>
+      {{- if .Dirty}}<p class="mb-0">{{template "c-pill" (dict "kind" "draft" "text" (trs "draft not written") "icon" "pencil")}}</p>{{end}}
+    </div>
+    {{- if .Changed}}
+    <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This draft changes"}} <strong>{{tr "%d week(s)" .Changed}}</strong> {{tr "among the current and upcoming weeks (marked \"changes\"), compared with the rotation written today."}}</p></div>
+    {{- end}}
+    {{- if .CanRun}}
+    <div class="table-wrap" role="region" aria-labelledby="legend-weeks" tabindex="0">
+      <table class="table calendar">
+        <caption id="legend-weeks" class="visually-hidden">{{tr "Featured gates by week and by slot"}}</caption>
+        <thead><tr><th scope="col">{{tr "Week"}}</th>{{range .R.SlotTiles}}<th scope="col">{{tr "Slot %d" .}}</th>{{end}}<th scope="col">{{tr "Change"}}</th></tr></thead>
+        <tbody>
+          {{- range .Weeks}}
+          <tr class="{{if .Past}}past{{else if .Current}}current{{end}}">
+            <th scope="row">{{.Label}}{{if .Current}} <span class="visually-hidden">{{tr "(current)"}}</span>{{template "c-pill" (dict "kind" "active" "text" (trs "current"))}}{{end}}</th>
+            {{- range .Gates}}<td>{{if .Known}}<a href="{{url (print "/gates/" .ID)}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="mono subtle">{{.ID}}</span></td>{{end}}
+            <td>{{if .Changed}}{{template "c-pill" (dict "kind" "warn" "text" (trs "changes") "icon" "git-compare")}}<br><span class="subtle">{{tr "was: %s" .Before}}</span>{{else}}<span class="subtle">—</span>{{end}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "This rotation cannot run: invalid first week, no slot, or fewer gates than slots."}}</p></div>
+    {{- end}}
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-pool">
+    <div class="cluster cluster-between"><h2 id="title-pool">{{icon "list-ordered"}} {{tr "Pool (%d gates)" (len .Entries)}}</h2></div>
+    <ol class="ordered">
+      {{- range .Entries}}
+      <li>
+        <input type="hidden" name="gate" value="{{.Gate}}">
+        <div class="stack-sm">
+          <span>{{- if .Preview}}<img class="thumb-sm" src="{{url (print "/content/" .Preview)}}" alt="" width="44" height="44" loading="lazy"> {{end}}{{if .Known}}<a href="{{url (print "/gates/" .Gate)}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="mono subtle">{{.Gate}}</span>{{if not .Known}} {{template "c-pill" (dict "kind" "err" "text" (trs "missing from gacha.json") "icon" "circle-alert")}}{{end}}</span>
+          <label class="visually-hidden" for="art-{{.Index}}">{{tr "Image of the tile of %s" .Title}}</label>
+          <input class="input mono" id="art-{{.Index}}" name="art" value="{{.Art}}" list="images-gacha" data-pick="images:gacha" placeholder="{{tr "default image"}}" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor (print "art-" .Index)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        </div>
+        {{- if not $ro}}
+        <span class="cluster cluster-sm">
+          <button class="btn btn-ghost btn-sm" type="submit" name="op" value="up:{{.Index}}"{{if .First}} disabled{{end}}>{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move up %s" .Title}}</span></button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="op" value="down:{{.Index}}"{{if .Last}} disabled{{end}}>{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move down %s" .Title}}</span></button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="op" value="remove:{{.Index}}">{{icon "minus"}}<span class="visually-hidden">{{tr "Remove %s from the pool" .Title}}</span></button>
+        </span>
+        {{- end}}
+      </li>
+      {{- end}}
+    </ol>
+    {{- if not $ro}}
+    <div class="cluster" role="group" aria-label="{{tr "Add a gate at the end of the pool"}}">
+      <div class="field picker" data-picker="{{url "/search/gates"}}">
+        <label for="add_text">{{tr "Gate to add at the end"}}</label>
+        <input class="input" id="add_text" name="add_text" role="combobox" aria-expanded="false" aria-controls="add-list" aria-autocomplete="list" autocomplete="off" aria-describedby="add-help"{{if $v.ErrFor "add_text"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <input type="hidden" name="add">
+        <ul class="picker-results" id="add-list" role="listbox" aria-label="{{tr "Gates"}}" hidden></ul>
+        <p class="hint" id="add-help">{{tr "Title or id; without script, type the id."}}</p>
+        {{template "pt-field-error" (dict "id" "add-err" "text" ($v.ErrFor "add_text"))}}
+      </div>
+      <div class="field">
+        <label for="add_image">{{tr "Image of its tile"}}</label>
+        <input class="input mono" id="add_image" name="add_image" list="images-gacha" data-pick="images:gacha" placeholder="{{tr "default image"}}" spellcheck="false" autocomplete="off">
+      </div>
+      <button type="submit" name="op" value="add" class="btn btn-gold btn-sm">{{icon "plus"}}{{tr "Add at the end"}}</button>
+    </div>
+    {{- end}}
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-settings">
+    <div class="cluster cluster-between"><h2 id="title-settings">{{icon "settings"}} {{tr "Settings"}}</h2></div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="first_week">{{tr "First week (a Monday)"}}</label>
+        <input class="input" id="first_week" name="first_week" type="date" value="{{.FirstWeek}}"{{if $ro}} readonly{{end}} aria-describedby="fw-help"{{if $v.ErrFor "first_week"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="fw-help">{{tr "The week that starts on this Monday at midnight (server time) shows the first gates of the pool. Changing it shifts the whole calendar."}}</p>
+        {{template "pt-field-error" (dict "id" "fw-err" "text" ($v.ErrFor "first_week"))}}
+      </div>
+      <div class="field">
+        <label for="grace_seconds">{{tr "Grace period (seconds)"}}</label>
+        <input class="input" id="grace_seconds" name="grace_seconds" type="number" min="0" max="86400" value="{{.Grace}}" inputmode="numeric"{{if $ro}} readonly{{end}} aria-describedby="gr-help"{{if $v.ErrFor "grace_seconds"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="gr-help">{{tr "After the switch, the gates of the past week can still be pulled for that long (0 to 86,400)."}}</p>
+        {{template "pt-field-error" (dict "id" "gr-err" "text" ($v.ErrFor "grace_seconds"))}}
+      </div>
+      <div class="field">
+        <label for="default_art">{{tr "Default image of a featured tile"}}</label>
+        <input class="input mono" id="default_art" name="default_art" value="{{.DefaultArt}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor "default_art"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "pt-field-error" (dict "id" "da-err" "text" ($v.ErrFor "default_art"))}}
+      </div>
+      <div class="field">
+        <label for="after_tile">{{tr "The slots follow the tile"}}</label>
+        <input class="input" id="after_tile" name="after_tile" type="number" value="{{.AfterTile}}" inputmode="numeric"{{if $ro}} readonly{{end}} aria-describedby="at-help"{{if $v.ErrFor "after_tile"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="at-help">{{tr "A fixed tile of the rail (the tutorial taps tile 3 at a fixed place on the screen)."}}</p>
+        {{template "pt-field-error" (dict "id" "at-err" "text" ($v.ErrFor "after_tile"))}}
+      </div>
+    </div>
+    <p class="hint">{{tr "Featured slots: tiles %s (fixed for good; expert mode to change them)." .SlotText}}</p>
+    <datalist id="images-gacha">{{range .Images}}<option value="{{.}}">{{end}}</datalist>
+  </section>
+
+  {{- if not $ro}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="preview" class="btn btn-ghost">{{icon "eye"}}{{tr "Recompute the weeks"}}</button>
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/rotation"}}">{{tr "Discard the draft"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- with .Report}}{{template "pt-report" .}}{{end}}
+{{end}}{{end}}

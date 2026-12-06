@@ -1,0 +1,72 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Players") "level" 1)}}
+  <div class="page-head-actions">{{if .Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "%d online" .Online) "icon" "circle-dot")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "nobody online") "icon" "circle-dot")}}{{end}}</div>
+</div>
+
+<form class="panel form stack-sm" method="get" action="{{url "/players"}}" role="search" aria-label="{{tr "Search players"}}" data-live-search="#player-list">
+  <div class="field">
+    <label for="q">{{tr "Search##verb"}}</label>
+    <input class="input" id="q" name="q" type="search" maxlength="64" value="{{.Q}}" aria-describedby="q-help" autocomplete="off" spellcheck="false">
+    <p class="hint" id="q-help">{{tr "Name, id, Friend ID (spaces allowed), username or gumi id."}}</p>
+  </div>
+  <div class="grid-2">
+    <fieldset><legend>{{tr "Level"}}</legend>
+      <div class="cluster cluster-sm">
+        <div class="field"><label for="level-min">{{tr "from"}}</label><input class="input" id="level-min" name="level_min" type="number" inputmode="numeric" min="1" value="{{.MinLevel}}"></div>
+        <div class="field"><label for="level-max">{{tr "to"}}</label><input class="input" id="level-max" name="level_max" type="number" inputmode="numeric" min="1" value="{{.MaxLevel}}"></div>
+      </div>
+    </fieldset>
+    <div class="stack-sm">
+      <div class="field"><label for="active">{{tr "Active since"}}</label>
+        <select class="select" id="active" name="active">
+          <option value=""{{if eq .Active ""}} selected{{end}}>{{tr "any time"}}</option>
+          <option value="24h"{{if eq .Active "24h"}} selected{{end}}>{{tr "24 hours"}}</option>
+          <option value="7d"{{if eq .Active "7d"}} selected{{end}}>{{tr "7 days"}}</option>
+          <option value="30d"{{if eq .Active "30d"}} selected{{end}}>{{tr "30 days"}}</option>
+        </select></div>
+      <div class="field"><label for="sandbox">{{tr "Sandbox"}}</label>
+        <select class="select" id="sandbox" name="sandbox">
+          <option value=""{{if eq .Sandbox ""}} selected{{end}}>{{tr "all players"}}</option>
+          <option value="exclude"{{if eq .Sandbox "exclude"}} selected{{end}}>{{tr "outside Sandbox"}}</option>
+          <option value="only"{{if eq .Sandbox "only"}} selected{{end}}>{{tr "in Sandbox only"}}</option>
+        </select></div>
+      <label class="check"><input type="checkbox" name="username" value="1"{{if .WithAccount}} checked{{end}}> {{tr "With a username account"}}</label>
+    </div>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search##verb"}}</button>
+    {{- if .Filtered}}<a class="btn btn-ghost" href="{{url "/players"}}">{{icon "x"}}{{tr "Clear the filters"}}</a>{{end}}
+  </div>
+</form>
+
+<section class="section stack-sm" aria-labelledby="title-list" id="player-list">
+  <h2 id="title-list">{{tr "%s player(s)" (num lang .Total)}}{{if .Filtered}} <span class="subtle">· {{tr "filtered"}}</span>{{end}}</h2>
+  <p class="visually-hidden" role="status">{{tr "%d player(s)." .Total}}</p>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-list" tabindex="0">
+    <table class="table table-stack" data-sortable>
+      <thead><tr><th scope="col" data-sort="text">{{tr "Player"}}</th><th scope="col">{{tr "Friend ID"}}</th><th scope="col" data-sort="text">{{tr "Username##player"}}</th><th scope="col" data-sort="num" class="num">{{tr "Level"}}</th><th scope="col" data-sort="num" class="num">{{tr "Gems"}}</th><th scope="col">{{tr "Activity"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Player"}}"><a href="{{url .Href}}"><strong>{{if .Username}}{{.Username}}{{else}}{{.ID}}{{end}}</strong></a> <span class="subtle mono">{{.ID}}</span>{{if .Match}}{{if ne .Match "name"}} {{template "c-pill" (dict "kind" "info" "text" (trs "by %s" (trs .MatchLabel)) "icon" "search")}}{{end}}{{end}}{{if .SandboxAt}} {{template "c-pill" (dict "kind" "info" "text" (trs "Sandbox") "icon" "layers")}}{{end}}</th>
+          <td data-label="{{tr "Friend ID"}}" class="mono">{{if .FriendID}}{{.FriendID}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Username##player"}}">{{if .AccountName}}{{.AccountName}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Level"}}" class="num">{{.Level}}</td>
+          <td data-label="{{tr "Gems"}}" class="num">{{num lang .Gems}}</td>
+          <td data-label="{{tr "Activity"}}">{{if .Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "online") "icon" "circle-dot")}}{{else if .Last}}{{ago lang .Last}}{{else}}<span class="subtle">{{tr "never seen"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pagination}}
+  {{- else if .Filtered}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "No player matches") "text" (trs "Try another name, a full id or fewer filters.") "href" "/players" "link" (trs "Clear the filters"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "users" "title" (trs "No players") "text" (trs "A player is born in the game, at their first login."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

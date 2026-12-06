@@ -1,0 +1,176 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}{{$rated := .Rated}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "units.title"}}</h1></div>
+    <p class="page-lead">{{.Lead}}</p>
+  </header>
+
+  {{/* Formulaire GET : la liste se filtre sans script, et une recherche se partage par son adresse.
+       Les filtres principaux restent en vue ; les autres sous « Plus de filtres », ouvert d'office
+       quand l'un d'eux est actif. Le compte d'une option : les unités qu'on obtiendrait en la
+       cochant, les autres filtres gardés. */ -}}
+  <search class="filters-wrap" aria-label="{{t .Lang "units.filter"}}">
+  <form class="filters" method="get" action="{{.Action}}">
+    {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+    {{- with .View}}<input type="hidden" name="view" value="{{.}}">{{end}}
+    {{- with .Gate}}<input type="hidden" name="gate" value="{{.}}">{{end}}
+    {{- range .PickIDs}}<input type="hidden" name="pick" value="{{.}}">{{end}}
+    <div class="filters-search">
+      <label class="visually-hidden" for="q">{{t .Lang "units.search"}}</label>
+      <span class="search-icon">{{icon "search"}}</span>
+      <input class="input" type="search" id="q" name="q" value="{{.Q}}" maxlength="64" placeholder="{{t .Lang "units.search"}}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </div>
+    {{- range .Main}}{{template "facet" .}}{{end}}
+    <details class="filters-more"{{if .MoreOpen}} open{{end}}>
+      <summary><span class="filters-more-label">{{icon "funnel"}}{{t .Lang "units.more"}}{{with .MoreN}}<span class="filters-more-n"><span class="visually-hidden">, </span>{{t $.Lang "units.more.active" .}}</span>{{end}}</span>{{icon "chevron-down"}}</summary>
+      <div class="filters-more-body">
+        {{- range .More}}{{template "facet" .}}{{end}}
+        {{- with .Power}}
+        <div class="chip-group" role="group" aria-labelledby="f-power"><span class="chip-group-label" id="f-power">{{t $.Lang "units.power"}}</span>
+          <div class="power-range">
+            <label class="power-field"><span>{{t $.Lang "units.power.from"}}</span><input class="input" type="number" name="pmin" value="{{.Min}}" min="0" max="100" step="1" inputmode="numeric" placeholder="0"></label>
+            <label class="power-field"><span>{{t $.Lang "units.power.to"}}</span><input class="input" type="number" name="pmax" value="{{.Max}}" min="0" max="100" step="1" inputmode="numeric" placeholder="100"></label>
+          </div>
+        </div>
+        {{- end}}
+      </div>
+    </details>
+    <div class="filters-foot">
+      <div class="filters-sort"><label class="visually-hidden" for="sort">{{t .Lang "units.sort"}}</label>
+        <select class="select" id="sort" name="sort">{{range .Sorts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="filters-order"><label class="visually-hidden" for="order">{{t .Lang "units.order"}}</label>
+        <select class="select" id="order" name="order">{{range .Orders}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <button class="btn btn-blue" type="submit">{{icon "funnel"}}{{t .Lang "units.apply"}}</button>
+      <a class="btn btn-link" href="{{.Reset}}">{{t .Lang "units.reset"}}</a>
+    </div>
+  </form>
+  </search>
+  {{- if .Active}}
+
+  <nav class="active-filters" aria-label="{{t .Lang "units.active"}}">
+    <h2 class="active-title">{{t .Lang "units.active"}}</h2>
+    <ul class="active-list" role="list">
+      {{- range .Active}}
+      <li><a class="active-chip" href="{{.Href}}"><span class="visually-hidden">{{t $.Lang "units.remove"}} </span>{{.Label}}{{icon "x"}}</a></li>
+      {{- end}}
+      <li><a class="active-clear" href="{{.Clear}}">{{t .Lang "units.clear"}}</a></li>
+    </ul>
+  </nav>
+  {{- end}}
+  {{- if .Cards}}
+
+  <div class="result-bar">
+    <p class="result-count" role="status">{{.Count}}</p>
+    <ul class="view-links" role="list" aria-label="{{t .Lang "units.view"}}">
+      {{- range .Views}}
+      <li><a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{icon .Icon}}{{.Label}}</a></li>
+      {{- end}}
+    </ul>
+  </div>
+  {{- if .Table}}
+  <div class="table-wrap unit-table-wrap" tabindex="0" role="region" aria-labelledby="units-caption">
+    <table class="table unit-table">
+      <caption id="units-caption" class="visually-hidden">{{t .Lang "units.table.caption"}}</caption>
+      <thead><tr>
+        {{- range .Heads}}
+        <th scope="col"{{if .Num}} class="num"{{end}}{{with .Sort}} aria-sort="{{.}}"{{end}}>{{if .Href}}<a href="{{.Href}}">{{if .Abbr}}<abbr title="{{.Abbr}}">{{.Label}}</abbr>{{else}}{{.Label}}{{end}}{{if eq .Sort "ascending"}}{{icon "arrow-up"}}{{else if eq .Sort "descending"}}{{icon "arrow-down"}}{{else}}{{icon "arrow-up-down"}}{{end}}</a>{{else}}{{.Label}}{{end}}</th>
+        {{- end}}
+        <th scope="col" class="num">{{t .Lang "units.compare"}}</th>
+      </tr></thead>
+      <tbody>
+        {{- range .Cards}}
+        <tr>
+          <th scope="row"><a class="unit-table-name" href="{{.Href}}">{{template "p-thumb" .Thumb}}<span>{{.Name}}</span></a></th>
+          <td>{{.Rarity}}</td>
+          <td>{{.El}}</td>
+          {{- if $rated}}
+          <td>{{with .Tier}}<span class="tier-mark">{{.}}</span>{{else}}—{{end}}</td>
+          <td class="num">{{with .Power}}{{.}}{{else}}—{{end}}</td>
+          {{- end}}
+          <td class="num">{{.HP}}</td><td class="num">{{.ATK}}</td><td class="num">{{.DEF}}</td><td class="num">{{.REC}}</td>
+          <td class="num">{{.Total}}</td><td class="num">{{.Cost}}</td><td class="num">{{.ID}}</td>
+          <td class="num"><label class="compare-box"><input type="checkbox" name="pick" value="{{.ID}}" form="compare-form"{{if .Picked}} checked{{end}}><span class="visually-hidden">{{t $.Lang "units.compare.pick" .Name}}</span></label></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <ul class="unit-grid" role="list">
+    {{- range .Cards}}
+    <li class="unit-card edge-{{.Edge}}">
+      {{template "p-thumb" .Thumb}}
+      <h2 class="unit-card-name"><a href="{{.Href}}">{{.Name}}</a></h2>
+      <p class="unit-card-meta">{{.Rarity}}{{.El}}</p>
+      {{- if .Tier}}
+      <p class="unit-card-power"><span class="tier-mark"><span class="visually-hidden">{{t $.Lang "units.tier"}} </span>{{.Tier}}</span><span><span class="visually-hidden">{{t $.Lang "units.power"}} </span>{{.Power}}</span></p>
+      {{- end}}
+      {{- with .Metric}}
+      <p class="unit-card-metric">{{.Label}} <strong>{{.Value}}</strong></p>
+      {{- end}}
+      {{- if .Where}}
+      <span class="unit-card-where">{{icon "sparkles"}}<span class="visually-hidden">{{t $.Lang "units.gates.sr"}} </span>{{.Where}}</span>
+      {{- else if .Bazaar}}
+      <span class="unit-card-where">{{icon "gift"}}{{t $.Lang "units.source.bazaar"}}</span>
+      {{- else if .Capture}}
+      <span class="unit-card-where">{{icon "swords"}}{{t $.Lang "units.source.capture"}}</span>
+      {{- else if .Reward}}
+      <span class="unit-card-where">{{icon "trophy"}}{{t $.Lang "units.source.reward"}}</span>
+      {{- end}}
+      <p class="unit-card-foot"><span class="unit-card-id">{{.Number}}</span><label class="compare-pick"><input type="checkbox" name="pick" value="{{.ID}}" form="compare-form"{{if .Picked}} checked{{end}}><span>{{t $.Lang "units.compare"}}<span class="visually-hidden"> {{.Name}}</span></span></label></p>
+    </li>
+    {{- end}}
+  </ul>
+  {{- end}}
+  {{- end}}
+  {{- if or .Cards .Picks}}
+  {{template "compare-bar" .}}
+  {{- end}}
+  {{- if .Cards}}
+  {{- with .Pager}}
+  <nav class="pagination" aria-label="{{t $.Lang "a11y.pagination"}}">
+    <span class="pagination-text">{{.Text}}</span>
+    <ul class="pager" role="list">
+      <li>{{if .Prev}}<a class="btn btn-ghost btn-sm" href="{{.Prev}}" rel="prev">{{icon "chevron-left"}}<span class="pager-word">{{t $.Lang "page.prev"}}</span></a>{{else}}<span class="btn btn-ghost btn-sm" aria-disabled="true">{{icon "chevron-left"}}<span class="pager-word">{{t $.Lang "page.prev"}}</span></span>{{end}}</li>
+      {{- range .Pages}}
+      {{- if .Gap}}
+      <li class="pager-gap" aria-hidden="true">…</li>
+      {{- else if .Current}}
+      <li><span class="pager-num" aria-current="page"><span class="visually-hidden">{{t $.Lang "a11y.page"}} </span>{{.Label}}</span></li>
+      {{- else}}
+      <li><a class="pager-num" href="{{.Href}}"><span class="visually-hidden">{{t $.Lang "a11y.page"}} </span>{{.Label}}</a></li>
+      {{- end}}
+      {{- end}}
+      <li>{{if .Next}}<a class="btn btn-ghost btn-sm" href="{{.Next}}" rel="next"><span class="pager-word">{{t $.Lang "page.next"}}</span>{{icon "chevron-right"}}</a>{{else}}<span class="btn btn-ghost btn-sm" aria-disabled="true"><span class="pager-word">{{t $.Lang "page.next"}}</span>{{icon "chevron-right"}}</span>{{end}}</li>
+    </ul>
+  </nav>
+  {{- end}}
+  {{- else}}
+  <div role="status">{{template "c-empty" (dict "icon" "search" "title" (t .Lang "units.none.title") "text" (t .Lang "units.none.text") "href" (or .Clear .Reset) "link" (t .Lang "units.clear"))}}</div>
+  {{- end}}
+</div>
+{{end}}{{end}}
+
+{{/* Comparer : les cases des cartes et du tableau appartiennent à ce formulaire (attribut form).
+     Les unités cochées sur d'autres pages y sont en champs cachés, rappelées dans la barre avec un
+     lien qui les retire (lot 132b). Sans script, « Garder la sélection » renvoie à la même page de
+     la liste avec les cases dans l'adresse ; avec lui, chaque lien de la liste les suit à mesure.
+     Avec :has(), la barre reste en vue dès qu'une case est cochée ou qu'une unité est gardée. */}}
+{{define "compare-bar"}}<form class="compare-bar{{if .Picks}} has-picks{{end}}" id="compare-form" method="get" action="{{.Compare}}">
+    {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+    {{- range .Picks}}<input type="hidden" name="pick" value="{{.ID}}">{{end}}
+    {{- range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}" data-keep>{{end}}
+    <p class="compare-hint">{{icon "git-compare"}}<span>{{t .Lang "units.compare.hint"}} <span class="compare-count">{{t .Lang "units.compare.count"}} <strong data-pick-count>{{.PickN}}</strong>/4</span></span></p>
+    {{- if .Picks}}
+    <ul class="pick-tray" role="list" aria-label="{{t .Lang "units.compare.others"}}">
+      {{- range .Picks}}
+      <li>{{template "p-thumb" .Thumb}}<span class="pick-name">{{.Name}}</span><a class="pick-remove" href="{{.Remove}}">{{icon "x"}}<span class="visually-hidden">{{t $.Lang "compare.remove"}} {{.Name}}</span></a></li>
+      {{- end}}
+    </ul>
+    {{- end}}
+    <span class="compare-actions">
+      <button class="btn btn-ghost btn-sm" type="submit" formaction="/units" data-keep-button>{{t .Lang "units.compare.keep"}}</button>
+      <button class="btn btn-gold btn-sm" type="submit">{{t .Lang "units.compare.go"}}</button>
+    </span>
+  </form>{{end}}

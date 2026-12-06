@@ -1,0 +1,158 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  {{template "p-crumbs" (dict "Label" (t .Lang "a11y.breadcrumb") "Items" .Crumbs)}}
+
+  <section class="unit-hero" aria-labelledby="unit-title">
+    {{- /* Sans sprite de combat, la scène reste seule, comme avant. Avec lui : le sprite animé
+           posé sur l'illustration et, sous la scène, le choix de la vue puis celui de la
+           séquence (boutons radio natifs : le CSS seul bascule la scène). Sans illustration,
+           le sprite occupe la scène. */}}
+    {{- if .Battle}}
+    <div class="unit-visual{{if not .Art}} battle-only{{end}}">{{end}}
+    <div class="unit-stage light-{{.Light}}">
+      {{- with .Art}}<img src="{{.Src}}" alt="{{.Alt}}"{{if .W}} width="{{.W}}" height="{{.H}}"{{end}} loading="lazy" decoding="async">
+      {{- else}}<span class="unit-stage-fallback" aria-hidden="true">{{icon "swords"}}</span>{{end -}}
+      {{- with .Battle}}
+      <div class="unit-sprite unit-sprite-idle{{.Idle.Fit}}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="{{.Still}}"><img src="{{.Idle.Src}}" alt="{{.Idle.Alt}}" width="{{.Idle.W}}" height="{{.Idle.H}}" decoding="async" fetchpriority="low"></picture></div>
+      {{- range .Others}}
+      <div class="unit-sprite unit-sprite-{{.Seq}}{{.Fit}}"><img src="{{.Src}}" alt="{{.Alt}}" width="{{.W}}" height="{{.H}}" loading="lazy" decoding="async"></div>
+      {{- end}}
+    {{end -}}
+    </div>
+    {{- if .Battle}}
+    {{- if .Art}}
+    <fieldset class="view-switch"><legend class="visually-hidden">{{t .Lang "unit.view"}}</legend>
+      <label class="view-opt"><input type="radio" name="unit-view" id="unit-view-art" value="art" checked><span>{{t .Lang "unit.view.art"}}</span></label>
+      <label class="view-opt"><input type="radio" name="unit-view" id="unit-view-battle" value="battle"><span>{{t .Lang "unit.view.battle"}}</span></label>
+    </fieldset>
+    {{- end}}
+    {{- if .Battle.Seqs}}
+    <fieldset class="seq-switch"><legend class="visually-hidden">{{t .Lang "unit.seq"}}</legend>
+      {{- range .Battle.Seqs}}
+      <label class="seq-opt"><input type="radio" name="unit-seq" id="unit-seq-{{.Seq}}" value="{{.Seq}}"{{if eq .Seq "idle"}} checked{{end}}><span>{{.Label}}</span></label>
+      {{- end}}
+    </fieldset>
+    {{- end}}
+    </div>
+    {{- end}}
+    <div class="unit-hero-body">
+      <p class="eyebrow">{{.Eyebrow}}</p>
+      <h1 id="unit-title" class="unit-name">{{.Name}}</h1>
+      <p class="unit-tags">{{.Stars}}{{.Rarity}}{{.Element}}</p>
+      <ul class="fact-row" role="list">
+        <li>{{icon "crown"}}<span>{{t .Lang "unit.cost"}} <strong>{{.Cost}}</strong></span></li>
+        <li>{{icon "arrow-up"}}<span>{{t .Lang "unit.maxlv"}} <strong>{{.MaxLevel}}</strong></span></li>
+        {{- with .Power}}
+        <li>{{icon "activity"}}<span>{{.Text}}</span></li>
+        {{- end}}
+      </ul>
+      {{- /* La source de la cote de puissance (BF_WEB_POWER_SOURCE), citée, et liée si
+             BF_WEB_POWER_SOURCE_URL est donnée. Sans fichier, pour une unité absente du fichier ou
+             sans source : pas de ligne, la fiche d'avant à l'octet. */}}
+      {{- if .Power}}{{if .Power.Source}}{{$url := .Power.SourceURL}}
+      <p class="hint">{{range parts .Lang "unit.power.source" .Power.Source}}{{if and .Value $url}}<a href="{{$url}}" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</p>
+      {{- end}}{{end}}
+      {{- /* Liens croisés (lot 132) : comparer, la lignée comparée, la liste filtrée. */}}
+      <ul class="unit-links" role="list">
+        <li><a class="more-link" href="{{.Compare}}">{{icon "git-compare"}}<span>{{t .Lang "unit.compare"}}</span></a></li>
+        {{- with .CompareEvo}}
+        <li><a class="more-link" href="{{.}}">{{icon "git-compare"}}<span>{{t $.Lang "unit.compare.evo"}}</span></a></li>
+        {{- end}}
+        <li><a class="more-link" href="{{.Similar}}">{{icon "search"}}<span>{{t .Lang "unit.similar"}}</span></a></li>
+        {{- if .TierHref}}
+        <li><a class="more-link" href="{{.TierHref}}">{{icon "activity"}}<span>{{t .Lang "unit.tier.all" .TierName}}</span></a></li>
+        {{- end}}
+      </ul>
+      <div class="unit-stats">
+        <h2 class="unit-stats-title">{{t .Lang "unit.stats"}}</h2>
+        <dl class="stat-lines">
+          {{- range .Stats}}
+          <div class="stat-line"><dt>{{.Label}}</dt><dd><span class="stat-num">{{.Num}}</span><svg class="rate-bar stat-bar stat-bar-{{.Key}}" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="12"/><rect class="fill" width="{{.Value}}" height="12"/><rect class="shine" width="{{.Value}}" height="4"/></svg></dd></div>
+          {{- end}}
+        </dl>
+        <p class="hint">{{.StatsHint}}</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="unit-grid-2">
+    <section class="section" aria-labelledby="where-title">
+      {{template "p-section-head" (dict "ID" "where-title" "Eyebrow" (t .Lang "unit.where.eyebrow") "Title" (t .Lang "unit.where.title") "Lead" .WhereLead)}}
+      {{- if .Sources}}
+      <ul class="source-list" role="list">
+        {{- range .Sources}}
+        <li class="source">
+          {{template "p-thumb" .Thumb}}
+          <span class="source-text"><a class="source-gate" href="{{.Href}}">{{.Title}}</a>
+            <span class="source-form">{{.Form}}</span></span>
+          <span class="source-chance">{{.Value}}</span>
+        </li>
+        {{- end}}
+      </ul>
+      {{- with .More}}<p class="hint">{{.}}</p>{{end}}
+      {{- end}}
+      {{- if .Captures}}
+      <h3 class="source-kind">{{icon "swords"}}{{t .Lang "unit.capture.title"}}</h3>
+      <ul class="source-list" role="list">
+        {{- range .Captures}}
+        {{template "unit-source" .}}
+        {{- end}}
+      </ul>
+      {{- with .CaptureMore}}<p class="hint">{{.}}</p>{{end}}
+      {{- end}}
+      {{- if .Rewards}}
+      <h3 class="source-kind">{{icon "trophy"}}{{t .Lang "unit.reward.title"}}</h3>
+      <ul class="source-list" role="list">
+        {{- range .Rewards}}
+        {{template "unit-source" .}}
+        {{- end}}
+      </ul>
+      {{- with .RewardMore}}<p class="hint">{{.}}</p>{{end}}
+      {{- end}}
+    </section>
+
+    <section class="section" aria-labelledby="skills-title">
+      {{template "p-section-head" (dict "ID" "skills-title" "Eyebrow" (t .Lang "unit.skills.eyebrow") "Title" (t .Lang "unit.skills.title"))}}
+      {{- if .Skills}}
+      <ul class="skill-list" role="list">
+        {{- range .Skills}}
+        <li class="skill"><p class="skill-kind">{{.Kind}}</p>{{with .Name}}<h3 class="skill-name">{{.}}</h3>{{end}}{{with .Desc}}<p class="skill-desc">{{.}}</p>{{end}}</li>
+        {{- end}}
+      </ul>
+      {{- else}}
+      <p class="muted">{{t .Lang "unit.skills.none"}}</p>
+      {{- end}}
+    </section>
+  </div>
+  {{- if .Evo}}
+
+  <section class="section" aria-labelledby="evo-title">
+    {{template "p-section-head" (dict "ID" "evo-title" "Eyebrow" .EvoTitle "Title" (t .Lang "unit.evo.title"))}}
+    <ol class="evo-chain" role="list">
+      {{- range .Evo}}
+      <li>{{if .Href}}<a class="evo-step" href="{{.Href}}">{{else}}<span class="evo-step{{if .Current}} is-current{{end}}"{{if .Current}} aria-current="true"{{end}}>{{end}}
+        {{- template "p-thumb" .Thumb}}<span class="evo-name">{{.Name}}</span><span class="evo-rarity">{{.Rarity}}</span>
+        {{- if .Href}}</a>{{else}}</span>{{end}}</li>
+      {{- end}}
+    </ol>
+  </section>
+  {{- end}}
+  {{- with .Lore}}
+
+  <section class="section lore" aria-labelledby="lore-title">
+    <h2 id="lore-title" class="visually-hidden">{{t $.Lang "unit.lore"}}</h2>
+    <blockquote class="lore-quote"><p>{{.}}</p></blockquote>
+  </section>
+  {{- end}}
+</div>
+{{end}}{{end}}
+
+{{/* Une capture ou une récompense (sourceView) : la mission mène à sa page (lot 132b) ; la campagne
+     de connexion et les Brave Points n'en ont pas. */}}
+{{define "unit-source"}}<li class="source">
+  {{template "p-thumb" .Thumb}}
+  <span class="source-text">{{if .Href}}<a class="source-gate" href="{{.Href}}">{{.Title}}</a>{{else}}<span class="source-name">{{.Title}}</span>{{end}}
+    <span class="source-form">{{.Form}}</span></span>
+  <span class="source-chance">{{.Value}}</span>
+</li>{{end}}

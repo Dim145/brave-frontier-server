@@ -1,0 +1,62 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Two-factor authentication") "level" 1)}}</div>
+{{- with .Error}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+{{- if .Codes}}
+<section class="panel measure" aria-labelledby="title-codes">
+  <h2 id="title-codes">{{tr "Your recovery codes"}}</h2>
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "These codes are shown only once."}}</strong> {{tr "Each one replaces the code of your app once, if you lose your device. Keep them somewhere other than on this computer."}}</p></div>
+  <ul class="stack stack-sm" id="backup-codes">{{range .Codes}}<li class="mono">{{.}}</li>{{end}}</ul>
+  <p class="form-actions"><a class="btn btn-blue" href="{{url "/two-factor"}}">{{icon "check"}}{{tr "I have written down my codes"}}</a></p>
+</section>
+{{- else if .Enabled}}
+<section class="panel measure" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "shield-check"}} {{tr "Enabled for %s" .Login}}</h2>
+  <p class="lead">{{tr "The sign-in and the sensitive actions ask for your password, then the code of your app."}}</p>
+  <dl class="kv">
+    <dt>{{tr "Recovery codes left"}}</dt><dd id="codes-left">{{tr "%d of 10" .CodesLeft}}</dd>
+  </dl>
+  <div class="cluster">
+    <form method="post" action="{{url "/two-factor/codes"}}" data-confirm="{{tr "Draw ten new recovery codes? The old ones will no longer work."}}" data-confirm-title="{{tr "New recovery codes"}}" data-confirm-ok="{{tr "Draw"}}" data-confirm-danger="false">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-gold">{{icon "key-round"}}{{tr "New recovery codes"}}</button>
+    </form>
+    <form method="post" action="{{url "/two-factor/deactivate"}}" data-confirm="{{tr "Remove the two-factor authentication of your account? Your password will be enough to sign in."}}" data-confirm-title="{{tr "Remove the two-factor authentication"}}" data-confirm-ok="{{tr "Remove"}}">
+      {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red">{{icon "user-x"}}{{tr "Remove the two-factor authentication"}}</button>
+    </form>
+  </div>
+  <p class="hint">{{tr "These actions require your password and your code re-entered less than 10 minutes ago, and are written to the log."}}</p>
+</section>
+{{- else if .Secret}}
+<section class="panel measure" aria-labelledby="title-activation">
+  <h2 id="title-activation">{{tr "Enable the two-factor authentication"}}</h2>
+  <ol class="stack stack-sm">
+    <li>{{tr "In your authenticator app (Aegis, FreeOTP, Google Authenticator…), add an account by entering the key, \"time-based\" type."}}</li>
+    <li>{{tr "Enter this key:"}}</li>
+  </ol>
+  <div class="secret">
+    <code id="key-totp">{{.Secret}}</code>
+    <button type="button" class="btn btn-gold btn-sm" data-copy="#key-totp" hidden>{{icon "copy"}}{{tr "Copy"}}</button>
+  </div>
+  <p class="hint">{{tr "Or open this address on the device that holds the app:"}} <code id="uri-totp" class="mono">{{.URI}}</code></p>
+  <form class="form" method="post" action="{{url "/two-factor/confirm"}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    <div class="field">
+      <label for="code">{{tr "Six-digit code given by the app"}}</label>
+      <input class="input" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="12" autofocus>
+    </div>
+    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{tr "Confirm and enable"}}</button></div>
+  </form>
+  <p class="hint">{{tr "The key is only shown during the activation. It is saved only once confirmed by a code."}}</p>
+</section>
+{{- else}}
+<section class="panel measure" aria-labelledby="title-inactive">
+  <h2 id="title-inactive">{{tr "Not enabled for %s" .Login}}</h2>
+  {{- if .Required}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This admin requires two-factor authentication"}} (<code>BF_WEB_ADMIN_REQUIRE_TOTP</code>){{tr ": enable it to continue. No other page is available before."}}</p></div>{{end}}
+  <p class="lead">{{tr "With two-factor authentication, the sign-in asks for your password, then a six-digit code given by an app on your phone. A stolen password is no longer enough."}}</p>
+  <form method="post" action="{{url "/two-factor/activate"}}">
+    {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{if .Pending}}{{tr "Resume the activation"}}{{else}}{{tr "Start the activation"}}{{end}}</button>
+  </form>
+  <p class="hint">{{tr "You will also receive ten single-use recovery codes, for the day the device is lost."}}</p>
+</section>
+{{- end}}
+{{end}}{{end}}

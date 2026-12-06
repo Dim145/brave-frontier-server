@@ -1,0 +1,70 @@
+# Push notifications (UnifiedPush, self-hosted ntfy; docs/push-notifications.md): overlay of
+# compose.yaml for a test stack, never for bf-dev.
+#   docker compose -p bf-push -f docker/dev/compose.yaml -f docker/dev/compose.push.yaml up -d --build bfserver ntfy
+#
+# ntfy is published on the host (BF_NTFY_PORT, 9965 by default): the emulator reaches it at
+# http://10.0.2.2:9965, the game server at http://ntfy on the stack's network. VAPID keys:
+# "docker compose … run --rm bfserver push-keys", then BF_PUSH_VAPID_* in the environment.
+services:
+  bfserver:
+    environment:
+      BF_PUSH: ${BF_PUSH:-true}
+      BF_PUSH_NTFY_URL: ${BF_PUSH_NTFY_URL:-http://10.0.2.2:9965}
+      BF_PUSH_NTFY_INTERNAL_URL: ${BF_PUSH_NTFY_INTERNAL_URL:-http://ntfy}
+      BF_PUSH_VAPID_PUBLIC_KEY: ${BF_PUSH_VAPID_PUBLIC_KEY:-}
+      BF_PUSH_VAPID_PRIVATE_KEY: ${BF_PUSH_VAPID_PRIVATE_KEY:-}
+      BF_PUSH_VAPID_SUBJECT: ${BF_PUSH_VAPID_SUBJECT:-https://bf.invalid}
+      BF_PUSH_PLAYER_HOURLY: ${BF_PUSH_PLAYER_HOURLY:-}
+    # The game published on the host without the capture proxy (whose port 9960 is bf-dev's):
+    # "up -d bfserver ntfy", the emulator plays on 10.0.2.2:9966.
+    ports: ["${BF_PUSH_GAME_PORT:-9966}:8080"]
+    depends_on: [ntfy]
+
+  # The volumes are created owned by root (the image lacks these directories): give them to the ntfy user.
+  ntfy-init:
+    image: binwiederhier/ntfy:v2.38.3
+    entrypoint: ["chown", "-R", "65532:65532", "/var/cache/ntfy", "/var/lib/ntfy"]
+    volumes:
+      - ntfycache:/var/cache/ntfy
+      - ntfylib:/var/lib/ntfy
+    restart: "no"
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.3
+    command: serve
+    depends_on:
+      ntfy-init:
+        condition: service_completed_successfully
+    user: "65532:65532"
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+    environment:
+      NTFY_BASE_URL: ${BF_PUSH_NTFY_URL:-http://10.0.2.2:9965}
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      # Anonymous write to UnifiedPush topics only; read by the phone's account.
+      NTFY_AUTH_ACCESS: "*:up*:write-only,${BF_NTFY_USER:-telephone}:up*:read-write"
+      # Read account: "<name>:<bcrypt hash>:user". Hash: printf 'mdp\nmdp\n' |
+      # docker run --rm -i --entrypoint ntfy binwiederhier/ntfy:v2.38.3 user hash
+      NTFY_AUTH_USERS: ${BF_NTFY_AUTH_USERS:-}
+      NTFY_ENABLE_SIGNUP: "false"
+      NTFY_ENABLE_LOGIN: "true"
+      # The game server is not rate-limited (it writes for every player).
+      NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS: 172.16.0.0/12,192.168.0.0/16,10.0.0.0/8,fc00::/7
+    volumes:
+      - ntfycache:/var/cache/ntfy
+      - ntfylib:/var/lib/ntfy
+    ports: ["${BF_NTFY_PORT:-9965}:80"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost/v1/health | grep -q '\"healthy\":true'"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  ntfycache:
+  ntfylib:

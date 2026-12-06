@@ -1,0 +1,146 @@
+package challenges
+
+// Colosseum and Arena, read-only: the Colosseum season and its rankings by class, the Arena
+// and its ranking, and a player's state in each.
+
+import (
+	"net/http"
+	"net/url"
+
+	"bfserver/internal/admincore"
+	"bfserver/internal/web"
+	"bfserver/internal/webadmin"
+)
+
+func pvpRows(entries []admincore.PvpEntry, tabKey string, extra func(admincore.PvpEntry) string) []boardRow {
+	rows := make([]boardRow, 0, len(entries))
+	for _, e := range entries {
+		row := boardRow{Order: e.Order, UserID: e.UserID, Name: e.Name, Level: e.Level, Value: e.Points, Runs: e.Battles, Tab: tabKey}
+		if extra != nil {
+			row.Extra = extra(e)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+type colosseumBoardView struct {
+	boardView
+	MaxCost int64
+}
+
+type colosseumView struct {
+	Tabs     []tab
+	Season   admincore.ColosseumSeason
+	Stats    admincore.ColosseumStats
+	Boards   []colosseumBoardView
+	Past     []option // the past seasons (address, title)
+	NowHref  string
+	PoolHref string
+}
+
+func colosseumHref(season string, sandbox bool, current string) string {
+	q := url.Values{}
+	if season != current {
+		q.Set("season", season)
+	}
+	if sandbox {
+		q.Set("pool", "sandbox")
+	}
+	if len(q) == 0 {
+		return "/challenges/colosseum"
+	}
+	return "/challenges/colosseum?" + q.Encode()
+}
+
+func (m *module) colosseum(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+	current := admincore.ColosseumSeasonNow()
+	id := r.URL.Query().Get("season")
+	if !admincore.ValidColosseumSeason(id) || id > current {
+		id = current
+	}
+	sandbox := r.URL.Query().Get("pool") == "sandbox"
+	season, err := m.core.ColosseumSeason(r.Context(), id, sandbox)
+	if err != nil {
+		m.fail(w, r, c, sectionChallenges, err)
+		return
+	}
+	st, err := m.core.ColosseumStats(r.Context())
+	if err != nil {
+		m.fail(w, r, c, sectionChallenges, err)
+		return
+	}
+	v := colosseumView{Tabs: tabs(sectionChallenges, "/challenges/colosseum"), Season: season, Stats: st,
+		PoolHref: colosseumHref(id, !sandbox, current)}
+	if id != current {
+		v.NowHref = colosseumHref(current, sandbox, current)
+	}
+	for _, b := range season.Boards {
+		closed := func(e admincore.PvpEntry) string {
+			if e.Closed {
+				return c.T("archived place")
+			}
+			if !season.Current {
+				return c.T("not back yet")
+			}
+			return ""
+		}
+		v.Boards = append(v.Boards, colosseumBoardView{MaxCost: b.Class.MaxCost, boardView: boardView{Key: "class-" + itoa(b.Class.ID),
+			Title: c.Text(b.Class.Name), Value: c.T("Season CBP"), Rows: pvpRows(b.Entries, "colosseum", closed), Ranked: b.Ranked, Counted: true}})
+	}
+	for _, past := range season.Past {
+		if past != id {
+			v.Past = append(v.Past, option{Value: colosseumHref(past, sandbox, current), Label: admincore.ColosseumTitle(past)})
+		}
+	}
+	p := m.page(r, c, sectionChallenges, c.T("Colosseum"), web.Crumb{Label: c.T("Colosseum")})
+	p.Data = v
+	m.render(w, r, http.StatusOK, "colosseum", p)
+}
+
+type arenaView struct {
+	Tabs     []tab
+	Board    admincore.ArenaBoard
+	Rows     []boardRow
+	Ranks    []admincore.ArenaRankInfo
+	PoolHref string
+}
+
+func (m *module) arena(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+	sandbox := r.URL.Query().Get("pool") == "sandbox"
+	board, err := m.core.ArenaBoard(r.Context(), sandbox)
+	if err != nil {
+		m.fail(w, r, c, sectionChallenges, err)
+		return
+	}
+	names := map[int64]string{}
+	ranks := admincore.ArenaRanks()
+	for _, rk := range ranks {
+		names[rk.ID] = rk.Name
+	}
+	v := arenaView{Tabs: tabs(sectionChallenges, "/challenges/arena"), Board: board, Ranks: ranks, PoolHref: "/challenges/arena?pool=sandbox"}
+	if sandbox {
+		v.PoolHref = "/challenges/arena"
+	}
+	v.Rows = pvpRows(board.Entries, "arena", func(e admincore.PvpEntry) string {
+		rank := names[e.Rank]
+		if rank == "" {
+			rank = c.T("rank %d", e.Rank)
+		}
+		return c.T("%s · %d win(s)", rank, e.Wins)
+	})
+	p := m.page(r, c, sectionChallenges, c.T("Arena"), web.Crumb{Label: c.T("Arena")})
+	p.Data = v
+	m.render(w, r, http.StatusOK, "arena", p)
+}
+
+// ---- A player's Colosseum and Arena tabs -----------------------------------------------
+
+func (m *module) loadPlayerPvp(r *http.Request, v *playerView) error {
+	colo, arena, err := m.core.PlayerPvp(r.Context(), v.ID)
+	if err != nil {
+		return err
+	}
+	v.Colosseum, v.Arena, v.SeasonTitle = colo, arena, admincore.ColosseumTitle(colo.Season)
+	return nil
+}

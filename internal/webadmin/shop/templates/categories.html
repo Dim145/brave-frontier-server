@@ -1,0 +1,48 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$E := .Form.Errors}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Categories") "level" 1)}}
+</div>
+<p class="lead">{{tr "A category is a section of the player's page and, in native, an image of the Shop menu. It is born a draft: only an active category shows its offers."}}</p>
+{{template "bq-tabs" .Tabs}}
+
+<section class="section stack-sm" aria-labelledby="title-categories">
+  <h2 id="title-categories">{{icon "list-ordered"}} {{tr "Categories"}}</h2>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-categories" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Category"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "French title"}}</th><th scope="col">{{tr "Image"}}</th><th scope="col" class="num">{{tr "Order"}}</th><th scope="col" class="num">{{tr "Offers"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Category"}}"><a href="{{url (print "/shop/categories/" .ID)}}"><strong>{{.TitleEN}}</strong></a> <span class="subtle">{{tr "no. %d" .ID}}</span></th>
+          <td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" .Pill "text" .Label)}}</td>
+          <td data-label="{{tr "French title"}}">{{if .TitleFR}}{{.TitleFR}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Image"}}">{{if .Image}}<span class="mono">{{.Image}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          <td data-label="{{tr "Order"}}" class="num">{{.SortOrder}}</td>
+          <td data-label="{{tr "Offers"}}" class="num">{{.Offers}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "list-ordered" "title" (trs "No categories") "text" (trs "An offer of the page can do without one; a native bundle needs one, with an image."))}}
+  {{- end}}
+</section>
+
+{{- if .CanWrite}}
+<section class="section stack-sm" aria-labelledby="title-new">
+  <h2 id="title-new">{{icon "plus"}} {{tr "New category"}}</h2>
+  <form method="post" action="{{url "/shop/categories"}}" class="panel stack" data-focus-first-error aria-labelledby="title-new">
+    {{template "c-csrf" $csrf}}
+    {{template "bq-errors" .Form.Errors}}
+    {{template "bq-category-fields" .Form}}
+    <div class="form-actions cluster">
+      <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Create the category"}}</button>
+    </div>
+  </form>
+</section>
+{{- end}}
+{{end}}{{end}}
+

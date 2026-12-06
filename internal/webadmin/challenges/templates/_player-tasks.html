@@ -1,0 +1,74 @@
+{{/* Daily tasks tab of a player's profile. dict "v" (playerView). */}}
+{{define "df-player-tasks"}}{{$v := .v}}{{$p := $v.Daily}}
+<section class="panel stack-sm" aria-labelledby="title-bp">
+  <div class="panel-header"><h2 id="title-bp">{{icon "gem"}} Brave Points</h2></div>
+  <dl class="kv">
+    <dt>{{tr "To spend"}}</dt><dd class="num"><strong>{{num lang $p.Points}}</strong></dd>
+    <dt>{{tr "Earned in all"}}</dt><dd class="num">{{num lang $p.PointsTotal}} <span class="subtle">{{tr "· they open the tiers"}}</span></dd>
+    <dt>{{tr "Game day"}}</dt><dd><span class="mono">{{$p.DayKey}}</span></dd>
+  </dl>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-tasks-player">
+  <h2 id="title-tasks-player">{{icon "list-ordered"}} {{tr "Their tasks today"}}</h2>
+  {{- if $p.Tasks}}
+  <div class="table-wrap" role="region" aria-labelledby="title-tasks-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Task"}}</th><th scope="col">{{tr "What to do"}}</th><th scope="col" class="num">{{tr "Progress"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Tasks}}
+        <tr>
+          <th scope="row" data-label="{{tr "Task"}}">{{.Title}} <span class="mono subtle">{{.Key}}</span></th>
+          <td data-label="{{tr "What to do"}}" lang="en">{{.Desc}}</td>
+          <td data-label="{{tr "Progress"}}" class="num">{{.Done}} / {{.Needed}}</td>
+          <td data-label="{{tr "State"}}">{{if .Finished}}{{template "c-pill" (dict "kind" "ok" "text" (trs "done · %d BP" .Points) "icon" "check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "in progress") "icon" "circle-dot")}}{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No task is offered today."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-challenges-player">
+  <h2 id="title-challenges-player">{{icon "flag"}} {{tr "Their challenges of the day"}}</h2>
+  <p class="hint">{{tr "Window open until"}} {{dt lang $p.WindowEnds}}.</p>
+  {{- if $p.Challenges}}
+  <div class="table-wrap" role="region" aria-labelledby="title-challenges-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Challenge"}}</th><th scope="col">Condition</th><th scope="col" class="num">{{tr "Progress"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Challenges}}
+        <tr>
+          <th scope="row" data-label="{{tr "Challenge"}}">{{.Name}} <span class="mono subtle">{{.ID}}</span></th>
+          <td data-label="Condition" lang="en">{{.Desc}}</td>
+          <td data-label="{{tr "Progress"}}" class="num">{{if .Target}}{{num lang .Progress}} / {{num lang .Target}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "State"}}">{{tr .StateLabel}}{{if .Leftover}} <span class="subtle">{{tr "· from a past window"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No challenge in the open window."}}</p>
+  {{- end}}
+</section>
+
+{{- if $v.DailyPrizes}}
+<section class="section stack-sm" aria-labelledby="title-batches-player">
+  <h2 id="title-batches-player">{{icon "gift"}} {{tr "Bundles already claimed (%d)" (len $v.DailyPrizes)}}</h2>
+  <div class="table-wrap" role="region" aria-labelledby="title-batches-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Bundle"}}</th><th scope="col">{{tr "Reward"}}</th><th scope="col" class="num">{{tr "Claimed##bundle"}}</th></tr></thead>
+      <tbody>
+        {{- range $v.DailyPrizes}}
+        <tr><th scope="row" data-label="{{tr "Bundle"}}">{{.Title}} <span class="mono subtle">{{.ID}}</span></th><td data-label="{{tr "Reward"}}">{{.Label}}</td><td data-label="{{tr "Claimed##bundle"}}" class="num">{{tr "%d time(s) out of %d" .Claimed .MaxClaims}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{- end}}
+{{end}}

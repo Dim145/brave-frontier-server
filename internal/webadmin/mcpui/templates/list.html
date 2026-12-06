@@ -1,0 +1,37 @@
+{{template "layout/admin" .}}
+{{/* MCP keys: the state of the MCP server, the list of keys (state, scopes, dates), the link to the creation. */}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "MCP keys") "level" 1)}}
+  <div class="page-head-actions">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "MCP server on") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "MCP server off") "icon" "power")}}{{end}}</div>
+</div>
+<p class="lead">{{range trParts "A key gives an AI (Claude Code, any MCP client) access to the admin MCP server, at the path %s of this listener. Each key has its scopes, never more than its creator's permissions, and each call is written to the log under the name %s. The admin accounts, their sessions, the log and the configuration stay out of reach." .Path (trs "mcp:<name>")}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{- if not .Enabled}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "The MCP server is off: %s turns it on (at restart). Keys can be created anyway; they work only once the server is on." "BF_MCP=true"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- end}}
+<p class="cluster"><a class="btn btn-gold" href="{{url "/mcp-keys/new"}}">{{icon "plus"}}{{tr "New key"}}</a></p>
+<section class="section stack-sm" aria-labelledby="title-keys">
+  <h2 id="title-keys">{{icon "key-round"}} {{tr "Keys (%d)" (len .Keys)}}</h2>
+  {{- if .Keys}}
+  <div class="table-wrap" role="region" aria-label="{{tr "MCP keys"}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Key"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Scopes"}}</th><th scope="col">{{tr "Created##key"}}</th><th scope="col">{{tr "Expires"}}</th><th scope="col">{{tr "Last use"}}</th></tr></thead>
+      <tbody>
+        {{- range .Keys}}
+        <tr>
+          <th scope="row"><a href="{{url (print "/mcp-keys/" .ID)}}">{{.Name}}</a><br><span class="mono subtle">{{.Hint}}</span></th>
+          <td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" .Pill "text" (trs .State))}}</td>
+          <td data-label="{{tr "Scopes"}}"><span class="mono">{{range $i, $s := .Labels}}{{if $i}}, {{end}}{{$s}}{{end}}</span></td>
+          <td data-label="{{tr "Created##key"}}">{{dt lang .CreatedAt}}<br><span class="subtle">{{tr "by %s" (or .CreatorLogin (trs "unknown account"))}}</span></td>
+          <td data-label="{{tr "Expires"}}">{{dt lang .ExpiresAt}}</td>
+          <td data-label="{{tr "Last use"}}">{{if .LastUsedAt}}{{dt lang .LastUsedAt}}<br><span class="mono subtle">{{.LastUsedIP}}</span>{{else}}{{tr "never"}}{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "key-round" "title" (trs "No keys") "text" (trs "Create a key to connect an AI to the MCP server."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

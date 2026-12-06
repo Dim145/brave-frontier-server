@@ -1,0 +1,162 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Dashboard") "level" 1)}}
+  <p class="subtle mb-0">{{tr "Server time:"}} {{dt lang .Now}}</p>
+</div>
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Server figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat">
+      <span class="stat-label">{{icon "users"}}{{tr "Registered players"}}</span>
+      <span class="stat-value">{{if lt .D.Players 0}}—{{else}}{{num lang .D.Players}}{{end}}</span>
+      <span class="stat-hint">{{tr "game accounts in the database"}}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">{{icon "history"}}{{tr "Active over 24 h"}}</span>
+      <span class="stat-value">{{if lt .D.Active24h 0}}—{{else}}{{num lang .D.Active24h}}{{end}}</span>
+      <span class="stat-hint">{{tr "login or game request"}}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">{{icon "activity"}}{{tr "In game"}}</span>
+      <span class="stat-value">{{num lang .D.GameSessions}}</span>
+      <span class="stat-hint">{{tr "open game sessions"}}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">{{icon "shield-user"}}{{tr "Admin"}}</span>
+      <span class="stat-value">{{num lang .AdminSessions}}</span>
+      <span class="stat-hint">{{tr "open session(s) · %s account(s)" (num lang .AdminAccounts)}}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">{{icon "server"}}{{tr "Started"}}</span>
+      <span class="stat-value stat-value-sm">{{if .StartedAt}}{{ago lang .StartedAt}}{{else}}—{{end}}</span>
+      <span class="stat-hint">{{tr "version"}} <span class="mono">{{if $.Version}}{{$.Version}}{{else}}{{tr "unknown"}}{{end}}</span></span>
+    </div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="panel" aria-labelledby="title-week">
+    <div class="panel-header"><h2 id="title-week">{{icon "calendar-days"}} {{tr "This week"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Daily rollover"}}</dt>
+      <dd>{{if .D.NextDaily}}{{dt lang .D.NextDaily}} · {{template "c-countdown" (dict "until" .D.NextDaily "lang" lang)}}{{else}}—{{end}}</dd>
+      <dt>{{tr "Weekly rollover"}}</dt>
+      <dd>{{if .D.NextWeekly}}{{dt lang .D.NextWeekly}} · {{template "c-countdown" (dict "until" .D.NextWeekly "lang" lang)}}{{else}}—{{end}}</dd>
+    </dl>
+    {{- with .D.Week}}
+    <h3 class="week-title">{{icon "sparkles"}} {{tr "Featured gates"}}</h3>
+    {{- if .Featured}}
+    <ul class="week-gates">
+      {{- range .Featured}}
+      <li class="week-gate">
+        {{- if .Art}}<img src="{{url (print "/content/" .Art)}}" alt="" width="600" height="440" loading="lazy" decoding="async">{{else}}<span class="week-gate-art" aria-hidden="true">{{icon "sparkles"}}</span>{{end}}
+        <span class="week-gate-title">{{.Title}}</span>
+        <span class="week-gate-meta">{{if .Gems}}{{tr "%d gems" .Gems}} · {{else if .Honor}}{{tr "%s honor" (num lang .Honor)}} · {{end}}{{tr "%d units" .Units}} · <span class="mono">{{.ID}}</span></span>
+      </li>
+      {{- end}}
+    </ul>
+    {{- with .Next}}<p class="hint">{{tr "Next week:"}} {{range $i, $g := .}}{{if $i}} · {{end}}{{$g.Title}}{{end}}.</p>{{end}}
+    {{- else}}
+    <p class="hint">{{tr "No gate rotation loaded (summon_rotation.json)."}}</p>
+    {{- end}}
+    <dl class="kv">
+      <dt>{{tr "Event"}}</dt>
+      <dd>{{with .Event}}<strong>{{.Name}}</strong> · {{tr "token %s" .TokenName}} · {{tr "%d paying mission(s)" (len .Payouts)}}{{if .Offers}} · {{tr "Bazaar with %d offer(s)" .Offers}}{{end}}{{else}}{{tr "none"}}{{end}}{{with .NextEvent}}<br><span class="subtle">{{tr "next week: %s" .Name}}</span>{{end}}</dd>
+      <dt>{{tr "Vortex today"}}</dt>
+      <dd>{{with .Vortex.Dungeons}}{{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}{{else}}{{tr "no dungeon of the day"}}{{end}}{{with .Vortex.Always}}<br><span class="subtle">{{tr "every day:"}} {{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}</span>{{end}}<br><span class="subtle">{{tr "changes at midnight, time zone %s:" .Vortex.Zone}} {{dt lang .Vortex.Next}}</span></dd>
+      <dt>{{tr "6★ selector"}}</dt>
+      <dd>{{tr "%d unit(s)" (len .Selector.Units)}} · {{tr "changes"}} {{dt lang .Selector.Next}}</dd>
+    </dl>
+    {{- else}}
+    <p class="hint">{{tr "Catalog unavailable: featured gates, event and Vortex of the day missing."}}</p>
+    {{- end}}
+  </section>
+
+  <div class="stack">
+    <section class="panel" aria-labelledby="title-overlay">
+      <div class="panel-header">
+        <h2 id="title-overlay">{{icon "layers"}} {{tr "Overlay"}}</h2>
+        {{- with .D.Overlay}}
+        <span class="cluster cluster-sm">
+          {{- if .Pending}}{{template "c-pill" (dict "kind" "warn" "text" (trs "%d pending restart" (len .Pending)) "icon" "clock")}}{{end}}
+          {{- if .Refused}}{{template "c-pill" (dict "kind" "err" "text" (trs "%d rejected" .Refused) "icon" "octagon-alert")}}{{end}}
+          {{- if and (not .Pending) (not .Refused)}}{{template "c-pill" (dict "kind" "ok" "text" (trs "all applied") "icon" "circle-check")}}{{end}}
+        </span>
+        {{- end}}
+        {{- if and (not .D.Overlay) .D.OverlayLate}}
+        {{template "c-pill" (dict "kind" "off" "text" (trs "unavailable") "icon" "clock")}}
+        {{- end}}
+      </div>
+      {{- if .D.Overlay}}
+      <p class="hint"><span class="mono">{{.D.BalanceRoot}}</span> · {{tr "%s file(s) present" (num lang .D.Overlay.Files)}}{{if .D.Overlay.External}} · {{tr "%s changed outside the admin" (num lang .D.Overlay.External)}}{{end}}</p>
+      {{- if .Files}}
+      <ul class="dash-files">
+        {{- range .Files}}{{$icon := "circle-dot"}}{{if eq .Pill "ok"}}{{$icon = "circle-check"}}{{else if eq .Pill "warn"}}{{$icon = "clock"}}{{else if eq .Pill "err"}}{{$icon = "octagon-alert"}}{{end}}
+        <li class="dash-file">
+          <a class="mono" href="{{url (print "/overlay/file/" .Path)}}">{{.Path}}</a>
+          {{template "c-pill" (dict "kind" .Pill "text" (trs .Label) "icon" $icon)}}
+          {{- if not .Detail.IsZero}}<span class="dash-file-detail">{{tr .Detail}}</span>{{end}}
+        </li>
+        {{- end}}
+      </ul>
+      {{- if .MoreFiles}}<p class="hint">{{tr "And %d other file(s), without alert: they are on the Overlay page." .MoreFiles}}</p>{{end}}
+      {{- else}}
+      <p class="hint">{{tr "No file: the server serves the data of the image as they are."}}</p>
+      {{- end}}
+      <p class="cluster cluster-sm mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/overlay"}}">{{icon "layers"}}{{tr "Overlay"}}</a>{{if and .D.Overlay.Pending .D.Overlay.RestartEnabled}}<a class="btn btn-ghost btn-sm" href="{{url "/restart"}}">{{icon "power"}}{{tr "Restart"}}</a>{{end}}</p>
+      {{- else if .D.OverlayLate}}
+      <p class="hint"><span class="mono">{{.D.BalanceRoot}}</span> · {{tr "the state of the files was not read within the dashboard's deadline (3 s). Its reading goes on: reload the page in a moment."}}</p>
+      <p class="cluster cluster-sm mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/overlay"}}">{{icon "layers"}}{{tr "Overlay"}}</a></p>
+      {{- else if .D.BalanceRoot}}
+      <p class="hint"><span class="mono">{{.D.BalanceRoot}}</span> · {{tr "the state of each file is on the Overlay page."}}</p>
+      {{- else}}
+      <p class="mb-0">{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "ban")}} <span class="subtle">{{tr "BF_BALANCE_ROOT is empty: the server serves the data of the image, and the admin writes no file."}}</span></p>
+      {{- end}}
+    </section>
+
+    <section class="panel" aria-labelledby="title-server">
+      <div class="panel-header"><h2 id="title-server">{{icon "server"}} {{tr "Server"}}</h2></div>
+      <dl class="kv">
+        <dt>{{tr "Database"}}</dt><dd>{{if .D.Database}}{{.D.Database}}{{else}}—{{end}}</dd>
+        <dt>{{tr "Storage"}}</dt><dd>{{if .D.Storage}}{{.D.Storage}}{{else}}—{{end}}</dd>
+        <dt>{{tr "Token API"}}</dt>
+        <dd>
+          {{- if .D.TokenAPI}}{{template "c-pill" (dict "kind" "ok" "text" (trs "on") "icon" "circle-check")}} <span class="subtle">{{if .CanConfig}}{{range trParts "JSON API of the operations listener (%s); its writes are in the log, actor \"token\"." .D.OpsListen}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{tr "JSON API of the operations listener; its writes are in the log, actor \"token\"."}}{{end}}</span>
+          {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "ban")}} <span class="subtle">{{if .D.OpsListen}}{{tr "BF_ADMIN_TOKEN is empty: the operations listener only serves the metrics."}}{{else}}{{tr "The operations listener is closed (BF_ADMIN_LISTEN empty)."}}{{end}}</span>{{end}}
+        </dd>
+      </dl>
+    </section>
+  </div>
+</div>
+
+{{- if .CanAudit}}
+<section class="section" aria-labelledby="title-actions">
+  <div class="cluster cluster-between">
+    <h2 id="title-actions" class="mb-0">{{tr "Latest actions"}}</h2>
+    <a class="btn btn-ghost btn-sm" href="{{url "/audit-log"}}">{{icon "scroll-text"}}{{tr "Full log"}}</a>
+  </div>
+  {{- if .Recent}}
+  <div class="table-wrap" role="region" aria-labelledby="title-actions" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col">{{tr "Action"}}</th><th scope="col">{{tr "Result"}}</th><th scope="col">{{tr "Summary"}}</th></tr></thead>
+      <tbody>
+        {{- range .Recent}}
+        <tr>
+          <td data-label="{{tr "Date"}}" class="nowrap"><a href="{{url (print "/audit-log/" .ID)}}">{{dt lang .CreatedAt}}</a></td>
+          <td data-label="{{tr "Who"}}">{{if .ActorName}}{{.ActorName}}{{else}}{{.ActorKind}}{{end}}</td>
+          <td data-label="{{tr "Action"}}" class="mono">{{.Action}}</td>
+          <td data-label="{{tr "Result"}}">{{template "audit-result" .Result}}</td>
+          <td data-label="{{tr "Summary"}}">{{short 90 (decode (or .Summary .Error))}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "scroll-text" "title" (trs "No action") "text" (trs "The log is empty."))}}
+  {{- end}}
+</section>
+{{- end}}
+{{end}}{{end}}

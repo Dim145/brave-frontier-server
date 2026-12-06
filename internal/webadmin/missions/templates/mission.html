@@ -1,0 +1,113 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$st := .St}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" $st.Name "level" 1)}}
+  <div class="page-head-actions">
+    <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/window"}}?mission={{$st.ID}}">{{icon "plus"}}{{tr "Window"}}</a>
+    <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/condition"}}?mission={{$st.ID}}">{{icon "plus"}}{{tr "Condition"}}</a>
+    <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/squad"}}?mission={{$st.ID}}">{{icon "plus"}}{{tr "Squad rule"}}</a>
+  </div>
+</div>
+{{template "ms-tabs" .Tabs}}
+<div class="section">{{template "ms-simulator" (dict "action" (print "/missions/" $st.ID) "at" .At "hidden" (dict))}}</div>
+<div class="grid-2 section">
+  <section class="panel panel-tight stack-sm" aria-labelledby="title-state">
+    <div class="panel-header"><h2 id="title-state">{{icon "activity"}} {{if .At.Simulated}}{{tr "State at the simulated date"}}{{else}}{{tr "State now"}}{{end}}</h2></div>
+    <p class="mb-0" id="state-mission">{{template "ms-mission-state" $st}}</p>
+    {{- with $st.Message}}<p class="mb-0"><span class="subtle">{{tr "The player reads:"}}</span> <span lang="en">{{.}}</span></p>{{end}}
+    <dl class="kv">
+      <dt>{{tr "Mission"}}</dt><dd class="mono">{{$st.ID}}</dd>
+      <dt>{{tr "Dungeon"}}</dt><dd><a href="{{url "/missions"}}?zone={{$st.Area}}&amp;dungeon={{$st.Dungeon}}{{.At.Amp}}#d{{$st.Dungeon}}">{{if $st.DungeonName}}{{$st.DungeonName}}{{else}}#{{$st.Dungeon}}{{end}}</a> <span class="mono subtle">{{$st.Dungeon}}</span></dd>
+      <dt>{{tr "Area"}}</dt><dd><a href="{{url "/missions"}}?zone={{$st.Area}}{{.At.Amp}}">{{if $st.AreaName}}{{$st.AreaName}}{{else}}#{{$st.Area}}{{end}}</a> <span class="mono subtle">{{$st.Area}}</span> · {{tr "land %d" $st.Land}}</dd>
+      {{- if .Needs}}<dt>{{tr "Story prerequisites"}}</dt><dd id="prerequisites">{{template "ms-targets" .Needs}}<br><span class="subtle">{{tr "need_mission_id: the game only offers the mission to a player who has finished them."}}</span></dd>{{end}}
+      {{- if $st.InVortex}}<dt>{{tr "Vortex"}}</dt><dd>{{.Days}}{{if $st.OffDay}} <span class="subtle">{{tr "(not today)"}}</span>{{end}}</dd>{{end}}
+      <dt>{{tr "Energy"}}</dt><dd class="num">{{$st.Energy}}</dd>
+      <dt>{{tr "Battles"}}</dt><dd class="num">{{$st.Battles}}</dd>
+      <dt>{{tr "Base gains"}}</dt><dd>{{num lang $st.Exp}} EXP · {{num lang $st.Zel}} zel · {{num lang $st.Karma}} karma</dd>
+      <dt>{{tr "First clear"}}</dt><dd id="reward-first">{{template "ms-rewards" (dict "list" .FirstList "raw" .First)}}</dd>
+      <dt>{{tr "Repeated clears"}}</dt><dd id="reward-repeated">{{template "ms-rewards" (dict "list" .RepeatList "raw" .Repeat)}}</dd>
+      {{- if .Waiting}}{{with .Next}}
+      <dt>{{tr "At the next startup"}}</dt><dd id="rewards-pending">{{template "c-pill" (dict "kind" "warn" "text" (trs "pending restart") "icon" "clock")}} {{tr "first clear:"}} {{if .First}}<span class="mono">{{.First}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}} · {{tr "repeated clears:"}} {{if .Repeat}}<span class="mono">{{.Repeat}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</dd>
+      {{- end}}{{end}}
+    </dl>
+    {{- if .Next}}<p class="mb-0"><a class="btn btn-ghost btn-sm" href="{{url (print "/missions/rewards/" $st.ID)}}">{{icon "gift"}}{{if .CanWrite}}{{tr "Edit the rewards"}}{{else}}{{tr "See the rewards"}}{{end}}</a></p>{{end}}
+  </section>
+  <section class="panel panel-tight stack-sm" aria-labelledby="title-rules">
+    <div class="panel-header"><h2 id="title-rules">{{icon "calendar-check"}} {{tr "Rules that affect it (%d)" (len .Rules)}}</h2></div>
+    {{- if .Rules}}
+    <ul class="stack-sm">
+      {{- range .Rules}}
+      <li><a class="mono" href="{{url (print "/missions/rules/" .Kind)}}?id={{.ID}}">{{.ID}}</a>
+        {{- if eq .Kind "window"}} <span class="subtle">{{if eq .Level "mission"}}{{tr "window on the mission:"}}{{else if eq .Level "dungeon"}}{{tr "window on its dungeon:"}}{{else}}{{tr "window on its area:"}}{{end}}</span> {{template "ms-window-state" .State}}
+        {{- else if eq .Kind "condition"}} <span class="subtle">{{tr "condition, %s" .Text}}</span>
+        {{- else}} <span class="subtle">{{tr "squad rule"}}{{with .Text}}{{tr ": ##separator"}}<span lang="en">{{.}}</span>{{end}}</span>{{end}}</li>
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "No rule of rules.json restricts this mission."}}</p>
+    {{- end}}
+    {{- with .Clears}}
+    <h3>{{icon "activity"}} {{tr "Observed difficulty"}}</h3>
+    <dl class="kv">
+      <dt>{{tr "Runs"}}</dt><dd class="num">{{.Runs}}</dd>
+      <dt>{{tr "Clears, failures, abandons"}}</dt><dd class="num">{{.Clears}} · {{.Fails}} · {{.Abandons}}</dd>
+      <dt>{{tr "Median duration"}}</dt><dd>{{if .Seconds}}{{tr "%s s" .Seconds}}{{else}}<span class="subtle">{{tr "unknown##fem"}}</span>{{end}}</dd>
+      <dt>{{tr "Turns (median)"}}</dt><dd>{{if .Turns}}{{.Turns}}{{else}}<span class="subtle">{{tr "unknown##plural"}}</span>{{end}}</dd>
+    </dl>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "No run recorded for this mission (forgeClears.php)."}}</p>
+    {{- end}}
+  </section>
+</div>
+<section class="section panel panel-tight stack-sm" aria-labelledby="title-handmade">
+  <div class="panel-header"><h2 id="title-handmade">{{icon "pencil"}} {{tr "Handmade battle"}}</h2>
+    {{- with .Fight}}{{template "ms-state" .}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "none") "icon" "minus")}}{{end}}</div>
+  {{- with .Fight}}
+  <p class="mb-0" id="state-battle"><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Spec.Path}}</a> <span class="subtle"{{if eq .State "refused"}} lang="en"{{end}}>{{tr .Detail}}</span>{{if $v.FightShape.Readable}} <span class="subtle">· {{tr $v.FightShape.Text}}</span>{{end}}</p>
+  {{- else}}
+  <p class="subtle mb-0" id="state-battle">{{if .InArchive}}{{tr "The game serves the archive's battle."}}{{else}}{{tr "The archive has no battle for this mission: a handmade battle would give it one."}}{{end}}</p>
+  {{- end}}
+  <div class="cluster cluster-sm">
+    {{- if .Reserved}}<span class="subtle" id="battle-reserved">{{tr "Missions 1, 2, 10 and 6000000 (tutorial, fallback template, punching bag) cannot be replaced."}}</span>
+    {{- else}}
+    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/missions/battles"}}?mission={{$st.ID}}#upload">{{icon "upload"}}{{if .Fight}}{{tr "Replace the battle"}}{{else}}{{tr "Upload a battle"}}{{end}}</a>{{end}}
+    <a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/editor"}}?mission={{$st.ID}}">{{icon "list-ordered"}}{{tr "Wave editor"}}</a>
+    {{- end}}
+    {{- if .Fight}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/export"}}?mission={{$st.ID}}">{{icon "download"}}{{tr "Export the handmade battle"}}</a>{{end}}
+    {{- if .InArchive}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/export"}}?mission={{$st.ID}}&amp;source=archive">{{icon "download"}}{{tr "Export the archive's battle"}}</a>{{end}}
+    {{- if and .CanWrite .Fight}}
+    <form method="post" action="{{url "/missions/battles/remove"}}" data-confirm="{{tr "The handmade battle of this mission will be deleted: the game serves the archive's again, or none at all if the archive has none, within 2 seconds."}}" data-confirm-title="{{tr "Remove the handmade battle"}}" data-confirm-ok="{{tr "Remove"}}">
+      {{template "c-csrf" $csrf}}<input type="hidden" name="mission" value="{{$st.ID}}"><input type="hidden" name="base" value="{{.Fight.SHA}}">
+      <button type="submit" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove the handmade battle"}}</button>
+    </form>
+    {{- end}}
+  </div>
+</section>
+<section class="section stack-sm" aria-labelledby="title-battle">
+  <h2 id="title-battle">{{icon "swords"}} {{if $st.Handmade}}{{tr "Battle served (handmade): %d wave(s), %d enemy(ies)" (len .Waves) .Enemies}}{{else}}{{tr "Battle served: %d wave(s), %d enemy(ies)" (len .Waves) .Enemies}}{{end}}</h2>
+  {{- if .Waves}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-battle" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-battle" class="visually-hidden">{{tr "Waves and enemies of the battle"}}</caption>
+      <thead><tr><th scope="col" class="num">{{tr "Wave"}}</th><th scope="col">{{tr "Enemy"}}</th><th scope="col" class="num">{{tr "HP"}}</th><th scope="col" class="num">{{tr "ATK##short"}}</th><th scope="col" class="num">{{tr "DEF##short"}}</th><th scope="col" class="num">{{tr "AI"}}</th><th scope="col" class="num">{{tr "Capture"}}</th><th scope="col" class="num">{{tr "Chest"}}</th></tr></thead>
+      <tbody>
+        {{- range $i, $w := .Waves}}{{range $w.Enemies}}
+        <tr>
+          <td data-label="{{tr "Wave"}}" class="num">{{add $i 1}}{{if $w.Boss}} <span class="subtle">{{tr "boss"}}</span>{{end}}</td>
+          <th scope="row" data-label="{{tr "Enemy"}}">{{.Name}}</th>
+          <td data-label="{{tr "HP"}}" class="num">{{num lang .HP}}</td>
+          <td data-label="{{tr "ATK##short"}}" class="num">{{num lang .Atk}}</td>
+          <td data-label="{{tr "DEF##short"}}" class="num">{{num lang .Def}}</td>
+          <td data-label="{{tr "AI"}}" class="num mono">{{.AI}}</td>
+          <td data-label="{{tr "Capture"}}" class="num">{{tr "%d%%" .CapturePct}}</td>
+          <td data-label="{{tr "Chest"}}" class="num">{{tr "%d%%" .ChestPct}}</td>
+        </tr>
+        {{- end}}{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "ban" "title" (trs "No battle") "text" (trs "Neither the archive nor a handmade battle (server/missions/<id>.json) describes this mission: the game does not show its tile."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

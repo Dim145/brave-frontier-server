@@ -1,0 +1,45 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Export##noun") "level" 1)}}</div>
+<p class="lead">{{range trParts "A JSON envelope (%s) that can be imported again as it is: each file is in it in the forge's format. For a backup or a migration between servers. Each export is recorded in the log." "bf-web-export"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "ov-tabs" .Tabs}}
+
+<div class="grid-2">
+  <section class="panel panel-ornate stack-sm" aria-labelledby="title-all">
+    <div class="panel-header"><h2 id="title-all">{{icon "layers"}} {{tr "Full bundle"}}</h2></div>
+    <p class="mb-0">{{tr "The whole overlay: %s file(s) that the server reads." (num lang .Total)}}</p>
+    <p class="mb-0"><a class="btn btn-gold" href="{{url "/export/download"}}?all=1" download>{{icon "download"}}{{tr "Download the full bundle"}}</a></p>
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-domains">
+    <div class="panel-header"><h2 id="title-domains">{{icon "funnel"}} {{tr "By domain"}}</h2></div>
+    <ul class="stack-sm">
+      {{- range .Domains}}
+      <li class="cluster cluster-between">{{if .Count}}<a href="{{url "/export/download"}}?domain={{.ID}}" download>{{icon "download"}} {{.Label}}</a>{{else}}<span class="subtle">{{.Label}}</span>{{end}}<span class="subtle">{{tr "%s file(s)" (num lang .Count)}}</span></li>
+      {{- end}}
+    </ul>
+  </section>
+</div>
+
+<section class="section stack-sm" aria-labelledby="title-by-file">
+  <h2 id="title-by-file">{{tr "By file"}}</h2>
+  {{- if .Files}}
+  <div class="table-wrap" role="region" aria-labelledby="title-by-file" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Domain"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Download"}}</span></th></tr></thead>
+      <tbody>
+        {{- range .Files}}
+        <tr>
+          <td data-label="{{tr "File"}}"><a class="mono" href="{{url .URL}}">{{.Spec.Path}}</a>{{if .Spec.Unread}} <span class="subtle">{{tr "(not read by the server)"}}</span>{{end}}</td>
+          <td data-label="{{tr "Domain"}}">{{.Spec.Domain}}</td>
+          <td data-label="{{tr "Size"}}" class="num">{{tr "%s B" (num lang .Size)}}</td>
+          <td data-label="{{tr "Download"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?path={{.Spec.Path}}" download>{{icon "download"}}{{tr "Export"}}</a></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "layers" "title" (trs "Empty overlay") "text" (trs "No file to export: the game serves the image."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

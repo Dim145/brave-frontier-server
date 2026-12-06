@@ -1,0 +1,109 @@
+# Development of the Go server (faithful port of the C++): bfserver, and a capture proxy in front of it.
+#   docker compose -f docker/dev/compose.yaml up -d --build
+# The phone (APK patched to <Mac IP>:9960) talks to the proxy, which relays to bfserver.
+# The phase 0 stack (oracle) can stay running, but without its services exposed on 9960/8099.
+#
+# Data: the same mounts as the oracle (docker/phase0), in place of its deploy/ directory:
+# game_content (document_root), mst, archive, system. The SQLite database lives in the bfdb volume;
+# "docker compose … down -v" resets it.
+name: bf-dev
+
+# Logs rotated by Docker: at most 5 files of 20 MB per container (no limit by default).
+x-journal: &journal
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  bfserver:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    logging: *journal
+    # A distinct BF_TAG per batch (with "-p bf-<lot>"): several Go servers in parallel.
+    image: bfserver:${BF_TAG:-dev}
+    environment:
+      # Empty: /dls announces the address requested by each client (Mac IP, 10.0.2.2 for the emulator).
+      BF_PUBLIC_HOST: ${BF_PUBLIC_HOST:-}
+      # Public address of the web pages (Account page, "Offer our addresses" of the game's
+      # links: Contact Us to <address>/bf/web/contact). Empty: the requested address.
+      BF_WEB_BASE_URL: ${BF_WEB_BASE_URL:-}
+      BF_LOG_LEVEL: ${BF_LOG_LEVEL:-info}
+      # Time zone of the server (TZ: IANA name, empty: UTC; intended deviation E44): game day at midnight in
+      # this time zone, times of the game and of the pages. BF_TZ, not TZ, so as not to inherit the
+      # host's shell. Regression against the oracle: BF_TZ=Etc/GMT+8 (the C++ server's day, 08:00 UTC).
+      TZ: ${BF_TZ:-}
+      # HTTP dumps per request (extra_log of the oracle): for example /data/db/log.
+      BF_EXTRA_LOG_DIR: ${BF_EXTRA_LOG_DIR:-}
+      # Balance overlay: same setting as the oracle (./balance, absent), so that
+      # forgeStatus.php and bfdiff give the same responses.
+      BF_BALANCE_ROOT: ${BF_BALANCE_ROOT:-./balance}
+      # "Secure your account?" reminder of the patched client (docs/accounts.md): empty, active;
+      # "false" for a bfdiff regression against the oracle (C++ server responses).
+      BF_ACCOUNT_REMINDER: ${BF_ACCOUNT_REMINDER:-}
+      # Fixed game locks (intended deviations E27 and E28): Ishgria after its required mission, the
+      # text of the Colosseum window. Empty, active; "false" for a bfdiff regression
+      # against the oracle (C++ server responses).
+      BF_LOCK_FIXES: ${BF_LOCK_FIXES:-}
+      # Featured tiles of the following week announced by GachaList, closed until Monday
+      # (intended deviation E43): the client downloads their image in advance. Empty, active; "false"
+      # for a bfdiff regression against the oracle (C++ server response).
+      BF_GACHA_PRELOAD: ${BF_GACHA_PRELOAD:-}
+      # Randall's memories gate (intended deviation E47): GetScenarioPlayingInfo marks as seen the
+      # scenarios of the won missions. Empty, active; "false" for a bfdiff regression.
+      BF_SCENARIO_REPLAY: ${BF_SCENARIO_REPLAY:-}
+      BF_GUILD_RAID: ${BF_GUILD_RAID:-}
+      # Languages of the language screen of the client patched with --language (languageCheck.php, extension X12,
+      # docs/accounts-client.md § 8): empty, es,pt,th,id,vi; "none": English only.
+      BF_LANGUAGES: ${BF_LANGUAGES:-}
+      # Shop page (/bf/web/shop) and its link on the Account page (batch B3,
+      # docs/web/shop.md): empty, active; "false": neither page (404 of the C++ server) nor link.
+      BF_SHOP: ${BF_SHOP:-}
+      # Web interface (docs/web.md). WebView pages and public site on the game port:
+      # empty, active; "false" for a bfdiff regression against the oracle. Web
+      # admin: disabled here; compose.web.yaml opens it on the host's 127.0.0.1.
+      BF_WEB_GAME_PAGES: ${BF_WEB_GAME_PAGES:-}
+      BF_WEB_PUBLIC: ${BF_WEB_PUBLIC:-}
+      BF_WEB_LANG: ${BF_WEB_LANG:-}
+      BF_WEB_ADMIN_LISTEN: ${BF_WEB_ADMIN_LISTEN:-}
+      BF_WEB_ADMIN_PASSWORD: ${BF_WEB_ADMIN_PASSWORD:-}
+      # "Restart" in the admin (batch W3): empty, disabled; "true": exit 3,
+      # restarted by the restart policy below.
+      BF_WEB_RESTART: ${BF_WEB_RESTART:-}
+      # Default paths of the image (cmd/bfserver/settings.go): /data/game_content, /data/mst,
+      # /data/system, /data/archive, /data/db/gme.sqlite.
+    volumes:
+      - ../../data/game/assets:/data/game_content:ro
+      - ../../data/game/mst-json:/data/mst:ro
+      - ../../data/sources/bf-private-server-data/archive:/data/archive:ro
+      - ../../upstream/bf-private-server/server/deploy/system:/data/system:ro
+      - bfdb:/data/db
+      # Balance overlay (BF_BALANCE_ROOT=./balance): a new, hence empty, volume per
+      # compose project (the regression stacks stay identical to the C++); the admin will write to it.
+      - bfbalance:/data/balance
+    expose: ["8080"]
+    restart: unless-stopped
+
+  capture:
+    image: mitmproxy/mitmproxy:12.3.1
+    logging: *journal
+    command:
+      - mitmdump
+      - --mode=reverse:http://bfserver:8080
+      - --listen-port=9960
+      - --set=keep_host_header=true
+      - --scripts=/addon/capture_addon.py
+      - --set=keys_tsv=/keys/global_requests.tsv
+      - --set=corpus_dir=/corpus
+    ports: ["9960:9960"]
+    volumes:
+      - ../../scripts/capture_addon.py:/addon/capture_addon.py:ro
+      - ../../analysis/global_requests.tsv:/keys/global_requests.tsv:ro
+      - ../../data/corpus-go:/corpus
+    depends_on: [bfserver]
+    restart: unless-stopped
+
+volumes:
+  bfdb:
+  bfbalance:

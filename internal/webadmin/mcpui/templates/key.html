@@ -1,0 +1,55 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$k := .Key}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Key \"%s\"" $k.Name) "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" $k.Pill "text" (trs $k.State))}}</div>
+</div>
+<section class="panel measure stack-sm" aria-labelledby="title-key">
+  <h2 id="title-key">{{icon "key-round"}} {{tr "The key"}}</h2>
+  <dl class="kv">
+    <dt>{{tr "Start of the secret"}}</dt><dd class="mono">{{$k.Hint}}</dd>
+    <dt>{{tr "Scopes"}}</dt><dd class="mono">{{range $i, $s := $k.Labels}}{{if $i}}, {{end}}{{$s}}{{end}}</dd>
+    <dt>{{tr "Created##key"}}</dt><dd>{{dt lang $k.CreatedAt}} {{tr "by %s" (or $k.CreatorLogin (trs "unknown account"))}}</dd>
+    <dt>{{tr "Expires"}}</dt><dd>{{dt lang $k.ExpiresAt}}</dd>
+    <dt>{{tr "Last use"}}</dt><dd>{{if $k.LastUsedAt}}{{dt lang $k.LastUsedAt}} {{tr "from##address"}} <span class="mono">{{$k.LastUsedIP}}</span>{{else}}{{tr "never"}}{{end}}</dd>
+    {{- if $k.RevokedAt}}<dt>{{tr "Revoked##key"}}</dt><dd>{{dt lang $k.RevokedAt}}</dd>{{end}}
+  </dl>
+  <p class="subtle">{{tr "A key's permissions follow its creator's: a lowered role takes away the scopes the creator no longer has; a disabled account, or one whose password is reset, turns off all its keys."}}</p>
+</section>
+{{- if .Active}}
+<section class="panel measure" aria-labelledby="title-edit">
+  <h2 id="title-edit">{{icon "pencil"}} {{tr "Edit"}}</h2>
+  {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "The key was not changed"}}</h2>
+    <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
+  </div>{{end}}
+  <form class="form" method="post" action="{{url (print "/mcp-keys/" $k.ID)}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    <div class="field">
+      <label for="name">{{tr "Name"}} <span class="req" aria-hidden="true">*</span></label>
+      <input class="input" id="name" name="name" value="{{.Name}}" required maxlength="64" autocomplete="off"{{if index .Errors "name"}} aria-invalid="true" data-server-invalid="1" aria-describedby="name-err"{{end}}>
+      {{template "c-field-error" (dict "id" "name-err" "text" (index .Errors "name"))}}
+    </div>
+    <fieldset id="scopes">
+      <legend>{{tr "Scopes"}}</legend>
+      <div class="stack stack-sm">
+        {{- range .Scopes}}
+        <label class="choice-card"><input type="checkbox" name="scopes" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Allowed}} disabled{{end}}><span><strong class="mono">{{.ID}}</strong><span>{{tr .Label}}{{if not .Allowed}} {{tr "(beyond your permissions)"}}{{end}}</span></span></label>
+        {{- end}}
+      </div>
+      {{template "c-field-error" (dict "id" "scopes-err" "text" (index .Errors "scopes"))}}
+    </fieldset>
+    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "check"}}{{tr "Save"}}</button></div>
+  </form>
+</section>
+<section class="panel measure" aria-labelledby="title-revoke">
+  <h2 id="title-revoke">{{icon "ban"}} {{tr "Revoke"}}</h2>
+  <p>{{tr "The key stops working at once, for good. The log keeps its calls."}}</p>
+  <form method="post" action="{{url (print "/mcp-keys/" $k.ID "/revoke")}}" data-confirm="{{tr "Revoke the key \"%s\"? It will stop working at once." $k.Name}}">
+    {{template "c-csrf" $csrf}}
+    <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Revoke the key"}}</button>
+  </form>
+</section>
+{{- end}}
+<p><a class="btn btn-ghost" href="{{url "/mcp-keys"}}">{{icon "chevron-left"}}{{tr "All keys"}}</a></p>
+{{end}}{{end}}

@@ -1,0 +1,103 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" "Frontier Hunter" "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/event"}}">{{icon "crown"}}{{tr "Event in service"}}</a>
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/rewards"}}">{{icon "gift"}}{{tr "Rank rewards"}}</a>
+  </div>
+</div>
+<p class="lead">{{tr "One investigation per week, from Monday at midnight (server time, %s) to the next Monday. The score of a quest becomes Frontier Service; the ranking of the week is the total service. The ranking of a finished week is final, and its rank rewards are claimed in the game from the next week on." zone}}</p>
+{{template "df-tabs" .Tabs}}
+{{- if and .Features.Known (not .Features.FrontierHunter)}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "The Frontier Hunter is disabled: the %s flag of %s is false." "frontierhunter" "BF_FEATURES"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- end}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Figures of the week"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "calendar-days"}}{{tr "Investigation week"}}</span><span class="stat-value stat-value-sm">{{tr "no."}} {{.Week.Cycle}}</span><span class="stat-hint">{{tr "%s (server time)" .WeekLabel}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "timer"}}{{if .Week.Current}}{{tr "End of the week"}}{{else}}{{tr "Week over"}}{{end}}</span><span class="stat-value stat-value-sm">{{if .Week.Current}}{{template "c-countdown" (dict "until" .Week.Ends "lang" lang)}}{{else}}{{ago lang .Week.Ends}}{{end}}</span><span class="stat-hint">{{dt lang .Week.Ends}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Hunters ranked"}}</span><span class="stat-value">{{num lang .Week.Players}}</span><span class="stat-hint">{{if .Week.Sandbox}}{{tr "Sandbox pool"}}{{else}}{{tr "normal pool"}}{{end}} · {{tr "%s participation(s)" (num lang .Week.Runs)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "star"}}Frontier Service</span><span class="stat-value">{{num lang .Week.Service}}</span><span class="stat-hint">{{tr "total of the week"}}</span></div>
+  </div>
+</section>
+
+<nav class="section cluster cluster-sm" aria-label="{{tr "Change week or pool"}}">
+  {{- if .PrevHref}}<a class="btn btn-ghost btn-sm" href="{{url .PrevHref}}" rel="prev">{{icon "chevron-left"}}{{tr "Previous week"}}</a>{{end}}
+  {{- if .NextHref}}<a class="btn btn-ghost btn-sm" href="{{url .NextHref}}" rel="next">{{tr "Next week"}}{{icon "chevron-right"}}</a><a class="btn btn-ghost btn-sm" href="{{url .NowHref}}">{{icon "clock"}}{{tr "Current week"}}</a>{{end}}
+  <a class="btn btn-ghost btn-sm" href="{{url .PoolHref}}">{{icon "layers"}}{{if .Week.Sandbox}}{{tr "See the normal pool"}}{{else}}{{tr "See the Sandbox pool"}}{{end}}</a>
+</nav>
+
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-event">
+    <div class="panel-header"><h2 id="title-event">{{icon "crown"}} {{tr "Current event"}}</h2></div>
+    {{- if .Event.ID}}
+    <dl class="kv">
+      <dt>{{tr "Event"}}</dt><dd>{{tr "no."}} <span class="mono">{{.Event.ID}}</span> <span class="subtle">· {{if .ByFile}}{{tr "chosen by server/frontier_hunter.json among the %d row(s) of challenge_mst, held open from 2015 to 2038" .Event.Events}}{{else}}{{tr "the last of the %d row(s) of challenge_mst, held open from 2015 to 2038" .Event.Events}}{{end}}</span> · <a href="{{url "/challenges/frontier-hunter/event"}}">{{if .CanEdit}}{{tr "choose"}}{{else}}{{tr "see the events"}}{{end}}</a></dd>
+      {{- with .Event.Description}}<dt>Description</dt><dd>{{.}}</dd>{{end}}
+      <dt>{{tr "Dungeon"}}</dt><dd class="mono">{{.Event.DungeonID}}</dd>
+      <dt>{{tr "Hunter Rank"}}</dt><dd>{{tr "up to %d" .Event.MaxRank}}</dd>
+      <dt>{{tr "Rank rewards"}}</dt><dd>{{tr "%d row(s) in service" .RankRewards}} · <a href="{{url "/challenges/frontier-hunter/rewards"}}">{{if .CanEdit}}{{tr "edit"}}{{else}}{{tr "see"}}{{end}}</a></dd>
+    </dl>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "challenge_mst is empty: no event is running."}}</p>
+    {{- end}}
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-quests">
+    <div class="panel-header"><h2 id="title-quests">{{icon "swords"}} {{tr "Quests of the event (%d)" (len .Quests)}}</h2></div>
+    {{- if .Quests}}
+    <div class="table-wrap" role="region" aria-labelledby="title-quests" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Quest"}}</th><th scope="col" class="num">Service</th><th scope="col" class="num">{{tr "Score accepted"}}</th></tr></thead>
+        <tbody>
+          {{- range .Quests}}
+          <tr><th scope="row" data-label="{{tr "Quest"}}">{{with .Name}}{{.}} {{end}}<a class="mono" href="{{url (print "/missions/" .MissionID)}}">{{.MissionID}}</a></th><td data-label="Service" class="num">{{tr "%s of the score" .Percent}}</td><td data-label="{{tr "Score accepted"}}" class="num">{{tr "up to %s" (num lang .ScoreCap)}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <p class="subtle mb-0">{{tr "No quest has the id of this event in chlng_mission_mst."}}</p>
+    {{- end}}
+  </section>
+</div>
+
+<section class="section stack-sm" aria-labelledby="title-total">
+  <h2 id="title-total">{{icon "trophy"}} {{tr "Ranking of the week"}}</h2>
+  <p class="hint">{{tr "The first %d out of %d ranked, as the game orders them: the service first, then the first to arrive. The normal and Sandbox pools never mix." (len .Total.Rows) .Total.Ranked}}</p>
+  {{template "df-board" (dict "id" "legend-total" "caption" (trs "Ranking of the week by Frontier Service") "rows" .Total.Rows "value" .Total.Value "runs" true)}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-mvp">
+  <h2 id="title-mvp">{{icon "star"}} {{tr "MVP boards (%d)" (len .MVP)}}</h2>
+  {{- range .MVP}}
+  <details>
+    <summary>{{.Title}} · {{if .Counted}}{{tr "%d ranked" .Ranked}}{{else}}{{tr "never counted"}}{{end}}</summary>
+    {{- if .Counted}}
+    {{template "df-board" (dict "id" (print "legend-" .Key) "caption" .Title "rows" .Rows "value" .Value "runs" false)}}
+    {{- else}}
+    <p class="subtle mb-0">{{tr "The server has no counter for this board: it stays empty."}}</p>
+    {{- end}}
+  </details>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "The current event has no MVP board."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-claims">
+  <h2 id="title-claims">{{icon "gift"}} {{tr "Claims"}}</h2>
+  <p class="hint">{{tr "%d finished week(s) still wait for the claim of their player (Reward button of the lobby)." .Pending}}</p>
+  {{- if gt (len .Claims) 5}}
+  {{template "df-claims" (dict "label" (trs "Latest claims") "rows" (slice .Claims 0 5))}}
+  <details>
+    <summary>{{tr "See the %d earlier claim(s)" (sub (len .Claims) 5)}}</summary>
+    {{template "df-claims" (dict "label" (trs "Earlier claims") "rows" (slice .Claims 5))}}
+  </details>
+  {{- else if .Claims}}
+  {{template "df-claims" (dict "label" (trs "Latest claims") "rows" .Claims)}}
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No claim so far."}}</p>
+  {{- end}}
+</section>
+{{end}}{{end}}

@@ -1,0 +1,14 @@
+{{if .Data.Bare}}{{template "layout/bare" .}}{{else}}{{template "layout/admin" .}}{{end}}
+{{define "content"}}{{with .Data}}
+<section class="panel {{if .Bare}}panel-ornate{{else}}measure{{end}}" aria-labelledby="title-error">
+  <h1 id="title-error">{{.Heading}}</h1>
+  <div class="alert {{if ge .Status 500}}alert-err{{else}}alert-warn{{end}}" role="alert">
+    {{icon "triangle-alert"}}<p>{{.Text}}</p>
+  </div>
+  <p class="cluster">
+    {{- if .Bare}}<a class="btn btn-blue" href="{{url "/login"}}">{{icon "key-round"}}{{tr "Sign-in page"}}</a>
+    {{- else}}<a class="btn btn-gold" href="{{url "/"}}">{{icon "layout-dashboard"}}{{tr "Dashboard"}}</a>{{end}}
+    <span class="subtle">{{tr "Code %d" .Status}}{{if $.RequestID}} · {{tr "ref."}} <span class="mono">{{$.RequestID}}</span>{{end}}</span>
+  </p>
+</section>
+{{end}}{{end}}

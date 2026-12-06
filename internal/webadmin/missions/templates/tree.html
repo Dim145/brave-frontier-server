@@ -1,0 +1,133 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}{{$amp := .At.Amp}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Missions and Vortex") "level" 1)}}
+</div>
+<p class="lead">{{if .At.Simulated}}{{tr "Lands, areas, dungeons and missions of the server, with what the game does with them at the simulated date: a mission without a battle has no tile, a rules.json window closes it, a Vortex dungeon follows its day (%s in the server time zone), a condition or a story prerequisite keeps it for the players who have finished other missions." .Today}}{{else}}{{tr "Lands, areas, dungeons and missions of the server, with what the game does with them now: a mission without a battle has no tile, a rules.json window closes it, a Vortex dungeon follows its day (%s in the server time zone), a condition or a story prerequisite keeps it for the players who have finished other missions." .Today}}{{end}}</p>
+{{template "ms-tabs" .Tabs}}
+<div class="grid-2 section">
+  {{template "ms-simulator" (dict "action" "/missions" "at" .At "hidden" (dict "land" (and .Land .Land.ID) "zone" (and .Area .Area.ID) "q" .Query "dungeon" (and .Focus (print .Focus)) "expand" (and .Unfold "1") "filter" .Filter))}}
+  <form method="get" action="{{url "/missions"}}" class="panel panel-tight stack-sm" role="search" aria-label="{{tr "Mission search"}}">
+    <div class="cluster">
+      <div class="field"><label for="q">{{tr "Find a mission"}}</label><input class="input" type="search" id="q" name="q" value="{{.Query}}" placeholder="{{tr "Name or id…"}}"></div>
+      {{- if .At.Simulated}}<input type="hidden" name="at" value="{{.At.Value}}">{{end}}
+      <button class="btn btn-blue btn-sm" type="submit">{{icon "search"}}{{tr "Find"}}</button>
+    </div>
+  </form>
+</div>
+
+{{- if .Query}}
+<section class="section stack-sm" aria-labelledby="title-results">
+  <h2 id="title-results">{{icon "search"}} {{tr "%d mission(s) for \"%s\"" (len .Results) .Query}}</h2>
+  {{- if .Results}}{{template "ms-missions-table" (dict "rows" .Results "amp" $amp "caption" (trs "Missions found") "id" "legend-results" "where" true)}}
+  {{- else}}{{template "c-empty" (dict "icon" "search" "title" (trs "No mission") "text" (trs "Try another name, or the id of the mission.") "href" "/missions" "link" (trs "All the lands"))}}{{end}}
+</section>
+
+{{- else if .Area}}
+<section class="section stack" aria-labelledby="title-zone">
+  <div class="cluster cluster-between">
+    <h2 id="title-zone" class="mb-0">{{icon "map-pin"}} {{.Area.Name}} <span class="mono subtle">{{tr "area %d" .Area.ID}}</span></h2>
+    <div class="cluster cluster-sm">
+      <a class="btn btn-ghost btn-sm" href="{{url "/missions"}}?land={{.AreaLand}}{{$amp}}">{{icon "chevron-left"}}{{tr "Land %d" .AreaLand}}</a>
+      {{- if .Unfold}}<a class="btn btn-ghost btn-sm" href="{{url "/missions"}}?zone={{.Area.ID}}{{$amp}}">{{icon "chevron-right"}}{{tr "Fold the missions"}}</a>
+      {{- else if .Folded}}<a class="btn btn-ghost btn-sm" href="{{url "/missions"}}?zone={{.Area.ID}}&amp;expand=1{{$amp}}">{{icon "chevron-down"}}{{tr "Unfold all the missions"}}</a>{{end}}
+      <a class="btn btn-gold btn-sm" href="{{url "/missions/rules/window"}}?zone={{.Area.ID}}">{{icon "plus"}}{{tr "Window on the area"}}</a>
+    </div>
+  </div>
+  {{- range .Dungeons}}
+  <article class="panel panel-tight stack-sm" id="d{{.ID}}" aria-labelledby="title-d{{.ID}}">
+    <div class="panel-header">
+      <h3 id="title-d{{.ID}}">{{icon "swords"}} {{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}} <span class="mono subtle">{{tr "dungeon %d" .ID}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if not .TypeLabel.IsZero}}{{template "c-pill" (dict "kind" "off" "text" (trs .TypeLabel))}}{{end}}
+        {{- if .InVortex}}{{if .OpenToday}}{{template "c-pill" (dict "kind" "ok" "text" (trs "Vortex: %s" .Days) "icon" "calendar-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "Vortex: %s" .Days) "icon" "calendar-days")}}{{end}}{{end}}
+        <a class="btn btn-ghost btn-sm" href="{{url "/missions/rules/window"}}?dungeon={{.ID}}">{{icon "plus"}}{{tr "Window"}}<span class="visually-hidden">{{tr " on dungeon %d" .ID}}</span></a>
+      </span>
+    </div>
+    <p class="subtle mb-0">{{template "ms-counts" .C}}</p>
+    {{- if .Missions}}
+    <details{{if .Unfolded}} open{{end}}>
+      <summary>{{tr "See the %d mission(s)" (len .Missions)}}<span class="visually-hidden">{{tr " of dungeon %d" .ID}}</span></summary>
+      {{template "ms-missions-table" (dict "rows" .Missions "amp" $amp "caption" (trs "Missions of dungeon %d" .ID) "id" (print "legend-d" .ID))}}
+    </details>
+    {{- else}}<p class="subtle mb-0">{{tr "No mission in mission_mst."}}</p>{{end}}
+  </article>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "swords" "title" (trs "No dungeon") "text" (trs "This area has no dungeon in dungeon_mst (a category that holds other areas, for example)."))}}
+  {{- end}}
+</section>
+
+{{- else if .Land}}
+<section class="section stack-sm" aria-labelledby="title-land">
+  <div class="cluster cluster-between">
+    <h2 id="title-land" class="mb-0">{{icon "globe"}} {{tr "Land %d: %s" .Land.ID .Land.Name}}</h2>
+    <div class="cluster cluster-sm">
+      <form method="get" action="{{url "/missions"}}" class="cluster cluster-sm" role="search" aria-label="{{tr "Filter the areas"}}">
+        <input type="hidden" name="land" value="{{.Land.ID}}">
+        {{- if .At.Simulated}}<input type="hidden" name="at" value="{{.At.Value}}">{{end}}
+        <label class="visually-hidden" for="filter-zones">{{tr "Filter the areas by name or id"}}</label><input class="input" id="filter-zones" name="filter" type="search" value="{{.Filter}}" placeholder="{{tr "Area name or id…"}}">
+        <button class="btn btn-blue btn-sm" type="submit">{{icon "funnel"}}{{tr "Filter"}}</button>
+      </form>
+      <a class="btn btn-ghost btn-sm" href="{{url (print "/missions" .At.Query)}}">{{icon "chevron-left"}}{{tr "All the lands"}}</a>
+    </div>
+  </div>
+  <p class="subtle mb-0">{{tr "%d area(s)" .Pager.Total}}{{if .Filter}} {{tr "for \"%s\"" .Filter}}{{end}}{{if gt .Pager.Pages 1}}{{tr ", %d on this page" (len .Areas)}}{{end}}.</p>
+  {{- if .Areas}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-zones" tabindex="0">
+    <table class="table table-stack" id="table-zones" data-sortable>
+      <caption id="legend-zones" class="visually-hidden">{{tr "Areas of land %d" .Land.ID}}</caption>
+      <thead><tr><th scope="col" data-sort="num" class="num">{{tr "Id"}}</th><th scope="col" data-sort="text">{{tr "Area"}}</th><th scope="col" data-sort="num" class="num">{{tr "Dungeons"}}</th><th scope="col" data-sort="num" class="num">{{tr "Missions"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+        {{- range .Areas}}
+        <tr>
+          <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
+          <th scope="row" data-label="{{tr "Area"}}"><a href="{{url "/missions"}}?zone={{.ID}}{{$amp}}">{{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}}</a></th>
+          <td data-label="{{tr "Dungeons"}}" class="num">{{.Dungeons}}</td>
+          <td data-label="{{tr "Missions"}}" class="num">{{.C.Missions}}</td>
+          <td data-label="{{tr "State"}}">{{if .C.Missions}}{{template "ms-counts" .C}}{{else}}<span class="subtle">{{tr "no mission"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "No area") "text" (trs "No area of this land matches this filter.") "href" (print "/missions?land=" .Land.ID) "link" (trs "All the areas"))}}
+  {{- end}}
+</section>
+
+{{- else}}
+<section class="section" aria-label="{{tr "Figures"}}">
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "icon" "swords" "label" (trs "Missions") "value" .Total.Missions "hint" (trs "in mission_mst"))}}
+    {{template "c-stat" (dict "icon" "lock-open" "label" (trs "Open##missions") "value" .Total.Open "hint" (trs "to any player, without condition"))}}
+    {{template "c-stat" (dict "icon" "list-ordered" "label" (trs "Under a story prerequisite") "value" .Total.Prereq "hint" (trs "after another mission"))}}
+    {{template "c-stat" (dict "icon" "lock" "label" (trs "Closed by a window") "value" .Total.Closed "hint" "rules.json")}}
+    {{template "c-stat" (dict "icon" "calendar-days" "label" (trs "Off their day") "value" .Total.OffDay "hint" "Vortex")}}
+    {{template "c-stat" (dict "icon" "ban" "label" (trs "Without a battle") "value" .Total.NoFight "hint" (trs "tile missing from the game"))}}
+    {{template "c-stat" (dict "icon" "calendar-check" "label" (trs "Rules in service") "value" .Rules "hint" (trs "windows, conditions, squads"))}}
+  </div>
+</section>
+<section class="section stack-sm" aria-labelledby="title-lands">
+  <h2 id="title-lands">{{icon "globe"}} {{tr "Lands (%d)" (len .Lands)}}</h2>
+  <div class="table-wrap" role="region" aria-labelledby="legend-lands" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-lands" class="visually-hidden">{{tr "Lands of the game"}}</caption>
+      <thead><tr><th scope="col" class="num">{{tr "Land"}}</th><th scope="col">{{tr "Areas"}}</th><th scope="col" class="num">{{tr "Areas"}}</th><th scope="col" class="num">{{tr "Dungeons"}}</th><th scope="col" class="num">{{tr "Missions"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+        {{- range .Lands}}
+        <tr>
+          <td data-label="{{tr "Land"}}" class="num mono">{{.ID}}</td>
+          <th scope="row" data-label="{{tr "Areas"}}"><a href="{{url "/missions"}}?land={{.ID}}{{$amp}}">{{tr .Name}}</a></th>
+          <td data-label="{{tr "Number of areas"}}" class="num">{{len .Areas}}</td>
+          <td data-label="{{tr "Dungeons"}}" class="num">{{.Dungeons}}</td>
+          <td data-label="{{tr "Missions"}}" class="num">{{.C.Missions}}</td>
+          <td data-label="{{tr "State"}}">{{if .C.Missions}}{{template "ms-counts" .C}}{{else}}<span class="subtle">{{tr "no mission"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{- end}}
+{{end}}{{end}}

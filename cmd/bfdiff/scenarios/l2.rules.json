@@ -1,0 +1,370 @@
+{
+  "doc": "Rules of the scenario l2-units.json (batch L2), to pass with -rules: the default rules of bfdiff (cmd/bfdiff/rules.json) WITHOUT the two that ignore the whole result of UnitMix (1ZbHB6Im, 4ceMWH6k), replaced by the EXP gained and the success type alone. The fusions of the scenario are built to be deterministic except for this draw: base at max level (or capped at max level by the fusion), Lord type units (type 0.0 growth), materials without a BB draw (frogs, imps, golems, copies), mystery frog with a fixed type. To regenerate if rules.json changes.",
+  "rules": [
+    {
+      "path": "token",
+      "mode": "alias",
+      "as": "token",
+      "global": true,
+      "requests": [
+        "login"
+      ],
+      "why": "session token, random (16 bytes in hexadecimal)"
+    },
+    {
+      "path": "game_user_id",
+      "mode": "alias",
+      "as": "gumi_user",
+      "global": true,
+      "requests": [
+        "login"
+      ],
+      "why": "GumiLive id, random (8 characters)"
+    },
+    {
+      "path": "iN7buP2h",
+      "mode": "alias",
+      "as": "gumi_user",
+      "global": true,
+      "why": "gumi_live_userid in the responses (IKqx1Cn9)"
+    },
+    {
+      "path": "h7eY3sAK",
+      "mode": "alias",
+      "as": "user",
+      "global": true,
+      "why": "user_id of the player, random (RandomId, 8 characters), repeated in almost every group"
+    },
+    {
+      "path": "98WfKiyA",
+      "mode": "alias",
+      "as": "friend_code",
+      "global": true,
+      "why": "friend number (9 digits), random at account creation"
+    },
+    {
+      "path": "edy7fq3L",
+      "mode": "alias",
+      "as": "unit",
+      "why": "user_unit_id: global AUTOINCREMENT of user_units"
+    },
+    {
+      "path": "Bvkx8s6M",
+      "mode": "alias",
+      "as": "unit",
+      "why": "copy of the user_unit_id in UserUnitInfo"
+    },
+    {
+      "path": "S1B82FHK",
+      "mode": "alias",
+      "as": "present",
+      "why": "present_id: global AUTOINCREMENT of user_presents"
+    },
+    {
+      "path": "k9cxD7Ba",
+      "mode": "alias",
+      "as": "mission_run",
+      "why": "battle number: global AUTOINCREMENT of user_mission_runs (from 1000000000)"
+    },
+    {
+      "path": "9wjrh74P.n6E8iMf3",
+      "mode": "alias",
+      "as": "item_instance",
+      "why": "instance_id of an item stack: global AUTOINCREMENT of user_items"
+    },
+    {
+      "path": "F5Vs19mb.3MAT6quo",
+      "mode": "replace",
+      "pattern": "(^|,)(\\d+):\\d+:",
+      "with": "${1}${2}:<unit>:",
+      "requests": [
+        "MissionEnd"
+      ],
+      "why": "units obtained \"unit_id:user_unit_id:…\": the user_unit_id is generated"
+    },
+    {
+      "path": "sEA41vFK.fAi8Th5s",
+      "mode": "time",
+      "why": "date the present was sent (Unix seconds)"
+    },
+    {
+      "path": "sEA41vFK.ya7UHG9v",
+      "mode": "time",
+      "why": "date the present was sent (text)"
+    },
+    {
+      "path": "sEA41vFK.0wmDb9vi",
+      "mode": "time",
+      "why": "date the present was received (Unix seconds)"
+    },
+    {
+      "path": "sEA41vFK.vo1GT3Rs",
+      "mode": "time",
+      "why": "date the present was received (text)"
+    },
+    {
+      "path": "s8TCo2MS.qA7M9EjP",
+      "mode": "time",
+      "why": "start of the harvest period of a town spot"
+    },
+    {
+      "path": "t6bRQfln.1fhT0oIQ",
+      "mode": "time",
+      "requests": [
+        "ChallengeArenaResetInfo"
+      ],
+      "why": "next reset of the Arena (now + 1 h)"
+    },
+    {
+      "path": "t6bRQfln.z1I0P1Qk",
+      "mode": "time",
+      "requests": [
+        "ChallengeArenaResetInfo"
+      ],
+      "why": "current time of the Arena"
+    },
+    {
+      "path": "fEi17cnx.f0IY4nj8",
+      "mode": "time",
+      "why": "energy_full_seconds: countdown"
+    },
+    {
+      "path": "l234vdKs.fE2d6ivS",
+      "mode": "time",
+      "why": "event tokens: seconds before the end"
+    },
+    {
+      "path": "Y73tHKS8.qY49LBjw",
+      "mode": "time",
+      "why": "special spots: seconds before the end"
+    },
+    {
+      "path": "0CAQ6wUe",
+      "mode": "time",
+      "why": "last login of a friend"
+    },
+    {
+      "path": "_value",
+      "mode": "time",
+      "requests": [
+        "/bf/gme/action/getServerTime.php"
+      ],
+      "why": "server time"
+    },
+    {
+      "path": "$.SREE.game",
+      "mode": "ignore",
+      "requests": [
+        "/dls"
+      ],
+      "why": "configuration, not calibration: advertised address (public_host of the oracle, Host header on the Go side)"
+    },
+    {
+      "path": "$.SREE.resource",
+      "mode": "ignore",
+      "requests": [
+        "/dls"
+      ],
+      "why": "same"
+    },
+    {
+      "path": "$.SREE.gumilive",
+      "mode": "ignore",
+      "requests": [
+        "/dls"
+      ],
+      "why": "same"
+    },
+    {
+      "path": "nBTx56W9",
+      "mode": "ignore",
+      "why": "unit type (1 to 6) drawn at random when each unit is created (UnitArchiver::getRandomType)"
+    },
+    {
+      "path": "s8TCo2MS.eip3MS5L",
+      "mode": "ignore",
+      "why": "town harvests drawn in advance for the period"
+    },
+    {
+      "path": "s8TCo2MS.mDaE3t6A",
+      "mode": "ignore",
+      "why": "number of harvests of the period, drawn at random"
+    },
+    {
+      "path": "30uygM9m",
+      "mode": "ignore",
+      "why": "wished gifts (giftInfo), drawn at random per account"
+    },
+    {
+      "path": "xZH6EIQ7",
+      "mode": "opaque",
+      "why": "list of friends and helpers: drawn from an mt19937 seeded by std::hash(user_id), so specific to each account; its length varies (meeting a developer, one day in N)"
+    },
+    {
+      "path": "tojMy68W",
+      "mode": "opaque",
+      "why": "friend cards, same draw as xZH6EIQ7"
+    },
+    {
+      "path": "Kz7qfSs5.LE6JkUp7",
+      "mode": "ignore",
+      "requests": [
+        "MissionStart"
+      ],
+      "why": "battle loot drawn in advance"
+    },
+    {
+      "path": "Drudr2w5.XIvaD6Jp",
+      "mode": "ignore",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "square of the daily wheel, drawn at random"
+    },
+    {
+      "path": "9wjrh74P",
+      "mode": "drop",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "present only if the wheel gives an item"
+    },
+    {
+      "path": "VSRPkdId",
+      "mode": "drop",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "present only if the wheel gives an item"
+    },
+    {
+      "path": "bd5Rj6pN",
+      "mode": "drop",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "present only if the wheel gives an item"
+    },
+    {
+      "path": "qC2tJs4E",
+      "mode": "drop",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "present only if the wheel gives a unit"
+    },
+    {
+      "path": "GV81ctzR",
+      "mode": "drop",
+      "requests": [
+        "DailyLogin",
+        "GachaAction"
+      ],
+      "why": "unit encyclopedia: one more entry only if the drawn unit is new"
+    },
+    {
+      "path": "fEi17cnx.Najhr8m6",
+      "mode": "ignore",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "zel: the wheel can give some"
+    },
+    {
+      "path": "fEi17cnx.HTVh8a65",
+      "mode": "ignore",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "karma: the wheel can give some"
+    },
+    {
+      "path": "fEi17cnx.03UGMHxF",
+      "mode": "ignore",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "gems: the wheel can give some"
+    },
+    {
+      "path": "fEi17cnx.92uj7oXB",
+      "mode": "ignore",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "summon tickets: the wheel can give some"
+    },
+    {
+      "path": "fEi17cnx.Px1X7fcd",
+      "mode": "ignore",
+      "requests": [
+        "DailyLogin"
+      ],
+      "why": "varies with the number of units owned"
+    },
+    {
+      "path": "qC2tJs4E",
+      "mode": "ignore",
+      "requests": [
+        "GachaAction"
+      ],
+      "why": "summoned unit, drawn at random"
+    },
+    {
+      "path": "Km35HAXv.u0vkt9yH",
+      "mode": "ignore",
+      "requests": [
+        "GachaAction"
+      ],
+      "why": "summon effect, tied to the drawn unit"
+    },
+    {
+      "path": "1ZbHB6Im.d96tuT2E",
+      "mode": "ignore",
+      "requests": [
+        "UnitMix"
+      ],
+      "why": "EXP gained by the fusion: multiplied by the great / super success, drawn at random (RandomUInt). The fusions of the scenario cap the unit at max level: the rest of the result does not depend on the draw"
+    },
+    {
+      "path": "1ZbHB6Im.6hMI5xeF",
+      "mode": "ignore",
+      "requests": [
+        "UnitMix"
+      ],
+      "why": "success type (0 normal, 1 great, 2 super), drawn at random"
+    },
+    {
+      "path": "fEi17cnx.jp9s8IyY",
+      "mode": "time",
+      "tolerance": 30,
+      "why": "fight_rest_timer: seconds before the next Arena orb (clock of each server)"
+    },
+    {
+      "path": "kN2i7qds.RHKA30s5",
+      "mode": "time",
+      "tolerance": 30,
+      "why": "seconds before the next Hunter Orb"
+    },
+    {
+        "path": "1IR86sAv.3sdHQb69",
+        "mode": "replace",
+        "pattern": "(Featured until \\w{3} \\d{1,2} \\w{3}), 00:00 -08",
+        "with": "${1}, 08:00 UTC",
+        "why": "intended deviation E44 (server time): the week end of the featured gates in the time zone of the server; with TZ=Etc/GMT+8, \"00:00 -08\" is the same instant as \"08:00 UTC\" of the C++ server"
+    },
+    {
+        "path": "s7A3bGLe.s2gM3deu",
+        "mode": "replace",
+        "pattern": " \\(-08\\)$",
+        "with": " (UTC)",
+        "why": "intended deviation E44: the Frontier Hunter week followed by the abbreviation of the server time zone (\"(-08)\" with TZ=Etc/GMT+8); the C++ server writes \"(UTC)\". The days are the same; a run between Monday 00:00 and 08:00 UTC would see two different weeks (the C++ server turns at 00:00 UTC)"
+    },
+    {
+        "path": "3InKeya4",
+        "mode": "time",
+        "tolerance": 29100,
+        "why": "intended deviation E44: the time of a friend request in the time zone of the server (UTC−8 with TZ=Etc/GMT+8), the C++ server in UTC: exactly 8 h apart, plus the seconds between the two servers"
+    }
+  ]
+}

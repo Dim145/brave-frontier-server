@@ -1,0 +1,54 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Arena") "level" 1)}}
+</div>
+<p class="lead">{{tr "The classic Arena has no season: each player keeps their points, their rank follows their points (arena_rank_mst), and their place is 1 plus the number of players who have more points. Everything is read-only."}}</p>
+{{template "df-tabs" .Tabs}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Arena figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Players"}}</span><span class="stat-value">{{num lang .Board.Ranked}}</span><span class="stat-hint">{{if .Board.Sandbox}}{{tr "Sandbox pool"}}{{else}}{{tr "normal pool"}}{{end}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "swords"}}{{tr "Battles played"}}</span><span class="stat-value">{{num lang .Board.Battles}}</span><span class="stat-hint">{{tr "by the players of this pool"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "timer"}}{{tr "Open battles"}}</span><span class="stat-value">{{num lang .Board.OpenBattles}}</span><span class="stat-hint">{{tr "right now"}}</span></div>
+  </div>
+</section>
+
+<nav class="section cluster cluster-sm" aria-label="{{tr "Change pool"}}">
+  <a class="btn btn-ghost btn-sm" href="{{url .PoolHref}}">{{icon "layers"}}{{if .Board.Sandbox}}{{tr "See the normal pool"}}{{else}}{{tr "See the Sandbox pool"}}{{end}}</a>
+</nav>
+
+<section class="section stack-sm" aria-labelledby="title-ranking">
+  <h2 id="title-ranking">{{icon "trophy"}} {{tr "Ranking"}}</h2>
+  <p class="hint">{{tr "The first %d out of %d. Equal points, same place." (len .Rows) .Board.Ranked}}</p>
+  {{template "df-board" (dict "id" "legend-arena" "caption" (trs "Arena ranking by points") "rows" .Rows "value" (trs "Points") "runs" true "runsLabel" (trs "Battles") "extra" (trs "Rank"))}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-ranks">
+  <h2 id="title-ranks">{{icon "list-ordered"}} {{tr "Arena ranks (%d)" (len .Ranks)}}</h2>
+  {{- if .Ranks}}
+  <details{{if le (len .Ranks) 8}} open{{end}}>
+    <summary>{{tr "See the %d rank(s)" (len .Ranks)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="title-ranks" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Rank"}}</th><th scope="col" class="num">{{tr "From##points"}}</th><th scope="col" class="num">{{tr "Up to"}}</th></tr></thead>
+        <tbody>
+          {{- range .Ranks}}
+          <tr><th scope="row" data-label="{{tr "Rank"}}">{{.Name}} <span class="mono subtle">{{.ID}}</span></th><td data-label="{{tr "From##points"}}" class="num">{{tr "%s pts" (num lang .Starts)}}</td><td data-label="{{tr "Up to"}}" class="num">{{tr "%s pts" (num lang .Ends)}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "The arena_rank_mst table is empty."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-player">
+  <h2 id="title-player">{{icon "users"}} {{tr "A player's Arena"}}</h2>
+  <p class="hint">{{tr "Their points, their rank, their streaks and their orbs: in their challenges, Arena tab."}}</p>
+  {{template "df-player-search" (dict "query" "" "error" "")}}
+</section>
+{{end}}{{end}}

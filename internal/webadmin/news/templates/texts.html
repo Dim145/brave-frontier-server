@@ -1,0 +1,43 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Page texts") "level" 1)}}
+</div>
+<p class="lead">{{tr "The texts of the web pages: public site, in-game pages, footer. Each text exists in English and in French; without a saved text, the page takes the default text. The in-game pages stay in English. Written to the database, logged; served from the next request by the pages that read these texts (batches W11 and W12)."}}</p>
+{{template "an-tabs" .Tabs}}
+{{- if .NoDB}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: default texts, read-only."}}</p></div>{{end}}
+{{- range .Groups}}
+<section class="section stack-sm" aria-label="{{tr .Title}}">
+  <h2>{{tr .Title}}</h2>
+  <div class="table-wrap" role="region" aria-label="{{tr "Texts: %s" .Title}}" tabindex="0">
+    <table class="table table-stack">
+      <caption class="visually-hidden">{{tr "Texts of the group %s, by language" .Title}}</caption>
+      <thead><tr><th scope="col">{{tr "Text"}}</th><th scope="col">{{tr "English"}}</th><th scope="col">{{tr "French"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}{{$row := .}}
+        <tr>
+          <th scope="row" data-label="{{tr "Text"}}">{{tr .Label}}<br><span class="subtle mono">{{.Key}}</span></th>
+          {{- range .Cells}}
+          <td data-label="{{if eq .Lang "en"}}{{tr "English"}}{{else}}{{tr "French"}}{{end}}"><a href="{{url (print "/pages/" $row.Key)}}?lang={{.Lang}}">{{if .Stored}}{{template "c-pill" (dict "kind" "info" "text" (trs "edited") "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default") "icon" "circle-dot")}}{{end}}<span class="visually-hidden">{{tr ": %s (%s)" $row.Label .Lang}}</span></a>{{if .Stored}} <span class="subtle">{{dt lang .UpdatedAt}}</span>{{end}}</td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{- end}}
+{{- if .CanWrite}}
+<section class="section stack-sm" aria-labelledby="title-page-free">
+  <h2 id="title-page-free">{{tr "New free page"}}</h2>
+  <form method="get" action="{{url "/pages/new"}}" class="panel cluster">
+    <div class="field">
+      <label for="slug">{{tr "Address: /p/…"}}</label>
+      <input class="input mono" id="slug" name="slug" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" placeholder="guide-installation" spellcheck="false" autocomplete="off" aria-describedby="slug-help">
+      <p class="hint" id="slug-help">{{tr "Lowercase letters, digits and hyphens; the page is served by the public site (batch W12)."}}</p>
+    </div>
+    <button type="submit" class="btn btn-gold">{{icon "plus"}}{{tr "Create"}}</button>
+  </form>
+</section>
+{{- end}}
+{{end}}{{end}}

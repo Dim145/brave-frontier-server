@@ -1,0 +1,49 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "news.title"}}</h1></div>
+    <p class="page-lead">{{t .Lang "news.lead"}}</p>
+  </header>
+  {{- if .Posts}}
+  {{- with .Month}}
+  <h2 class="news-month-title">{{.}}</h2>
+  {{- end}}
+  {{/* Les annonces sont écrites dans la langue du jeu (anglais), quelle que soit celle de la page. */ -}}
+  <ol class="news-list news-full" role="list"{{if ne .Lang "en"}} lang="en"{{end}}>
+    {{- range .Posts}}
+    <li class="news-item" id="{{.Anchor}}">
+      <time class="news-date"{{with .ISO}} datetime="{{.}}"{{end}}><span class="news-day">{{.Day}}</span><span class="news-month">{{.Month}}</span></time>
+      <article class="news-body">
+        <h2 class="news-title">{{.Title}}</h2>
+        {{- with .When}}<p class="news-when" lang="{{$.Lang}}">{{.}}</p>{{end}}
+        <div class="prose">{{.Body}}</div>
+      </article>
+    </li>
+    {{- end}}
+  </ol>
+  {{- if or .Newer .Older}}
+  <nav class="pagination news-pager" aria-label="{{t .Lang "news.archive"}}">
+    <ul class="pager" role="list">
+      <li>{{if .Newer}}<a class="btn btn-ghost btn-sm" href="{{.Newer}}" rel="prev">{{icon "chevron-left"}}{{t .Lang "news.newer"}}</a>{{end}}</li>
+      <li>{{if .Older}}<a class="btn btn-ghost btn-sm" href="{{.Older}}" rel="next">{{t .Lang "news.older"}}{{icon "chevron-right"}}</a>{{end}}</li>
+    </ul>
+  </nav>
+  {{- end}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "megaphone" "title" (t .Lang "news.empty"))}}
+  {{- end}}
+  {{- /* Les mois qui ont des annonces (lot 132b), sous les annonces : le contenu d'abord, même
+         après des années d'annonces. Le plus récent par défaut, les autres par ?month=AAAA-MM. */}}
+  {{- if gt (len .Months) 1}}
+  <nav class="news-archive" aria-labelledby="archive-title">
+    <h2 id="archive-title" class="active-title">{{t .Lang "news.archive"}}</h2>
+    <ul class="archive-list" role="list">
+      {{- range .Months}}
+      <li>{{if .Current}}<span class="archive-link" aria-current="page">{{.Label}}<span class="chip-count"><span class="visually-hidden">: </span>{{.Count}}</span></span>{{else}}<a class="archive-link" href="{{.Href}}">{{.Label}}<span class="chip-count"><span class="visually-hidden">: </span>{{.Count}}</span></a>{{end}}</li>
+      {{- end}}
+    </ul>
+  </nav>
+  {{- end}}
+</div>
+{{end}}{{end}}

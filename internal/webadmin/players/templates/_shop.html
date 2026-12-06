@@ -1,0 +1,30 @@
+{{/* "Shop" tab of the player sheet (shop, batch B2): their latest purchases. Argument: dict "v" (*sheetView) "csrf". */}}
+
+{{define "pl-tab-shop"}}{{$v := .v}}
+{{- if $v.ShopRows}}
+<div class="table-wrap section" role="region" aria-labelledby="leg-shop" tabindex="0">
+  <table class="table table-stack">
+    <caption id="leg-shop">{{tr "Their last %d shop purchase(s), newest first" (len $v.ShopRows)}}</caption>
+    <thead><tr><th scope="col">{{tr "Purchase"}}</th><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Offer"}}</th><th scope="col">{{tr "Channel"}}</th><th scope="col" class="num">{{tr "Quantity"}}</th><th scope="col">{{tr "Cost"}}</th><th scope="col">{{tr "Content"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Gifts"}}</th></tr></thead>
+    <tbody>
+      {{- range $v.ShopRows}}
+      <tr>
+        <th scope="row" data-label="{{tr "Purchase"}}"><a href="{{url (print "/shop/purchases/" .ID)}}">{{tr "no. %d" .ID}}</a></th>
+        <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .CreatedAt}}</td>
+        <td data-label="{{tr "Offer"}}">{{if .Title}}<a href="{{url (print "/shop/offers/" .OfferID)}}" lang="en">{{.Title}}</a>{{else}}<span class="subtle">{{tr "offer no. %d not found" .OfferID}}</span>{{end}} <span class="subtle">{{tr "version"}} {{.OfferVersion}}</span></td>
+        <td data-label="{{tr "Channel"}}">{{.ChannelLabel}}</td>
+        <td data-label="{{tr "Quantity"}}" class="num">{{.Quantity}}</td>
+        <td data-label="{{tr "Cost"}}">{{.CostLabel}}</td>
+        <td data-label="{{tr "Content"}}">{{.RewardsLabel}}</td>
+        <td data-label="{{tr "State"}}">{{if eq .State "refunded"}}{{template "c-pill" (dict "kind" "off" "text" (trs "refunded") "icon" "rotate-ccw")}} <span class="subtle">{{dt lang .RefundedAt}}{{with .RefundedBy}} · {{.}}{{end}}</span>{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "done") "icon" "check")}}{{end}}</td>
+        <td data-label="{{tr "Gifts"}}">{{.PresentsLabel}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>
+{{- else}}
+{{template "c-empty" (dict "icon" "gem" "title" (trs "No purchases") "text" (trs "This player has not bought anything in the shop yet."))}}
+{{- end}}
+<p><a href="{{url "/shop/purchases"}}?player={{$v.P.ID}}">{{icon "list-ordered"}}{{tr "All their purchases, in the shop's purchase log"}}</a></p>
+{{end}}

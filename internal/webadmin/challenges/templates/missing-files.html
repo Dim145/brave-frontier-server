@@ -1,0 +1,70 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Missing files") "level" 1)}}
+</div>
+<p class="lead">{{range trParts "The game files that clients requested and that the server did not find, since its startup: the equivalent of %s, with the number of requests. For a missing image, the client receives a replacement image (a 404 can crash a scene); for %s and %s, an empty response; for the rest, a 404." "dlc_404.log" ".DS_Store" "Thumbs.db"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "df-tabs" .Tabs}}
+{{- if .Known}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Missing files figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "file-json"}}{{tr "Files"}}</span><span class="stat-value">{{num lang .Files}}</span><span class="stat-hint">{{tr "distinct paths"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "refresh-cw"}}{{tr "Requests##files"}}</span><span class="stat-value">{{num lang .Requests}}</span><span class="stat-hint">{{tr "since the startup"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "image"}}{{tr "Images replaced"}}</span><span class="stat-value">{{num lang .Images}}</span><span class="stat-hint">{{tr ".png or .jpg files"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "circle-x"}}{{tr "As 404"}}</span><span class="stat-value">{{num lang .NotFound}}</span><span class="stat-hint">{{tr "files without a replacement"}}</span></div>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-files">
+  <h2 id="title-files">{{icon "image"}} {{tr "Files requested and missing"}}</h2>
+  {{- if .Files}}
+  <form method="get" action="{{url "/operations/missing-files"}}" class="cluster cluster-sm" role="search" aria-label="{{tr "Filter the missing files"}}">
+    <div class="field">
+      <label for="filter">{{tr "Filter by path"}}</label>
+      <input class="input" id="filter" name="filter" value="{{.Filter}}" autocomplete="off">
+    </div>
+    <button type="submit" class="btn btn-blue btn-sm">{{icon "funnel"}}{{tr "Filter"}}</button>
+    {{- if .Filter}}<a class="btn btn-ghost btn-sm" href="{{url "/operations/missing-files"}}">{{tr "All the files"}}</a>{{end}}
+  </form>
+  <p class="mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/operations/missing-files.txt"}}" download>{{icon "download"}}{{tr "Download the whole list (text)"}}</a></p>
+  {{- if .Rows}}
+  <p class="hint">{{if .Filter}}{{tr "%s file(s) out of %s." (num lang .Shown) (num lang .Files)}} {{end}}{{tr "The most requested first."}}</p>
+  <div class="table-wrap" role="region" aria-labelledby="title-files" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Path"}}</th><th scope="col" class="num">{{tr "Requests##files"}}</th><th scope="col">{{tr "The client received"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Path"}}" class="mono">{{.Path}}</th>
+          <td data-label="{{tr "Requests##files"}}" class="num">{{num lang .Count}}</td>
+          <td data-label="{{tr "The client received"}}">{{template "df-served" .}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "No file matches") "text" (trs "No missing path contains this text.") "href" "/operations/missing-files" "link" (trs "All the files"))}}
+  {{- end}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "circle-check" "title" (trs "No missing file") "text" (trs "No client has requested a missing file since the startup of the server."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-fill">
+  <h2 id="title-fill">{{icon "info"}} {{tr "Filling a gap"}}</h2>
+  <ul class="stack-sm">
+    <li>{{tr "Upload the file at this exact path in the game folder (data volume or S3 bucket): the server serves it from the next request on."}}</li>
+    <li>{{range trParts "Put elsewhere under %s, it is only found by its name after a restart: the index of the names is built at startup." "content/"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</li>
+    <li>{{tr "This list counts the missed requests, not the state of the folder: a file uploaded since stays in it until the restart, without its count going up."}}</li>
+  </ul>
+</section>
+{{- else}}
+<section class="section">
+  {{template "c-empty" (dict "icon" "image" "title" (trs "Record unavailable") "text" (trs "This server does not give the record of the missing files to the web admin."))}}
+</section>
+{{- end}}
+{{end}}{{end}}

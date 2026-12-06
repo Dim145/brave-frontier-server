@@ -1,0 +1,63 @@
+{{template "layout/admin" .}}
+{{/* Guild raids: the state of the mode and of the data, the scheduled seasons (opponent, matches). */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$cw := .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Guild raids") "level" 1)}}
+  <div class="page-head-actions">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "mode on") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "mode off") "icon" "power")}}{{end}}</div>
+</div>
+<p class="lead">{{tr "Guild raid seasons are scheduled only here (or through the MCP tools). A room faces the room of another guild in the same match, otherwise the ghost: the reflection of its own guardians."}}</p>
+{{- if .NoDB}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: no season, read-only."}}</p></div>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2>
+  <div class="panel">
+    <dl class="kv">
+      <dt>{{tr "Mode"}}</dt>
+      <dd>{{if .Enabled}}{{tr "on##mode"}}{{else}}{{tr "off##mode"}}{{end}} <span class="subtle">· <span class="mono">BF_GUILD_RAID</span>{{tr "; only the patched client gets in"}}</span></dd>
+      <dt>{{tr "Data"}}</dt>
+      <dd><span class="mono">server/guild_raid.json</span>{{tr ": %s##data status" .Content}} <span class="subtle">· {{.Summary}}</span></dd>
+      <dt>{{tr "Right now"}}</dt>
+      <dd>{{if .Phase}}{{.Phase}}{{else}}{{tr "no season in progress"}}{{end}}</dd>
+    </dl>
+  </div>
+  {{- if $cw}}
+  <div class="cluster">
+    <a class="btn btn-gold" href="{{url "/guild-raids/season/new"}}">{{icon "plus"}}{{tr "New season"}}</a>
+    <form method="post" action="{{url "/guild-raids/data/reload"}}">
+      {{template "c-csrf" $csrf}}
+      <button type="submit" class="btn btn-ghost">{{icon "refresh-cw"}}{{tr "Reload the data"}}</button>
+    </form>
+  </div>
+  <p class="hint">{{range trParts "The data is edited in the %s (%s); \"Reload\" puts it in service without a restart, after a check." (trs "overlay") "server/guild_raid.json"}}{{if .Value}}{{if eq .Text "server/guild_raid.json"}}<span class="mono">{{.Text}}</span>{{else}}<a href="{{url "/overlay"}}">{{.Text}}</a>{{end}}{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-seasons">
+  <h2 id="title-seasons">{{icon "calendar-days"}} {{tr "Seasons (%d)" (len .Seasons)}}</h2>
+  {{- if .Seasons}}
+  <div class="table-wrap" role="region" aria-label="{{tr "Guild raid seasons"}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Season"}}</th><th scope="col">{{tr "Map"}}</th><th scope="col">{{tr "Preparation"}}</th><th scope="col">{{tr "First battle"}}</th><th scope="col">{{tr "End"}}</th><th scope="col">{{tr "Matches"}}</th><th scope="col">{{tr "Opponent"}}</th><th scope="col">{{tr "Rooms"}}</th></tr></thead>
+      <tbody>
+      {{- range .Seasons}}
+        <tr>
+          <th scope="row" data-label="{{tr "Season"}}"><a href="{{url .Href}}">{{tr "Season %d" .ID}}</a>{{if .Current}} {{template "c-pill" (dict "kind" "ok" "text" (trs "in progress") "icon" "circle-check")}}{{end}}</th>
+          <td data-label="{{tr "Map"}}" class="mono">{{.MapID}}</td>
+          <td data-label="{{tr "Preparation"}}">{{.Start}}</td>
+          <td data-label="{{tr "First battle"}}">{{.Battle}}</td>
+          <td data-label="{{tr "End"}}">{{.End}}</td>
+          <td data-label="{{tr "Matches"}}">{{.Matches}}</td>
+          <td data-label="{{tr "Opponent"}}">{{if .GhostOnly}}{{tr "ghost only"}}{{else}}{{tr "other guilds, else the ghost"}}{{end}}</td>
+          <td data-label="{{tr "Rooms"}}">{{.Rooms}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No season") "text" (trs "Without a scheduled season, \"Guild Events\" answers \"No events currently being held.\"."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

@@ -1,0 +1,117 @@
+{{template "layout/public" .}}
+{{/* Avis de recherche (docs/web/public-site.md) : ce qui manque au serveur, par rubrique, chaque avis à son ancre ;
+     « comment envoyer » et « nous avons déjà » (textes modifiables) ; la section automatique. Aucun formulaire :
+     le site ne reçoit aucun fichier. */}}
+{{define "content"}}{{with .Data}}{{$lang := .Lang}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{.Title}}</h1></div>
+    <div class="prose bounty-intro"{{with .IntroLang}} lang="{{.}}"{{end}}>{{.Intro}}</div>
+  </header>
+
+  {{template "p-anchors" (dict "Label" (t .Lang "a11y.onpage") "Items" .Anchors)}}
+  {{- if .Groups}}
+
+  <section class="bounty-progress" aria-labelledby="progress-title">
+    <h2 id="progress-title" class="bounty-progress-title"><span>{{t .Lang "bounty.progress"}}</span><strong>{{.Total}}</strong></h2>
+    {{template "p-rate-split" .Split}}
+  </section>
+  {{- range .Groups}}
+
+  <section class="section bounty-group" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+    <header class="section-head">
+      <div class="section-head-text">
+        <h2 id="{{.ID}}-title" class="section-title">{{.Title}}</h2>
+        <p class="section-lead">{{.Count}}{{with .Open}} · {{.}}{{end}}</p>
+      </div>
+    </header>
+    <ul class="bounty-list" role="list">
+      {{- range .Notices}}{{$n := .}}
+      <li>
+        <article class="bounty-card is-{{.State.Key}}" id="{{.Anchor}}" aria-labelledby="{{.Anchor}}-title">
+          <header class="bounty-card-head">
+            <p class="bounty-meta">
+              <a class="bounty-code" href="#{{.Anchor}}"><span class="visually-hidden">{{t $lang "bounty.permalink"}} </span>{{.Code}}</a>
+              <span class="pill pill-{{.State.Key}}">{{icon .State.Icon}}{{.State.Label}}</span>
+              <span class="bounty-priority{{if .High}} is-high{{end}}">{{.Priority}}</span>
+            </p>
+            <h3 id="{{.Anchor}}-title" class="bounty-title"{{with .TextLang}} lang="{{.}}"{{end}}>{{.Title}}</h3>
+          </header>
+          {{- if or .Fields .Links .List}}
+          <dl class="bounty-facts">
+            {{- range .Fields}}
+            <div>
+              <dt>{{.Label}}</dt>
+              <dd class="prose"{{with $n.TextLang}} lang="{{.}}"{{end}}>{{.Body}}</dd>
+            </div>
+            {{- end}}
+            {{- if .Links}}
+            <div>
+              <dt>{{t $lang "bounty.field.sources"}}</dt>
+              <dd>
+                <ul class="bounty-links" role="list">
+                  {{- range .Links}}
+                  <li><a href="{{.Href}}" rel="noopener noreferrer">{{icon "external-link"}}<span>{{.Label}}</span></a></li>
+                  {{- end}}
+                </ul>
+              </dd>
+            </div>
+            {{- end}}
+            {{- with .List}}
+            <div>
+              <dt>{{t $lang "bounty.field.list"}}</dt>
+              <dd>
+                {{- if .Lines}}
+                <ul class="bounty-lines" role="list">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+                {{- end}}
+                <a class="more-link" href="{{.Href}}">{{icon "download"}}<span>{{t $lang "bounty.list.open"}} ({{.Count}})</span></a>
+              </dd>
+            </div>
+            {{- end}}
+          </dl>
+          {{- end}}
+        </article>
+      </li>
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "search" "title" (t .Lang "bounty.empty"))}}
+  {{- end}}
+
+  <div class="bounty-split section">
+    <section id="send" aria-labelledby="send-title">
+      {{template "p-section-head" (dict "ID" "send-title" "Eyebrow" (t .Lang "bounty.send.eyebrow") "Title" .Send.Title)}}
+      <div class="prose"{{with .Send.TextLang}} lang="{{.}}"{{end}}>{{.Send.Body}}</div>
+      {{- with .Discord}}
+      <p class="section-more"><a class="btn btn-gold btn-game" href="{{.}}" rel="noopener noreferrer">{{icon "message-circle"}}{{t $lang "bounty.send.discord"}}</a></p>
+      {{- end}}
+    </section>
+    {{- if .Have.Body}}
+    <section id="have" aria-labelledby="have-title">
+      {{template "p-section-head" (dict "ID" "have-title" "Eyebrow" (t .Lang "bounty.have.eyebrow") "Title" .Have.Title)}}
+      <div class="prose"{{with .Have.TextLang}} lang="{{.}}"{{end}}>{{.Have.Body}}</div>
+    </section>
+    {{- end}}
+  </div>
+  {{- with .Auto}}
+
+  <section class="section" id="auto" aria-labelledby="auto-title">
+    {{template "p-section-head" (dict "ID" "auto-title" "Eyebrow" (t $lang "bounty.auto.eyebrow") "Title" (t $lang "bounty.auto.title") "Lead" (t $lang "bounty.auto.lead"))}}
+    <div class="status-grid bounty-auto">
+      {{- range .Tiles}}
+      <div class="stat">
+        <span class="stat-label">{{icon .Icon}}{{.Label}}</span>
+        <span class="stat-value">{{.Value}}</span>
+        <span class="stat-hint">{{.Hint}}</span>
+        {{- if .Href}}
+        <a class="more-link" href="{{.Href}}">{{icon "download"}}<span>{{.Link}}<span class="visually-hidden"> : {{.Label}}</span></span></a>
+        {{- end}}
+      </div>
+      {{- end}}
+    </div>
+  </section>
+  {{- end}}
+</div>
+{{end}}{{end}}

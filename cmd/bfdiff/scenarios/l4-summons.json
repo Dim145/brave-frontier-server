@@ -1,0 +1,246 @@
+{
+  "name": "batch L4: summons, selectors, unit pick, chests, Brave Slots, wheel",
+  "description": "All the requests of batch L4 on ONE prepared account, played on both sides: an account with the tutorial finished created on the oracle (l4-preparation.json), given in the oracle database 120 gems, 600 Honor points, 2 simple tickets, 2 V2 tickets of type 8 (gate 11960), a ticket of selectors 1 (gate 17650) and 17 (selector of the week), an entry to the level 999 race, day 7 of the wheel (guaranteed Gem) and a transfer reservation for the advertising id of \"login\"; the oracle database is then copied into the Go server's (stopped during the copy). The login then links, on each side, a new device to this same account: same user_id, same state. The Go server does not have Initialize or CreateUser yet (batch L1), hence this preparation. user_id is \"<prepared account>\": the procedure (data/diff/l4/prepare.sh, outside git) writes a copy of the scenario with the id of the account. Values taken from the C++ server (Gacha.cpp, UnitSelectorGachaTicket.cpp, UnitPick.cpp, RewardsMenu.cpp) and from the KDL schemas of the requests. Gate 8560 is not featured in the week of 2 to 9 November 2026 and unit 60595 is in the selector of the week of 6 to 13 November: in another week, these steps follow another path, the same on both sides.",
+  "login": {"vid": "l4bfdiff-cafe-0000-0000-000000000004"},
+  "vars": {"user_id": "<prepared account>"},
+  "normalize": [
+    {"path": "GV81ctzR", "mode": "drop", "after": ["GachaAction"], "why": "unit encyclopedia: the summons draw different units on each side"},
+    {"path": "fEi17cnx.Px1X7fcd", "mode": "ignore", "after": ["GachaAction"], "why": "unit slots: depends on the material units drawn"},
+    {"path": "Km35HAXv.u0vkt9yH", "mode": "ignore", "requests": ["UnitSelectorGachaTicket"], "why": "animation effect of the pick, drawn at random (RandomUInt) as for the summon"},
+    {"path": "d0ajLeRi.6HEchexu", "mode": "time", "requests": ["MysteryBoxList", "MysteryBoxClaim"], "why": "date the chest was handed out (first visit)"},
+    {"path": "d0ajLeRi.guHur3dr", "mode": "time", "requests": ["MysteryBoxList", "MysteryBoxClaim"], "why": "end date of the chest"},
+    {"path": "d0ajLeRi.peV7drec", "mode": "replace", "pattern": "^\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}$", "with": "<AAAA/MM/JJ hh:mm>", "requests": ["MysteryBoxList", "MysteryBoxClaim"], "why": "date handed out as text (strftime %Y/%m/%d %H:%M): the format is checked, not the minute"},
+    {"path": "d0ajLeRi.PUgeth6p", "mode": "replace", "pattern": "^\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}$", "with": "<AAAA/MM/JJ hh:mm>", "requests": ["MysteryBoxList", "MysteryBoxClaim"], "why": "end date as text"},
+    {"path": "s8r5M6wI", "mode": "ignore", "requests": ["SlotAction"], "why": "Brave Slots prizes, drawn at random (rollPrize); the number of results is still compared"},
+    {"path": "6C0kzwM5.wgV86x1q", "mode": "ignore", "requests": ["SlotAction"], "why": "medal balance: the medal won depends on the draw"},
+    {"path": "fEi17cnx.Najhr8m6", "mode": "ignore", "requests": ["SlotAction"], "why": "zel: possible prize of the Slots"},
+    {"path": "fEi17cnx.03UGMHxF", "mode": "ignore", "requests": ["SlotAction"], "why": "gems: possible prize of the Slots"},
+    {"path": "qC2tJs4E", "mode": "drop", "requests": ["SlotAction"], "why": "present only if the Slots give a unit"},
+    {"path": "GV81ctzR", "mode": "drop", "requests": ["SlotAction"], "why": "present only if the Slots give a unit"},
+    {"path": "9wjrh74P", "mode": "drop", "requests": ["SlotAction"], "why": "present only if the Slots give an item"},
+    {"path": "VSRPkdId", "mode": "drop", "requests": ["SlotAction"], "why": "present only if the Slots give an item"},
+    {"path": "bd5Rj6pN", "mode": "drop", "requests": ["SlotAction"], "why": "present only if the Slots give an item"},
+    {"path": "fEi17cnx.Px1X7fcd", "mode": "ignore", "after": ["SlotAction"], "why": "unit slots: depends on the units won at the Slots"}
+  ],
+  "steps": [
+    {"kind": "login", "note": "reserved vid: the new device is linked to the prepared account, on both sides"},
+    {"kind": "http", "method": "GET", "path": "/bf/gme/summonRotation.php", "decode": "text", "note": "rotation of the week for the Discord bot (gme::summonRotationJson), compared down to the text"},
+    {"kind": "http", "method": "GET", "path": "/bf/gme/summonUnits.php", "decode": "text", "note": "summonable units and gates (gme::summonUnitsJson, percentages {:.2f}), compared down to the text"},
+    {
+      "request": "GachaList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "capture": {"featured_1": "IBs49NiH[vx9uyQVQ=21].3rCmq58M"},
+      "note": "rail of the week, tiles of the selectors 1 and 17 held, of the race and of the 50-gem pick; gate 2000 hidden (tutorial finished)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "one summon paid in gems (3)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "10", "324b023k": "0"}]},
+      "note": "Multi Summon: ten pulls (30 gems)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "2", "324b023k": "2"}]},
+      "note": "paid in V2 tickets of the gate (type 8): a3d5d12i, the type at 0"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "1", "324b023k": "2"}]},
+      "note": "no V2 ticket left: rejected in the transaction (Not enough summon tickets)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "1", "324b023k": "1"}]},
+      "note": "simple ticket on a gate that has its own tickets: rejected"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "{{featured_1}}", "a329kbl8": "1", "324b023k": "1"}]},
+      "note": "featured gate of the week (tile 21) paid with a simple ticket"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "{{featured_1}}", "a329kbl8": "2", "324b023k": "1"}]},
+      "note": "two simple tickets asked, only one held: rejected before the transaction"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "1000", "a329kbl8": "2", "324b023k": "0"}]},
+      "note": "Honor gate: 2 x 200 points (trophy friend_p_use)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "1000", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "the last 200 Honor points"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "1000", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "Honor used up: Not enough currency"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "1000", "a329kbl8": "1", "324b023k": "1"}]},
+      "note": "no ticket on an Honor gate (id < 2000)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "2000", "a329kbl8": "0", "324b023k": "0"}]},
+      "note": "tutorial gate, tutorial finished: rejected"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "17650", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "selector gate: never paid in currency"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "8560", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "gate of the pool not featured: back to the home screen (rotated out)"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "12345", "a329kbl8": "1", "324b023k": "0"}]},
+      "note": "gate unknown to the archive"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "11", "324b023k": "0"}]},
+      "note": "more than ten pulls: rejected"
+    },
+    {
+      "request": "GachaAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "1IR86sAv": [{"7Ffmi96v": "11960", "a329kbl8": "1", "324b023k": "3"}]},
+      "note": "unknown payment method"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "17650", "XIvaD6Jp": "1", "pn16CNah": "810658", "H6k1LIxC": "1", "C5QbG2DM": "3"}]},
+      "note": "ticket of selector 1: the chosen unit, type 3; the CGHaOZda inventory after the spending"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "17650", "XIvaD6Jp": "1", "pn16CNah": "820658", "H6k1LIxC": "1", "C5QbG2DM": "3"}]},
+      "note": "no ticket of selector 1 left: rejected"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "19000", "XIvaD6Jp": "17", "pn16CNah": "60595", "H6k1LIxC": "1", "C5QbG2DM": "5"}]},
+      "note": "selector of the week (17): pool rewritten by the rotation"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "20187", "XIvaD6Jp": "9001", "pn16CNah": "20017", "H6k1LIxC": "1", "C5QbG2DM": "2"}]},
+      "note": "50-gem pick: unit outside the Fire Omni pool"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "20187", "XIvaD6Jp": "9001", "pn16CNah": "10017", "H6k1LIxC": "1", "C5QbG2DM": "2"}]},
+      "note": "50-gem pick (87 held): response kept in user_unit_pick"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "20187", "XIvaD6Jp": "9001", "pn16CNah": "10017", "H6k1LIxC": "1", "C5QbG2DM": "2"}]},
+      "note": "same pick sent again: the kept response, nothing charged"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "20188", "XIvaD6Jp": "9002", "pn16CNah": "20017", "H6k1LIxC": "1", "C5QbG2DM": "2"}]},
+      "note": "second pick: rejected (once per account)"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "20186", "XIvaD6Jp": "9031", "pn16CNah": "10017", "H6k1LIxC": "1", "C5QbG2DM": "1"}]},
+      "note": "level 999 race (entry prepared): free"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "20186", "XIvaD6Jp": "9031", "pn16CNah": "10127", "H6k1LIxC": "1", "C5QbG2DM": "1"}]},
+      "note": "second pick of the race: rejected"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "17650", "XIvaD6Jp": "999", "pn16CNah": "810658", "H6k1LIxC": "1", "C5QbG2DM": "1"}]},
+      "note": "unknown selector ticket"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": [{"7Ffmi96v": "17650", "XIvaD6Jp": "un", "pn16CNah": "810658", "H6k1LIxC": "1", "C5QbG2DM": "1"}]},
+      "note": "non-numeric ids"
+    },
+    {
+      "request": "UnitSelectorGachaTicket",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "CGHaOZda": []},
+      "note": "empty request"
+    },
+    {
+      "request": "GachaList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "no selector, race or pick tile left: everything is used"
+    },
+    {
+      "request": "MysteryBoxList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "first visit: the three chests of the archive are given"
+    },
+    {
+      "request": "MysteryBoxClaim",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "d0ajLeRi": [{"rEFRefr8": "welcome_bronze"}]},
+      "note": "zel and items: 9wjrh74P, bd5Rj6pN"
+    },
+    {
+      "request": "MysteryBoxClaim",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "d0ajLeRi": [{"rEFRefr8": "welcome_gold"}]},
+      "note": "gems, units and items: qC2tJs4E, 9wjrh74P"
+    },
+    {
+      "request": "MysteryBoxClaim",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "d0ajLeRi": [{"rEFRefr8": "welcome_gold"}]},
+      "note": "already opened: the list and the header, without a prize"
+    },
+    {
+      "request": "MysteryBoxClaim",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "d0ajLeRi": [{"rEFRefr8": "coffre_inconnu"}]},
+      "note": "unknown chest"
+    },
+    {
+      "request": "MysteryBoxClaim",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "no chest in the request: error"
+    },
+    {
+      "request": "MysteryBoxList",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "only one chest left; nothing is given again"
+    },
+    {
+      "request": "SlotAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "kLz5ujP2": [{"zS45RFGb": "1", "d04gRmkE": "10"}]},
+      "note": "ten pulls (30 medals out of the starting 100)"
+    },
+    {
+      "request": "SlotAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "kLz5ujP2": [{"zS45RFGb": "1", "d04gRmkE": "1"}]},
+      "note": "one pull"
+    },
+    {
+      "request": "SlotAction",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}], "kLz5ujP2": [{"zS45RFGb": 1, "d04gRmkE": 1}]},
+      "note": "numbers without quotes: the read fails (i32::str)"
+    },
+    {
+      "request": "DailyLogin",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "the spin of day 7: the guaranteed Gem, drawn from group 32 (ids 187 to 192)"
+    },
+    {
+      "request": "DailyLogin",
+      "body": {"IKqx1Cn9": [{"h7eY3sAK": "{{user_id}}", "iN7buP2h": "{{gumi_user_id}}", "iN7buP1i": "{{token}}", "nrg19RGe": "0", "iN7buP0j": "bfdiff_android17", "DFY3k6qp": "2", "j2lk52Be": "2"}], "6FrKacq7": [{"Kn51uR4Y": "5EdKHavF"}]},
+      "note": "no spin left today: the state without a prize"
+    }
+  ]
+}

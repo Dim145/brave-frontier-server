@@ -1,0 +1,10 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Title "level" 1)}}
+</div>
+{{- if .Tabs}}{{template "bq-tabs" .Tabs}}{{end}}
+<section class="section">
+  {{template "c-empty" (dict "icon" .Icon "title" .Title "text" .Text "href" .Href "link" .Link)}}
+</section>
+{{end}}{{end}}

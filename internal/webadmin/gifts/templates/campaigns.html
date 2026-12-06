@@ -1,0 +1,50 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Gifts and bonuses") "level" 1)}}
+  {{- if .CanWrite}}<div class="page-head-actions"><a class="btn btn-gold" href="{{url "/gifts/new"}}">{{icon "plus"}}{{tr "New campaign"}}</a></div>{{end}}
+</div>
+<p class="lead">{{tr "A gift to all players or to a selection, right away or at a given time. The gifts arrive in the game's Presents box, in batches of 200 players. Cancelling a campaign withdraws the gifts not yet claimed; those already claimed stay."}}</p>
+{{template "cd-tabs" .Tabs}}
+{{- if not .Scheduler}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The campaign scheduler does not run in this process: a launched or scheduled campaign will wait for its next startup."}}</p></div>
+{{- end}}
+{{- if .CanWrite}}
+<section class="section stack-sm" aria-labelledby="title-templates">
+  <h2 id="title-templates">{{icon "sparkles"}} {{tr "Start from a template"}}</h2>
+  <div class="grid-2">
+    {{- range .Models}}
+    <article class="panel panel-tight stack">
+      <h3>{{icon .Icon}} {{tr .Name}}</h3>
+      <p class="muted mb-0">{{tr .Summary}}</p>
+      <p class="mb-0"><a class="btn btn-blue btn-sm" href="{{url "/gifts/new"}}?template={{.ID}}">{{icon "plus"}}{{tr "Start from this template"}}<span class="visually-hidden">{{tr ": ##sep"}}{{tr .Name}}</span></a></p>
+    </article>
+    {{- end}}
+  </div>
+</section>
+{{- end}}
+<section class="section stack-sm" aria-labelledby="title-campaigns">
+  <h2 id="title-campaigns">{{icon "history"}} {{tr "Campaigns"}}</h2>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-campaigns" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Campaign"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Gifts"}}</th><th scope="col">{{tr "Target"}}</th><th scope="col" class="num">{{tr "Players served"}}</th><th scope="col">{{tr "Date"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Campaign"}}"><a href="{{url (print "/gifts/campaigns/" .ID)}}"><strong>{{.Title}}</strong></a> <span class="subtle">{{tr "no. %d" .ID}}</span></th>
+          <td data-label="{{tr "State"}}">{{template "cd-state" (dict "C" .Campaign "Pill" .Pill)}}</td>
+          <td data-label="{{tr "Gifts"}}">{{short 80 .Rewards}}</td>
+          <td data-label="{{tr "Target"}}">{{short 80 .Target}}</td>
+          <td data-label="{{tr "Players served"}}" class="num">{{if .Started}}{{num lang .Delivered}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .When}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "gift" "title" (trs "No campaigns") "text" (trs "Create a draft: you will see how many players it targets before sending anything."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

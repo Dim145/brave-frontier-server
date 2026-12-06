@@ -1,0 +1,284 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{- if .New}}
+  {{template "c-plate" (dict "text" (trs "New theme") "level" 1)}}
+  {{- else}}
+  {{template "c-plate" (dict "text" .Theme.Name "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    {{- if .Theme.Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "enabled") "icon" "check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "disabled") "icon" "circle-dot")}}{{end}}
+    {{- if .Served}}{{template "c-pill" (dict "kind" "gold" "text" (trs "served") "icon" "star")}}{{end}}
+    {{- if and .Desired (not .Served)}}{{template "c-pill" (dict "kind" "warn" "text" (trs "wanted, not served yet") "icon" "clock")}}{{end}}
+  </div>
+  {{- end}}
+</div>
+{{- if .New}}
+<p class="lead">{{tr "A new theme has no file: it serves nothing until a slot or the title screen background has one. Its files are chosen once the theme is created."}}</p>
+{{- else}}
+<p class="lead">{{tr "Rule: %s." .Rule}} {{if .Served}}{{tr "This theme is served: changing one of its files records a switch, and each phone will download the files of the slots again."}}{{else}}{{tr "Its files only go into the game when it is served."}}{{end}}</p>
+{{- end}}
+
+<form method="post" action="{{if .New}}{{url "/themes/new"}}{{else}}{{url (print "/themes/" .Theme.ID)}}{{end}}" class="panel stack-sm" data-focus-first-error aria-labelledby="title-form">
+  <div class="panel-header"><h2 id="title-form">{{icon "pencil"}} {{if .New}}{{tr "New theme##form"}}{{else}}{{tr "Settings (revision %d)" .Form.Revision}}{{end}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  {{- if not .New}}<input type="hidden" name="revision" value="{{.Form.Revision}}">{{end}}
+  {{- if .Error}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h3>{{tr "1 error to fix"}}</h3>
+    <ul><li><a href="#f-{{.Field}}">{{.Error}}</a></li></ul>
+  </div>
+  {{- end}}
+  <div class="grid-2">
+    <div class="field"><label for="f-name">{{tr "Name"}} <span class="req" aria-hidden="true">*</span></label>
+      <input class="input" id="f-name" name="name" value="{{.Form.Name}}" maxlength="80" required{{if .ErrFor "name"}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-name-err"{{end}}>
+      {{template "c-field-error" (dict "id" "f-name-err" "text" (.ErrFor "name"))}}</div>
+    <div class="field"><label for="f-priority">{{tr "Priority"}}</label>
+      <input class="input mono" id="f-priority" name="priority" value="{{.Form.Priority}}" inputmode="numeric" maxlength="5" aria-describedby="f-priority-help{{if .ErrFor "priority"}} f-priority-err{{end}}"{{if .ErrFor "priority"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="f-priority-help">{{tr "From -1000 to 1000. When two themes are active together, the one with the highest priority is served, then the one whose window started last."}}</p>
+      {{template "c-field-error" (dict "id" "f-priority-err" "text" (.ErrFor "priority"))}}</div>
+  </div>
+  <div class="field"><label for="f-description">{{tr "Description"}}</label>
+    <textarea class="textarea" id="f-description" name="description" rows="2" maxlength="1000"{{if .ErrFor "description"}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-description-err"{{end}}>{{.Form.Description}}</textarea>
+    {{template "c-field-error" (dict "id" "f-description-err" "text" (.ErrFor "description"))}}</div>
+  <div class="field">
+    <label class="switch"><input type="checkbox" id="f-active" name="active" value="1"{{if .Form.Enabled}} checked{{end}} aria-describedby="f-active-help"> <span>{{tr "Enabled"}}</span></label>
+    <p class="hint" id="f-active-help">{{tr "Disabled, the calendar never serves it (the manual switch still can)."}}</p></div>
+
+  <fieldset class="stack-sm" id="f-rule"{{if .ErrFor "rule"}} aria-describedby="f-rule-err"{{end}}>
+    <legend>{{tr "Activation rule"}}</legend>
+    <div class="grid-2">
+      {{- range .Rules}}
+      <label class="choice-card"><input type="radio" name="rule" value="{{.Value}}"{{if eq .Value $v.Form.Rule}} checked{{end}}><span><strong>{{tr .Label}}</strong><span>{{tr .Help}}</span></span></label>
+      {{- end}}
+    </div>
+    {{template "c-field-error" (dict "id" "f-rule-err" "text" (.ErrFor "rule"))}}
+  </fieldset>
+
+  <fieldset class="stack-sm">
+    <legend>{{tr "Date window"}}</legend>
+    <p class="hint">{{tr "For the \"Date window\" rule. Entered in server time (%s); the end is the last minute included." .Zone}}</p>
+    <div class="grid-2">
+      <div class="field"><label for="f-window_start">{{tr "Start"}}</label>
+        <input class="input" type="datetime-local" id="f-window_start" name="window_start" value="{{.Form.WinStart}}"{{if .ErrFor "window_start"}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-window_start-err"{{end}}>
+        {{template "c-field-error" (dict "id" "f-window_start-err" "text" (.ErrFor "window_start"))}}</div>
+      <div class="field"><label for="f-window_end">{{tr "End"}}</label>
+        <input class="input" type="datetime-local" id="f-window_end" name="window_end" value="{{.Form.WinEnd}}"{{if .ErrFor "window_end"}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-window_end-err"{{end}}>
+        {{template "c-field-error" (dict "id" "f-window_end-err" "text" (.ErrFor "window_end"))}}</div>
+    </div>
+  </fieldset>
+
+  <fieldset class="stack-sm">
+    <legend>{{tr "Every year"}}</legend>
+    <p class="hint" id="f-yearly-help">{{tr "For the \"Every year\" rule: month-day hour:minute, for example 12-01 00:00 and 12-31 23:59. An end before the start crosses the new year (12-20 00:00 to 01-05 23:59)."}}</p>
+    <div class="grid-2">
+      <div class="field"><label for="f-yearly_start">{{tr "Start"}}</label>
+        <input class="input mono" id="f-yearly_start" name="yearly_start" value="{{.Form.YearStart}}" maxlength="11" placeholder="12-01 00:00" spellcheck="false" autocomplete="off" aria-describedby="f-yearly-help{{if .ErrFor "yearly_start"}} f-yearly_start-err{{end}}"{{if .ErrFor "yearly_start"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "c-field-error" (dict "id" "f-yearly_start-err" "text" (.ErrFor "yearly_start"))}}</div>
+      <div class="field"><label for="f-yearly_end">{{tr "End"}}</label>
+        <input class="input mono" id="f-yearly_end" name="yearly_end" value="{{.Form.YearEnd}}" maxlength="11" placeholder="12-31 23:59" spellcheck="false" autocomplete="off" aria-describedby="f-yearly-help{{if .ErrFor "yearly_end"}} f-yearly_end-err{{end}}"{{if .ErrFor "yearly_end"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "c-field-error" (dict "id" "f-yearly_end-err" "text" (.ErrFor "yearly_end"))}}</div>
+    </div>
+  </fieldset>
+
+  <fieldset class="stack-sm">
+    <legend>{{tr "During an event"}}</legend>
+    <p class="hint" id="f-condition-help">{{tr "For the \"During an event\" rule. The service re-examines it every 30 seconds; its occurrences predicted by the game clocks are placed in the timeline."}}</p>
+    <div class="grid-2">
+      <div class="field"><label for="f-condition">{{tr "Condition"}}</label>
+        <select class="select" id="f-condition" name="condition" aria-describedby="f-condition-help{{if .ErrFor "condition"}} f-condition-err{{end}}"{{if .ErrFor "condition"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <option value="">—</option>
+          {{- range .Conditions}}
+          <optgroup label="{{.Label}}">
+            {{- range .Options}}<option value="{{.Value}}"{{if eq .Value $v.Form.Condition}} selected{{end}}>{{.Label}}</option>{{end}}
+          </optgroup>
+          {{- end}}
+          {{- range .Free}}<option value="{{.Value}}"{{if eq .Value $v.Form.Condition}} selected{{end}}>{{.Label}} {{tr "(entered next to it)"}}</option>{{end}}
+        </select>
+        {{template "c-field-error" (dict "id" "f-condition-err" "text" (.ErrFor "condition"))}}</div>
+      {{- if .Free}}
+      <div class="field"><label for="f-free_condition">{{tr "What the condition designates"}}</label>
+        <input class="input mono" id="f-free_condition" name="free_condition" value="{{.Form.CondFree}}" maxlength="80" spellcheck="false" autocomplete="off" aria-describedby="f-free_condition-help">
+        <p class="hint" id="f-free_condition-help">{{tr "For a condition without a list of choices."}}</p></div>
+      {{- end}}
+    </div>
+  </fieldset>
+
+  <fieldset class="stack-sm" id="f-links"{{if .ErrFor "links"}} aria-describedby="f-links-err"{{end}}>
+    <legend>{{tr "What goes with it"}}</legend>
+    <p class="hint" id="f-links-help">{{tr "What the theme goes with: an event of the week, a rules.json window, a gate, an announcement (%d at most). A link only points: it shows with the theme and in the timeline (\"The game over the same period\"); the Calendar places the theme by its windows, not by its links; what it designates is enabled in its own module. The lists left on \"—\" are ignored; save to get more." .MaxLinks}}</p>
+    <div class="grid-2">
+      {{- range .LinkRows}}{{$val := .Value}}
+      <div class="field"><label for="f-link-{{.N}}">{{tr "Link %d" .N}}</label>
+        <select class="select" id="f-link-{{.N}}" name="link" aria-describedby="f-links-help">
+          <option value="">—</option>
+          {{- range $v.LinkGroups}}
+          <optgroup label="{{.Label}}">
+            {{- range .Options}}<option value="{{.Value}}"{{if eq .Value $val}} selected{{end}}>{{.Label}}</option>{{end}}
+          </optgroup>
+          {{- end}}
+        </select></div>
+      {{- end}}
+    </div>
+    {{template "c-field-error" (dict "id" "f-links-err" "text" (.ErrFor "links"))}}
+  </fieldset>
+
+  {{- if .CanWrite}}
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{if .New}}{{tr "Create the theme"}}{{else}}{{tr "Save"}}{{end}}</button>
+    <a class="btn btn-link" href="{{url "/themes"}}">{{tr "Back to the themes"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if not .New}}{{$t := .Theme}}
+{{- if or .Links .Cond}}
+<section class="section stack-sm" id="links" aria-labelledby="title-links">
+  <h2 id="title-links">{{icon "layers"}} {{tr "What goes with it"}}</h2>
+  <p class="hint">{{tr "In the coming year, by the game clocks (predictions: a rotation or a changed rules.json file changes them)."}}</p>
+  <div class="table-wrap" role="region" aria-labelledby="legend-links" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-links" class="visually-hidden">{{tr "What the theme follows and what it links, and when"}}</caption>
+      <thead><tr><th scope="col">{{tr "Kind"}}</th><th scope="col">{{tr "What"}}</th><th scope="col">{{tr "Role"}}</th><th scope="col">{{tr "Ongoing or next"}}</th><th scope="col">{{tr "Then"}}</th></tr></thead>
+      <tbody>
+        {{- with .Cond}}{{template "th-link" (dict "l" . "role" (trs "condition of the rule"))}}{{end}}
+        {{- range .Links}}{{template "th-link" (dict "l" . "role" (trs "link"))}}{{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{- end}}
+<section class="section stack-sm" id="slots" aria-labelledby="title-slots">
+  <h2 id="title-slots">{{icon "image"}} {{tr "Files of the theme"}}</h2>
+  <p class="hint">{{tr "Each slot is a file with a fixed name in the client. Without a file of the theme, the game's is served. A file is uploaded (PNG or JPEG depending on the slot, 4 MiB at most, decoded and measured) or taken from the game files (an archived theme, another background). The files of the theme are stored apart; the game's are never overwritten."}}</p>
+  <div class="stack">
+    {{- range .Slots}}{{template "th-slot" (dict "s" . "t" $t "v" $v "csrf" $csrf)}}{{end}}
+    {{template "th-slot" (dict "s" .Wallpaper "t" $t "v" $v "csrf" $csrf)}}
+  </div>
+</section>
+
+{{- with .Footer}}
+<section class="section stack-sm" id="footer" aria-labelledby="title-footer">
+  <h2 id="title-footer">{{icon "layers"}} {{tr "Footer sprite sheet"}}</h2>
+  <p class="hint">{{tr "The sprite sheet %s, with the game's frame layout on top (" .Of}}<span class="mono pre-wrap">content/footer/footer_btn.plist</span>{{tr "): each frame is a button the client cuts at this place. A theme's sprite sheet must keep the same layout. The six buttons of the home screen are listed in the table."}}</p>
+  {{- with .Problem}}<p class="field-error">{{icon "circle-alert"}}<span>{{.}}</span></p>{{end}}
+  {{- if .Src}}
+  <div class="at-preview">
+    <figure>
+      <svg class="at-screen" viewBox="0 0 {{.W}} {{.H}}" role="img" aria-labelledby="footer-title"><title id="footer-title">{{tr "The footer sprite sheet %s and the %d frames of the layout" .Of (len .Frames)}}</title>
+        <image href="{{url .Src}}" width="{{.W}}" height="{{.H}}"/>
+        {{- range .Frames}}<rect class="at-screen-line" x="{{.X}}" y="{{.Y}}" width="{{.SheetW}}" height="{{.SheetH}}"><title>{{.Name}}</title></rect>{{end}}
+      </svg>
+      <figcaption>{{tr "Sprite sheet %s and frame layout" .Of}}</figcaption>
+    </figure>
+  </div>
+  {{- end}}
+  {{- if .Frames}}
+  <details>
+    <summary>{{tr "Frame layout: %d buttons" (len .Frames)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="legend-layout" tabindex="0">
+      <table class="table">
+        <caption id="legend-layout" class="visually-hidden">{{tr "Buttons cut from the footer sprite sheet"}}</caption>
+        <thead><tr><th scope="col">{{tr "Button"}}</th><th scope="col" class="num">x</th><th scope="col" class="num">y</th><th scope="col" class="num">{{tr "Width"}}</th><th scope="col" class="num">{{tr "Height"}}</th><th scope="col">{{tr "On the sheet"}}</th></tr></thead>
+        <tbody>
+          {{- range .Frames}}
+          <tr><th scope="row" class="mono">{{.Name}}{{if .Home}} <span class="subtle">{{tr "(home)"}}</span>{{end}}</th><td class="num">{{.X}}</td><td class="num">{{.Y}}</td><td class="num">{{.W}}</td><td class="num">{{.H}}</td><td>{{if .Rotated}}{{tr "turned a quarter turn"}}{{else}}{{tr "upright"}}{{end}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{- end}}
+</section>
+{{- end}}
+
+<section class="section stack-sm" id="preview" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{icon "eye"}} {{tr "Home screen preview"}}</h2>
+  <p class="hint"><strong>{{tr "An approximation"}}</strong>{{tr ": the menu background, the squad frame and the six footer buttons of this theme (the game's otherwise), put at their place measured on a capture, on a 640 × 1136 screen. The header and the footer strip, which the theme does not change, are darkened; the units, the banners and the texts are missing. The emulator is the truth."}}</p>
+  <div class="at-preview">
+    <figure>
+      <img class="at-screen" src="{{url (print "/themes/" $t.ID "/preview")}}" width="640" height="1136" alt="{{tr "Home screen composed with the files of the theme %s: background, squad frame, footer buttons" $t.Name}}" loading="lazy">
+      <figcaption>{{tr "Home screen (approximation)"}}</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section stack-sm" id="export" aria-labelledby="title-export">
+  <h2 id="title-export">{{icon "download"}} {{tr "Export"}}</h2>
+  <p class="hint">{{tr "A zip:"}} <span class="mono">theme.json</span> {{tr "(name, description, priority, rule) and the files of the theme. It is imported on another server from the themes page."}}</p>
+  <p><a class="btn btn-ghost btn-sm" href="{{url (print "/themes/" $t.ID "/export")}}" download>{{icon "download"}}{{tr "Export the theme"}}</a></p>
+</section>
+
+{{- if .CanWrite}}
+<section class="section stack-sm" id="deletion" aria-labelledby="title-deletion">
+  <h2 id="title-deletion">{{icon "trash-2"}} {{tr "Delete the theme"}}</h2>
+  <p class="hint">{{tr "The theme and its settings disappear; the uploaded files stay in the store (a past switch still names them). If it is served, a switch gives back the original files (or the next theme) at once, and the phones download again. The password is asked again if it was entered more than 10 minutes ago."}}</p>
+  <form method="post" action="{{url (print "/themes/" $t.ID "/delete")}}" data-confirm="{{tr "Delete the theme \"%s\"?" $t.Name}} {{if $v.Served}}{{tr "It is served: every phone will download the files of the slots again."}}{{else}}{{tr "It is not served."}}{{end}}" data-confirm-title="{{tr "Delete the theme"}}" data-confirm-ok="{{tr "Delete"}}">
+    {{template "c-csrf" $csrf}}
+    <button type="submit" class="btn btn-danger btn-sm">{{icon "trash-2"}}{{tr "Delete"}}</button>
+  </form>
+</section>
+{{- end}}
+{{- end}}
+{{end}}{{end}}
+
+{{/* A slot of a theme. Arguments: dict "s" (slotView) "t" (*themes.Theme) "v" (themeView) "csrf". */}}
+{{define "th-slot"}}{{$s := .s}}{{$t := .t}}{{$v := .v}}{{$csrf := .csrf}}
+<article class="panel panel-tight stack-sm" id="slot-{{$s.ID}}" aria-labelledby="slot-{{$s.ID}}-title">
+  <div class="panel-header">
+    <h3 id="slot-{{$s.ID}}-title">{{$s.Label}}</h3>
+    <span class="cluster cluster-sm">{{if $s.Has}}{{template "c-pill" (dict "kind" "ok" "text" (trs "file of the theme") "icon" "check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "the game's##one") "icon" "circle-dot")}}{{end}}</span>
+  </div>
+  <p class="hint mb-0">{{$s.Help}} {{$kind := "PNG"}}{{if eq $s.Kind "jpg"}}{{$kind = "JPEG"}}{{end}}{{if $s.Exact}}{{tr "Expected: %s of %d × %d." $kind $s.W $s.H}}{{else}}{{tr "Expected: %s of about %d × %d (other dimensions are accepted, with a warning)." $kind $s.W $s.H}}{{end}}{{if ne $s.ID "title"}} {{tr "Served as"}} <span class="mono pre-wrap">content/{{$s.Path}}</span>.{{end}}</p>
+  {{- with $s.Warning}}
+  <div class="alert alert-warn"{{if $s.Changed}} role="status"{{end}}>{{icon "triangle-alert"}}<p>{{.}}</p></div>
+  {{- end}}
+  <div class="at-preview">
+    <figure>
+      {{- if $s.Has}}<img class="{{if $s.Small}}at-anim{{else}}at-screen{{end}}" src="{{url $s.ThemeSrc}}" width="{{if $s.File.W}}{{$s.File.W}}{{else}}{{$s.W}}{{end}}" height="{{if $s.File.H}}{{$s.File.H}}{{else}}{{$s.H}}{{end}}" alt="{{tr "%s of the theme" $s.Label}}" loading="lazy">
+      {{- else}}<span class="card-thumb" aria-hidden="true">{{icon "image"}}</span>{{end}}
+      <figcaption class="pre-wrap">{{if $s.Has}}{{tr "Theme: %s, %d × %d, %s bytes" $s.Source $s.File.W $s.File.H (num lang $s.File.Size)}}{{else}}{{tr "Theme: no file"}}{{end}}</figcaption>
+    </figure>
+    <figure>
+      {{- if $s.GameSrc}}<img class="{{if $s.Small}}at-anim{{else}}at-screen{{end}}" src="{{url $s.GameSrc}}" width="{{$s.W}}" height="{{$s.H}}" alt="{{tr "%s, game original" $s.Label}}" loading="lazy">
+      {{- else}}<span class="card-thumb" aria-hidden="true">{{icon "image"}}</span>{{end}}
+      <figcaption class="pre-wrap">{{tr "Game:"}} {{if $s.GamePath}}<span class="mono pre-wrap">content/{{$s.GamePath}}</span>{{else}}{{tr "file missing"}}{{end}}</figcaption>
+    </figure>
+  </div>
+  {{- if $v.CanWrite}}
+  <div class="stack-sm">
+    <form method="post" action="{{url (print "/themes/" $t.ID "/file")}}" enctype="multipart/form-data" class="cluster cluster-sm">
+      {{template "c-csrf" $csrf}}
+      <input type="hidden" name="slot" value="{{$s.ID}}">
+      <label class="visually-hidden" for="upload-{{$s.ID}}">{{tr "File to upload for: %s" $s.Label}}</label>
+      <input class="input" type="file" id="upload-{{$s.ID}}" name="file" accept="{{$s.Accept}}" required>
+      <button type="submit" class="btn btn-blue btn-sm">{{icon "upload"}}{{tr "Upload"}}<span class="visually-hidden">{{tr ": %s" $s.Label}}</span></button>
+    </form>
+    <form method="post" action="{{url (print "/themes/" $t.ID "/game")}}" class="cluster cluster-sm">
+      {{template "c-csrf" $csrf}}
+      <input type="hidden" name="slot" value="{{$s.ID}}">
+      <label class="visually-hidden" for="game-{{$s.ID}}">{{tr "Game file for: %s (path under content/)" $s.Label}}</label>
+      <input class="input mono" id="game-{{$s.ID}}" name="path" value="{{$s.Value}}" list="archives-{{$s.ID}}" data-pick="{{$s.Pick}}" data-pick-path="folder" spellcheck="false" autocomplete="off" required>
+      <datalist id="archives-{{$s.ID}}">{{range $s.Archives}}<option value="{{.}}">{{end}}</datalist>
+      <button type="submit" class="btn btn-ghost btn-sm">{{icon "copy"}}{{tr "Take this game file"}}<span class="visually-hidden">{{tr ": %s" $s.Label}}</span></button>
+    </form>
+    {{- if $s.Has}}
+    <form method="post" action="{{url (print "/themes/" $t.ID "/remove")}}" class="cluster cluster-sm">
+      {{template "c-csrf" $csrf}}
+      <input type="hidden" name="slot" value="{{$s.ID}}">
+      <button type="submit" class="btn btn-link btn-sm">{{icon "x"}}{{tr "Remove the file of the theme"}}<span class="visually-hidden">{{tr ": %s" $s.Label}}</span></button>
+    </form>
+    {{- end}}
+  </div>
+  {{- end}}
+</article>
+{{end}}
+
+{{define "th-link"}}{{with .l}}
+        <tr>
+          <td data-label="{{tr "Kind"}}">{{tr .KindLabel}}</td>
+          <th scope="row" data-label="{{tr "What"}}">{{if .Href}}<a href="{{url .Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} {{if ne .Name .Ref}}<span class="mono subtle">{{.Ref}}</span>{{end}}</th>
+          <td data-label="{{tr "Role"}}">{{$.role}}</td>
+          <td data-label="{{tr "Ongoing or next"}}">{{if not .Known}}<span class="subtle">{{tr "kind unknown on this server"}}</span>{{else if not .Predictable}}<span class="subtle">{{tr "unpredictable"}}</span>{{else if .Start.IsZero}}<span class="subtle">{{tr "nothing planned in the year"}}</span>{{else if .Ongoing}}{{template "c-pill" (dict "kind" "ok" "text" (trs "ongoing") "icon" "circle-check")}} {{tr "until %s" (dt lang .Last)}}{{else}}{{tr "from %s to %s" (dt lang .Start) (dt lang .Last)}}{{end}}</td>
+          <td data-label="{{tr "Then"}}">{{range $i, $o := .Upcoming}}{{if $i}}<br>{{end}}{{tr "from %s to %s" (date lang $o.Start) (date lang $o.Last)}}{{else}}<span class="subtle">—</span>{{end}}{{if gt .Count (add (len .Upcoming) 1)}}<br><span class="subtle">{{tr "%d times in the year" .Count}}</span>{{end}}</td>
+        </tr>
+{{- end}}{{end}}

@@ -1,0 +1,66 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (or (and .Dungeon .Dungeon.Name) (trs "Weekend effect")) "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" "warn" "text" (trs "at startup") "icon" "power")}}</div>
+</div>
+{{- if .Dungeon}}
+<p class="lead">{{tr "The days of the dungeon"}} {{if .Dungeon.HasArea}}<a href="{{url "/missions"}}?zone={{.Dungeon.Area}}&amp;dungeon={{.Dungeon.ID}}#d{{.Dungeon.ID}}">{{.Dungeon.Name}}</a>{{else}}{{.Dungeon.Name}}{{end}} <span class="mono subtle">{{.Dungeon.ID}}</span>{{with .Dungeon.AreaName}} ({{.}}){{end}} {{tr "in the Vortex. In service:"}} <strong>{{if .Service}}{{.Service}}{{else}}{{tr "no day"}}{{end}}</strong>{{with .Dungeon.Banner}}{{tr ", banner"}} <span class="mono">{{.}}</span>{{end}}. {{tr "The request is written to server/vortex.json, which the server reads at startup. Without it, the banner and BF_VORTEX_ALWAYS_OPEN_DUNGEONS decide."}}</p>
+{{- else}}
+<p class="lead">{{tr "The weekend effect in the Vortex: Saturday and Sunday also open the dungeons of the week. In service:"}} <strong>{{if .WeekendLive}}{{tr "active"}}{{else}}{{tr "off##masc"}}{{end}}</strong>. {{tr "The request is written to server/vortex.json, which the server reads at startup. Without it, BF_VORTEX_WEEKEND_OPENS_ALL decides."}}</p>
+{{- end}}
+{{template "ms-tabs" .Tabs}}
+<div class="section">{{template "ms-files" (dict "Files" .Files "Pending" .Pending)}}</div>
+
+<form method="post" action="{{url "/missions/vortex/edit"}}" class="panel stack section" data-focus-first-error aria-labelledby="title-request">
+  <div class="panel-header"><h2 id="title-request">{{icon "calendar-days"}} {{tr "Request"}}</h2></div>
+  {{template "ms-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="dungeon" value="{{with .Dungeon}}{{.ID}}{{end}}">
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "Nothing was written: %d error(s)" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{if .Forge}}{{range trParts "The server would reject this file: %s" .Msg}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{.Msg}}{{end}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  {{- if .Dungeon}}
+  <fieldset id="vortex-mode"{{if .ErrFor "vortex-mode"}} aria-invalid="true"{{end}}>
+    <legend>{{tr "This dungeon opens"}}</legend>
+    <div class="stack-sm">
+      <label class="choice-card"><input type="radio" name="mode" value="image"{{if eq .Mode "image"}} checked{{end}}><div><strong>{{tr "Its original days"}}</strong><span>{{tr "The day its banner carries; every day if it carries none, or if the server configuration names it. The request is removed from the file."}}</span></div></label>
+      <label class="choice-card"><input type="radio" name="mode" value="days"{{if eq .Mode "days"}} checked{{end}}><div><strong>{{tr "The ticked days"}}</strong><span>{{tr "Instead of the day of its banner. The day switches at midnight in the server time zone."}}</span></div></label>
+      <label class="choice-card"><input type="radio" name="mode" value="always"{{if eq .Mode "always"}} checked{{end}}><div><strong>{{tr "Every day"}}</strong><span>{{tr "Out of the rotation: its tile stays in the Vortex all week."}}</span></div></label>
+    </div>
+    {{- with .ErrFor "vortex-mode"}}<p class="field-error">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  </fieldset>
+  <fieldset id="vortex-days"{{if .ErrFor "vortex-days"}} aria-invalid="true"{{end}}>
+    <legend>{{tr "Ticked days"}}</legend>
+    <div class="cluster">{{range .Days}}<label class="check"><input type="checkbox" name="days" value="{{.Token}}"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}</div>
+    <p class="hint">{{tr "Counted only with \"The ticked days\"."}}</p>
+    {{template "c-field-error" (dict "id" "vortex-days-err" "text" (.ErrFor "vortex-days"))}}
+  </fieldset>
+  {{- else}}
+  <fieldset id="vortex-mode"{{if .ErrFor "vortex-mode"}} aria-invalid="true"{{end}}>
+    <legend>{{tr "Saturday and Sunday"}}</legend>
+    <div class="stack-sm">
+      <label class="choice-card"><input type="radio" name="mode" value="config"{{if eq .Mode "config"}} checked{{end}}><div><strong>{{tr "Like the configuration"}}</strong><span>{{tr "The server configuration decides. The request is removed from the file."}}</span></div></label>
+      <label class="choice-card"><input type="radio" name="mode" value="yes"{{if eq .Mode "yes"}} checked{{end}}><div><strong>{{tr "Also open the dungeons of the week"}}</strong><span>{{tr "Any dungeon open on a day from Monday to Friday is also open on Saturday and Sunday."}}</span></div></label>
+      <label class="choice-card"><input type="radio" name="mode" value="no"{{if eq .Mode "no"}} checked{{end}}><div><strong>{{tr "No effect"}}</strong><span>{{tr "Each dungeon keeps its days at the weekend."}}</span></div></label>
+    </div>
+    {{- with .ErrFor "vortex-mode"}}<p class="field-error">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  </fieldset>
+  {{- end}}
+  {{- if .CanWrite}}
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/missions/vortex"}}">{{tr "Cancel"}}</a>
+  </div>
+  <p class="hint">{{tr "The game only sees the change after the restart of the server. To close a dungeon between two dates or at certain times, without a restart: a rules.json window"}}{{with .Dungeon}} (<a href="{{url "/missions/rules/window"}}?dungeon={{.ID}}">{{tr "window on this dungeon"}}</a>){{end}}.</p>
+  {{- else}}
+  <p class="hint">{{tr "Read-only: your role does not change the contents."}}</p>
+  {{- end}}
+</form>
+{{- with .Report}}{{template "ms-report" .}}{{end}}
+{{end}}{{end}}

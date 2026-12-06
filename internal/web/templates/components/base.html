@@ -1,0 +1,81 @@
+{{/* Components shared by the three spaces (plan § 7.5). Each component is a template named c-…; variants go through dict. */}}
+
+{{/* Hidden field of the CSRF token. Argument: the token. */}}
+{{define "c-csrf"}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
+
+{{/* Breadcrumb. Argument: []web.Crumb; the last one, without a link, is the current page. */}}
+{{define "c-breadcrumb"}}{{if .}}<nav class="breadcrumb" aria-label="{{tr "Breadcrumb"}}"><ol>
+  {{- range .}}
+  <li>{{if .Href}}<a href="{{url .Href}}">{{.Label}}</a>{{else}}<span aria-current="page">{{.Label}}</span>{{end}}</li>
+  {{- end}}
+</ol></nav>{{else}}<span></span>{{end}}{{end}}
+
+{{/* Global banner. Argument: web.Banner. */}}
+{{define "c-banner"}}<div class="banner{{if eq .Kind "info"}} banner-info{{else if eq .Kind "err"}} banner-err{{end}}" role="status">
+  {{icon "triangle-alert"}}<span>{{.Text}}</span>{{if .Href}}<a href="{{url .Href}}">{{.Link}}</a>{{end}}
+</div>{{end}}
+
+{{/* Messages of the page: success (aria-live) and error (role=alert). Argument: web.Page. */}}
+{{define "c-flash"}}
+{{- with .Notice}}<div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{.}}</p><button type="button" class="btn btn-link btn-sm toast-close" data-dismiss>{{icon "x"}}<span class="visually-hidden">{{tr "Close"}}</span></button></div>{{end}}
+{{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+{{- end}}
+
+{{/* State pill. dict "kind" (ok, warn, err, info, off, gold…) "text" "icon". */}}
+{{define "c-pill"}}<span class="pill pill-{{.kind}}">{{with .icon}}{{icon .}}{{end}}{{.text}}</span>{{end}}
+
+{{/* Title plate. dict "text" "level" (1 or 2) "small" (bool). */}}
+{{define "c-plate"}}<div class="plate{{if .small}} plate-sm{{end}}">{{if eq .level 2}}<h2 class="plate-title gold-text">{{.text}}</h2>{{else}}<h1 class="plate-title gold-text">{{.text}}</h1>{{end}}</div>{{end}}
+
+{{/* Empty state. dict "icon" "title" "text" "href" "link". Its title is a paragraph, not a section heading: an empty
+     state adds no level to the outline of the page, wherever it is placed. */}}
+{{define "c-empty"}}<div class="empty">{{icon .icon}}<p class="empty-title">{{.title}}</p>{{with .text}}<p>{{.}}</p>{{end}}{{if .href}}<p><a class="btn btn-gold btn-sm" href="{{url .href}}">{{.link}}</a></p>{{end}}</div>{{end}}
+
+{{/* Figure tile. dict "label" "value" "hint" "icon". */}}
+{{define "c-stat"}}<div class="stat"><span class="stat-label">{{with .icon}}{{icon .}}{{end}}{{.label}}</span><span class="stat-value">{{.value}}</span>{{with .hint}}<span class="stat-hint">{{.}}</span>{{end}}</div>{{end}}
+
+{{/* Rate bar (game gauge), the value as text next to it. dict "label" "value" (0-100, float64) "text" "blue" (bool). Width by SVG attribute: no inline style. */}}
+{{define "c-rate"}}<div class="rate{{if .blue}} rate-blue{{end}}">
+  {{- with .label}}<span class="rate-label">{{.}}</span>{{end}}
+  <svg class="rate-bar" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="12"/><rect class="fill" width="{{.value}}" height="12"/><rect class="shine" width="{{.value}}" height="4"/></svg>
+  <span class="rate-value">{{.text}}</span>
+</div>{{end}}
+
+{{/* Error under a field. dict "id" "text". */}}
+{{define "c-field-error"}}{{if .text}}<p class="field-error" id="{{.id}}">{{icon "circle-alert"}}<span>{{.text}}</span></p>{{end}}{{end}}
+
+{{/* Password with a Show button (shown by the script). dict "id" "name" "label" "autocomplete" "error" "hint" "required". */}}
+{{define "c-password"}}<div class="field password-field">
+  <label for="{{.id}}">{{.label}}{{if .required}} <span class="req" aria-hidden="true">*</span>{{end}}</label>
+  <div class="input-group">
+    <input class="input" type="password" id="{{.id}}" name="{{.name}}" autocomplete="{{.autocomplete}}"{{if .required}} required{{end}} spellcheck="false" autocapitalize="off"{{if .error}} aria-invalid="true" data-server-invalid="1" aria-describedby="{{.id}}-err"{{else if .hint}} aria-describedby="{{.id}}-hint"{{end}}>
+    <button type="button" class="btn" data-toggle-password="{{.id}}" hidden>{{icon "eye"}}<span class="label">{{tr "Show"}}</span></button>
+  </div>
+  {{- with .hint}}<p class="hint" id="{{$.id}}-hint">{{.}}</p>{{end}}
+  {{- template "c-field-error" (dict "id" (printf "%s-err" .id) "text" .error)}}
+</div>{{end}}
+
+{{/* Date and time entered in server time (time zone TZ). dict "id" "name" "label" "value" (YYYY-MM-DDTHH:MM). */}}
+{{define "c-datetime"}}<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="{{.id}}" name="{{.name}}" value="{{.value}}" aria-describedby="{{.id}}-tz"><span class="addon" id="{{.id}}-tz">{{zone}}</span></div></div>
+  <p class="hint">{{tr "Entered in server time (%s); your browser's time shows next to the saved dates." zone}}</p>
+</div>{{end}}
+
+{{/* Phone frame: preview of a WebView page (320 × 464), frame without script. dict "src" "title" "id". */}}
+{{define "c-phone"}}<figure class="phone">
+  <iframe id="{{.id}}" src="{{url .src}}" title="{{.title}}" sandbox="allow-same-origin" loading="lazy" referrerpolicy="same-origin"></iframe>
+  <figcaption class="phone-caption">{{.title}}</figcaption>
+</figure>{{end}}
+
+{{/* Countdown. dict "until" (Unix seconds) "lang". */}}
+{{define "c-countdown"}}<time class="countdown" datetime="{{iso .until}}" data-countdown="{{iso .until}}">{{until .lang .until}}</time>{{end}}
+
+{{/* Pagination. Argument: a value with Page, Pages, Total, Prev, Next (links). */}}
+{{define "c-pagination"}}{{if gt .Pages 1}}<nav class="pagination" aria-label="Pagination">
+  <span>{{tr "Page %d of %d · %d result(s)" .Page .Pages .Total}}</span>
+  <span class="cluster">
+    {{- if .Prev}}<a class="btn btn-ghost btn-sm" href="{{url .Prev}}" rel="prev">{{icon "chevron-left"}}{{tr "Previous"}}</a>{{else}}<span class="btn btn-ghost btn-sm" aria-disabled="true">{{icon "chevron-left"}}{{tr "Previous"}}</span>{{end}}
+    {{- if .Next}}<a class="btn btn-ghost btn-sm" href="{{url .Next}}" rel="next">{{tr "Next"}}{{icon "chevron-right"}}</a>{{else}}<span class="btn btn-ghost btn-sm" aria-disabled="true">{{tr "Next"}}{{icon "chevron-right"}}</span>{{end}}
+  </span>
+</nav>{{end}}{{end}}

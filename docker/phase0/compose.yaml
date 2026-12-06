@@ -1,0 +1,46 @@
+# Phase 0: C++ "oracle" server (joppe2001) behind a proxy that records the traffic.
+#   docker compose -f docker/phase0/compose.yaml up -d
+# The phone (APK patched to <Mac IP>:9960) talks to the proxy, which relays to the oracle.
+# Prerequisites: scripts/fetch-data.sh, upstream/bf-private-server/docker/build.sh (image bf-server-build)
+# and scripts/oracle-config.sh <Mac IP>:9960.
+name: bf-phase0
+
+services:
+  oracle:
+    image: bf-server-build
+    command: ["/src/out/build-linux-arm64/standalone_frontend/gimuserverw", "/src/deploy/config.phase0.json"]
+    volumes:
+      - ../../upstream/bf-private-server/server:/src
+      - ../../data/oracle/config.phase0.json:/src/deploy/config.phase0.json:ro
+      - ../../data/game/assets:/src/deploy/game_content:ro
+      - ../../data/game/mst-json:/src/deploy/mst:ro
+      - ../../data/sources/bf-private-server-data/archive:/src/deploy/archive:ro
+    expose: ["9960"]
+    restart: unless-stopped
+
+  capture:
+    image: mitmproxy/mitmproxy:12.3.1
+    command:
+      - mitmdump
+      - --mode=reverse:http://oracle:9960
+      - --listen-port=9960
+      - --set=keep_host_header=true
+      - --scripts=/addon/capture_addon.py
+      - --set=keys_tsv=/keys/global_requests.tsv
+      - --set=corpus_dir=/corpus
+      - --save-stream-file=/corpus/flows.mitm
+    ports: ["9960:9960"]
+    volumes:
+      - ../../scripts/capture_addon.py:/addon/capture_addon.py:ro
+      - ../../analysis/global_requests.tsv:/keys/global_requests.tsv:ro
+      - ../../data/corpus:/corpus
+    depends_on: [oracle]
+    restart: unless-stopped
+
+  # Serves data/out/ to install the APK from the phone's browser: http://<Mac IP>:8099/
+  apk:
+    image: bf-tools:phase0
+    command: ["python3", "-m", "http.server", "8099", "--directory", "/srv"]
+    ports: ["8099:8099"]
+    volumes:
+      - ../../data/out:/srv:ro

@@ -1,0 +1,88 @@
+{{/* Frontier Hunter tab of a player's profile. dict "v" (playerView). */}}
+{{define "df-player-hunter"}}{{$v := .v}}{{$p := $v.Hunter}}
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-hunter">
+    <div class="panel-header"><h2 id="title-hunter">{{icon "crown"}} {{tr "Hunter"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Hunter Rank"}}</dt><dd class="num"><strong>{{$p.Rank}}</strong>{{if $p.MaxRank}} <span class="subtle">/ {{$p.MaxRank}}</span>{{end}}</dd>
+      <dt>{{tr "Hunter orbs"}}</dt><dd class="num">{{$p.Orbs}} <span class="subtle">/ {{$p.OrbMax}}</span>{{if $p.OrbRest}} <span class="subtle">{{tr "· the next one in %s" $p.OrbRestText}}</span>{{end}}</dd>
+      <dt>{{tr "Pool"}}</dt><dd>{{if $p.Sandbox}}Sandbox{{else}}{{tr "normal"}}{{end}}</dd>
+    </dl>
+    <p class="hint mb-0">{{tr "The rank only goes up through the \"Hunter Rank +N\" rewards (points of a quest, place of the week)."}}</p>
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-hall">
+    <div class="panel-header"><h2 id="title-hall">{{icon "house"}} {{tr "What their lobby shows"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Phase"}}</dt><dd>{{if $p.RewardsWaiting}}{{template "c-pill" (dict "kind" "gold" "text" (trs "rewards to claim") "icon" "gift")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "investigation in progress") "icon" "circle-dot")}}{{end}}</dd>
+      <dt>{{tr "Week"}}</dt><dd>{{$p.LobbyLabel}} <span class="subtle">{{tr "(no. %d)" $p.Lobby.Cycle}}</span></dd>
+      <dt>Frontier Service</dt><dd class="num">{{num lang $p.Lobby.Search}}</dd>
+      <dt>{{tr "Place"}}</dt><dd class="num">{{if $p.Lobby.Order}}{{$p.Lobby.Order}}{{else}}<span class="subtle">{{tr "not ranked"}}</span>{{end}}</dd>
+    </dl>
+    {{- if $p.Pending}}
+    <p class="hint mb-0">{{tr "Finished weeks waiting for their claim:"}} {{range $i, $w := $p.Pending}}{{if $i}}, {{end}}{{$w}}{{end}}.</p>
+    {{- end}}
+  </section>
+</div>
+
+<section class="section stack-sm" aria-labelledby="title-week-player">
+  <h2 id="title-week-player">{{icon "swords"}} {{tr "This week (%s)" $p.WeekLabel}}</h2>
+  {{- if $p.Quests}}
+  <div class="table-wrap" role="region" aria-labelledby="title-week-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Quest"}}</th><th scope="col" class="num">{{tr "Best score"}}</th><th scope="col" class="num">Service</th><th scope="col" class="num">{{tr "Participations"}}</th><th scope="col" class="num">{{tr "Wins"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Quests}}
+        <tr>
+          <th scope="row" data-label="{{tr "Quest"}}">{{with .Name}}{{.}} {{end}}<span class="mono subtle">{{.MissionID}}</span>{{if not .Active}} <span class="subtle">{{tr "· outside the current event"}}</span>{{end}}</th>
+          <td data-label="{{tr "Best score"}}" class="num">{{num lang .Best}}</td>
+          <td data-label="Service" class="num">{{num lang .Service}}</td>
+          <td data-label="{{tr "Participations"}}" class="num">{{.Runs}}</td>
+          <td data-label="{{tr "Wins"}}" class="num">{{.Clears}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if $p.Paid}}<p class="hint mb-0">{{tr "Point rewards paid this week:"}} {{range $i, $r := $p.Paid}}{{if $i}}, {{end}}<span class="mono">{{$r}}</span>{{end}}.</p>{{end}}
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No run this week."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-tables-player">
+  <h2 id="title-tables-player">{{icon "trophy"}} {{tr "The rankings as they see them"}}</h2>
+  <p class="hint">{{tr "The game's response to their ranking screen, for the week of their lobby: the total, their friends, then the MVP boards."}}</p>
+  {{- range $i, $b := $p.Boards}}
+  <details{{if lt $i 2}} open{{end}}>
+    <summary>{{$b.Title}} · {{tr "%d row(s)" (len $b.Rows)}}</summary>
+    {{template "df-board" (dict "id" (print "legend-" $b.Key) "caption" $b.Title "rows" $b.Rows "value" $b.Value "runs" false)}}
+  </details>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No ranking."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-claims-player">
+  <h2 id="title-claims-player">{{icon "gift"}} {{tr "Their claims (%d)" (len $p.Claims)}}</h2>
+  {{- if $p.Claims}}
+  <div class="table-wrap" role="region" aria-labelledby="title-claims-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Week"}}</th><th scope="col" class="num">{{tr "Place"}}</th><th scope="col" class="num">Service</th><th scope="col">{{tr "Hunter Rank"}}</th><th scope="col">{{tr "Claimed"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Claims}}
+        <tr>
+          <th scope="row" data-label="{{tr "Week"}}">{{.Week}} <span class="subtle">{{tr "· event %d" .EventID}}</span></th>
+          <td data-label="{{tr "Place"}}" class="num">{{if .FinalRank}}{{.FinalRank}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="Service" class="num">{{num lang .Service}}</td>
+          <td data-label="{{tr "Hunter Rank"}}">{{.HRBefore}} → {{.HRAfter}}</td>
+          <td data-label="{{tr "Claimed"}}" class="nowrap">{{dt lang .ClaimedAt}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No claim."}}</p>
+  {{- end}}
+</section>
+{{end}}

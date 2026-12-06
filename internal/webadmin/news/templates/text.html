@@ -1,0 +1,71 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}{{$k := .Key}}{{$lang := .Lang}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs .Key.Label) "level" 1)}}
+  <div class="page-head-actions">{{if .Stored}}{{template "c-pill" (dict "kind" "info" "text" (trs "edited") "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default") "icon" "circle-dot")}}{{end}}</div>
+</div>
+<p class="lead"><span class="mono">{{.Key.Key}}</span>{{tr ":##sep"}} {{tr .Key.Help}}{{if .Stored}} {{tr "Edited on"}} {{dt lang .UpdatedAt}}.{{end}}</p>
+{{template "an-tabs" .Tabs}}
+<nav aria-label="{{tr "Language of the text"}}"><ul class="tabs">
+  {{- range .Langs}}
+  <li><a href="{{url (print "/pages/" $k.Key)}}?lang={{.}}"{{if eq . $lang}} aria-current="page"{{end}}>{{if eq . "en"}}{{tr "English"}}{{else}}{{tr "French"}}{{end}}</a></li>
+  {{- end}}
+</ul></nav>
+<form method="post" action="{{url (print "/pages/" .Key.Key)}}" class="panel stack" data-focus-first-error aria-label="{{tr "Text"}}">
+  {{template "an-default" "preview"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  {{template "an-errors" .Errors}}
+  {{- if eq .Key.Kind "markdown"}}
+  <div class="field">
+    <label for="title">{{tr "Title"}}</label>
+    <input class="input" id="title" name="title" value="{{.Title}}" maxlength="200" autocomplete="off" lang="{{.Lang}}"{{if $ro}} readonly{{end}}{{if $v.ErrFor "title"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "an-field-error" (dict "id" "title-err" "text" ($v.ErrFor "title"))}}
+  </div>
+  <div class="field">
+    <label for="body">{{tr "Text (restricted Markdown)"}}</label>
+    <textarea class="textarea" id="body" name="body" rows="12" lang="{{.Lang}}" aria-describedby="body-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Body}}</textarea>
+    <p class="hint" id="body-help">{{tr "<code>**bold**</code>, <code>*italic*</code>, <code>[text](https://…)</code>, <code>- item</code>, <code>1. item</code>, <code>&#35;&#35; Title</code>, empty line: paragraph. No HTML."}}</p>
+    {{template "an-field-error" (dict "id" "body-err" "text" ($v.ErrFor "body"))}}
+  </div>
+  {{- else if eq .Key.Kind "bool"}}
+  <div class="field">
+    <label for="body">{{tr "Value"}}</label>
+    <select class="select" id="body" name="body"{{if $ro}} disabled{{end}}>
+      <option value="false"{{if ne .Body "true"}} selected{{end}}>{{tr "No (false)"}}</option>
+      <option value="true"{{if eq .Body "true"}} selected{{end}}>{{tr "Yes (true)"}}</option>
+    </select>
+  </div>
+  {{- else}}
+  <div class="field">
+    <label for="body">{{if eq .Key.Kind "url"}}{{tr "Address (empty: none)"}}{{else}}{{tr "Text"}}{{end}}</label>
+    <input class="input{{if eq .Key.Kind "url"}} mono{{end}}" id="body" name="body" value="{{.Body}}"{{if eq .Key.Kind "url"}} type="url" spellcheck="false"{{end}} maxlength="512" autocomplete="off" lang="{{.Lang}}"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "an-field-error" (dict "id" "body-err" "text" ($v.ErrFor "body"))}}
+  </div>
+  {{- end}}
+  {{- if not $ro}}
+  <div class="form-actions cluster">
+    {{- if eq .Key.Kind "markdown"}}<button type="submit" name="op" value="preview" class="btn btn-blue">{{icon "eye"}}{{tr "Preview"}}</button>{{end}}
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+  </div>
+  {{- end}}
+</form>
+{{- if .Preview}}
+<section class="section stack-sm" aria-labelledby="title-rendering">
+  <h2 id="title-rendering">{{tr "Preview of the rendering"}}</h2>
+  <div class="panel game-text" lang="{{.Lang}}">{{with .Title}}<h3>{{.}}</h3>{{end}}{{md .Body}}</div>
+</section>
+{{- end}}
+{{- if .HasDefault}}
+<details class="section">
+  <summary>{{if eq .Lang "en"}}{{tr "Default text (English)"}}{{else}}{{tr "Default text (French)"}}{{end}}</summary>
+  <div class="panel" lang="{{.Lang}}">{{with .DefTitle}}<p><strong>{{.}}</strong></p>{{end}}<pre class="mono pre-wrap">{{.DefBody}}</pre></div>
+</details>
+{{- end}}
+{{- if and .Stored (not $ro)}}
+<form method="post" action="{{url (print "/pages/" .Key.Key)}}" class="section" data-confirm="{{if .HasDefault}}{{tr "The saved text is erased: the page takes the default text again."}}{{else}}{{tr "The saved text is erased: the page goes back to its absence (free page removed)."}}{{end}}" data-confirm-title="{{tr "Restore the default text"}}" data-confirm-ok="{{tr "Confirm"}}">
+  {{template "c-csrf" $csrf}}<input type="hidden" name="lang" value="{{.Lang}}">
+  <button type="submit" name="op" value="default" class="btn btn-red">{{icon "rotate-ccw"}}{{if .HasDefault}}{{tr "Restore the default text"}}{{else}}{{tr "Remove the free page"}}{{end}}</button>
+</form>
+{{- end}}
+{{end}}{{end}}

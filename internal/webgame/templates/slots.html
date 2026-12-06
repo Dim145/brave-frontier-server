@@ -1,0 +1,31 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+<section class="panel panel-ornate">
+  {{template "game-text" .}}
+  {{- with .Slots}}
+  <dl class="kv facts">
+    {{- if .Cost}}<dt>{{t $.Lang "game.slots.spin"}}</dt><dd>{{t $.Lang "game.slots.spin.cost" .Cost}}</dd>{{end}}
+    {{- if .Daily}}<dt>{{t $.Lang "game.slots.daily"}}</dt><dd>{{t $.Lang "game.slots.daily.medals" .Daily}}</dd>{{end}}
+    {{- if .Seed}}<dt>{{t $.Lang "game.slots.first"}}</dt><dd>{{t $.Lang "game.slots.first.medals" .Seed}}</dd>{{end}}
+  </dl>
+  {{- end}}
+</section>
+{{- with .Slots}}
+{{- range .Tiers}}
+<section class="panel">
+  <h2 class="tier-title"><span>{{.Label}}</span><span class="tier-chance">{{pct $.Lang .Chance}}</span></h2>
+  <table class="reward-table prize-table">
+    <thead><tr><th scope="col">{{t $.Lang "game.slots.prize"}}</th><th scope="col" class="num">{{t $.Lang "game.slots.chance"}}</th></tr></thead>
+    <tbody>
+      {{- range .Rows}}
+      <tr><td>{{.Name}}{{with .Stars}} {{stars .}}{{end}}{{with .Qty}} <span class="qty">{{.}}</span>{{end}}</td><td class="num">{{pct $.Lang .Chance}}</td></tr>
+      {{- end}}
+    </tbody>
+  </table>
+</section>
+{{- end}}
+{{- if .Tiers}}<p class="hint hunter-note">{{t $.Lang "game.slots.hint"}}</p>{{end}}
+{{- else}}
+<section class="panel"><p class="center mb-0">{{t .Lang "game.slots.none"}}</p></section>
+{{- end}}
+{{end}}{{end}}

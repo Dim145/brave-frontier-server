@@ -1,0 +1,267 @@
+/* ==========================================================================
+   In-game pages: "the game's scrolls". Opened by the client's WebView
+   (about 320 px wide, black background by default: the page sets its own): one
+   column, a plate, a panel, the content, Close. No script, no
+   animation, no fixed element.
+   ========================================================================== */
+html { background: var(--bf-night-950); }
+body.game {
+  min-height: 100vh;
+  padding: var(--space-3) var(--space-2) var(--space-5);
+  background: var(--grad-stars), var(--grad-night);
+  background-attachment: scroll;
+  color: var(--color-text);
+  font-size: 0.9375rem; /* 15 px */
+  line-height: 1.5;
+}
+html.art-base2 body.game {
+  background: var(--grad-veil), url(/static/art/base2.jpg) center top / cover no-repeat, var(--bf-night-950);
+}
+.game-page { max-width: 420px; margin: 0 auto; }
+.game-head { display: flex; justify-content: center; margin-bottom: var(--space-3); }
+.game-head .plate { margin: 0 var(--space-3); padding-inline: var(--space-6); }
+.game-head .plate-title { font-size: var(--text-xl); }
+.game-page .panel { padding: var(--space-4); border-width: 2px; }
+.game-page .panel-ornate { padding: var(--space-5) var(--space-4); }
+.game-page h2 { font-size: var(--text-lg); color: var(--color-accent); }
+.game-page h3 { font-size: var(--text-md); color: var(--color-accent); }
+.game-page p, .game-page ul { margin-bottom: var(--space-3); }
+.game-page a { color: var(--color-link); }
+
+/* Announcements: one card per announcement, the date as a banner strip. */
+.news-list { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.news-item {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: inset 0 1px 0 var(--highlight-soft);
+}
+.news-date {
+  display: inline-block;
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tint-gold-strong);
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.news-item h2 { margin: 0 0 var(--space-2); font-size: var(--text-lg); color: var(--color-text); }
+.news-body { color: var(--color-text-muted); overflow-wrap: anywhere; }
+.news-body img { max-width: 100%; height: auto; }
+.news-body > :last-child { margin-bottom: 0; }
+/* The HTML of the announcements (posts.json) keeps its titles and dates. */
+.news-body article h2 { font-size: var(--text-lg); color: var(--color-text); }
+.news-body .date { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--color-text-subtle); }
+
+.friend-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-deep);
+}
+.friend-id strong { color: var(--color-accent); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+.credits dt { margin-top: var(--space-3); color: var(--color-accent); }
+.credits dd { margin: 0; color: var(--color-text-muted); }
+.notice-legal {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-border);
+  background: var(--tint-gold);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.notice-legal h2 { margin: 0 0 var(--space-1); font-size: var(--text-md); }
+.notice-legal p { margin: 0 0 var(--space-1); }
+
+/* Close: the only way out of the WebView (bfcall://closewebview). */
+.game-close { display: flex; justify-content: center; margin-top: var(--space-5); }
+.game-close .btn { width: min(260px, 100%); min-height: 48px; }
+
+/* ---- Pages of batch W11: editable texts, contact, Frontier Hunter, Brave Slots, gates ---- */
+.game-page .panel { margin-bottom: var(--space-3); }
+.game-page .center { text-align: center; }
+.game-page .mb-0 { margin-bottom: 0; }
+.game-page .hint { margin-bottom: var(--space-3); }
+.game-page .panel > :last-child { margin-bottom: 0; }
+
+/* Text of a page (restricted Markdown from web_content). */
+.prose { overflow-wrap: anywhere; }
+.prose > :last-child { margin-bottom: 0; }
+.prose ul, .prose ol { padding-left: 1.25em; }
+.prose li + li { margin-top: var(--space-2); }
+.friend-id + .prose, .prose + .credits, .prose + .kv { margin-top: var(--space-4); }
+
+/* Footer: Friend ID received, server name, warning, source code. */
+.game-foot {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-soft);
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.game-page .game-foot p { margin: 0 0 var(--space-1); }
+.game-foot-name { color: var(--color-accent); font-family: var(--font-display); font-weight: 800; letter-spacing: var(--tracking-caps); }
+.game-foot-id strong { color: var(--color-text); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+.game-foot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); }
+
+/* Narrow two-column lists (what the client sent, rules of the machine). */
+.game-page .kv { grid-template-columns: minmax(5.5em, max-content) 1fr; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
+.game-page .kv dd { overflow-wrap: anywhere; color: var(--color-text); }
+.ident strong { color: var(--color-accent); font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
+
+/* Contact. */
+.contact-action { display: flex; justify-content: center; margin: var(--space-4) 0 var(--space-2); }
+.contact-action .btn { width: min(260px, 100%); min-height: 48px; }
+.game-page .contact-action a { color: var(--btn-fg); }
+.contact-url { text-align: center; font-size: var(--text-xs); color: var(--color-text-subtle); overflow-wrap: anywhere; }
+
+/* Tabs: at most three across the width, 44 px targets. */
+.game-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); margin-bottom: var(--space-3); overflow: visible; }
+.game-page .game-tabs a {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0 var(--space-1);
+  color: var(--color-text-muted);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.15;
+}
+.game-page .game-tabs [aria-current="page"] { color: var(--color-accent); }
+
+/* Frontier Hunter: survey week, place brackets, awards. */
+.hunter-week {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-deep);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.hunter-week .icon { margin-top: 0.15em; color: var(--color-accent); }
+.hunter-week strong { color: var(--color-text); white-space: nowrap; }
+.game-page .hunter-note { margin-inline: var(--space-1); }
+.reward-table {
+  width: 100%;
+  margin: 0 0 var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.reward-table th,
+.reward-table td {
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  border-bottom: 1px solid var(--color-divider);
+  text-align: left;
+  vertical-align: top;
+}
+.reward-table thead th {
+  border-bottom-color: var(--color-border-soft);
+  color: var(--color-text-subtle);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.reward-table tbody th { width: 40%; color: var(--color-accent); font-weight: 700; }
+.reward-table-narrow tbody th { width: 22%; }
+.reward-table tbody tr:last-child > * { border-bottom: 0; }
+.reward-table .num { padding-right: 0; text-align: right; white-space: nowrap; }
+.prize-table td:first-child { overflow-wrap: anywhere; }
+.game-page .rewards { margin: 0; padding: 0; list-style: none; }
+.rewards li { margin: 0; overflow-wrap: anywhere; }
+.rewards li + li { margin-top: var(--space-1); }
+.qty { color: var(--color-accent); font-weight: 600; white-space: nowrap; }
+.lucky {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--tint-gold);
+  font-size: var(--text-sm);
+}
+.game-page .lucky h3 { margin: 0 0 var(--space-1); }
+.game-page .lucky-places { margin: 0 0 var(--space-2); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.game-page .awards { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.awards li { margin: 0; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); }
+.awards li:last-child { padding-bottom: 0; border-bottom: 0; }
+.awards strong { display: block; color: var(--color-accent); }
+.award-for { display: block; margin-bottom: var(--space-1); color: var(--color-text-subtle); font-size: var(--text-xs); }
+
+/* Brave Slots: one panel per tier, its total chance to the right of the title. */
+.tier-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.tier-chance { color: var(--color-text-muted); font: 600 var(--text-sm) var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+/* Content of a gate: shares by rarity, then the units of each rarity, collapsible. */
+.gate-rates { display: grid; gap: var(--space-2); }
+/* Text enlarged to 200%: the line wraps (the percentage moves below, on the right) instead
+   of pushing the page sideways. */
+.gate-rates .rate { flex-wrap: wrap; gap: var(--space-2); }
+.gate-rates .rate-label { min-width: min(6.6em, 40%); }
+.gate-rates .rate-bar { flex: 1 1 36px; width: auto; min-width: 36px; }
+.gate-rates .rate-value { min-width: 3.6em; margin-left: auto; font-size: var(--text-sm); }
+.gate-group {
+  margin: 0 0 var(--space-2);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.gate-group summary {
+  display: flex;
+  /* Text enlarged to 200%: the count and the share wrap to the next line instead of pushing the page. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.gate-group summary::-webkit-details-marker { display: none; }
+.gate-group summary::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--chevron-gold) center / contain no-repeat;
+}
+.gate-group[open] summary::after { transform: rotate(180deg); }
+.gate-count { flex: 1 1 auto; color: var(--color-text-subtle); font-size: var(--text-xs); font-weight: 400; }
+.gate-share { color: var(--color-accent); font-variant-numeric: tabular-nums; }
+.game-page .gate-units { margin: 0; padding: 0 var(--space-3) var(--space-2); list-style: none; font-size: var(--text-sm); }
+.gate-units li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--color-divider);
+}
+.gate-units li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.gate-units .num { color: var(--color-text-muted); white-space: nowrap; }
+.game-page .gate-list { margin: 0; padding: 0; list-style: none; }
+.gate-list li { margin: 0; border-top: 1px solid var(--color-divider); }
+.gate-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  text-decoration: none;
+}
+.gate-list .gate-count { flex: none; }

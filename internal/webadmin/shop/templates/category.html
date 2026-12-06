@@ -1,0 +1,61 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$base := print "/shop/categories/" .Row.ID}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Row.TitleEN "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" .Row.Pill "text" .Row.Label)}}</div>
+</div>
+{{template "bq-tabs" .Tabs}}
+
+<section class="section stack-sm" aria-labelledby="title-offers">
+  <h2 id="title-offers">{{icon "gem"}} {{tr "Offers of the category"}}</h2>
+  {{- if .Offers}}
+  <ul class="stack-sm">
+    {{- range .Offers}}
+    <li><a href="{{url (print "/shop/offers/" .ID)}}">{{.TitleEN}}</a> {{template "bq-state" (dict "pill" .Pill "label" .Label)}} <span class="subtle">{{.Channel}} · {{.Period}} · {{.Cost}}</span></li>
+    {{- end}}
+  </ul>
+  {{- else}}
+  <p class="subtle">{{tr "No offers."}}</p>
+  {{- end}}
+</section>
+
+{{- if .CanWrite}}
+<section class="section stack-sm" aria-labelledby="title-edit">
+  <h2 id="title-edit">{{icon "pencil"}} {{tr "Edit"}}</h2>
+  <form method="post" action="{{url $base}}" class="panel stack" data-focus-first-error aria-labelledby="title-edit">
+    {{template "c-csrf" $csrf}}
+    {{template "bq-errors" .Form.Errors}}
+    {{template "bq-category-fields" .Form}}
+    <div class="form-actions cluster">
+      <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+    </div>
+  </form>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "flag"}} {{tr "State"}}</h2>
+  <div class="cluster">
+    {{- if ne .Row.State "active"}}
+    <form method="post" action="{{url $base}}/activate">
+      {{template "c-csrf" $csrf}}
+      <button type="submit" class="btn btn-gold">{{icon "circle-check"}}{{tr "Activate"}}</button>
+    </form>
+    {{- end}}
+    {{- if ne .Row.State "draft"}}
+    <form method="post" action="{{url $base}}/draft" data-confirm="{{tr "The category and its offers disappear from the shop while it stays a draft."}}" data-confirm-title="{{tr "Back to draft"}}" data-confirm-ok="{{tr "Back to draft"}}">
+      {{template "c-csrf" $csrf}}
+      <button type="submit" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Back to draft"}}</button>
+    </form>
+    {{- end}}
+    {{- if ne .Row.State "archived"}}
+    <form method="post" action="{{url $base}}/archive" data-confirm="{{tr "The category and its offers disappear from the shop; a new offer can no longer be filed in it."}}" data-confirm-title="{{tr "Archive the category"}}" data-confirm-ok="{{tr "Archive"}}">
+      {{template "c-csrf" $csrf}}
+      <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Archive"}}</button>
+    </form>
+    {{- end}}
+    <a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=category&amp;target_id={{.Row.ID}}">{{icon "scroll-text"}}{{tr "Log of the category"}}</a>
+  </div>
+</section>
+{{- end}}
+{{end}}{{end}}
+

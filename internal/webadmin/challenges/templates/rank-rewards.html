@@ -1,0 +1,165 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Rank rewards") "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter"}}">{{icon "chevron-left"}}Frontier Hunter</a>
+    {{- if and .CanWrite (not .Problem)}}<a class="btn btn-gold btn-sm" href="{{url "/challenges/frontier-hunter/rewards"}}?line=new#line">{{icon "plus"}}{{tr "New row"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{tr "What a player's place pays at the end of an investigation week: the rows of challenge_rank_reward_mst of the current event"}}{{if .Event.ID}} {{tr "(no. %d)" .Event.ID}}{{end}}{{tr ". They are written as a table override, read at the startup of the server: the table goes out in Initialize, and the end-of-week claim reads it."}}</p>
+{{template "df-tabs" .Tabs}}
+
+{{- if not .Enabled}}
+<div class="alert alert-info" role="status">{{icon "layers"}}<p>{{range trParts "The overlay is disabled (%s empty): the rows below are those the game serves, read-only." "BF_BALANCE_ROOT"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- else}}
+{{template "df-files" (dict "Files" .Files "Pending" .Pending)}}
+{{- end}}
+{{- with .Problem}}
+<div class="alert alert-warn" role="status">{{icon "file-json"}}<p>{{tr "The override cannot be edited with this form: %s. The game serves the image's rows as long as it is not taken." .}} <a href="{{url "/overlay/edit/server/mst/challenge_rank_reward_mst.json"}}">{{tr "Open expert mode"}}</a></p></div>
+{{- end}}
+
+{{- with .Form}}
+<form id="line" class="panel form stack" method="post" action="{{url "/challenges/frontier-hunter/rewards"}}" data-focus-first-error aria-labelledby="title-line">
+  <div class="panel-header">
+    <h2 id="title-line">{{icon "pencil"}} {{if .New}}{{tr "New row"}}{{else}}{{tr "Row %s" .ID}}{{end}}</h2>
+    <span class="cluster cluster-sm">
+      {{- if .New}}{{template "c-pill" (dict "kind" "info" "text" (trs "to add") "icon" "plus")}}
+      {{- else if not .InImage}}{{template "c-pill" (dict "kind" "info" "text" (trs "added by the override") "icon" "plus")}}
+      {{- else if .Overridden}}{{template "c-pill" (dict "kind" "gold" "text" (trs "changed by the override") "icon" "pencil")}}
+      {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "row of the image") "icon" "lock")}}{{end}}
+    </span>
+  </div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{$v.Base}}">
+  <input type="hidden" name="id" value="{{.ID}}">
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Validate as a dry run"}}</button>
+  {{template "df-errors" $v.Errors}}
+  <div class="grid-2">
+    <div class="field">
+      <label for="ranking">{{tr "Ranking rewarded"}}</label>
+      <select class="select" id="ranking" name="ranking" aria-describedby="ranking-help{{if $v.Errors.For "ranking"}} ranking-err{{end}}"{{if $v.Errors.For "ranking"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{- $board := .Board}}
+        {{- range $v.Boards}}
+        <option value="{{.Value}}"{{if eq .Value $board}} selected{{end}}>{{.Label}}</option>
+        {{- end}}
+      </select>
+      <p class="hint" id="ranking-help">{{tr "The total ranking (Frontier Service of the week), or an MVP board of the event."}}</p>
+      {{template "c-field-error" (dict "id" "ranking-err" "text" ($v.Errors.For "ranking"))}}
+    </div>
+    <div class="field">
+      <label for="type">{{tr "Reward"}}</label>
+      <select class="select" id="type" name="type" aria-describedby="type-help{{if $v.Errors.For "type"}} type-err{{end}}"{{if $v.Errors.For "type"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{- $type := .Type}}
+        {{- range $v.Kinds}}
+        <option value="{{.Value}}"{{if eq .Value $type}} selected{{end}}>{{.Label}}</option>
+        {{- end}}
+      </select>
+      <p class="hint" id="type-help">{{tr "10 raises the Hunter Rank by the quantity; the other types go to the Presents box."}}</p>
+      {{template "c-field-error" (dict "id" "type-err" "text" ($v.Errors.For "type"))}}
+    </div>
+    <div class="field">
+      <label for="place_min">{{tr "From place"}}</label>
+      <input class="input" id="place_min" name="place_min" type="number" min="0" inputmode="numeric" value="{{.Min}}" aria-describedby="place_min-help{{if $v.Errors.For "place_min"}} place_min-err{{end}}"{{if $v.Errors.For "place_min"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="place_min-help">{{tr "1 or more. 0 and 0: the message said to an unranked player, without a reward."}}</p>
+      {{template "c-field-error" (dict "id" "place_min-err" "text" ($v.Errors.For "place_min"))}}
+    </div>
+    <div class="field">
+      <label for="place_max">{{tr "To place"}}</label>
+      <input class="input" id="place_max" name="place_max" type="number" min="0" inputmode="numeric" value="{{.Max}}" aria-describedby="place_max-help{{if $v.Errors.For "place_max"}} place_max-err{{end}}"{{if $v.Errors.For "place_max"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="place_max-help">{{tr "0: \"and beyond\", without a bound."}}</p>
+      {{template "c-field-error" (dict "id" "place_max-err" "text" ($v.Errors.For "place_max"))}}
+    </div>
+    <div class="field">
+      <label for="target_id">{{tr "Target (id)"}}</label>
+      <input class="input mono" id="target_id" name="target_id" data-pick-from="type" type="number" min="0" inputmode="numeric" value="{{.Target}}" aria-describedby="target-help{{if $v.Errors.For "target_id"}} target-err{{end}}"{{if $v.Errors.For "target_id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="target-help">{{tr "The id of the item, of the sphere or of the unit; 0 for the Hunter Rank, zel, karma or gems."}} <a href="{{url "/search"}}">{{tr "Search for an id"}}</a></p>
+      {{template "c-field-error" (dict "id" "target-err" "text" ($v.Errors.For "target_id"))}}
+    </div>
+    <div class="field">
+      <label for="quantity">{{tr "Quantity"}}</label>
+      <input class="input" id="quantity" name="quantity" type="number" min="0" inputmode="numeric" value="{{.Count}}" aria-describedby="quantity-help{{if $v.Errors.For "quantity"}} quantity-err{{end}}"{{if $v.Errors.For "quantity"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="quantity-help">{{tr "For the Hunter Rank: the ranks earned."}}</p>
+      {{template "c-field-error" (dict "id" "quantity-err" "text" ($v.Errors.For "quantity"))}}
+    </div>
+  </div>
+  <div class="field">
+    <label for="quote">{{tr "Navigator's message"}}</label>
+    <textarea class="textarea" id="quote" name="quote" rows="3" maxlength="400" aria-describedby="quote-help{{if $v.Errors.For "quote"}} quote-err{{end}}"{{if $v.Errors.For "quote"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Comment}}</textarea>
+    <p class="hint" id="quote-help">{{tr "What the lobby says to a player at this place (\"Hunter Rank\" rows of the total ranking), in English like the game."}}</p>
+    {{template "c-field-error" (dict "id" "quote-err" "text" ($v.Errors.For "quote"))}}
+  </div>
+  <input type="hidden" name="param" value="{{.Param}}">
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    {{- if and (not .New) .InImage .Overridden}}
+    <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Give back the image's row"}}</button>
+    {{- end}}
+    <a class="btn btn-ghost" href="{{url "/challenges/frontier-hunter/rewards"}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+{{- if not .New}}
+<form class="section cluster cluster-sm" method="post" action="{{url "/challenges/frontier-hunter/rewards"}}" data-confirm="{{tr "Remove row %s? At the next startup, this place will no longer receive this reward." .ID}}" data-confirm-title="{{tr "Remove the row"}}" data-confirm-ok="{{tr "Remove"}}" aria-label="{{tr "Remove row %s" .ID}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{$v.Base}}">
+  <input type="hidden" name="id" value="{{.ID}}">
+  <input type="hidden" name="op" value="remove">
+  <button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Remove row %s" .ID}}</button>
+  <span class="hint">{{tr "The row leaves the table at the next startup; a version of the file is kept."}}</span>
+</form>
+{{- end}}
+{{- end}}
+{{- with .Report}}{{template "df-report" .}}{{end}}
+
+<section class="section stack-sm" aria-labelledby="title-lines">
+  <h2 id="title-lines">{{icon "gift"}} {{tr "Rows of the event (%d)" .Total}}</h2>
+  <p class="hint">{{tr "As the next startup will read them. A player receives all the rows their place is part of: the hunter ranks add up."}}</p>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-lines" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col" class="num">Id</th><th scope="col">{{tr "Ranking"}}</th><th scope="col">{{tr "Places"}}</th><th scope="col">{{tr "Reward"}}</th><th scope="col">{{tr "State"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Action"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="Id" class="num mono">{{.ID}}</th>
+          <td data-label="{{tr "Ranking"}}">{{.Board}}</td>
+          <td data-label="{{tr "Places"}}">{{.Places}}</td>
+          <td data-label="{{tr "Reward"}}">{{.Label}}{{with .Comment}}<br><span class="subtle" lang="en">{{short 90 .}}</span>{{end}}</td>
+          <td data-label="{{tr "State"}}">
+            {{- if eq .State "added"}}{{template "c-pill" (dict "kind" "info" "text" (trs "added##row") "icon" "plus")}}
+            {{- else if eq .State "modified"}}{{template "c-pill" (dict "kind" "gold" "text" (trs "changed##row") "icon" "pencil")}}
+            {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "image##row") "icon" "lock")}}{{end}}
+            {{- if .Unserved}}<br><span class="subtle">{{tr "not served yet"}}</span>{{end}}
+            {{- with .Served}}<br><span class="subtle">{{tr "the game serves: %s" .}}</span>{{end}}
+          </td>
+          {{- if $v.CanWrite}}<td data-label="{{tr "Action"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/rewards"}}?line={{.ID}}#line">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden"> {{tr "row %s##action" .ID}}</span></a></td>{{end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "gift" "title" (trs "No rank reward") "text" (trs "No row of challenge_rank_reward_mst has the id of the current event: the end of the week pays nothing."))}}
+  {{- end}}
+  {{- if .Removed}}
+  <h3 id="title-removed">{{tr "Rows of the image removed by the override (%d)" (len .Removed)}}</h3>
+  <ul class="stack-sm">
+    {{- range .Removed}}
+    <li class="cluster cluster-sm"><span>{{tr "Row##removed"}} <span class="mono">{{.}}</span></span>
+      {{- if $v.CanWrite}}
+      <form method="post" action="{{url "/challenges/frontier-hunter/rewards"}}">
+        {{template "c-csrf" $csrf}}
+        <input type="hidden" name="base" value="{{$v.Base}}">
+        <input type="hidden" name="id" value="{{.}}">
+        <input type="hidden" name="op" value="restore">
+        <button type="submit" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Restore##row"}}<span class="visually-hidden"> {{tr "row %s##action" .}}</span></button>
+      </form>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ul>
+  {{- end}}
+</section>
+{{end}}{{end}}

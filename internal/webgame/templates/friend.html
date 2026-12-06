@@ -1,0 +1,11 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+<section class="panel panel-ornate">
+  {{- if .FriendID}}
+  {{template "game-friend-id" .}}
+  {{- else}}
+  <p class="hint">{{t .Lang "game.friend.hint"}}</p>
+  {{- end}}
+  {{template "game-text" .}}
+</section>
+{{end}}{{end}}

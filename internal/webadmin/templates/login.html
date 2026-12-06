@@ -1,0 +1,24 @@
+{{template "layout/bare" .}}
+{{define "content"}}{{with .Data}}
+<section class="panel panel-ornate" aria-labelledby="title-login">
+  <h1 id="title-login">{{tr "Sign in"}}</h1>
+  {{- with $.Notice}}<div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{.}}</p></div>{{end}}
+  {{- with .Error}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+  <form class="form" method="post" action="{{url "/login"}}" data-focus-first-error>
+    {{- if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+    <div class="field">
+      <label for="login">{{tr "Username"}}</label>
+      <input class="input" id="login" name="login" value="{{.Login}}" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="64" enterkeyhint="next"{{if not .Login}} autofocus{{end}}{{if .Insecure}} disabled{{end}}>
+    </div>
+    <div class="field password-field">
+      <label for="password">{{tr "Password"}}</label>
+      <div class="input-group">
+        <input class="input" type="password" id="password" name="password" autocomplete="current-password" required maxlength="512" enterkeyhint="done"{{if .Login}} autofocus{{end}}{{if .Insecure}} disabled{{end}}>
+        <button type="button" class="btn" data-toggle-password="password" hidden>{{icon "eye"}}<span class="label">{{tr "Show"}}</span></button>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-blue btn-lg btn-block"{{if .Insecure}} disabled{{end}}>{{icon "key-round"}}{{tr "Sign in##action"}}</button>
+  </form>
+  <p class="hint">{{tr "Forgotten password: an owner can reset it, or, from the container,"}} <code>{{tr "bfserver admin-reset-password &lt;username&gt;"}}</code>.</p>
+</section>
+{{end}}{{end}}

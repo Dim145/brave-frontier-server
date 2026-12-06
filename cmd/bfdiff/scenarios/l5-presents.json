@@ -1,0 +1,643 @@
+{
+ "name": "batch L5: Presents box",
+ "description": "Present.cpp (PresentList, PresentReceipt): one present of each payable type (zel, gems, unit, items, karma, medals, SP, weapon, simple and V2 tickets, guild and event tokens, selector), then \"receive all\" on the unpayable presents. Type 9 (dungeon key) is not there: its response goes through gme::dungeonKeyState, of batch L3. Each prepared present carries target_param \"l5-<n>\" to be found again. To play after l5-guilds (Gamma stays in a guild there). The six accounts (Alpha, Beta, Gamma, Epsilon, Zeta: Sandbox pool; Delta: normal pool) are created on the oracle by l5-preparation.json (three runs oracle against oracle), given by SQL in its database (names, Sandbox, zel, Gamma's presents, Zeta's friend list full: a hundred fake NPC friends), then the oracle database is copied into the Go server's (sqlite3 backup in its container, Go server stopped during the copy). The requests carry the identity of the prepared accounts, the same on both sides: the lists seeded by std::hash(user_id) (NPC friends, strangers, spheres, gift of the day) become comparable. The variables <…> are replaced by data/diff/l5/prepare.sh (outside git). The scenarios are played in the order l5-friends, l5-guilds, l5-presents, with -rules cmd/bfdiff/scenarios/l5.rules.json. The Sandbox pool isolates the lists of real strangers from the accounts that other agents create on the oracle in the meantime.",
+ "vars": {
+  "alpha_user": "<alpha : user_id>",
+  "alpha_gumi": "<alpha : gumi_user_id>",
+  "alpha_token": "<alpha : jeton>",
+  "alpha_fid": "<alpha : identifiant public d'ami>",
+  "beta_user": "<beta : user_id>",
+  "beta_gumi": "<beta : gumi_user_id>",
+  "beta_token": "<beta : jeton>",
+  "beta_fid": "<beta : identifiant public d'ami>",
+  "gamma_user": "<gamma : user_id>",
+  "gamma_gumi": "<gamma : gumi_user_id>",
+  "gamma_token": "<gamma : jeton>",
+  "gamma_fid": "<gamma : identifiant public d'ami>",
+  "delta_user": "<delta : user_id>",
+  "delta_gumi": "<delta : gumi_user_id>",
+  "delta_token": "<delta : jeton>",
+  "delta_fid": "<delta : identifiant public d'ami>",
+  "epsilon_user": "<epsilon : user_id>",
+  "epsilon_gumi": "<epsilon : gumi_user_id>",
+  "epsilon_token": "<epsilon : jeton>",
+  "epsilon_fid": "<epsilon : identifiant public d'ami>",
+  "zeta_user": "<zeta : user_id>",
+  "zeta_gumi": "<zeta : gumi_user_id>",
+  "zeta_token": "<zeta : jeton>",
+  "zeta_fid": "<zeta : identifiant public d'ami>",
+  "p_0": "0",
+  "p_1": "0",
+  "p_2": "0",
+  "p_3": "0",
+  "p_4": "0",
+  "p_5": "0",
+  "p_6": "0",
+  "p_7": "0",
+  "p_8": "0",
+  "p_9": "0",
+  "p_10": "0",
+  "p_11": "0",
+  "p_12": "0",
+  "p_13": "0",
+  "p_14": "0"
+ },
+ "steps": [
+  {
+   "kind": "login",
+   "note": "throwaway account: the identity of the requests is that of the prepared accounts"
+  },
+  {
+   "request": "PresentList",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "capture": {
+    "p_0": "sEA41vFK[37moriMq=l5-0].S1B82FHK",
+    "p_1": "sEA41vFK[37moriMq=l5-1].S1B82FHK",
+    "p_2": "sEA41vFK[37moriMq=l5-2].S1B82FHK",
+    "p_3": "sEA41vFK[37moriMq=l5-3].S1B82FHK",
+    "p_4": "sEA41vFK[37moriMq=l5-4].S1B82FHK",
+    "p_5": "sEA41vFK[37moriMq=l5-5].S1B82FHK",
+    "p_6": "sEA41vFK[37moriMq=l5-6].S1B82FHK",
+    "p_7": "sEA41vFK[37moriMq=l5-7].S1B82FHK",
+    "p_8": "sEA41vFK[37moriMq=l5-8].S1B82FHK",
+    "p_9": "sEA41vFK[37moriMq=l5-9].S1B82FHK",
+    "p_10": "sEA41vFK[37moriMq=l5-10].S1B82FHK",
+    "p_11": "sEA41vFK[37moriMq=l5-11].S1B82FHK",
+    "p_12": "sEA41vFK[37moriMq=l5-12].S1B82FHK",
+    "p_13": "sEA41vFK[37moriMq=l5-13].S1B82FHK",
+    "p_14": "sEA41vFK[37moriMq=l5-14].S1B82FHK"
+   },
+   "note": "Gamma: the prepared presents, one per type"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_0}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 3, zel"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_1}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 8, gems"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_2}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 6, unit, two copies"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_3}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 4, item"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_4}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 5, material, quantity 0: 1"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_5}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 7, sphere"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_6}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 11, karma"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_7}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 12, medals"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_8}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 17, Summoner SP"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_9}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 18, Summoner weapon"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_10}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 8000, simple tickets"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_11}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 8001, V2 tickets"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_12}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 8002, guild tokens: the member list"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_13}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 8004, event tokens"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_14}}"
+     }
+    ]
+   },
+   "note": "Gamma: type 8005, selector ticket"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "{{p_0}}"
+     }
+    ]
+   },
+   "note": "Gamma: already claimed: nothing"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "1",
+      "S1B82FHK": "abc"
+     }
+    ]
+   },
+   "note": "Gamma: unreadable id: ignored"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "2"
+     }
+    ]
+   },
+   "note": "Gamma: receive all: the unpayable presents stay"
+  },
+  {
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": 1,
+      "S1B82FHK": "1"
+     }
+    ]
+   },
+   "note": "Gamma: i1WQkh4G without quotes: the read fails, error (session closed)"
+  },
+  {
+   "request": "PresentList",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Gamma: claimed in list_op 3, the others in 1"
+  }
+ ]
+}

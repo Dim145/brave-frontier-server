@@ -1,0 +1,43 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Shop") "level" 1)}}
+  {{- if .CanWrite}}<div class="page-head-actions"><a class="btn btn-gold" href="{{url "/shop/new"}}">{{icon "plus"}}{{tr "New offer"}}</a></div>{{end}}
+</div>
+<p class="lead">{{tr "The offers players buy without Google Play: on the player's page, and as native bundles of the Shop menu (paid in gems or free). Everything bought goes to the Presents box; only expansions apply at once. An offer sells only when active, within one of its periods."}}</p>
+{{template "bq-tabs" .Tabs}}
+
+<nav aria-label="{{tr "Filter the offers"}}"><ul class="tabs">
+  {{- range .Filters}}
+  <li><a href="{{url "/shop"}}{{if .Key}}?filter={{.Key}}{{end}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <span class="subtle">({{.Count}})</span></a></li>
+  {{- end}}
+</ul></nav>
+
+<section class="section stack-sm" aria-labelledby="title-offers">
+  <h2 id="title-offers">{{icon "gem"}} {{tr "Offers"}}</h2>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-offers" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Offer"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Channels"}}</th><th scope="col">{{tr "Category"}}</th><th scope="col">{{tr "Period"}}</th><th scope="col">{{tr "Cost"}}</th><th scope="col" class="num">{{tr "Sales / stock"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="{{tr "Offer"}}"><a href="{{url (print "/shop/offers/" .ID)}}"><strong>{{.TitleEN}}</strong></a> <span class="subtle">{{tr "no. %d" .ID}} · v{{.Version}}</span></th>
+          <td data-label="{{tr "State"}}">{{template "bq-state" (dict "pill" .Pill "label" .Label)}}</td>
+          <td data-label="{{tr "Channels"}}">{{.Channel}}</td>
+          <td data-label="{{tr "Category"}}">{{if .Category}}<a href="{{url (print "/shop/categories/" .CategoryID)}}">{{.Category}}</a>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          <td data-label="{{tr "Period"}}">{{.Period}}</td>
+          <td data-label="{{tr "Cost"}}">{{short 60 .Cost}}</td>
+          <td data-label="{{tr "Sales / stock"}}" class="num nowrap">{{.Stock}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else if .Total}}
+  {{template "c-empty" (dict "icon" "funnel" "title" (trs "No offers in this filter") "text" (trs "Choose another filter above."))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "gem" "title" (trs "No offers") "text" (trs "Create a category, then an offer: it stays a draft until you activate it."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

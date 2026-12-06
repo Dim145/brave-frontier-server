@@ -1,0 +1,31 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Title "level" 1)}}
+  {{- if .Found}}
+  <div class="page-head-actions cluster cluster-sm">
+    {{- if .Activity.Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "online · %s" (ago lang .Activity.LastSeen)) "icon" "circle-dot")}}
+    {{- else if .Activity.Last}}{{template "c-pill" (dict "kind" "off" "text" (trs "offline · last activity %s" (ago lang .Activity.Last)) "icon" "clock")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "offline · never seen") "icon" "clock")}}{{end}}
+    {{- if .Activity.OpenMission}} {{template "c-pill" (dict "kind" "warn" "text" (trs "open battle · mission %d" .Activity.OpenMission) "icon" "swords")}}{{end}}
+    <a class="btn btn-ghost btn-sm" href="{{url (print "/players/" .ID)}}">{{icon "users"}}{{tr "Player profile"}}</a>
+  </div>
+  {{- end}}
+</div>
+{{- if not .Found}}
+<p class="lead">{{tr "A player's challenges: their raid state, their Frontier Gate, their Frontier Hunter, the Colosseum, the Arena and their daily tasks. The raid class and dawn are fixed here, the Frontier Gate is reset; each write is logged."}}</p>
+{{- end}}
+{{template "df-tabs" .Tabs}}
+{{- if .Found}}
+<p class="subtle">{{.Name}} · <span class="mono">{{.ID}}</span> · <a href="{{url "/challenges/player"}}">{{tr "search for another player"}}</a></p>
+{{template "df-player-tabs" .PlayerTabs}}
+{{- if eq .Tab "raid"}}{{template "df-player-raid" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "frontier-gate"}}{{template "df-player-gate" (dict "v" . "csrf" $csrf)}}
+{{- else if eq .Tab "frontier-hunter"}}{{template "df-player-hunter" (dict "v" .)}}
+{{- else if eq .Tab "colosseum"}}{{template "df-player-colosseum" (dict "v" .)}}
+{{- else if eq .Tab "arena"}}{{template "df-player-arena" (dict "v" .)}}
+{{- else if eq .Tab "tasks"}}{{template "df-player-tasks" (dict "v" .)}}{{end}}
+{{- else}}
+{{template "df-player-search" (dict "query" .Query "error" .Error)}}
+{{- end}}
+{{end}}{{end}}

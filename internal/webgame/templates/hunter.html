@@ -1,0 +1,84 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+{{- with .Hunter}}
+<nav aria-label="{{t $.Lang "game.hunter.tabs"}}">
+  <ul class="tabs game-tabs">
+    {{- range .Tabs}}
+    <li><a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>
+    {{- end}}
+  </ul>
+</nav>
+{{- if .Week}}
+<p class="hunter-week">{{icon "calendar-days"}}<span>{{template "game-strong" (parts $.Lang "game.hunter.week" .Week .Claim)}}</span></p>
+{{- end}}
+{{- if eq .Tab "rank"}}
+<section class="panel" aria-labelledby="rank-title">
+  <h2 id="rank-title">{{t $.Lang "game.hunter.rank.title"}}</h2>
+  {{- if .Places}}
+  <table class="reward-table">
+    <thead><tr><th scope="col">{{t $.Lang "game.hunter.col.place"}}</th><th scope="col">{{t $.Lang "game.hunter.col.rewards"}}</th></tr></thead>
+    <tbody>
+      {{- range .Places}}
+      <tr><th scope="row">{{.Label}}</th><td>{{template "game-rewards" .Rewards}}</td></tr>
+      {{- end}}
+    </tbody>
+  </table>
+  <p class="hint">{{t $.Lang "game.hunter.rank.hint"}}</p>
+  {{- else}}
+  <p class="hint">{{t $.Lang "game.hunter.rank.none"}}</p>
+  {{- end}}
+  {{- range .Lucky}}
+  <div class="lucky">
+    <h3>{{t $.Lang "game.hunter.lucky"}}</h3>
+    <p class="lucky-places">{{.Label}}</p>
+    {{template "game-rewards" .Rewards}}
+  </div>
+  {{- end}}
+</section>
+{{- if .Awards}}
+<section class="panel" aria-labelledby="mvp-title">
+  <h2 id="mvp-title">{{t $.Lang "game.hunter.mvp"}}</h2>
+  <ul class="awards">
+    {{- range .Awards}}
+    <li><strong>{{.Name}}</strong><span class="award-for">{{.For}}, {{.Place}}</span>{{template "game-rewards" .Rewards}}</li>
+    {{- end}}
+  </ul>
+</section>
+{{- end}}
+{{- else if eq .Tab "points"}}
+<p class="hint hunter-note">{{t $.Lang "game.hunter.points.hint"}}</p>
+{{- range .Quests}}
+<section class="panel">
+  <h2>{{.Name}}</h2>
+  <table class="reward-table">
+    <thead><tr><th scope="col">{{t $.Lang "game.hunter.col.score"}}</th><th scope="col">{{t $.Lang "game.hunter.col.reward"}}</th></tr></thead>
+    <tbody>
+      {{- range .Rows}}
+      <tr><th scope="row">{{.Label}}</th><td>{{template "game-rewards" .Rewards}}</td></tr>
+      {{- end}}
+    </tbody>
+  </table>
+</section>
+{{- else}}
+<section class="panel panel-ornate"><p class="center mb-0">{{t $.Lang "game.hunter.points.none"}}</p></section>
+{{- end}}
+{{- else}}
+<section class="panel" aria-labelledby="hr-title">
+  <h2 id="hr-title">{{t $.Lang "game.hunter.ladder.title"}}</h2>
+  <p class="hint">{{t $.Lang "game.hunter.ladder.hint"}}</p>
+  {{- if .Ladder}}
+  <table class="reward-table reward-table-narrow">
+    <thead><tr><th scope="col">{{t $.Lang "game.hunter.col.rank"}}</th><th scope="col">{{t $.Lang "game.hunter.col.reward"}}</th></tr></thead>
+    <tbody>
+      {{- range .Ladder}}
+      <tr><th scope="row">{{.Label}}</th><td>{{template "game-rewards" .Rewards}}</td></tr>
+      {{- end}}
+    </tbody>
+  </table>
+  {{- end}}
+</section>
+{{- end}}
+{{- else}}
+<section class="panel panel-ornate"><p class="center mb-0">{{t .Lang "game.hunter.none"}}</p></section>
+{{- end}}
+{{end}}{{end}}

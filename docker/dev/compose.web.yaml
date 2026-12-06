@@ -1,0 +1,12 @@
+# Web admin of the Go server (docs/web.md), in development: its own listener,
+# published on the host's loopback only (remote access: SSH tunnel).
+#   docker compose -f docker/dev/compose.yaml -f docker/dev/compose.web.yaml up -d --build bfserver
+#   then http://127.0.0.1:9091/ ("admin" account: password logged once at the first
+#   startup, or BF_WEB_ADMIN_PASSWORD; change forced at the first login).
+# Several stacks in parallel (-p bf-<lot>): a distinct BF_WEB_ADMIN_PORT (9101, 9102…).
+services:
+  bfserver:
+    environment:
+      BF_WEB_ADMIN_LISTEN: ":9091"
+    ports:
+      - "127.0.0.1:${BF_WEB_ADMIN_PORT:-9091}:9091"

@@ -1,0 +1,157 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Mission.Name "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/raids/content"}}">{{icon "chevron-left"}}{{tr "All the quests"}}</a>
+  </div>
+</div>
+<p class="lead">{{tr "Raid quest"}} <span class="mono">{{.Mission.ID}}</span>{{tr ", class %d" .Mission.Class}}{{with .Mission.MapName}}{{tr ", map %s" .}}{{end}}{{tr ". What"}} <span class="mono">server/raids.json</span> {{tr "gives it: its route, its bosses' figures, their drops. The next startup reads the file as it is here; the game still serves what the last startup took."}}</p>
+{{template "df-tabs" .Tabs}}
+{{template "df-raid-files" .}}
+{{template "df-raid-errors" .Errors}}
+
+<section class="section stack-sm" aria-labelledby="title-route">
+  <h2 id="title-route" tabindex="-1">{{icon "map-pin"}} Route</h2>
+  <p class="hint">{{tr "A route battle draws a group by its battle number, with the same draw at every point of the map."}} {{if .ServedGroups}}{{tr "Served since the last startup: %d group(s) of the file." .ServedGroups}}{{else}}{{tr "Served since the last startup: the code's waves."}}{{end}}</p>
+  {{- if .Groups}}
+  <div class="table-wrap" role="region" aria-labelledby="title-route" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col" class="num">{{tr "No."}}</th><th scope="col">{{tr "Group"}}</th><th scope="col">{{tr "Enemies"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Groups}}
+        <tr>
+          <td data-label="{{tr "No."}}" class="num">{{.Index}}</td>
+          <th scope="row" data-label="{{tr "Group"}}">{{if .Name}}{{.Name}}{{else}}<span class="subtle">{{tr "no name"}}</span>{{end}}</th>
+          <td data-label="{{tr "Enemies"}}">{{range $i, $e := .Enemies}}{{if $i}} · {{end}}{{$e.Name}} <span class="subtle nowrap">{{tr "%s HP" (num lang $e.Hp)}}</span>{{end}}</td>
+          {{- if $v.CanWrite}}
+          <td data-label="{{tr "Actions"}}" class="actions cluster cluster-sm">
+            <a class="btn btn-ghost btn-sm" href="{{url (print $href "/route/" .Index)}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden"> {{tr "group %d##action" .Index}}</span></a>
+            <a class="btn btn-ghost btn-sm" href="{{url (print $href "/route/new")}}?template=file:{{$v.Mission.ID}}:{{.Index}}">{{icon "copy"}}{{tr "Copy"}}<span class="visually-hidden"> {{tr "group %d##action" .Index}}</span></a>
+          </td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if .CanWrite}}
+  <p class="cluster cluster-sm">
+    <a class="btn btn-gold btn-sm" href="{{url (print $href "/route/new")}}">{{icon "plus"}}{{tr "Add a group"}}</a>
+  </p>
+  <form class="cluster cluster-sm" method="post" action="{{url $href}}" data-confirm="{{tr "Remove the route of the quest from the file? At the next startup, its route battles will be the code's waves again."}}" data-confirm-title="{{tr "Back to the code's waves"}}" data-confirm-ok="{{tr "Remove the route"}}" aria-label="{{tr "Back to the code's waves"}}">
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="base" value="{{.Base}}">
+    <input type="hidden" name="what" value="route-code">
+    <button type="submit" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Back to the code's waves"}}</button>
+  </form>
+  {{- end}}
+  {{- else}}
+  <p>{{tr "The file does not describe the route of this quest: the next startup will serve the code's waves (a wave of a story mission per point of the map, HP scaled to the class)."}}</p>
+  {{- if .CodeGroups}}
+  <details>
+    <summary>{{tr "The %d code wave(s), as groups" (len .CodeGroups)}}</summary>
+    <div class="table-wrap" role="region" aria-label="{{tr "Code waves"}}" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col" class="num">{{tr "No."}}</th><th scope="col">{{tr "Wave"}}</th><th scope="col">{{tr "Enemies"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Action"}}</span></th>{{end}}</tr></thead>
+        <tbody>
+          {{- range .CodeGroups}}
+          <tr>
+            <td data-label="{{tr "No."}}" class="num">{{.Index}}</td>
+            <th scope="row" data-label="{{tr "Wave"}}">{{.Name}}</th>
+            <td data-label="{{tr "Enemies"}}">{{range $i, $e := .Enemies}}{{if $i}} · {{end}}{{$e.Name}} <span class="subtle nowrap">{{tr "%s HP" (num lang $e.Hp)}}</span>{{end}}</td>
+            {{- if $v.CanWrite}}
+            <td data-label="{{tr "Action"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url (print $href "/route/new")}}?template=code:{{.Index}}">{{icon "copy"}}{{tr "Start from this group"}}<span class="visually-hidden"> {{tr "(wave %d)" .Index}}</span></a></td>
+            {{- end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{- end}}
+  {{- if .CanWrite}}
+  <p class="cluster cluster-sm"><a class="btn btn-ghost btn-sm" href="{{url (print $href "/route/new")}}">{{icon "plus"}}{{tr "Write a first group"}}</a></p>
+  {{- end}}
+  {{- end}}
+
+  {{- if .CanWrite}}
+  <form class="panel form stack" method="post" action="{{url $href}}" id="fill" data-focus-first-error aria-labelledby="title-fill">
+    <div class="panel-header"><h3 id="title-fill">{{icon "copy"}} {{if .Groups}}{{tr "Replace the whole route"}}{{else}}{{tr "Write the whole route at once"}}{{end}}</h3></div>
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="base" value="{{.Base}}">
+    <input type="hidden" name="what" value="route">
+    {{- $src := .Source}}{{$err := .Errors.Find "source"}}
+    <div class="field">
+      <label for="source">{{tr "Start from"}}</label>
+      <select class="select" id="source" name="source" aria-describedby="source-help{{if $err}} source-err{{end}}"{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{- range .Sources}}
+        <option value="{{.Value}}"{{if eq .Value $src}} selected{{end}}>{{.Label}}</option>
+        {{- end}}
+      </select>
+      <p class="hint" id="source-help">{{tr "The code's waves, one per group; or the groups of another quest of the file, copied."}} {{if .Groups}}{{tr "The %d current group(s) are replaced." (len .Groups)}}{{end}} {{tr "Each group is then edited on its own."}}</p>
+      {{template "df-raid-ferr" (dict "id" "source" "errs" .Errors)}}
+    </div>
+    <div class="form-actions cluster">
+      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    </div>
+  </form>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-boss">
+  <h2 id="title-boss" tabindex="-1">{{icon "shield-alert"}} Boss</h2>
+  {{- if .Bosses}}
+  {{- range .Bosses}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="boss-{{.ID}}">
+    <div class="panel-header">
+      <h3 id="boss-{{.ID}}">{{.Name}} <span class="mono subtle">{{.ID}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .InFile}}{{template "c-pill" (dict "kind" "gold" "text" (trs "the file's figures") "icon" "file-json")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "code values") "icon" "server")}}{{end}}
+        {{- if .HasDrops}}{{template "c-pill" (dict "kind" "info" "text" (trs "%d drop(s)" .DropLines) "icon" "gift")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "no drop") "icon" "gift")}}{{end}}
+      </span>
+    </div>
+    <p class="hint mb-0">{{tr "Served since the last startup:##boss"}} {{if .Served}}{{tr "the file's figures"}}{{else}}{{tr "code values"}}{{end}}{{tr "; ##semicolon"}}{{if .DropsServed}}{{tr "the file's drops"}}{{else}}{{tr "no drop"}}{{end}}.{{if not .InFile}} {{tr "Below, the code's values at the class of the quest."}}{{end}}</p>
+    {{- if .Elsewhere}}
+    <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This boss is already described by quest"}} <a class="mono" href="{{url (print "/challenges/raids/content/" .Elsewhere)}}">{{.Elsewhere}}</a>{{tr ": the reader rejects a boss described twice."}}</p></div>
+    {{- end}}
+    <div class="table-wrap" role="region" aria-label="{{tr "Parts of %s" .Name}}" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Part"}}</th><th scope="col">{{tr "Element"}}</th><th scope="col" class="num">{{tr "HP"}}</th><th scope="col" class="num">ATK</th><th scope="col" class="num">DEF</th><th scope="col" class="num">{{tr "AI"}}</th></tr></thead>
+        <tbody>
+          {{- range .Parts}}
+          <tr>
+            <th scope="row" data-label="{{tr "Part"}}">{{if .Name}}{{.Name}}{{else}}<span class="subtle">{{tr "no figures"}}</span>{{end}} <span class="mono subtle">{{.ID}}</span>{{if .Body}} <span class="subtle">{{tr "· body"}}</span>{{end}}</th>
+            <td data-label="{{tr "Element"}}">{{if .Element}}{{.Element}}{{else}}<span class="subtle">—</span>{{end}}</td>
+            <td data-label="{{tr "HP"}}" class="num">{{num lang .Hp}}</td>
+            <td data-label="ATK" class="num">{{num lang .Atk}}</td>
+            <td data-label="DEF" class="num">{{num lang .Def}}</td>
+            <td data-label="{{tr "AI"}}" class="num mono">{{.Ai}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="cluster cluster-sm mb-0">
+      <a class="btn btn-ghost btn-sm" href="{{url (print $href "/boss/" .ID)}}">{{icon "pencil"}}{{if $v.CanWrite}}{{tr "Edit the figures"}}{{else}}{{tr "See the figures"}}{{end}}<span class="visually-hidden"> {{tr "of %s##raid" .Name}}</span></a>
+      <a class="btn btn-ghost btn-sm" href="{{url (print $href "/drops/" .ID)}}">{{icon "gift"}}{{if $v.CanWrite}}{{tr "Edit the drops"}}{{else}}{{tr "See the drops"}}{{end}}<span class="visually-hidden"> {{tr "of %s##raid" .Name}}</span></a>
+    </p>
+  </article>
+  {{- end}}
+  {{- else}}
+  <p class="subtle mb-0">{{tr "RaidMissionBossMst gives no boss to this quest."}}</p>
+  {{- end}}
+</section>
+
+{{- if and .CanWrite .InFile}}
+<form class="section cluster cluster-sm" method="post" action="{{url $href}}" data-confirm="{{tr "Remove quest %d from server/raids.json (its route and its bosses)? At the next startup, it will serve the code's values. The drops of its bosses stay." .Mission.ID}}" data-confirm-title="{{tr "Remove the quest from the file"}}" data-confirm-ok="{{tr "Remove the quest"}}" aria-label="{{tr "Remove the quest from the file"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="what" value="remove">
+  <button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Remove the quest from the file"}}</button>
+  <span class="hint">{{tr "Its route and its bosses go back to the code; the drops are removed boss by boss."}} {{tr "A version of the file is kept."}}</span>
+</form>
+{{- end}}
+{{- with .Report}}{{template "df-report" .}}{{end}}
+{{end}}{{end}}

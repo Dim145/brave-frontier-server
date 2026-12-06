@@ -1,0 +1,12 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs .Label) "level" 1)}}</div>
+<section class="panel panel-ornate soon-card" aria-labelledby="title-soon">
+  <h2 id="title-soon">{{icon .Icon}} {{tr "Coming soon"}}</h2>
+  <p class="lead">{{tr "This module comes with batch"}} <strong>{{.Batch}}</strong> {{tr "of the web interface plan. It will be here, with the same rules as the rest of the admin: permissions by role, audited writes, validation before writing."}}</p>
+  {{- if .Summary}}
+  <ul>{{range .Summary}}<li>{{tr .}}</li>{{end}}</ul>
+  {{- end}}
+  <p class="form-actions"><a class="btn btn-gold" href="{{url "/"}}">{{icon "layout-dashboard"}}{{tr "Dashboard"}}</a></p>
+</section>
+{{end}}{{end}}

@@ -1,0 +1,77 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Campaign window and icons") "level" 1)}}
+</div>
+<p class="lead">{{tr "login_campaign_mst (the window the client displays, \"CAMPAIGN ENDS IN\", and the banner) and login_campaign_reward_mst (the icon of each day). These tables go out in Initialize: the client sees them at its next launch, after the restart of the server. The window opens and closes nothing: the calendar moves at each player's pace."}}</p>
+{{template "ev-tabs" .Tabs}}
+<section class="section stack-sm" aria-label="{{tr "Files of the campaign"}}">
+  {{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}
+  {{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+</section>
+
+<form method="post" action="{{url "/login-calendar/campaign"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Window and icons"}}">
+  {{template "ev-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base_mst" value="{{.BaseMst}}">
+  <input type="hidden" name="base_icons" value="{{.BaseIcons}}">
+  {{template "ev-errors" .Errors}}
+  <section class="stack-sm" aria-labelledby="title-window">
+    <h2 id="title-window">{{icon "clock"}} {{tr "Displayed window"}}</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="start">{{tr "Start (start_date)"}}</label>
+        <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="start" name="start" value="{{.Start}}" aria-describedby="start-tz start-help"{{if $ro}} readonly{{end}}{{if .Errors.For "start"}} aria-invalid="true" data-server-invalid="1"{{end}}><span class="addon" id="start-tz">{{zone}}</span></div></div>
+        <p class="hint" id="start-help">{{tr "Entered in server time (%s). At startup, the server moves this start forward by whole periods so that the window always ends in the future. Written window: until %s." zone (dt lang .Ends)}}</p>
+        {{template "ev-field-error" (dict "id" "start-err" "text" (.Errors.For "start"))}}
+      </div>
+      <div class="field">
+        <label for="total_days">{{tr "Length (total_days, in days)"}}</label>
+        <input class="input" id="total_days" name="total_days" type="number" min="1" max="3650" value="{{.TotalDays}}" inputmode="numeric"{{if $ro}} readonly{{end}} aria-describedby="td-help"{{if .Errors.For "total_days"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="td-help">{{tr "The length of the displayed window, not the number of cells (%d days in the written calendar)." .Days}}</p>
+        {{template "ev-field-error" (dict "id" "td-err" "text" (.Errors.For "total_days"))}}
+      </div>
+      <div class="field">
+        <label for="image">{{tr "Banner (image)"}}</label>
+        <input class="input mono" id="image" name="image" value="{{.Image}}" data-pick="images:logincampaign" data-pick-path="root" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}} aria-describedby="image-help"{{if .Errors.For "image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="image-help">{{tr "A file of the game content, under /logincampaign/."}}</p>
+        {{template "ev-field-error" (dict "id" "image-err" "text" (.Errors.For "image"))}}
+      </div>
+      {{- if .ImageThumb}}<p><img src="{{url (print "/content/" .ImageThumb)}}" alt="{{tr "Banner of the campaign"}}" width="240" height="90" loading="lazy"></p>{{end}}
+    </div>
+  </section>
+  <section class="stack-sm" aria-labelledby="title-icons">
+    <h2 id="title-icons">{{icon "image"}} {{tr "Day icons (%d)" (len .Icons)}}</h2>
+    <p class="hint">{{tr "One icon per day of the written calendar; an icon beyond the last day leaves the table."}}</p>
+    <ol class="ordered">
+      {{- range .Icons}}
+      <li>
+        <div class="field">
+          <label for="icon-{{.Day}}">{{tr "Day %d" .Day}}</label>
+          <input class="input mono" id="icon-{{.Day}}" name="icon" value="{{.Image}}" data-pick="images:logincampaign" data-pick-path="root" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "icon-" .Day)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        </div>
+        {{- if .Thumb}}<img class="thumb-sm" src="{{url (print "/content/" .Thumb)}}" alt="" width="44" height="44" loading="lazy">{{end}}
+      </li>
+      {{- end}}
+    </ol>
+  </section>
+  {{- if not $ro}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/login-calendar/campaign"}}">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if and .CanWrite .Overridden}}
+<form method="post" action="{{url "/login-calendar/campaign"}}" class="section" data-confirm="{{tr "The overrides of the window and of the icons will leave the overlay: the game will take the tables of the image again at the next startup."}}" data-confirm-title="{{tr "Restore to the image"}}" data-confirm-ok="{{tr "Confirm"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base_mst" value="{{.BaseMst}}">
+  <input type="hidden" name="base_icons" value="{{.BaseIcons}}">
+  <button type="submit" name="op" value="image" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Restore the window and the icons to the image"}}</button>
+</form>
+{{- end}}
+
+{{- with .Report}}{{template "ev-report" .}}{{end}}
+{{end}}{{end}}

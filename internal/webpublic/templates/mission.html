@@ -1,0 +1,48 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  {{template "p-crumbs" (dict "Label" (t .Lang "a11y.breadcrumb") "Items" .Crumbs)}}
+
+  <header class="page-head mission-head">
+    <p class="eyebrow">{{.Eyebrow}}</p>
+    <h1 class="mission-name">{{.Title}}</h1>
+    {{- with .Place}}
+    <p class="page-lead">{{.}}</p>
+    {{- end}}
+    {{- if or .Facts .State}}
+    <ul class="fact-row" role="list">
+      {{- with .State}}
+      <li>{{icon "calendar-days"}}<span>{{.}}</span></li>
+      {{- end}}
+      {{- range .Facts}}
+      <li>{{icon .Icon}}<span>{{.Text}}</span></li>
+      {{- end}}
+    </ul>
+    {{- end}}
+  </header>
+
+  <section class="section" aria-labelledby="captures-title">
+    {{template "p-section-head" (dict "ID" "captures-title" "Eyebrow" (t .Lang "mission.captures.eyebrow") "Title" (t .Lang "unit.capture.title") "Lead" (t .Lang "mission.captures.lead"))}}
+    {{- if .Captures}}
+    <ul class="unit-rows" role="list">
+      {{- range .Captures}}
+      {{template "p-unit-row" .}}
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="muted">{{t .Lang "mission.captures.none"}}</p>
+    {{- end}}
+  </section>
+  {{- if .Rewards}}
+
+  <section class="section" aria-labelledby="rewards-title">
+    {{template "p-section-head" (dict "ID" "rewards-title" "Eyebrow" (t .Lang "mission.rewards.eyebrow") "Title" (t .Lang "unit.reward.title") "Lead" (t .Lang "mission.rewards.lead"))}}
+    <ul class="unit-rows" role="list">
+      {{- range .Rewards}}
+      {{template "p-unit-row" .}}
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+</div>
+{{end}}{{end}}

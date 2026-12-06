@@ -1,0 +1,225 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Seasonal themes") "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/themes/new"}}">{{icon "plus"}}{{tr "New theme"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{tr "A theme dresses the game interface for a season: menu background, footer, home frame and buttons, title screen background. The server serves its files under the game's names and tells the phones to download them again (table"}} <span class="mono">F_RELOAD_FILE_MST</span>{{tr ") at each switch. One theme at a time, the same for every player."}}</p>
+
+<div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p><strong>{{tr "Two launches per switch."}}</strong> {{tr "A client that is not rebuilt (patched or original APK) only shows the theme on the second launch of the game after the switch: on the first one, it deletes its files without downloading them again (black background, footer invisible but working). The rebuilt client (module"}} <span class="mono">reload.c</span>{{tr ") shows it from the first one. Warn the players with an announcement (\"restart the game\") and make few switches: each one costs 0.5 to 1 MB of download per player."}}</p></div>
+{{- with .Problem}}
+<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p><strong>{{tr "Service disabled."}}</strong> {{.}} {{tr "The server serves the original files."}}</p></div>
+{{- end}}
+
+{{with .State}}
+<section class="section stack-sm" id="state" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "activity"}} {{tr "Served now"}}</h2>
+  <div class="panel">
+    <dl class="kv">
+      <dt>{{tr "Served theme"}}</dt>
+      <dd>{{if .Never}}{{template "c-pill" (dict "kind" "off" "text" (trs "original files") "icon" "circle-dot")}} <span class="subtle">{{tr "no switch has ever happened: responses of the C++ server"}}</span>
+        {{- else if .ServedID}}{{template "c-pill" (dict "kind" "ok" "text" (trs "served") "icon" "circle-check")}} <a href="{{url (print "/themes/" .ServedID)}}">{{.ServedName}}</a>
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "original files") "icon" "circle-dot")}} <span class="subtle">{{tr "no theme"}}</span>{{end}}</dd>
+      {{- if not .Never}}
+      <dt>{{tr "Last switch"}}</dt>
+      <dd>{{tr "%s, %s" .ServedReason (dt lang .ServedAt)}}</dd>
+      <dt>{{tr "Id"}}</dt>
+      <dd><span class="mono">{{.ReloadID}}</span> <span class="subtle">{{tr ": row and version of"}} <span class="mono">F_RELOAD_FILE_MST</span>{{if .TableServed}} {{tr "announced to the phones (version %d)" .TableVersion}}{{end}}</span></dd>
+      <dt>{{tr "Served slots"}}</dt>
+      <dd>{{range $i, $f := .ServedFiles}}{{if $i}}, {{end}}{{$f}}{{else}}<span class="subtle">{{tr "none: the game's"}}</span>{{end}}</dd>
+      <dt>{{tr "Title screen background"}}</dt>
+      <dd>{{with .Wallpaper}}<span class="mono">content/{{.}}</span>{{else}}<span class="subtle">{{tr "the server's (BF_WALLPAPER)"}}</span>{{end}}</dd>
+      {{- end}}
+      <dt>{{tr "Wanted by the rules"}}</dt>
+      <dd>{{if .DesiredID}}<a href="{{url (print "/themes/" .DesiredID)}}">{{.DesiredName}}</a>{{else}}{{tr "no theme"}}{{end}}
+        {{- if .Differs}} {{template "c-pill" (dict "kind" "warn" "text" (trs "not served yet") "icon" "clock")}} <span class="subtle">{{tr "the next re-examination (30 seconds at most) records the switch"}}</span>{{end}}</dd>
+      <dt>{{tr "Next planned change"}}</dt>
+      <dd>{{if .Next.IsZero}}<span class="subtle">{{tr "none in the coming year"}}</span>{{else}}{{dt lang .Next}} ({{template "c-countdown" (dict "until" .Next "lang" lang)}}){{end}}
+        <span class="subtle">{{tr ": start or end of a window, of a predicted occurrence of an event condition, or end of the manual switch."}}</span></dd>
+      <dt>{{tr "Manual switch"}}</dt>
+      <dd>{{if .ForceText}}{{template "c-pill" (dict "kind" "info" "text" (trs "ongoing") "icon" "hourglass")}} {{.ForceText}}{{if .ForceUntil}}{{tr ", until %s" (dt lang .ForceUntil)}}{{else}}{{tr ", until further notice"}}{{end}} <span class="subtle">({{tr "by %s, %s" .ForceBy (dt lang .ForceAt)}})</span>{{else}}<span class="subtle">{{tr "none: the calendar decides"}}</span>{{end}}</dd>
+      <dt>{{tr "Last re-examination"}}</dt>
+      <dd>{{dt lang .Checked}}</dd>
+    </dl>
+  </div>
+</section>
+{{end}}
+
+{{- if .CanWrite}}
+<section class="section stack-sm" id="switch" aria-labelledby="title-switch">
+  <h2 id="title-switch">{{icon "power"}} {{tr "Manual switch"}}</h2>
+  <p class="hint">{{tr "It comes before the calendar and affects every player: the password is asked again if it was entered more than 10 minutes ago."}}</p>
+  <form method="post" action="{{url "/themes/switch"}}" class="panel stack-sm" aria-labelledby="title-switch" data-confirm="{{tr "Change the theme served to every player? Each phone will download the files of the slots again at its next login, and will only show the change at the following launch."}}" data-confirm-title="{{tr "Manual switch"}}" data-confirm-ok="{{tr "Switch"}}" data-confirm-danger="false">
+    {{template "c-csrf" $csrf}}
+    <fieldset class="stack-sm">
+      <legend>{{tr "What to serve"}}</legend>
+      <label class="choice-card"><input type="radio" name="mode" value="auto"{{if eq .Force.Mode "auto"}} checked{{end}}><span><strong>{{tr "Follow the calendar"}}</strong><span>{{tr "The rules of the themes decide (lifts the manual switch)."}}</span></span></label>
+      <label class="choice-card"><input type="radio" name="mode" value="theme"{{if eq .Force.Mode "theme"}} checked{{end}}{{if not .Choices}} disabled{{end}}><span><strong>{{tr "Serve a theme"}}</strong><span>{{if .Choices}}{{tr "The theme chosen below, even disabled or outside its dates."}}{{else}}{{tr "No theme has a file yet."}}{{end}}</span></span></label>
+      <label class="choice-card"><input type="radio" name="mode" value="none"{{if eq .Force.Mode "none"}} checked{{end}}><span><strong>{{tr "No theme"}}</strong><span>{{tr "The original files, even during a theme's window."}}</span></span></label>
+    </fieldset>
+    <div class="stack-sm">
+      <div class="field"><label for="b-theme">{{tr "Theme to serve"}}</label>
+        <select class="select" id="b-theme" name="theme" aria-describedby="b-theme-help"{{if not .Choices}} disabled{{end}}>
+          {{- range .Choices}}<option value="{{.ID}}"{{if eq (print .ID) $v.Force.Theme}} selected{{end}}>{{.Name}}{{if not .Enabled}} {{tr "(disabled)"}}{{end}}</option>{{end}}
+        </select>
+        <p class="hint" id="b-theme-help">{{tr "Used with \"Serve a theme\". Only the themes that have a file are offered."}}</p></div>
+      {{template "c-datetime" (dict "id" "b-until" "name" "until" "label" (trs "Until (optional)") "value" .Force.Until)}}
+    </div>
+    <div class="form-actions cluster">
+      <button type="submit" class="btn btn-gold">{{icon "power"}}{{tr "Switch"}}</button>
+    </div>
+  </form>
+  <form method="post" action="{{url "/themes/reload"}}" class="panel stack-sm" aria-labelledby="title-reload" data-confirm="{{tr "Record a switch without changing the theme? Each phone will delete and download again the files of the slots at its next login."}}" data-confirm-title="{{tr "Force a reload"}}" data-confirm-ok="{{tr "Force"}}" data-confirm-danger="false">
+    <h3 id="title-reload">{{icon "refresh-cw"}} {{tr "Force a reload"}}</h3>
+    <p class="hint">{{tr "The remedy if phones kept a wrong file (file fixed, proxy that kept the old one): a new switch, the same theme."}}</p>
+    {{template "c-csrf" $csrf}}
+    <div class="form-actions cluster"><button type="submit" class="btn btn-blue btn-sm">{{icon "refresh-cw"}}{{tr "Force a reload"}}</button></div>
+  </form>
+</section>
+{{- end}}
+
+<section class="section stack-sm" id="list" aria-labelledby="title-list">
+  <h2 id="title-list">{{icon "palette"}} {{tr "Themes (%d)" (len .Themes)}}</h2>
+  {{- if .Themes}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-list" tabindex="0">
+    <table class="table table-stack" data-sortable>
+      <caption id="legend-list" class="visually-hidden">{{tr "Themes of the admin"}}</caption>
+      <thead><tr><th scope="col">{{tr "Background"}}</th><th scope="col" data-sort="text">{{tr "Name"}}</th><th scope="col">{{tr "Rule"}}</th><th scope="col" class="num" data-sort="num">{{tr "Priority"}}</th><th scope="col">{{tr "State"}}</th><th scope="col" class="num" data-sort="num">{{tr "Files"}}</th></tr></thead>
+      <tbody>
+        {{- range .Themes}}
+        <tr>
+          <td data-label="{{tr "Background"}}">{{if .Thumb}}<span class="card-thumb"><img src="{{url .Thumb}}" alt="{{tr "%s of %s" .ThumbOf .Name}}" width="72" height="72" loading="lazy"></span>{{else}}<span class="card-thumb" aria-hidden="true">{{icon "image"}}</span>{{end}}</td>
+          <th scope="row" data-label="{{tr "Name"}}"><a href="{{url (print "/themes/" .ID)}}">{{.Name}}</a></th>
+          <td data-label="{{tr "Rule"}}">{{.Rule}}</td>
+          <td data-label="{{tr "Priority"}}" class="num">{{.Priority}}</td>
+          <td data-label="{{tr "State"}}"><span class="cluster cluster-sm">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "enabled") "icon" "check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "disabled") "icon" "circle-dot")}}{{end}}{{if .Served}}{{template "c-pill" (dict "kind" "gold" "text" (trs "served") "icon" "star")}}{{end}}{{if not .Serves}}{{template "c-pill" (dict "kind" "warn" "text" (trs "no file") "icon" "triangle-alert")}}{{end}}</span></td>
+          <td data-label="{{tr "Files"}}" class="num" data-value="{{.Files}}">{{.Files}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "palette" "title" (trs "No theme") "text" (trs "Create one, or start from an archived game theme below: it is created disabled."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" id="timeline" aria-labelledby="title-timeline">
+  <h2 id="title-timeline">{{icon "calendar-days"}} {{tr "Twelve-month timeline"}}</h2>
+  <p class="hint">{{tr "The windows of the themes, from %s to %s, server time. Those of a \"during an event\" theme are predicted by the game clocks (rotation of the events and of the gates, rules.json, dates of the announcements): the service follows the event itself, re-examined every 30 seconds. When two windows overlap, the enabled theme with the highest priority is served, then the most recent one. The \"manual\" themes are not shown." (date lang .Timeline.From) (date lang .Timeline.To)}}</p>
+  {{- if .Timeline.Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-timeline" tabindex="0">
+    <table class="table table-stack calendar">
+      <caption id="legend-timeline" class="visually-hidden">{{tr "Windows of the themes over twelve months"}}</caption>
+      <thead><tr><th scope="col">{{tr "Theme"}}</th><th scope="col">{{tr "Start"}}</th><th scope="col">{{tr "End"}}</th><th scope="col" class="num">{{tr "Days"}}</th><th scope="col">{{tr "State"}}</th><th scope="col"><span aria-hidden="true">{{range $i, $m := .Timeline.Months}}{{if $i}} · {{end}}{{$m.Label}}{{end}}</span><span class="visually-hidden">{{tr "Place in the year"}}</span></th></tr></thead>
+      <tbody>
+        {{- range .Timeline.Rows}}
+        <tr{{if .Ongoing}} class="current"{{else if .Past}} class="past"{{end}}>
+          <th scope="row" data-label="{{tr "Theme"}}"><a href="{{url (print "/themes/" .ID)}}">{{.Name}}</a></th>
+          <td data-label="{{tr "Start"}}">{{dt lang .Start}}</td>
+          <td data-label="{{tr "End"}}">{{dt lang .Last}}</td>
+          <td data-label="{{tr "Days"}}" class="num">{{.Days}}</td>
+          <td data-label="{{tr "State"}}">{{if .Ongoing}}{{tr "ongoing"}}{{else if .Past}}{{tr "past"}}{{else}}{{tr "upcoming"}}{{end}}{{if .Predicted}}, {{tr "predicted"}}{{if gt .Count 1}} ({{tr "%d times on the timeline" .Count}}){{end}}{{end}}{{if not .Enabled}}, {{tr "theme disabled"}}{{end}}</td>
+          <td data-label="{{tr "Place in the year"}}"><div class="rate{{if not .Enabled}} rate-blue{{end}}"><svg class="rate-bar" viewBox="0 0 {{$v.Timeline.Days}} 12" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="{{$v.Timeline.Days}}" height="12"/>{{range .Segs}}<rect class="fill" x="{{.X}}" width="{{.W}}" height="12"/>{{end}}<rect class="shine" x="{{$v.Timeline.NowX}}" width="1" height="12"/></svg></div></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">{{tr "In the last column, the gold bar marks an enabled theme, the blue one a disabled theme; the light line marks today."}}</p>
+  {{- else}}
+  <p class="subtle">{{tr "No window in the coming twelve months."}}</p>
+  {{- end}}
+
+  <h3 id="title-game">{{icon "party-popper"}} {{tr "The game over the same period"}}</h3>
+  <p class="hint">{{tr "What a theme can follow (rule \"during an event\") or link (\"what goes with it\"): events of the week, rules.json windows, featured gates, announcements, by the game clocks. One row per thing; consecutive weeks are joined."}}</p>
+  {{- if .Game.Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-game" tabindex="0">
+    <table class="table table-stack calendar">
+      <caption id="legend-game" class="visually-hidden">{{tr "Events, windows, gates and announcements of the game over twelve months"}}</caption>
+      <thead><tr><th scope="col">{{tr "Kind"}}</th><th scope="col">{{tr "What"}}</th><th scope="col">{{tr "Ongoing or next"}}</th><th scope="col" class="num">{{tr "Times"}}</th><th scope="col">{{tr "Themes"}}</th><th scope="col"><span aria-hidden="true">{{range $i, $m := .Timeline.Months}}{{if $i}} · {{end}}{{$m.Label}}{{end}}</span><span class="visually-hidden">{{tr "Place in the year"}}</span></th></tr></thead>
+      <tbody>
+        {{- range .Game.Rows}}
+        <tr{{if .Ongoing}} class="current"{{end}}>
+          <td data-label="{{tr "Kind"}}">{{tr .KindLabel}}</td>
+          <th scope="row" data-label="{{tr "What"}}">{{if .Href}}<a href="{{url .Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</th>
+          <td data-label="{{tr "Ongoing or next"}}">{{if .Start.IsZero}}<span class="subtle">{{tr "past"}}</span>{{else if .Ongoing}}{{tr "ongoing until %s" (dt lang .Last)}}{{else}}{{tr "from %s to %s" (dt lang .Start) (dt lang .Last)}}{{end}}</td>
+          <td data-label="{{tr "Times"}}" class="num">{{.Count}} <span class="subtle">({{tr "%dd" .Days}})</span></td>
+          <td data-label="{{tr "Themes"}}">{{range $i, $t := .Themes}}{{if $i}}<br>{{end}}<a href="{{url (print "/themes/" $t.ID)}}">{{$t.Name}}</a> <span class="subtle">({{if eq $t.How "link"}}{{tr "link"}}{{else}}{{tr "condition"}}{{end}})</span>{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</td>
+          <td data-label="{{tr "Place in the year"}}"><div class="rate{{if not .Themes}} rate-blue{{end}}"><svg class="rate-bar" viewBox="0 0 {{$v.Timeline.Days}} 12" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="{{$v.Timeline.Days}}" height="12"/>{{range .Segs}}<rect class="fill" x="{{.X}}" width="{{.W}}" height="12"/>{{end}}<rect class="shine" x="{{$v.Timeline.NowX}}" width="1" height="12"/></svg></div></td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">{{tr "The gold bar marks what a theme follows or links, the blue one the rest. These are predictions: a rotation or a changed rules.json file changes them."}}</p>
+  {{- else}}
+  <p class="subtle">{{tr "Nothing planned in the coming twelve months (no rotation, window or dated announcement)."}}</p>
+  {{- end}}
+  {{- range .Game.Hidden}}{{if .N}}
+  <p class="hint">{{tr "%s: %d other row(s) that no theme follows or links, left out here; the" .Label .N}} <a href="{{url "/calendar"}}">{{tr "Calendar"}}</a> {{tr "shows them week by week."}}</p>
+  {{- end}}{{end}}
+  {{- $undated := false}}{{range .Themes}}{{if not .Dated}}{{$undated = true}}{{end}}{{end}}
+  {{- if $undated}}
+  <p class="mb-0">{{tr "Without dates:"}}</p>
+  <ul>{{range .Themes}}{{if not .Dated}}<li><a href="{{url (print "/themes/" .ID)}}">{{.Name}}</a>{{tr ": %s" .Rule}}{{if not .Enabled}} {{tr "(disabled)"}}{{end}}</li>{{end}}{{end}}</ul>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" id="audit-log" aria-labelledby="title-audit-log">
+  <h2 id="title-audit-log">{{icon "history"}} {{tr "Switch log"}}</h2>
+  <p class="hint">{{tr "The last 20. Each switch is also in the audit log ("}}<span class="mono">themes.switch</span>).</p>
+  {{- if .Switches}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-audit-log" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-audit-log" class="visually-hidden">{{tr "Latest theme switches"}}</caption>
+      <thead><tr><th scope="col" class="num">{{tr "Id"}}</th><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Reason"}}</th><th scope="col">{{tr "Theme"}}</th><th scope="col">{{tr "Slots"}}</th><th scope="col">{{tr "By"}}</th></tr></thead>
+      <tbody>
+        {{- range .Switches}}
+        <tr>
+          <td data-label="{{tr "Id"}}" class="num mono">{{.ReloadID}}</td>
+          <td data-label="{{tr "Date"}}">{{dt lang .At}}</td>
+          <td data-label="{{tr "Reason"}}">{{.Reason}}</td>
+          <td data-label="{{tr "Theme"}}">{{.Name}}</td>
+          <td data-label="{{tr "Slots"}}">{{range $i, $f := .Files}}{{if $i}}, {{end}}{{$f}}{{else}}<span class="subtle">{{tr "the game's"}}</span>{{end}}</td>
+          <td data-label="{{tr "By"}}">{{.Actor}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle">{{tr "No switch: the server serves the original files, like the C++ server."}}</p>
+  {{- end}}
+</section>
+
+{{- if .CanWrite}}
+<section class="section stack-sm" id="presets" aria-labelledby="title-presets">
+  <h2 id="title-presets">{{icon "sparkles"}} {{tr "Start from an archived theme"}}</h2>
+  <p class="hint">{{tr "The four themes gumi served, made of the game files (underscore folders of the dump) and of their title screen background, with their dates of each year. The created theme is"}} <strong>{{tr "disabled"}}</strong>{{tr ": review it, then enable it."}}</p>
+  <div class="grid-2">
+    {{- range .Presets}}
+    <form method="post" action="{{url "/themes/preset"}}" class="panel panel-tight stack-sm" aria-labelledby="preset-{{.Key}}">
+      {{template "c-csrf" $csrf}}
+      <input type="hidden" name="key" value="{{.Key}}">
+      <h3 id="preset-{{.Key}}">{{.Name}}</h3>
+      <p class="mb-0">{{.Description}}</p>
+      <p class="hint mb-0">{{.Rule}}.</p>
+      {{- if .Created}}<p class="hint mb-0">{{tr "Already created:"}} {{range $i, $t := .Created}}{{if $i}}, {{end}}<a href="{{url (print "/themes/" $t.ID)}}">{{$t.Name}}</a>{{end}}.</p>{{end}}
+      <div class="cluster"><button type="submit" class="btn btn-blue btn-sm">{{icon "plus"}}{{tr "Create"}}<span class="visually-hidden">{{tr ": %s" .Name}}</span></button></div>
+    </form>
+    {{- end}}
+  </div>
+  <form method="post" action="{{url "/themes/import"}}" enctype="multipart/form-data" class="panel stack-sm" aria-labelledby="title-import">
+    <h3 id="title-import">{{icon "upload"}} {{tr "Import a theme"}}</h3>
+    {{template "c-csrf" $csrf}}
+    <div class="field"><label for="i-zip">{{tr "Zip of a theme export"}}</label>
+      <input class="input" type="file" id="i-zip" name="zip" accept=".zip,application/zip" required aria-describedby="i-zip-help">
+      <p class="hint" id="i-zip-help"><span class="mono">theme.json</span> {{tr "and its files, as \"Export\" writes them. Each file is checked before the creation: a rejected zip leaves nothing. The imported theme is created disabled."}}</p></div>
+    <div class="cluster"><button type="submit" class="btn btn-blue btn-sm">{{icon "upload"}}{{tr "Import"}}</button></div>
+  </form>
+</section>
+{{- end}}
+{{end}}{{end}}

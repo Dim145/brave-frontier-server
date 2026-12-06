@@ -1,0 +1,46 @@
+{{/* Parts of the operations pages (batch W13). */}}
+
+{{/* Game requests by handler. dict "label" "rows" ([]handlerStat). */}}
+{{define "df-handlers"}}<div class="table-wrap" role="region" aria-label="{{.label}}" tabindex="0">
+  <table class="table table-stack">
+    <thead><tr><th scope="col">Handler</th><th scope="col" class="num">{{tr "Requests"}}</th><th scope="col" class="num">{{tr "Errors"}}</th><th scope="col" class="num">{{tr "Error share"}}</th><th scope="col" class="num">{{tr "Mean duration"}}</th><th scope="col" class="num">{{tr "95th percentile"}}</th></tr></thead>
+    <tbody>
+      {{- range .rows}}
+      <tr>
+        <th scope="row" data-label="Handler" class="mono">{{.Name}}</th>
+        <td data-label="{{tr "Requests"}}" class="num">{{num lang .Calls}}</td>
+        <td data-label="{{tr "Errors"}}" class="num">{{if .Errors}}<strong>{{num lang .Errors}}</strong>{{else}}0{{end}}</td>
+        <td data-label="{{tr "Error share"}}" class="num">{{.Rate}}</td>
+        <td data-label="{{tr "Mean duration"}}" class="num">{{.Mean}}</td>
+        <td data-label="{{tr "95th percentile"}}" class="num">{{.P95}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{end}}
+
+{{/* HTTP requests by route. dict "label" "rows" ([]routeStat). */}}
+{{define "df-routes"}}<div class="table-wrap" role="region" aria-label="{{.label}}" tabindex="0">
+  <table class="table table-stack">
+    <thead><tr><th scope="col">Route</th><th scope="col" class="num">{{tr "Requests"}}</th><th scope="col" class="num">{{tr "4xx and 5xx"}}</th><th scope="col">Codes</th><th scope="col" class="num">{{tr "Mean duration"}}</th><th scope="col" class="num">{{tr "95th percentile"}}</th></tr></thead>
+    <tbody>
+      {{- range .rows}}
+      <tr>
+        <th scope="row" data-label="Route" class="mono">{{.Route}}</th>
+        <td data-label="{{tr "Requests"}}" class="num">{{num lang .Total}}</td>
+        <td data-label="{{tr "4xx and 5xx"}}" class="num">{{if .Errors}}<strong>{{num lang .Errors}}</strong>{{else}}0{{end}}</td>
+        <td data-label="Codes">{{.Codes}}</td>
+        <td data-label="{{tr "Mean duration"}}" class="num">{{.Mean}}</td>
+        <td data-label="{{tr "95th percentile"}}" class="num">{{.P95}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{end}}
+
+{{/* What the client received instead of an absent file. Argument: missRow. */}}
+{{define "df-served"}}
+{{- if eq .Served "404"}}{{template "c-pill" (dict "kind" "err" "text" "404" "icon" "circle-x")}}
+{{- else if eq .Served "empty"}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "minus")}}
+{{- else}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "image")}}{{end}}
+{{- end}}

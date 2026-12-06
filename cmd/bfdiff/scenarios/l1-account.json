@@ -1,0 +1,266 @@
+{
+ "name": "L1: aggregators on a prepared account",
+ "description": "The reads of batch L1 (Initialize, UserInfo, BadgeInfo, GetPlayerInfo, HomeInfo, UpdateInfoLight, UpdateInfo, UserLoginCampaignInfo, GetScenarioPlayingInfo) on ONE advanced account of the oracle (created by a bfdiff scenario: battles, summons, presents, friends), played on both sides. The procedure (data/diff/l1/prepare.sh, outside git) reserves in the oracle database the advertising id \"vid\" of the login for this account, copies this database into the Go server's (stopped during the copy) and writes a copy of the scenario where \"<vid>\" and \"<prepared account>\" are replaced. The login then links, on each side, a new device to the same account: same user_id, same state.",
+ "login": {
+  "vid": "<vid>"
+ },
+ "vars": {
+  "user_id": "<prepared account>"
+ },
+ "normalize": [
+  {
+   "path": "AhSmZF07.QxWZoA04",
+   "mode": "time",
+   "tolerance": 5,
+   "requests": [
+    "UpdateInfo"
+   ],
+   "why": "UpdateInfo: server time (Unix seconds)"
+  },
+  {
+   "path": "qY49LBjw",
+   "mode": "time",
+   "tolerance": 5,
+   "why": "PermitPlace: seconds left of a parade (key window) or of a challenge, on any channel"
+  },
+  {
+   "path": "eFU7Qtb0.H6k1LIxC",
+   "mode": "time",
+   "tolerance": 5,
+   "why": "dungeon keys: seconds left of the active window (cnt)"
+  },
+  {
+   "path": "fEi17cnx.jp9s8IyY",
+   "mode": "time",
+   "tolerance": 5,
+   "why": "fight_rest_timer: seconds before the next Arena Orb"
+  },
+  {
+   "path": "kN2i7qds.RHKA30s5",
+   "mode": "time",
+   "tolerance": 5,
+   "why": "aube_rest_timer: seconds before the next Hunter Orb"
+  }
+ ],
+ "steps": [
+  {
+   "kind": "login",
+   "note": "reserved vid: the new device is linked to the prepared account, on both sides"
+  },
+  {
+   "request": "Initialize",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ]
+   },
+   "note": "existing player: LoginInfo, rank 50 selector, Medals, tasks and wheel of the day"
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "C7vnXA5T"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   },
+   "note": "the full snapshot of an advanced account (PermitPlace, town, presents, Dual Brave Burst…)"
+  },
+  {
+   "request": "BadgeInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ]
+   }
+  },
+  {
+   "request": "GetPlayerInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ]
+   },
+   "note": "archives and trophy tiers"
+  },
+  {
+   "request": "HomeInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "request": "UpdateInfoLight",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "request": "UpdateInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "request": "UserLoginCampaignInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ]
+   }
+  },
+  {
+   "request": "GetScenarioPlayingInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ]
+   }
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   },
+   "note": "second read: the login of the day is counted only once"
+  },
+  {
+   "request": "Initialize",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ]
+   }
+  }
+ ]
+}

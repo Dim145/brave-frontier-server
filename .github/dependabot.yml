@@ -1,0 +1,18 @@
+# Keeps the pins of the publication chain up to date (release.yml, Dockerfile): every action
+# and the Go image are pinned by digest; Dependabot proposes the upgrade (tag and digest
+# together) in a pull request, to review before merging. It touches neither go.mod nor the
+# BuildKit of release.yml (driver-opts), to upgrade by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

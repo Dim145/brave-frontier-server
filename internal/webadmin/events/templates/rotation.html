@@ -1,0 +1,122 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Event rotation") "level" 1)}}
+  <div class="page-head-actions">
+    <a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=events">{{icon "download"}}{{tr "Export the domain"}}</a>
+    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/events/event/new"}}">{{icon "plus"}}{{tr "New event"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{range trParts "event_rotation.json · switches on Monday at midnight, server time. Each week features the next event of the pool, then starts again: %s. Only the week's event pays its token and opens its Bazaar (grace period after the switch). The rotation opens and closes no dungeon: for that, a window of rules.json." (trs "the order of the pool is the calendar")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "ev-tabs" .Tabs}}
+<section class="section stack-sm" aria-labelledby="title-service">
+  <h2 id="title-service">{{icon "party-popper"}} {{tr "In service"}}</h2>
+  <dl class="kv">
+    <dt>{{tr "This week"}}</dt><dd>{{with .Live}}<strong>{{.Name}}</strong> · {{tr "token %d %s" .Token .TokenName}} · {{tr "%d paying mission(s)" (len .Payouts)}} · {{tr "%d offer(s)" .Offers}} · {{tr "until %s" (dt lang .Ends)}}{{else}}<span class="subtle">{{tr "no featured event"}}</span>{{end}}</dd>
+    <dt>{{tr "Next week"}}</dt><dd>{{with .LiveNext}}<strong>{{.Name}}</strong> · {{tr "token %d %s" .Token .TokenName}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</dd>
+  </dl>
+  {{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}
+  <p class="hint">{{if .FromOverlay}}{{tr "The rotation of the overlay."}}{{else}}{{tr "The rotation of the image: writing it creates its override in the overlay."}}{{end}}{{with .Problem}} {{tr "%s: the image is shown." .}}{{end}}</p>
+</section>
+
+<form method="post" action="{{url "/events"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Event rotation"}}">
+  {{template "ev-default" "preview"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{template "ev-errors" .Errors}}
+
+  <section class="stack-sm" aria-labelledby="title-weeks">
+    <div class="cluster cluster-between">
+      <h2 id="title-weeks" class="mb-0">{{icon "calendar-days"}} {{tr "Weeks"}}</h2>
+      {{- if .Dirty}}<p class="mb-0">{{template "c-pill" (dict "kind" "draft" "text" (trs "unwritten draft") "icon" "pencil")}}</p>{{end}}
+    </div>
+    {{- if .Changed}}
+    <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "This draft changes %s among the current and upcoming weeks (marked \"changes\"), compared with the rotation written today." (trs "%d week(s)" .Changed)}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+    {{- end}}
+    {{- if .CanRun}}
+    <div class="table-wrap" role="region" aria-labelledby="legend-weeks" tabindex="0">
+      <table class="table calendar">
+        <caption id="legend-weeks" class="visually-hidden">{{tr "Featured event by week"}}</caption>
+        <thead><tr><th scope="col">{{tr "Week"}}</th><th scope="col">{{tr "Featured event"}}</th><th scope="col">{{tr "Change"}}</th></tr></thead>
+        <tbody>
+          {{- range .Weeks}}
+          <tr class="{{if .Past}}past{{else if .Current}}current{{end}}">
+            <th scope="row">{{.Label}}{{if .Current}} <span class="visually-hidden">{{tr "(current)"}}</span>{{template "c-pill" (dict "kind" "active" "text" (trs "current"))}}{{end}}</th>
+            <td>{{.Name}}{{if .Token}} <span class="mono subtle">{{tr "token %d##week" .Token}}</span>{{end}}</td>
+            <td>{{if .Changed}}{{template "c-pill" (dict "kind" "warn" "text" (trs "changes") "icon" "git-compare")}}<br><span class="subtle">{{tr "was: %s" .Before}}</span>{{else}}<span class="subtle">—</span>{{end}}</td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "This rotation cannot run: the first week is not a Monday in the YYYY-MM-DD format."}}</p></div>
+    {{- end}}
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-pool">
+    <h2 id="title-pool">{{icon "list-ordered"}} {{tr "Pool (%d events)" (len .Entries)}}</h2>
+    {{- if .Entries}}
+    <ol class="ordered">
+      {{- range .Entries}}
+      <li>
+        <input type="hidden" name="ev" value="{{.Base}}">
+        <span><a href="{{url (print "/events/event/" .Base)}}">{{.Name}}</a> <span class="subtle">· {{tr "token##word"}} <span class="mono">{{.Token}}</span> {{.TokenName}} · {{tr "%d paying mission(s)" .Payouts}} · {{tr "%d offer(s)" .Offers}}</span></span>
+        {{- if not $ro}}
+        <span class="cluster cluster-sm">
+          <button class="btn btn-ghost btn-sm" type="submit" name="op" value="up:{{.Index}}"{{if .First}} disabled{{end}}>{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move %s up" .Name}}</span></button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="op" value="down:{{.Index}}"{{if .Last}} disabled{{end}}>{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move %s down" .Name}}</span></button>
+          <button class="btn btn-ghost btn-sm" type="submit" name="op" value="remove:{{.Index}}">{{icon "minus"}}<span class="visually-hidden">{{tr "Remove %s from the pool" .Name}}</span></button>
+        </span>
+        {{- end}}
+      </li>
+      {{- end}}
+    </ol>
+    {{- else}}
+    {{template "c-empty" (dict "icon" "party-popper" "title" (trs "Empty pool") "text" (trs "Without an event in the pool, no token is paid and no featured Bazaar opens."))}}
+    {{- end}}
+    <p class="hint">{{tr "An event is created and edited in its page (name, token, paying missions, offers of its Bazaar). Removing an event, adding one or changing the order moves the upcoming weeks: the table above shows it before writing."}}</p>
+    <p class="hint" id="realign-help">{{tr "\"Keep this week\" realigns the first week so that the event of the current week stays there, whatever the new order."}}</p>
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-settings">
+    <h2 id="title-settings">{{icon "settings"}} {{tr "Settings"}}</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="first_week">{{tr "First week (a Monday)"}}</label>
+        <input class="input" id="first_week" name="first_week" type="date" value="{{.FirstWeek}}"{{if $ro}} readonly{{end}} aria-describedby="fw-help"{{if .Errors.For "first_week"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="fw-help">{{tr "The week that starts this Monday at midnight (server time) features the first event of the pool; before it, none. Changing it shifts the whole calendar."}}</p>
+        {{template "ev-field-error" (dict "id" "fw-err" "text" (.Errors.For "first_week"))}}
+      </div>
+      <div class="field">
+        <label for="grace_seconds">{{tr "Grace period (seconds)"}}</label>
+        <input class="input" id="grace_seconds" name="grace_seconds" type="number" min="0" max="86400" value="{{.Grace}}" inputmode="numeric"{{if $ro}} readonly{{end}} aria-describedby="gr-help"{{if .Errors.For "grace_seconds"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="gr-help">{{tr "After the switch, the event of the past week still pays and sells for this long (0 to 86,400)."}}</p>
+        {{template "ev-field-error" (dict "id" "gr-err" "text" (.Errors.For "grace_seconds"))}}
+      </div>
+    </div>
+  </section>
+
+  {{- if not $ro}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="preview" class="btn btn-ghost">{{icon "eye"}}{{tr "Recompute the weeks"}}</button>
+    <button type="submit" name="op" value="realign" class="btn btn-ghost" aria-describedby="realign-help">{{icon "calendar-check"}}{{tr "Keep this week"}}</button>
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/events"}}">{{tr "Discard the draft"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- if and .CanWrite .FromOverlay}}
+<form method="post" action="{{url "/events"}}" class="section" data-confirm="{{tr "The override of the rotation will leave the overlay: the game will take the rotation of the image again at the next startup."}}" data-confirm-title="{{tr "Restore to the image"}}" data-confirm-ok="{{tr "Confirm"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="first_week" value="{{.FirstWeek}}">
+  <input type="hidden" name="grace_seconds" value="{{.Grace}}">
+  <button type="submit" name="op" value="image" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Restore the rotation to the image"}}</button>
+</form>
+{{- end}}
+
+{{- with .Report}}{{template "ev-report" .}}{{end}}
+{{end}}{{end}}

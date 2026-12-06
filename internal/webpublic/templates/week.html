@@ -1,0 +1,145 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "week.title"}}</h1></div>
+    <p class="page-lead">{{.Lead}}</p>
+    {{template "p-seal" .Seal}}
+  </header>
+
+  {{template "p-anchors" (dict "Label" (t .Lang "a11y.onpage") "Items" .Anchors)}}
+
+  <section class="section" id="gates" aria-labelledby="gates-title">
+    {{template "p-section-head" (dict "ID" "gates-title" "Eyebrow" .GatesEyebrow "Title" (t .Lang "week.gates.title") "Lead" (t .Lang "week.gates.lead"))}}
+    {{- if .Gates}}
+    <ul class="gate-grid" role="list">
+      {{- range .Gates}}
+      {{template "p-gate-card" .}}
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="muted">{{t .Lang "home.week.nogates"}}</p>
+    {{- end}}
+  </section>
+
+  <section class="section" id="event" aria-labelledby="event-title">
+    {{- with .Event}}{{$token := .Token}}
+    {{template "p-section-head" (dict "ID" "event-title" "Eyebrow" (t $.Lang "week.event.eyebrow") "Title" .Name "Lead" .Lead)}}
+    <div class="event-grid">
+      {{- if .Payouts}}
+      <div class="panel event-panel">
+        <h3 class="panel-title">{{icon "gem"}}{{t $.Lang "week.payouts"}}</h3>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="payout-caption">
+          <table class="table table-airy">
+            <caption id="payout-caption" class="visually-hidden">{{.Caption}}</caption>
+            <thead><tr><th scope="col">{{t $.Lang "week.payouts.mission"}}</th><th scope="col" class="num">{{t $.Lang "week.payouts.energy"}}</th><th scope="col" class="num">{{.Token}}</th><th scope="col">{{t $.Lang "week.payouts.on"}}</th></tr></thead>
+            <tbody>
+              {{- range .Payouts}}
+              <tr><th scope="row">{{.Name}}</th><td class="num">{{.Energy}}</td><td class="num"><strong>{{.Amount}}</strong></td><td>{{.Mode}}</td></tr>
+              {{- end}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {{- end}}
+      {{- if .Offers}}
+      <div class="panel event-panel">
+        <h3 class="panel-title">{{icon "gift"}}{{t $.Lang "week.bazaar"}} <span class="count">{{.Count}}</span></h3>
+        <ul class="offer-list">
+          {{- range .Offers}}
+          <li><span class="offer-name">{{.Name}}</span><span class="offer-price">{{.Price}}<span class="visually-hidden"> {{$token}}</span></span><span class="offer-limit">{{.Limit}}</span></li>
+          {{- end}}
+        </ul>
+        <p class="hint">{{with .More}}{{.}}. {{end}}{{.Hint}}</p>
+      </div>
+      {{- end}}
+    </div>
+    {{- else}}
+    {{template "p-section-head" (dict "ID" "event-title" "Eyebrow" (t $.Lang "week.event.eyebrow") "Title" (t $.Lang "home.week.noevent"))}}
+    {{- end}}
+  </section>
+
+  <section class="section" id="vortex" aria-labelledby="vortex-title">
+    {{template "p-section-head" (dict "ID" "vortex-title" "Eyebrow" (t .Lang "week.vortex.eyebrow") "Title" (t .Lang "week.vortex.title") "Lead" .Vortex.Lead)}}
+    {{- if .Vortex.Rows}}
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="vortex-caption">
+      <table class="table table-airy matrix vortex">
+        <caption id="vortex-caption" class="visually-hidden">{{t .Lang "week.vortex.caption"}}</caption>
+        <thead><tr><th scope="col">{{t .Lang "week.vortex.dungeon"}}</th>
+          {{- range .Vortex.Days}}<th scope="col"{{if .Today}} class="is-today"{{end}}>{{.Label}}{{if .Today}}<span class="visually-hidden"> ({{t $.Lang "week.vortex.today"}})</span>{{end}}</th>{{end -}}
+        </tr></thead>
+        <tbody>
+          {{- range .Vortex.Rows}}
+          <tr><th scope="row">{{.Name}}</th>
+            {{- range .Cells}}{{if .Open}}<td class="on{{if .Today}} is-today{{end}}">{{icon "check"}}<span class="visually-hidden">{{t $.Lang "week.vortex.open"}}</span></td>{{else}}<td class="off{{if .Today}} is-today{{end}}"><span aria-hidden="true">·</span><span class="visually-hidden">{{t $.Lang "week.vortex.closed"}}</span></td>{{end}}{{end -}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- else}}
+    <p class="muted">{{t .Lang "week.vortex.none"}}</p>
+    {{- end}}
+    {{- if .Vortex.Always}}
+    <div class="always">
+      <p class="eyebrow">{{t .Lang "week.vortex.always"}}</p>
+      <ul class="tag-list">{{range .Vortex.Always}}<li>{{.}}</li>{{end}}{{with .Vortex.More}}<li class="tag-more">{{.}}</li>{{end}}</ul>
+    </div>
+    {{- end}}
+  </section>
+
+  <section class="section" id="daily" aria-labelledby="daily-title">
+    {{template "p-section-head" (dict "ID" "daily-title" "Eyebrow" .Daily.Eyebrow "Title" (t .Lang "week.daily.title") "Lead" (t .Lang "week.daily.lead"))}}
+    {{- if .Daily.Tasks}}
+    <div class="event-grid">
+      <div class="panel event-panel">
+        <h3 class="panel-title">{{icon "list-ordered"}}{{t .Lang "week.daily.today"}} <span class="count">{{.Daily.Count}}</span></h3>
+        <ul class="task-list">
+          {{- range .Daily.Tasks}}
+          <li><div><p class="task-name">{{.Title}}</p><p class="task-desc">{{.Desc}}</p>{{with .Note}}<p class="task-desc task-note">{{.}}</p>{{end}}</div><p class="task-points">{{.Points}}</p></li>
+          {{- end}}
+        </ul>
+        {{- with .Daily.Bonus}}
+        <p class="hint">{{.}}</p>
+        {{- end}}
+      </div>
+      {{template "p-reset" .Daily.Reset}}
+    </div>
+    {{- else}}
+    <p class="muted">{{t .Lang "week.daily.none"}}</p>
+    {{- end}}
+  </section>
+
+  <section class="section" id="resets" aria-labelledby="resets-title">
+    {{template "p-section-head" (dict "ID" "resets-title" "Eyebrow" (t .Lang "week.resets.eyebrow") "Title" (t .Lang "week.resets.title") "Lead" (t .Lang "week.resets.lead"))}}
+    <div class="reset-grid">
+      {{- range .Resets}}
+      {{template "p-reset" .}}
+      {{- end}}
+    </div>
+    {{- if .Selector}}
+    <div class="selector">
+      <h3 class="panel-title">{{icon "star"}}{{t .Lang "reset.selector"}}</h3>
+      <ul class="unit-rows" role="list">
+        {{- range .Selector}}
+        {{template "p-unit-row" .}}
+        {{- end}}
+      </ul>
+    </div>
+    {{- end}}
+  </section>
+
+  <section class="section" id="next" aria-labelledby="next-title">
+    {{template "p-section-head" (dict "ID" "next-title" "Eyebrow" .NextEyebrow "Title" (t .Lang "week.next.title") "Lead" .NextLead "More" (dict "Href" .Calendar "Text" (t .Lang "week.calendar")))}}
+    {{- if .Next}}
+    <ul class="gate-grid gate-grid-quiet" role="list">
+      {{- range .Next}}
+      {{template "p-gate-card" .}}
+      {{- end}}
+    </ul>
+    {{- else if not .NextLead}}
+    <p class="muted">{{t .Lang "week.next.none"}}</p>
+    {{- end}}
+  </section>
+</div>
+{{end}}{{end}}

@@ -1,0 +1,72 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Rewards: %s" .M.Name) "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" "warn" "text" (trs "at startup") "icon" "power")}}</div>
+</div>
+<p class="lead">{{tr "The rewards of the mission"}} <a href="{{url (print "/missions/" .M.ID)}}">{{.M.Name}}</a> <span class="mono subtle">{{.M.ID}}</span>{{tr ", paid in the Presents box: at the first clear (SiYs27Cj) and at repeated clears (S2ChOKo6). They are written as an override of mission_mst, which the server reads at startup: a change waits for the next restart."}}</p>
+{{template "ms-tabs" .Tabs}}
+<div class="section">{{template "ms-files" (dict "Files" .Files "Pending" .Pending)}}</div>
+
+<section class="section panel panel-tight stack-sm" aria-labelledby="title-served">
+  <div class="panel-header"><h2 id="title-served">{{icon "gift"}} {{tr "What the game pays now"}}</h2>
+    {{- if .Waiting}}{{template "c-pill" (dict "kind" "warn" "text" (trs "pending restart") "icon" "clock")}}{{end}}</div>
+  <dl class="kv">
+    <dt>{{tr "First clear"}}</dt><dd id="served-first">{{template "ms-rewards" (dict "list" .LiveFirstList "raw" .LiveFirst)}}</dd>
+    <dt>{{tr "Repeated clears"}}</dt><dd id="served-repeated">{{template "ms-rewards" (dict "list" .LiveRepeatList "raw" .LiveRepeat)}}</dd>
+    {{- if .Waiting}}
+    <dt>{{tr "At the next startup"}}</dt><dd id="pending-rewards">{{tr "first clear:"}} {{if .R.First}}<span class="mono">{{.R.First}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}} · {{tr "repeated clears:"}} {{if .R.Repeat}}<span class="mono">{{.R.Repeat}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</dd>
+    {{- end}}
+    <dt>{{tr "In the image"}}</dt><dd>{{tr "first clear:"}} {{if .R.ImageFirst}}<span class="mono">{{.R.ImageFirst}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}} · {{tr "repeated clears:"}} {{if .R.ImageRepeat}}<span class="mono">{{.R.ImageRepeat}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</dd>
+  </dl>
+  {{- if .R.Removed}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The override removes this mission from the table (delete list): its rewards will not be read. Fix it in expert mode."}}</p></div>{{end}}
+</section>
+
+<form method="post" action="{{url (print "/missions/rewards/" .M.ID)}}" class="panel stack section" data-focus-first-error aria-labelledby="title-edit">
+  <div class="panel-header"><h2 id="title-edit">{{icon "pencil"}} {{tr "Edit"}}</h2></div>
+  {{template "ms-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "Nothing was written: %d error(s)" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{if .Forge}}{{range trParts "The server would reject these rewards: %s" .Msg}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{.Msg}}{{end}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  <div class="field">
+    <label for="reward-first">{{tr "First clear"}}</label>
+    <input class="input mono" id="reward-first" name="first" data-rewards="first" value="{{.First}}" spellcheck="false" autocomplete="off" aria-describedby="reward-first-help"{{if .ErrFor "reward-first"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="reward-first-help">{{tr "type:id:amount:0:0, separated by commas. Example:"}} <span class="mono">8:0:1:0:0</span> {{tr "(1 gem),"}} <span class="mono">4:20000:3:0:0</span> {{tr "(3 items 20000). Empty: no reward."}}</p>
+    {{- with .ErrFor "reward-first"}}<p class="field-error" id="reward-first-err">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+    {{- if .FirstList}}<p class="mb-0">{{template "ms-rewards" (dict "list" .FirstList "raw" .First)}}</p>{{end}}
+  </div>
+  <div class="field">
+    <label for="reward-repeated">{{tr "Repeated clears"}}</label>
+    <input class="input mono" id="reward-repeated" name="repeated" data-rewards="repeated" value="{{.Repeat}}" spellcheck="false" autocomplete="off" aria-describedby="reward-repeated-help"{{if .ErrFor "reward-repeated"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="reward-repeated-help">{{tr "Same form. A##daily"}} <span class="mono">daily:N</span> {{tr "at the head (1 to 100) caps the clears paid per game day:"}} <span class="mono">daily:3,3:0:5000:0:0</span>{{tr ". Empty: no reward."}}</p>
+    {{- with .ErrFor "reward-repeated"}}<p class="field-error" id="reward-repeated-err">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+    {{- if .RepeatList}}<p class="mb-0">{{template "ms-rewards" (dict "list" .RepeatList "raw" .Repeat)}}{{with .Daily}} <span class="subtle">· {{tr "%s clear(s) paid per day" .}}</span>{{end}}</p>{{end}}
+  </div>
+  <details>
+    <summary>{{tr "Types that the Presents box pays (%d)" (len .Kinds)}}</summary>
+    <ul class="cluster cluster-sm">{{range .Kinds}}<li><span class="mono">{{.Code}}</span> {{tr .Label}}{{if .NeedsID}} <span class="subtle">{{tr "(with id)"}}</span>{{end}}</li>{{end}}</ul>
+    <p class="hint">{{tr "A type without id is written with 0:"}} <span class="mono">3:0:5000:0:0</span>{{tr ". A unit (type 6) can carry a sixth field, its Elgif skill."}}</p>
+  </details>
+  {{- if .CanWrite}}
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url (print "/missions/" .M.ID)}}">{{tr "Back to the mission"}}</a>
+  </div>
+  {{- else}}
+  <p class="hint">{{tr "Read-only: your role does not change the contents."}}</p>
+  {{- end}}
+</form>
+{{- if and .CanWrite .R.Changed}}
+<form method="post" action="{{url (print "/missions/rewards/" .M.ID)}}" class="section" data-confirm="{{tr "The rewards of this mission become those of the image again, at the next restart of the server."}}" data-confirm-title="{{tr "Restore the rewards of the image"}}" data-confirm-ok="{{tr "Restore the image"}}">
+  {{template "c-csrf" $csrf}}<input type="hidden" name="base" value="{{.Base}}"><input type="hidden" name="op" value="image">
+  <button type="submit" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Restore the rewards of the image"}}</button>
+</form>
+{{- end}}
+{{- with .Report}}{{template "ms-report" .}}{{end}}
+{{end}}{{end}}

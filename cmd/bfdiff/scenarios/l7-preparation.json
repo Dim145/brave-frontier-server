@@ -1,0 +1,168 @@
+{
+  "name": "batch L7: preparation of two accounts (oracle against oracle)",
+  "description": "Creates on the ORACLE two accounts with the tutorial finished (one per side), which l7-raids.json then replays on both sides (see its description). GetUserInfo seeds their raid squads (seedRaidDecks). To run oracle against oracle, twice (accounts A, B then C, D): BFDIFF_NET_B=bf-phase0_default scripts/bfdiff.sh run -a http://oracle:9960 -b http://oracle:9960 -out data/diff/l7/prep1 cmd/bfdiff/scenarios/l7-preparation.json. The full procedure is data/diff/l7/prepare.sh (outside git). Same steps as l6-preparation.json.",
+  "steps": [
+    {
+      "kind": "login",
+      "note": "new account: device ids specific to the run"
+    },
+    {
+      "request": "Initialize",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "iN7buP0j": "bfdiff_android17",
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}",
+            "nrg19RGe": "0",
+            "Ma5GnU0H": "00000000-0000-0000-0000-000000000000",
+            "DFY3k6qp": "2",
+            "hceYTcAK": "FR",
+            "h7LYasNK": "en",
+            "6K7LToCD": "00000000-0000-0000-0000-000000000000"
+          }
+        ]
+      }
+    },
+    {
+      "request": "NgwordCheck",
+      "body": {
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "C7vnXA5T"
+          }
+        ],
+        "IKqx1Cn9": [
+          {
+            "B5JQyV8j": "Invocateur",
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}"
+          }
+        ]
+      }
+    },
+    {
+      "request": "CreateUser",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "B5JQyV8j": "Invocateur",
+            "iN7buP0j": "bfdiff_android17",
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}",
+            "nrg19RGe": "0",
+            "Ma5GnU0H": "00000000-0000-0000-0000-000000000000",
+            "DFY3k6qp": "2",
+            "6K7LToCD": "00000000-0000-0000-0000-000000000000",
+            "37d2Hi5p": "0"
+          }
+        ],
+        "9u45RGcV": [
+          {
+            "Kn51uR4Y": "1"
+          }
+        ]
+      },
+      "note": "starting element 1 (fire)"
+    },
+    {
+      "request": "GetUserInfo",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "C7vnXA5T"
+          }
+        ],
+        "563Dtye3": [
+          {
+            "ad37Bdr1": "1"
+          }
+        ]
+      },
+      "capture": {
+        "user_id": "IKqx1Cn9[0].h7eY3sAK"
+      }
+    },
+    {
+      "request": "TutorialUpdate",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{user_id}}",
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2",
+            "9sQM2XcN": "12",
+            "sv6BEI8X": "1"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "tutorial finished (chapter 12): GachaList no longer shows gate 2000"
+    },
+    {
+      "request": "GetUserInfo",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{user_id}}",
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "563Dtye3": [
+          {
+            "ad37Bdr1": "1"
+          }
+        ]
+      }
+    },
+    {
+      "request": "HomeInfo",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{user_id}}",
+            "iN7buP2h": "{{gumi_user_id}}",
+            "iN7buP1i": "{{token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+# Push notifications (UnifiedPush, self-hosted ntfy; docs/push-notifications.md): overlay of
+# docker/prod/compose.yaml. Without it, nothing changes (BF_PUSH disabled, no ntfy).
+#   docker compose -f docker/prod/compose.yaml -f docker/prod/compose.push.yaml up -d ntfy bfserver
+#
+# ntfy listens on the host's loopback (BF_NTFY_BIND, BF_NTFY_PORT): the HTTPS reverse proxy
+# publishes it under BF_PUSH_NTFY_URL (long read timeout, no buffering, path kept out of the access log).
+# The game server reaches it through http://ntfy on the stack's network, without DNS or reverse proxy.
+# Values in docker/prod/.env ("Push notifications" block of .env.example).
+services:
+  bfserver:
+    environment:
+      BF_PUSH: "true"
+      BF_PUSH_NTFY_URL: ${BF_PUSH_NTFY_URL:?BF_PUSH_NTFY_URL is missing (docker/prod/.env)}
+      BF_PUSH_NTFY_INTERNAL_URL: http://ntfy
+      BF_PUSH_VAPID_PUBLIC_KEY: ${BF_PUSH_VAPID_PUBLIC_KEY:?BF_PUSH_VAPID_PUBLIC_KEY is missing (docker/prod/.env)}
+      BF_PUSH_VAPID_PRIVATE_KEY: ${BF_PUSH_VAPID_PRIVATE_KEY:?BF_PUSH_VAPID_PRIVATE_KEY is missing (docker/prod/.env)}
+      BF_PUSH_VAPID_SUBJECT: ${BF_PUSH_VAPID_SUBJECT:-}
+      BF_PUSH_PLAYER_HOURLY: ${BF_PUSH_PLAYER_HOURLY:-6}
+
+  # The volumes are created owned by root (the image lacks these directories): give them to the ntfy user.
+  ntfy-init:
+    image: binwiederhier/ntfy:v2.38.3
+    entrypoint: ["chown", "-R", "65532:65532", "/var/cache/ntfy", "/var/lib/ntfy"]
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+      - ntfy-lib:/var/lib/ntfy
+    restart: "no"
+
+  ntfy:
+    # Pinned; version upgrades by hand (follow ntfy's security releases).
+    image: binwiederhier/ntfy:v2.38.3
+    command: serve
+    user: "65532:65532"
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+    environment:
+      NTFY_BASE_URL: ${BF_PUSH_NTFY_URL}
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      # Private instance: everything is denied, except anonymous writing to UnifiedPush topics (up*) and
+      # their reading by the phones' account (entered in the ntfy app).
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_AUTH_ACCESS: "*:up*:write-only,${BF_NTFY_USER:-telephone}:up*:read-write"
+      NTFY_AUTH_USERS: ${BF_NTFY_AUTH_USERS:?BF_NTFY_AUTH_USERS is missing (docker/prod/.env)}
+      NTFY_ENABLE_SIGNUP: "false"
+      NTFY_ENABLE_LOGIN: "true"
+      # The game server (Docker's private networks, IPv4 and IPv6) is not rate-limited: it writes for everyone.
+      # Visitors coming through the reverse proxy keep the default limit, provided the reverse proxy
+      # passes X-Forwarded-For: otherwise they all come from the Docker gateway, hence exempt.
+      NTFY_VISITOR_REQUEST_LIMIT_EXEMPT_HOSTS: ${BF_NTFY_EXEMPT:-172.16.0.0/12,fc00::/7}
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+      - ntfy-lib:/var/lib/ntfy
+    ports:
+      - "${BF_NTFY_BIND:-127.0.0.1}:${BF_NTFY_PORT:-9965}:80"
+    depends_on:
+      ntfy-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost/v1/health | grep -q '\"healthy\":true'"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  ntfy-cache:
+  ntfy-lib:

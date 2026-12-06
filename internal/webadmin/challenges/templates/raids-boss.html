@@ -1,0 +1,54 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}{{$action := print $href "/boss/" .Boss.ID}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Boss.Name "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url $href}}#title-boss">{{icon "chevron-left"}}{{.Mission.Name}}</a>
+  </div>
+</div>
+<p class="lead">{{tr "The figures of the parts of boss %s" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>) {{tr "in quest %s, written in" .Mission.Name}} <span class="mono">server/raids.json</span>{{tr ". All its parts are required (RaidBossPartsMst); their images and their place stay those of the tables. A new run takes the HP of each part; a run already open keeps its own."}}</p>
+{{template "df-tabs" .Tabs}}
+{{template "df-raid-files" .}}
+{{- if .FromCode}}
+<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The file does not describe this boss: the form is filled with the code's values, at class %d of the quest. Written as they are, they serve the same numbers, except for the action rate (that of the capture, 100, instead of 50)." .Mission.Class}}</p></div>
+{{- end}}
+{{- if not .CanWrite}}
+<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{if .Enabled}}{{tr "Read-only: your role does not edit the content."}}{{else}}{{tr "Read-only: the overlay is disabled."}}{{end}}</p></div>
+{{- end}}
+
+<form id="boss" class="panel form stack" method="post" action="{{url $action}}" data-focus-first-error aria-labelledby="title-games">
+  <div class="panel-header">
+    <h2 id="title-games">{{icon "shield-alert"}} {{tr "Parts (%d)" (len .Parts)}}</h2>
+    {{- if .InFile}}{{template "c-pill" (dict "kind" "gold" "text" (trs "the file's figures") "icon" "file-json")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "code values") "icon" "server")}}{{end}}
+  </div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{- if .CanWrite}}
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Validate as a dry run"}}</button>
+  {{- end}}
+  {{template "df-raid-errors" .Errors}}
+  {{template "df-raid-ais" .Ais}}
+  {{- range .Parts}}
+  {{template "df-raid-monster" (dict "m" . "errs" $v.Errors "elements" $v.Elements)}}
+  {{- else}}
+  <p class="subtle mb-0" id="p1-hp">{{tr "This boss has no part in RaidBossPartsMst: the server cannot describe it."}}</p>
+  {{- end}}
+  {{- if and .CanWrite .Parts}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-ghost" href="{{url $href}}#title-boss">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+{{- if and .CanWrite .InFile}}
+<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove %s from the quest in server/raids.json? At the next startup, its parts will take the code's values again. Its drops stay." .Boss.Name}}" data-confirm-title="{{tr "Give the boss back to the code"}}" data-confirm-ok="{{tr "Give back to the code"}}" aria-label="{{tr "Give the boss back to the code"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="op" value="code">
+  <button type="submit" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Give the boss back to the code's values"}}</button>
+  <span class="hint">{{tr "A version of the file is kept."}}</span>
+</form>
+{{- end}}
+{{- with .Report}}{{template "df-report" .}}{{end}}
+{{end}}{{end}}

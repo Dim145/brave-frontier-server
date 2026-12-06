@@ -1,0 +1,676 @@
+{
+ "name": "L1: transfer codes",
+ "description": "Hand-written scenario, without game data: an account issues a transfer code (rejections included), a second device checks it (wrong password, malformed code, unknown code, its own code) then transfers it (path A: device key moved; replay), then a second code transferred without a session through the advertising id (path B: reservation honored by the guest login of a third device). Devices 2 and 3 are guest logins (http steps) whose android_id derives from the run's.",
+ "normalize": [
+  {
+   "path": "IKqx1Cn9.LZ2PfNm4",
+   "mode": "alias",
+   "as": "transfer_code",
+   "requests": [
+    "TransferCodeIssue"
+   ],
+   "why": "transfer code, 10 digits drawn at random"
+  },
+  {
+   "path": "IKqx1Cn9.iyJH5k6p",
+   "mode": "time",
+   "tolerance": 5,
+   "requests": [
+    "TransferCodeIssue"
+   ],
+   "why": "code expiry: now + 30 days"
+  }
+ ],
+ "steps": [
+  {
+   "kind": "login",
+   "note": "device 1: new account"
+  },
+  {
+   "request": "Initialize",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ]
+   }
+  },
+  {
+   "request": "NgwordCheck",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "B5JQyV8j": "Ancien",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}"
+     }
+    ]
+   }
+  },
+  {
+   "request": "CreateUser",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "B5JQyV8j": "Ancien",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0"
+     }
+    ],
+    "9u45RGcV": [
+     {
+      "Kn51uR4Y": "1"
+     }
+    ]
+   }
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "C7vnXA5T"
+     }
+    ]
+   },
+   "note": "account of device 1",
+   "capture": {
+    "user_id": "IKqx1Cn9[0].h7eY3sAK"
+   }
+  },
+  {
+   "request": "TransferCodeIssue",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "4WSu1irc": "ab",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}"
+     }
+    ]
+   },
+   "note": "password too short: rejected (Retry)"
+  },
+  {
+   "request": "TransferCodeIssue",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "inconnu0",
+      "iN7buP1i": "x"
+     }
+    ]
+   },
+   "note": "without a session: rejected"
+  },
+  {
+   "request": "TransferCodeIssue",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}"
+     }
+    ]
+   },
+   "note": "code issued (30 days)",
+   "capture": {
+    "code1": "IKqx1Cn9[0].LZ2PfNm4"
+   }
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": "{{code1}}",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}"
+     }
+    ]
+   },
+   "note": "its own code: rejected"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/accounts/guest/login/?dn=SM-F946B&dp=Android&vid=00000000-0000-0000-0000-000000000000&v=17&ak=0839899613932562&device_id=&altvid={{altvid}}&identifiers=%7B%22android_id%22%3A%22{{android_id}}b2%22%7D&daid=00000000-0000-0000-0000-000000000000",
+   "decode": "json",
+   "normalize": [
+    {
+     "path": "token",
+     "mode": "alias",
+     "as": "token",
+     "global": true,
+     "why": "session token, random"
+    },
+    {
+     "path": "game_user_id",
+     "mode": "alias",
+     "as": "gumi_user",
+     "global": true,
+     "why": "GumiLive id, random"
+    }
+   ],
+   "note": "device 2: new gumi user, without a player",
+   "capture": {
+    "gumi2": "game_user_id",
+    "token2": "token"
+   }
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": "{{code1}}",
+      "4WSu1irc": "faux",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ]
+   },
+   "note": "wrong password: rejected"
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": "12",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ]
+   },
+   "note": "malformed code: rejected without derivation"
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": "1000000000",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ]
+   },
+   "note": "unknown code: rejected"
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": " {{code1}} ",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ]
+   },
+   "note": "code surrounded by blanks: the target (name, level, transfers)"
+  },
+  {
+   "request": "Transfer",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "LZ2PfNm4": "{{code1}}",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ],
+    "u3JU7LzQ": [
+     {
+      "h7eY3sAK": ""
+     }
+    ]
+   },
+   "note": "path A: the key of device 2 moves to the account"
+  },
+  {
+   "request": "Transfer",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "LZ2PfNm4": "{{code1}}",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ],
+    "u3JU7LzQ": [
+     {
+      "h7eY3sAK": ""
+     }
+    ]
+   },
+   "note": "sent again: response of the audit"
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": "{{code1}}",
+      "4WSu1irc": "pass1234",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi2}}",
+      "iN7buP1i": "{{token2}}"
+     }
+    ]
+   },
+   "note": "code consumed: rejected"
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "device 1: session closed"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/accounts/guest/login/?dn=SM-F946B&dp=Android&vid=00000000-0000-0000-0000-000000000000&v=17&ak=0839899613932562&device_id=&altvid={{altvid}}&identifiers=%7B%22android_id%22%3A%22{{android_id}}b2%22%7D&daid=00000000-0000-0000-0000-000000000000",
+   "decode": "json",
+   "normalize": [
+    {
+     "path": "token",
+     "mode": "alias",
+     "as": "token",
+     "global": true,
+     "why": "session token, random"
+    },
+    {
+     "path": "game_user_id",
+     "mode": "alias",
+     "as": "gumi_user",
+     "global": true,
+     "why": "GumiLive id, random"
+    }
+   ],
+   "note": "device 2: the transferred account",
+   "capture": {
+    "gumi3": "game_user_id",
+    "token3": "token"
+   }
+  },
+  {
+   "request": "Initialize",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi3}}",
+      "iN7buP1i": "{{token3}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ]
+   },
+   "note": "the transferred player"
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi3}}",
+      "iN7buP1i": "{{token3}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "model_change_count = 1"
+  },
+  {
+   "kind": "login",
+   "note": "device 1: its key is no longer linked, new gumi user"
+  },
+  {
+   "request": "Initialize",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "iN7buP2h": "{{gumi_user_id}}",
+      "iN7buP1i": "{{token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ]
+   },
+   "note": "device 1: without a player"
+  },
+  {
+   "request": "TransferCodeIssue",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "4WSu1irc": "motdepasse9",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "{{gumi3}}",
+      "iN7buP1i": "{{token3}}"
+     }
+    ]
+   },
+   "note": "second code, from device 2",
+   "capture": {
+    "code2": "IKqx1Cn9[0].LZ2PfNm4"
+   }
+  },
+  {
+   "request": "TransferCodeCheck",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "LZ2PfNm4": "{{code2}}",
+      "4WSu1irc": "motdepasse9",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "",
+      "iN7buP1i": "",
+      "Ma5GnU0H": "l1claim-{{android_id}}"
+     }
+    ]
+   },
+   "note": "without a session (new install): the target"
+  },
+  {
+   "request": "Transfer",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "LZ2PfNm4": "{{code2}}",
+      "4WSu1irc": "motdepasse9",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "",
+      "iN7buP1i": "",
+      "6K7LToCD": "00000000-0000-0000-0000-000000000000",
+      "Ma5GnU0H": ""
+     }
+    ],
+    "u3JU7LzQ": [
+     {
+      "h7eY3sAK": ""
+     }
+    ]
+   },
+   "note": "neither a session nor a usable advertising id: rejected"
+  },
+  {
+   "request": "Transfer",
+   "body": {
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "LZ2PfNm4": "{{code2}}",
+      "4WSu1irc": "motdepasse9",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "iN7buP2h": "",
+      "iN7buP1i": "",
+      "6K7LToCD": "l1claim-{{android_id}}"
+     }
+    ],
+    "u3JU7LzQ": [
+     {
+      "h7eY3sAK": ""
+     }
+    ]
+   },
+   "note": "path B: reservation through the advertising id"
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi3}}",
+      "iN7buP1i": "{{token3}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "device 2: session closed"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/accounts/guest/login/?dn=SM-F946B&dp=Android&vid=l1claim-{{android_id}}&v=17&ak=0839899613932562&device_id=&altvid={{altvid}}&identifiers=%7B%22android_id%22%3A%22{{android_id}}c3%22%7D&daid=00000000-0000-0000-0000-000000000000",
+   "decode": "json",
+   "normalize": [
+    {
+     "path": "token",
+     "mode": "alias",
+     "as": "token",
+     "global": true,
+     "why": "session token, random"
+    },
+    {
+     "path": "game_user_id",
+     "mode": "alias",
+     "as": "gumi_user",
+     "global": true,
+     "why": "GumiLive id, random"
+    }
+   ],
+   "note": "device 3: the reservation links it to the account",
+   "capture": {
+    "gumi4": "game_user_id",
+    "token4": "token"
+   }
+  },
+  {
+   "request": "Initialize",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi4}}",
+      "iN7buP1i": "{{token4}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ]
+   },
+   "note": "the player, on device 3"
+  },
+  {
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{user_id}}",
+      "iN7buP2h": "{{gumi4}}",
+      "iN7buP1i": "{{token4}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "model_change_count = 2"
+  }
+ ]
+}

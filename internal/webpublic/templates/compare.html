@@ -1,0 +1,71 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  {{template "p-crumbs" (dict "Label" (t .Lang "a11y.breadcrumb") "Items" .Crumbs)}}
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "compare.title"}}</h1></div>
+    <p class="page-lead">{{t .Lang "compare.lead"}}</p>
+  </header>
+
+  {{/* Ajouter une unité : une recherche par nom ou numéro ; les unités déjà comparées suivent en
+       champs cachés. Le serveur prend la meilleure correspondance et redirige. */ -}}
+  <search class="compare-add-wrap" aria-label="{{t .Lang "compare.add"}}">
+  <form class="compare-add" method="get" action="{{.Action}}">
+    {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+    {{- range .IDs}}<input type="hidden" name="id" value="{{.}}">{{end}}
+    <label class="visually-hidden" for="add">{{t .Lang "compare.add"}}</label>
+    <div class="filters-search">
+      <span class="search-icon">{{icon "search"}}</span>
+      <input class="input" type="search" id="add" name="add" maxlength="64" placeholder="{{t .Lang "compare.add.placeholder"}}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"{{if .Full}} disabled{{end}}>
+    </div>
+    <button class="btn btn-blue" type="submit"{{if .Full}} disabled{{end}}>{{icon "plus"}}{{t .Lang "compare.add.button"}}</button>
+  </form>
+  </search>
+  {{- with .Notice}}
+  <p class="compare-notice" role="status">{{icon "info"}}<span>{{.}}</span></p>
+  {{- else}}{{if .Full}}
+  <p class="compare-notice">{{icon "info"}}<span>{{t $.Lang "compare.full"}}</span></p>
+  {{- end}}{{end}}
+  {{- if .Units}}
+
+  <div class="table-wrap compare-wrap" tabindex="0" role="region" aria-labelledby="compare-caption">
+    <table class="table compare-table compare-{{len .Units}}">
+      <caption id="compare-caption" class="visually-hidden">{{t .Lang "compare.caption"}}</caption>
+      <thead><tr>
+        <td class="compare-corner"></td>
+        {{- range .Units}}
+        <th scope="col">
+          <a class="compare-unit" href="{{.Href}}">{{template "p-thumb" .Thumb}}<span class="compare-name">{{.Name}}</span></a>
+          <span class="compare-tags">{{.Rarity}}{{.El}}</span>
+          <span class="compare-id">{{.Number}}</span>
+          <a class="compare-remove" href="{{.Remove}}">{{icon "x"}}<span>{{t $.Lang "compare.remove"}}</span><span class="visually-hidden"> {{.Name}}</span></a>
+        </th>
+        {{- end}}
+      </tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row">{{.Label}}</th>
+          {{- range .Cells}}
+          <td class="num{{if .Best}} is-best{{end}}"><span class="compare-value">{{.Value}}{{if .Best}}<span class="best-mark">{{icon "crown"}}<span class="visually-hidden">, {{t $.Lang "compare.best"}}</span></span>{{end}}</span>
+            {{- with .Bar}}<svg class="rate-bar compare-bar-g" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="8"/><rect class="fill" width="{{.}}" height="8"/></svg>{{end}}</td>
+          {{- end}}
+        </tr>
+        {{- end}}
+        {{- range .Skills}}
+        <tr class="compare-skill">
+          <th scope="row">{{.Label}}</th>
+          {{- range .Cells}}
+          <td>{{with .Name}}<p class="skill-name">{{.}}</p>{{end}}{{with .Desc}}<p class="skill-desc">{{.}}</p>{{end}}{{if and (not .Name) (not .Desc)}}—{{end}}</td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint compare-hint-line">{{t .Lang "compare.hint"}}</p>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (t .Lang "compare.empty.title") "text" (t .Lang "compare.empty.text") "href" .List "link" (t .Lang "compare.empty.link"))}}
+  {{- end}}
+</div>
+{{end}}{{end}}

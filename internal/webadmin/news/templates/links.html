@@ -1,0 +1,116 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Game links and Links") "level" 1)}}
+</div>
+<p class="lead">{{tr "The addresses the client opens (url_mst) and the Links list (banner_info_mst), by override of the tables sent in Initialize: read at"}} <strong>{{tr "server startup"}}</strong>{{tr ". Relative paths are prefixed by the client with the address of its server; absolute addresses, built from"}} <code>BF_WEB_BASE_URL</code>{{tr ", do not follow the host of each client."}}</p>
+{{template "an-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "Links files"}}">{{template "an-files" (dict "Files" .Files "Pending" .Pending)}}</section>
+
+<section class="section stack-sm" aria-labelledby="title-links-game">
+  <h2 id="title-links-game">{{tr "Game links (url_mst)"}}</h2>
+  <div class="alert alert-info" role="note">{{icon "info"}}<p>{{tr "The game receives these links after the next server restart. The title screen (News, Support) reads its local copy of url_mst, saved at the previous session: it only sees a change at the"}} <strong>{{tr "next launch"}}</strong> {{tr "of the game. The wiki of the title and the fallback support are hard-coded in the client."}}</p></div>
+  {{- with .URLProblem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}} {{tr "The forms do not replace this file:"}} <a href="{{url "/overlay/edit/server/mst/url_mst.json"}}">{{tr "expert mode"}}</a>.</p></div>{{end}}
+  {{- if not .BaseURL}}<p class="hint">{{icon "info"}} <code>BF_WEB_BASE_URL</code> {{tr "is empty: \"Suggest our addresses\" cannot build an absolute address."}}</p>{{end}}
+  <form method="post" action="{{url "/links/game"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Game links"}}">
+    {{template "an-default" "check"}}
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="base" value="{{.URLBase}}">
+    {{template "an-errors" .GameErrors}}
+    <div class="table-wrap" role="region" aria-labelledby="legend-game-links" tabindex="0">
+      <table class="table table-stack">
+        <caption id="legend-game-links" class="visually-hidden">{{tr "Game links: field, address, value of the image"}}</caption>
+        <thead><tr><th scope="col">{{tr "Link"}}</th><th scope="col">{{tr "Address"}}</th><th scope="col">{{tr "Game image"}}</th></tr></thead>
+        <tbody>
+          {{- range .Game}}{{$f := print "url_" .Name}}
+          <tr>
+            <th scope="row" data-label="{{tr "Link"}}"><label for="{{$f}}">{{tr .Label}}</label>{{if .Required}} <span class="req" aria-hidden="true">*</span>{{end}}<br><span class="subtle mono">{{.Name}}</span>{{if .Overlay}} {{template "c-pill" (dict "kind" "info" "text" (trs "overlay##pill"))}}{{end}}</th>
+            <td data-label="{{tr "Address"}}">
+              <input class="input mono" id="{{$f}}" name="{{$f}}" value="{{.Value}}" spellcheck="false" autocomplete="off" aria-describedby="{{$f}}-help"{{if $ro}} readonly{{end}}{{if $v.GameErr $f}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              <p class="hint" id="{{$f}}-help">{{if .Abs}}{{tr "Absolute address."}}{{else}}{{tr "Relative path."}}{{end}} {{tr .Where}}{{if not .Note.IsZero}}{{tr ";##sep"}} {{tr .Note}}{{end}}.{{with .Propose}} {{tr "Suggested:"}} <span class="mono">{{.}}</span>{{end}}</p>
+              {{template "an-field-error" (dict "id" (print $f "-err") "text" ($v.GameErr $f))}}
+            </td>
+            <td data-label="{{tr "Game image"}}"><span class="mono subtle">{{or .Image (trs "(empty)")}}</span></td>
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- if not $ro}}
+    <div class="form-actions cluster">
+      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+      <button type="submit" name="op" value="propose" class="btn btn-ghost"{{if not .BaseURL}} disabled{{end}}>{{icon "sparkles"}}{{tr "Suggest our addresses"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+      <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Restore to the image"}}</button>
+      <span class="subtle">{{tr "at the next server startup"}}</span>
+    </div>
+    {{- end}}
+  </form>
+  {{- with .GameReport}}{{template "an-report" .}}{{end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-links">
+  <h2 id="title-links">Links (banner_info_mst)</h2>
+  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p><strong>{{tr "Known limit."}}</strong> {{tr "This table goes out in Initialize after the next startup, but the client's Links screen reloads the downloaded table"}} <code>F_BANNER_INFO_MST</code> {{tr "(.dat), which wins. The change will only show there with a new published version of this table (batch W15, encoder of the client tables). The links open in the external browser."}}</p></div>
+  {{- with .BannerProblem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}} {{tr "The forms do not replace this file:"}} <a href="{{url "/overlay/edit/server/mst/banner_info_mst.json"}}">{{tr "expert mode"}}</a>.</p></div>{{end}}
+  {{- with .Deleted}}<p class="hint">{{tr "Links of the image removed by the overlay: %s." (join . ", ")}}</p>{{end}}
+  <form method="post" action="{{url "/links/links"}}" class="panel stack" data-focus-first-error aria-label="Links">
+    {{template "an-default" "check"}}
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="base" value="{{.BannerBase}}">
+    {{template "an-errors" .BannerErrors}}
+    <div class="table-wrap" role="region" aria-labelledby="legend-links" tabindex="0">
+      <table class="table table-stack">
+        <caption id="legend-links" class="visually-hidden">{{tr "Links of the Links screen: name, address, image, order, systems"}}</caption>
+        <thead><tr><th scope="col">{{tr "Link"}}</th><th scope="col">{{tr "Name"}}</th><th scope="col">{{tr "Address"}}</th><th scope="col">{{tr "Image"}}</th><th scope="col">{{tr "Order"}}</th><th scope="col">{{tr "Systems"}}</th>{{if not $ro}}<th scope="col">{{tr "Remove"}}</th>{{end}}</tr></thead>
+        <tbody>
+          {{- range .Banners}}{{$i := print .Index}}
+          <tr>
+            <th scope="row" data-label="{{tr "Link"}}"><span class="mono">{{.ID}}</span>{{if .Overlay}} {{template "c-pill" (dict "kind" "info" "text" (trs "overlay##pill"))}}{{end}}<input type="hidden" name="link_id" value="{{.ID}}"></th>
+            <td data-label="{{tr "Name"}}"><label class="visually-hidden" for="link-name-{{$i}}">{{tr "Name of link %s" .ID}}</label><input class="input" id="link-name-{{$i}}" name="link_name" value="{{.Name}}" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.BannerErr (print "link-name-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "an-field-error" (dict "id" (print "link-name-err-" $i) "text" ($v.BannerErr (print "link-name-" $i)))}}</td>
+            <td data-label="{{tr "Address"}}"><label class="visually-hidden" for="link-url-{{$i}}">{{tr "Address of link %s" .ID}}</label><input class="input mono" id="link-url-{{$i}}" name="link_url" value="{{.URL}}" type="url" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.BannerErr (print "link-url-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "an-field-error" (dict "id" (print "link-url-err-" $i) "text" ($v.BannerErr (print "link-url-" $i)))}}</td>
+            <td data-label="{{tr "Image"}}"><label class="visually-hidden" for="link-image-{{$i}}">{{tr "Image of link %s" .ID}}</label><input class="input mono" id="link-image-{{$i}}" name="link_image" value="{{.Image}}" list="images-links" data-pick="images:banner" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.BannerErr (print "link-image-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "an-field-error" (dict "id" (print "link-image-err-" $i) "text" ($v.BannerErr (print "link-image-" $i)))}}</td>
+            <td data-label="{{tr "Order"}}"><label class="visually-hidden" for="link-order-{{$i}}">{{tr "Order of link %s" .ID}}</label><input class="input num" id="link-order-{{$i}}" name="link_order" value="{{.Order}}" type="number" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.BannerErr (print "link-order-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "an-field-error" (dict "id" (print "link-order-err-" $i) "text" ($v.BannerErr (print "link-order-" $i)))}}</td>
+            <td data-label="{{tr "Systems"}}"><label class="visually-hidden" for="link-os-{{$i}}">{{tr "Systems of link %s" .ID}}</label><input class="input mono" id="link-os-{{$i}}" name="link_os" value="{{.OS}}" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.BannerErr (print "link-os-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "an-field-error" (dict "id" (print "link-os-err-" $i) "text" ($v.BannerErr (print "link-os-" $i)))}}</td>
+            {{- if not $ro}}<td data-label="{{tr "Remove"}}"><label class="check"><input type="checkbox" name="removed" value="{{.ID}}"><span class="visually-hidden">{{tr "Remove link %s" .ID}}</span></label></td>{{end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    {{- if not $ro}}
+    <fieldset class="stack-sm">
+      <legend>{{tr "New link"}}</legend>
+      <div class="grid-2">
+        <div class="field"><label for="new_id">{{tr "Id"}}</label><input class="input mono" id="new_id" name="new_id" value="{{.NewBanner.ID}}" inputmode="numeric" autocomplete="off"{{if $v.BannerErr "new_id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "an-field-error" (dict "id" "nid-err" "text" ($v.BannerErr "new_id"))}}</div>
+        <div class="field"><label for="new_name">{{tr "Name"}}</label><input class="input" id="new_name" name="new_name" value="{{.NewBanner.Name}}" placeholder="Discord" autocomplete="off"{{if $v.BannerErr "new_name"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "an-field-error" (dict "id" "nname-err" "text" ($v.BannerErr "new_name"))}}</div>
+        <div class="field"><label for="new_url">{{tr "Address"}}</label><input class="input mono" id="new_url" name="new_url" value="{{.NewBanner.URL}}" type="url" placeholder="https://" spellcheck="false" autocomplete="off"{{if $v.BannerErr "new_url"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "an-field-error" (dict "id" "nurl-err" "text" ($v.BannerErr "new_url"))}}</div>
+        <div class="field"><label for="new_image">{{tr "Image"}}</label><input class="input mono" id="new_image" name="new_image" value="{{.NewBanner.Image}}" list="images-links" data-pick="images:banner" spellcheck="false" autocomplete="off" aria-describedby="nimg-help"{{if $v.BannerErr "new_image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <p class="hint" id="nimg-help">{{tr "A file the client already has (it does not download a new image)."}}</p>
+          {{template "an-field-error" (dict "id" "nimg-err" "text" ($v.BannerErr "new_image"))}}</div>
+        <div class="field"><label for="new_order">{{tr "Order"}}</label><input class="input num" id="new_order" name="new_order" value="{{.NewBanner.Order}}" type="number" inputmode="numeric" placeholder="99"{{if $v.BannerErr "new_order"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "an-field-error" (dict "id" "norder-err" "text" ($v.BannerErr "new_order"))}}</div>
+        <div class="field"><label for="new_os">{{tr "Systems"}}</label><input class="input mono" id="new_os" name="new_os" value="{{.NewBanner.OS}}" spellcheck="false" autocomplete="off"{{if $v.BannerErr "new_os"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "an-field-error" (dict "id" "nos-err" "text" ($v.BannerErr "new_os"))}}</div>
+      </div>
+    </fieldset>
+    <datalist id="images-links">{{range .Images}}<option value="{{.}}">{{end}}</datalist>
+    <div class="form-actions cluster">
+      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+      <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Restore to the image"}}</button>
+      <span class="subtle">{{tr "at the next server startup"}}</span>
+    </div>
+    {{- end}}
+  </form>
+  {{- with .BannerReport}}{{template "an-report" .}}{{end}}
+</section>
+{{end}}{{end}}

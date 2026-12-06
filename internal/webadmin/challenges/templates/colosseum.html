@@ -1,0 +1,45 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Colosseum") "level" 1)}}
+</div>
+<p class="lead">{{tr "One season per calendar month of the game clock: it rolls over on the 1st at midnight, server time. A player's place in their class is 1 plus the number of players who have more CBP this season. When they come back after the end of a season, the game archives their place and pays them their season gems (50 to the first, 30 down to the third, 20 down to the tenth, 10 after that). Everything is read-only."}}</p>
+{{template "df-tabs" .Tabs}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "Colosseum figures"}}</h2>
+  <div class="grid-tiles">
+    <div class="stat"><span class="stat-label">{{icon "calendar-days"}}{{tr "Season"}}</span><span class="stat-value stat-value-sm">{{.Season.Title}}</span><span class="stat-hint">{{if .Season.Current}}{{tr "in progress"}}{{else}}{{tr "over"}}{{end}} · <span class="mono">{{.Season.ID}}</span></span></div>
+    <div class="stat"><span class="stat-label">{{icon "timer"}}{{if .Season.Current}}{{tr "End of the season"}}{{else}}{{tr "Over"}}{{end}}</span><span class="stat-value stat-value-sm">{{if .Season.Current}}{{template "c-countdown" (dict "until" .Season.Ends "lang" lang)}}{{else}}{{ago lang .Season.Ends}}{{end}}</span><span class="stat-hint">{{dt lang .Season.Ends}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Ranked"}}</span><span class="stat-value">{{num lang .Season.Players}}</span><span class="stat-hint">{{if .Season.Sandbox}}{{tr "Sandbox pool"}}{{else}}{{tr "normal pool"}}{{end}} · {{tr "%s player(s) entered the Colosseum" (num lang .Stats.Players)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "swords"}}{{tr "Open battles"}}</span><span class="stat-value">{{num lang .Stats.OpenBattles}}</span><span class="stat-hint">{{tr "right now"}}</span></div>
+  </div>
+</section>
+
+<nav class="section cluster cluster-sm" aria-label="{{tr "Change season or pool"}}">
+  {{- if .NowHref}}<a class="btn btn-ghost btn-sm" href="{{url .NowHref}}">{{icon "clock"}}{{tr "Current season"}}</a>{{end}}
+  {{- range .Past}}<a class="btn btn-ghost btn-sm" href="{{url .Value}}">{{icon "history"}}{{.Label}}</a>{{end}}
+  <a class="btn btn-ghost btn-sm" href="{{url .PoolHref}}">{{icon "layers"}}{{if .Season.Sandbox}}{{tr "See the normal pool"}}{{else}}{{tr "See the Sandbox pool"}}{{end}}</a>
+</nav>
+
+<section class="section stack-sm" aria-labelledby="title-classes">
+  <h2 id="title-classes">{{icon "trophy"}} {{tr "Rankings by class"}}</h2>
+  {{- $current := .Season.Current}}
+  {{- range $i, $b := .Boards}}
+  <details{{if and (eq $i 0) $b.Rows}} open{{end}}>
+    <summary>{{$b.Title}} · {{tr "squad cost %d at most" $b.MaxCost}} · {{tr "%d ranked" $b.Ranked}}</summary>
+    {{- if $current}}
+    {{template "df-board" (dict "id" (print "legend-" $b.Key) "caption" $b.Title "rows" $b.Rows "value" $b.Value "runs" true "runsLabel" (trs "Battles of the season"))}}
+    {{- else}}
+    {{template "df-board" (dict "id" (print "legend-" $b.Key) "caption" $b.Title "rows" $b.Rows "value" $b.Value "runs" true "runsLabel" (trs "Battles of the season") "extra" (trs "Closing"))}}
+    {{- end}}
+  </details>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-player">
+  <h2 id="title-player">{{icon "users"}} {{tr "A player's Colosseum"}}</h2>
+  <p class="hint">{{tr "Their CBP, their tickets, their classes and their past seasons: in their challenges, Colosseum tab."}}</p>
+  {{template "df-player-search" (dict "query" "" "error" "")}}
+</section>
+{{end}}{{end}}

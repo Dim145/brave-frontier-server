@@ -1,0 +1,11 @@
+# Loads the JSON dashboards from /var/lib/grafana/dashboards (mounted from docker/monitoring/grafana/dashboards).
+apiVersion: 1
+providers:
+  - name: bfserver
+    folder: Brave Frontier
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

@@ -1,0 +1,283 @@
+{
+  "format": "bf-bounties",
+  "version": 1,
+  "bounties": [
+    {
+      "code": "COMBAT-1",
+      "category": "battles",
+      "state": "wanted",
+      "priority": "high",
+      "en": {
+        "title": "Original battles of the quests: waves, HP, ATK, DEF",
+        "what": "For each mission, what the official server answered when a battle started: the waves, every enemy with its HP, ATK and DEF, its skills, its drops and its capture chance.",
+        "where": "Every quest of the map and of the Vortex. Our mission archive holds 3,386 missions; only 192 of them play their real battle of 2014. The others are rebuilt from a template or from the wiki, so their difficulty is a guess.",
+        "look": "- network captures of the game (proxy logs, HAR files, packet dumps) made between 2014 and 2022;\n- saved answers of the `MissionStart` request, even partial ones;\n- videos of a quest where the damage numbers and the HP bars of the enemies can be read.",
+        "accept": "Any capture, even of a single mission. Tell us the name of the mission, the date and the version of the game if you know them. Remove your account identifiers first.",
+        "found": "192 missions, all from public dumps made between September and December 2014."
+      },
+      "fr": {
+        "title": "Combats d'origine des quêtes : vagues, PV, ATK, DEF",
+        "what": "Pour chaque mission, ce que le serveur officiel répondait au début d'un combat : les vagues, chaque ennemi avec ses PV, son ATK et sa DEF, ses compétences, son butin et sa chance de capture.",
+        "where": "Toutes les quêtes de la carte et du Vortex. Notre archive compte 3 386 missions ; 192 seulement jouent leur vrai combat de 2014. Les autres sont reconstruites à partir d'un gabarit ou du wiki : leur difficulté est une estimation.",
+        "look": "- des captures réseau du jeu (journaux d'un proxy, fichiers HAR, relevés de paquets) faites entre 2014 et 2022 ;\n- des réponses enregistrées de la requête `MissionStart`, même partielles ;\n- des vidéos d'une quête où les dégâts et les barres de PV des ennemis se lisent.",
+        "accept": "Toute capture, même d'une seule mission. Dites-nous le nom de la mission, la date et la version du jeu si vous les connaissez. Retirez d'abord vos identifiants de compte.",
+        "found": "192 missions, toutes tirées de relevés publics faits entre septembre et décembre 2014."
+      }
+    },
+    {
+      "code": "COMBAT-2",
+      "category": "battles",
+      "state": "partial",
+      "priority": "medium",
+      "en": {
+        "title": "Public battle dumps that our archive does not use yet",
+        "what": "Battle dumps that are public, but that our mission archive rebuilt instead of reusing: some from 2014, some from 2015 and 2016 (trials, Frontier Gate floors, raid quests).",
+        "where": "The 25 missions of the list below, and six raid quests. In our archive they are rebuilt: for some, only the HP of the boss is right; for others, everything differs (a boss at 60,000 HP here, 800,000 in the dump).",
+        "look": "Nothing to search for the missions of the list: their dumps are public. What is still wanted:\n\n- a second capture of missions 100300 to 100303 and 100311, whose dumps are partial;\n- dumps of the same kind for the other trials, Frontier Gate floors and raid quests.",
+        "accept": "JSON dumps, proxy captures, or a video where the numbers can be read.",
+        "found": "Six complete dumps and five partial ones of 2014; fourteen missions and six raid quests of 2015 and 2016. Only mission 2000013 already plays the battle of its dump."
+      },
+      "fr": {
+        "title": "Relevés de combat publics que notre archive n'emploie pas encore",
+        "what": "Des relevés de combat publics, que notre archive des missions a reconstruits au lieu de les reprendre : certains de 2014, d'autres de 2015 et 2016 (épreuves, étages de la Frontier Gate, quêtes de raid).",
+        "where": "Les 25 missions de la liste ci-dessous, et six quêtes de raid. Dans notre archive, elles sont reconstruites : pour certaines, seuls les PV du boss sont justes ; pour d'autres, tout diffère (un boss à 60 000 PV ici, 800 000 dans le relevé).",
+        "look": "Rien à chercher pour les missions de la liste : leurs relevés sont publics. Ce qui manque encore :\n\n- une seconde capture des missions 100300 à 100303 et 100311, dont les relevés sont partiels ;\n- des relevés du même genre pour les autres épreuves, étages de la Frontier Gate et quêtes de raid.",
+        "accept": "Des relevés JSON, des captures d'un proxy, ou une vidéo où les chiffres se lisent.",
+        "found": "Six relevés complets et cinq partiels de 2014 ; quatorze missions et six quêtes de raid de 2015 et 2016. Seule la mission 2000013 joue déjà le combat de son relevé."
+      },
+      "list": [
+        "565",
+        "666",
+        "776",
+        "2000000",
+        "2000001",
+        "8320001",
+        "100300",
+        "100301",
+        "100302",
+        "100303",
+        "100311",
+        "2000011",
+        "2000013",
+        "2000014",
+        "8360041",
+        "100660",
+        "100661",
+        "100662",
+        "100665",
+        "150301",
+        "150302",
+        "3000180",
+        "3000181",
+        "3000230",
+        "3000231"
+      ],
+      "links": [
+        {
+          "label": "bravefrontier_data: mission dumps of 2014 (missions_parsed)",
+          "url": "https://github.com/cheahjs/bravefrontier_data"
+        },
+        {
+          "label": "Gists of 2015 and 2016",
+          "url": "https://gist.github.com/cheahjs"
+        }
+      ]
+    },
+    {
+      "code": "IA-1",
+      "category": "ai",
+      "state": "found",
+      "priority": "medium",
+      "en": {
+        "title": "The enemy AI table of May 2017",
+        "what": "The table of the client that tells each enemy what to do: which skill, how often, under which condition.",
+        "where": "Every battle. Our archive holds 470 AI scripts, and only 8 of them carry an identifier of the original table: the others were rewritten from the wiki or renumbered.",
+        "found": "The whole table as it was in May 2017: 1,547 scripts for the Global version. It is public; it is not merged into the server yet."
+      },
+      "fr": {
+        "title": "La table d'IA des ennemis de mai 2017",
+        "what": "La table du client qui dit à chaque ennemi quoi faire : quelle compétence, à quelle fréquence, à quelle condition.",
+        "where": "Tous les combats. Notre archive compte 470 scripts d'IA, dont 8 seulement portent un identifiant de la table d'origine : les autres ont été réécrits d'après le wiki ou renumérotés.",
+        "found": "La table entière telle qu'elle était en mai 2017 : 1 547 scripts pour la version Global. Elle est publique ; elle n'est pas encore reprise par le serveur."
+      },
+      "links": [
+        {
+          "label": "bravefrontier_data: ai.json",
+          "url": "https://github.com/cheahjs/bravefrontier_data"
+        }
+      ]
+    },
+    {
+      "code": "IA-2",
+      "category": "ai",
+      "state": "wanted",
+      "priority": "high",
+      "en": {
+        "title": "Enemy AI added after May 2017",
+        "what": "The AI scripts of the enemies released between May 2017 and the end of the game: later events, later trials, the last raids.",
+        "where": "The battles of the last five years of the game. No public table covers them, and the last client no longer downloaded this table.",
+        "look": "- the AI table of the client in any version later than May 2017, as it was downloaded;\n- battle dumps where the AI of an enemy shows in clear.",
+        "accept": "The table file as the client stored it, or its decoded form.",
+        "found": "Nothing."
+      },
+      "fr": {
+        "title": "IA des ennemis ajoutée après mai 2017",
+        "what": "Les scripts d'IA des ennemis sortis entre mai 2017 et la fin du jeu : derniers événements, dernières épreuves, derniers raids.",
+        "where": "Les combats des cinq dernières années du jeu. Aucune table publique ne les couvre, et le dernier client ne téléchargeait plus cette table.",
+        "look": "- la table d'IA du client dans une version postérieure à mai 2017, telle qu'elle était téléchargée ;\n- des relevés de combat où l'IA d'un ennemi apparaît en clair.",
+        "accept": "Le fichier de la table tel que le client le gardait, ou sa forme décodée.",
+        "found": "Rien."
+      }
+    },
+    {
+      "code": "BUTIN-1",
+      "category": "raids",
+      "state": "partial",
+      "priority": "medium",
+      "en": {
+        "title": "Raid boss drops",
+        "what": "For each part of a raid boss: its guaranteed drop and its weighted random drops.",
+        "where": "Raid battles. Our raid boss table has 865 rows and no drop column: the server cannot hand out the real materials.",
+        "look": "- drop tables of the raid bosses released after 2015;\n- the number of draws made for each broken part.",
+        "accept": "A dump, a capture of the result of a raid with the request behind it, or a spreadsheet that names its sources.",
+        "found": "The drops of 104 bosses, as they were in 2015."
+      },
+      "fr": {
+        "title": "Butins des boss de raid",
+        "what": "Pour chaque partie d'un boss de raid : son butin garanti et ses butins aléatoires pondérés.",
+        "where": "Les combats de raid. Notre table des boss de raid compte 865 lignes et aucune colonne de butin : le serveur ne peut pas donner les vrais matériaux.",
+        "look": "- les tables de butin des boss de raid sortis après 2015 ;\n- le nombre de tirages faits pour chaque partie brisée.",
+        "accept": "Un relevé, une capture du résultat d'un raid avec la requête qui va avec, ou un tableur qui cite ses sources.",
+        "found": "Les butins de 104 boss, tels qu'ils étaient en 2015."
+      },
+      "links": [
+        {
+          "label": "Raid boss drops of 2015 (gl_raid_boss.json)",
+          "url": "https://gist.github.com/cheahjs/183e07bf78b341def37e"
+        }
+      ]
+    },
+    {
+      "code": "UNITE-1",
+      "category": "units",
+      "state": "wanted",
+      "priority": "medium",
+      "en": {
+        "title": "Image files of the units we cannot show",
+        "what": "The files of a unit: its thumbnail, its illustration, its battle sprite sheet, and the text files that compose and animate the sprite.",
+        "where": "The unit pages of this site, and the game itself: without them a unit has no picture, or no battle animation.",
+        "look": "In the download folder of an old installation, files named `unit_ills_thum_<id>.png`, `unit_ills_full_<id>.png`, `unit_anime_<id>.png`, `unit_cgg_<id>.csv` and `unit_idle_cgs_<id>.csv`, `unit_atk_cgs_<id>.csv`, `unit_move_cgs_<id>.csv`.",
+        "accept": "The original files, unedited, with the identifier of the unit in their name.",
+        "found": "The server counts the units with a missing image itself: when the automatic section of this page is shown, it gives the number and the list."
+      },
+      "fr": {
+        "title": "Fichiers d'image des unités que nous ne pouvons pas montrer",
+        "what": "Les fichiers d'une unité : sa vignette, son illustration, la planche de son sprite de combat, et les fichiers de texte qui composent et animent ce sprite.",
+        "where": "Les fiches d'unité de ce site, et le jeu lui-même : sans eux, une unité n'a pas d'image, ou pas d'animation de combat.",
+        "look": "Dans le dossier de téléchargement d'une ancienne installation, des fichiers nommés `unit_ills_thum_<id>.png`, `unit_ills_full_<id>.png`, `unit_anime_<id>.png`, `unit_cgg_<id>.csv` et `unit_idle_cgs_<id>.csv`, `unit_atk_cgs_<id>.csv`, `unit_move_cgs_<id>.csv`.",
+        "accept": "Les fichiers d'origine, non retouchés, avec l'identifiant de l'unité dans leur nom.",
+        "found": "Le serveur compte lui-même les unités dont une image manque : quand la section automatique de cette page est montrée, elle en donne le nombre et la liste."
+      }
+    },
+    {
+      "code": "UNITE-2",
+      "category": "units",
+      "state": "partial",
+      "priority": "medium",
+      "en": {
+        "title": "Battle sprites of the European units",
+        "what": "The battle sprite files of the units that were released in the European version only.",
+        "where": "226 units of the European version have a sprite. Our files hold the composition (`unit_cgg`) of 25 of them.",
+        "look": "- an installation of the European version, with the files it downloaded;\n- files named `unit_cgg_7<five digits>.csv`, `unit_anime_7<five digits>.png`, and their `cgs` files.",
+        "accept": "Original files only. A sprite redrawn by a fan is welcome too, but say so: we keep it apart from the originals.",
+        "found": "A public remake of the game holds 1,878 files that we lack; 1,683 of them belong to 212 of these units. They are not merged yet."
+      },
+      "fr": {
+        "title": "Sprites de combat des unités européennes",
+        "what": "Les fichiers du sprite de combat des unités sorties dans la seule version européenne.",
+        "where": "226 unités de la version européenne ont un sprite. Nos fichiers ont la composition (`unit_cgg`) de 25 d'entre elles.",
+        "look": "- une installation de la version européenne, avec les fichiers qu'elle a téléchargés ;\n- des fichiers nommés `unit_cgg_7<cinq chiffres>.csv`, `unit_anime_7<cinq chiffres>.png`, et leurs fichiers `cgs`.",
+        "accept": "Des fichiers d'origine seulement. Un sprite redessiné par un fan est le bienvenu, mais dites-le : nous le rangeons à part des originaux.",
+        "found": "Une reprise publique du jeu a 1 878 fichiers qui nous manquent ; 1 683 d'entre eux sont ceux de 212 de ces unités. Ils ne sont pas encore repris."
+      },
+      "links": [
+        {
+          "label": "BF-Legacy (remake of the game)",
+          "url": "https://github.com/MastroCaleb/BF-Legacy"
+        }
+      ]
+    },
+    {
+      "code": "EFFET-1",
+      "category": "effects",
+      "state": "wanted",
+      "priority": "low",
+      "en": {
+        "title": "Skill effects and their image sheets",
+        "what": "The animation of a Brave Burst or of a skill: an effect file and the image sheets it draws from.",
+        "where": "Battles. When the game asks for an effect that the server does not have, it gets an empty image, or nothing.",
+        "look": "Folders of the `sam` directory of the content downloaded by the game, with their images.",
+        "accept": "The whole folder of an effect, as the game downloaded it.",
+        "found": "4,026 effect folders. When the automatic section of this page is shown, it lists the files the game asked for and did not get."
+      },
+      "fr": {
+        "title": "Effets de compétence et leurs planches d'images",
+        "what": "L'animation d'un Brave Burst ou d'une compétence : un fichier d'effet et les planches d'images où il puise.",
+        "where": "Les combats. Quand le jeu demande un effet que le serveur n'a pas, il reçoit une image vide, ou rien.",
+        "look": "Des dossiers du répertoire `sam` du contenu téléchargé par le jeu, avec leurs images.",
+        "accept": "Le dossier entier d'un effet, tel que le jeu l'a téléchargé.",
+        "found": "4 026 dossiers d'effets. Quand la section automatique de cette page est montrée, elle liste les fichiers que le jeu a demandés sans les recevoir."
+      }
+    },
+    {
+      "code": "PORTAIL-1",
+      "category": "art",
+      "state": "wanted",
+      "priority": "low",
+      "en": {
+        "title": "Summon gate backgrounds of 2014",
+        "what": "The backgrounds and the banners of the summon gates of the first year of the game.",
+        "where": "The summon screens. Our files are those of the last version of the game: the art of the gates retired before then is gone.",
+        "look": "A file list of October 2014 names 235 files that we do not have, most of them gate backgrounds (`gacha_rare_bg_img_2014…`). The names are known, the images are not: look in old backups, or in web archives.",
+        "accept": "The image files, under their original names.",
+        "found": "The names only."
+      },
+      "fr": {
+        "title": "Fonds des portails d'invocation de 2014",
+        "what": "Les fonds et les bannières des portails d'invocation de la première année du jeu.",
+        "where": "Les écrans d'invocation. Nos fichiers sont ceux de la dernière version du jeu : l'art des portails retirés avant a disparu.",
+        "look": "Une liste de fichiers d'octobre 2014 nomme 235 fichiers que nous n'avons pas, pour la plupart des fonds de portail (`gacha_rare_bg_img_2014…`). Les noms sont connus, les images non : cherchez dans d'anciennes sauvegardes, ou dans les archives du web.",
+        "accept": "Les fichiers d'image, sous leur nom d'origine.",
+        "found": "Les noms seulement."
+      },
+      "links": [
+        {
+          "label": "bravefrontier_data: files_list.txt (October 2014)",
+          "url": "https://github.com/cheahjs/bravefrontier_data"
+        }
+      ]
+    },
+    {
+      "code": "ARCHIVE-1",
+      "category": "tables",
+      "state": "wanted",
+      "priority": "high",
+      "en": {
+        "title": "The asset archive shared in April 2022",
+        "what": "An archive of the game's assets given to the community in April 2022: client assets, old and decoded tables, the download list of that month.",
+        "where": "It would answer several notices of this page at once, and give earlier versions of the tables.",
+        "look": "The link published at the time is dead. A copy kept by someone who downloaded it, or a mirror.",
+        "accept": "The archive as it was. Its file list alone is already a start.",
+        "found": "Nothing."
+      },
+      "fr": {
+        "title": "L'archive d'assets partagée en avril 2022",
+        "what": "Une archive des assets du jeu donnée à la communauté en avril 2022 : assets du client, tables anciennes et décodées, liste de téléchargement de ce mois-là.",
+        "where": "Elle répondrait à plusieurs avis de cette page d'un coup, et donnerait des versions antérieures des tables.",
+        "look": "Le lien publié à l'époque est mort. Une copie gardée par quelqu'un qui l'a téléchargée, ou un miroir.",
+        "accept": "L'archive telle qu'elle était. Sa seule liste de fichiers est déjà un début.",
+        "found": "Rien."
+      }
+    }
+  ]
+}

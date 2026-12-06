@@ -1,0 +1,80 @@
+{{/* Pieces shared by the overlay pages. */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "ov-tabs"}}<nav aria-label="{{tr "Overlay sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* State of a file. Argument: overlay.FileState. */}}
+{{define "ov-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "reloading"}}{{$icon = "hourglass"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{else if eq .State "unread"}}{{$icon = "ban"}}{{else if eq .State "read-only"}}{{$icon = "eye"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
+
+{{/* Apply mode. Argument: overlay.Spec. */}}
+{{define "ov-apply"}}{{if eq .Kind.Apply 0}}{{template "c-pill" (dict "kind" "info" "text" (trs "hot") "icon" "refresh-cw")}}{{else}}{{template "c-pill" (dict "kind" "gold" "text" (trs "at startup") "icon" "power")}}{{end}}{{end}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "ov-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "the startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else if eq .Status "unread"}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "ban")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{tr "The server would not start:"}} <span lang="en">{{.}}</span></span></p>{{end}}
+  {{- if .Rejected}}
+  <details>
+    <summary>{{tr "%d element(s) set aside" (len .Rejected)}}</summary>
+    <ul class="stack-sm">
+      {{- range .Rejected}}<li><span class="mono">{{.ID}}</span>{{tr ":"}} <span lang="en">{{.Reason}}</span></li>{{end}}
+    </ul>
+  </details>
+  {{- end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "ov-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr .}}{{tr ":"}} </span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ":"}} <span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">({{tr "was"}} <span class="mono">{{decode .Old}}</span>)</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: each file touched, its verdict before and after, its effects and its differences. Argument: *overlay.Report. */}}
+{{define "ov-report"}}<div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the write") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "identical") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed") "icon" "pencil")}}
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "depends on the change") "icon" "git-compare")}}{{end}}
+        {{- template "ov-apply" .Spec}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "ov-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "ov-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "ov-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+</div>{{end}}

@@ -1,0 +1,171 @@
+{{/* Parts shared by the events and login pages (the same as those of the gates, batch W7). */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "ev-tabs"}}<nav aria-label="{{tr "Sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* State of an overlay file. Argument: fileView (overlay.FileState, Dir, Name). */}}
+{{define "ev-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
+
+{{/* The files of a page and their state; the "pending restart" banner. Argument: dict "Files" "Pending". */}}
+{{define "ev-files"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- range .Files}}<span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Dir}}<wbr>{{.Name}}</a> {{template "ev-state" .}}</span>{{end}}
+  </p>
+  {{- if .Pending}}
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "These files are read at startup: the game still serves their previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  {{- end}}
+</div>{{end}}
+
+{{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
+{{define "ev-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* Error under a field. Argument: dict "id" "text". */}}
+{{define "ev-field-error"}}{{template "c-field-error" .}}{{end}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "ev-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "the startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{range trParts "The server would not start: %s" .}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span></p>{{end}}
+  {{- if .Rejected}}
+  <details>
+    <summary>{{tr "%d element(s) set aside" (len .Rejected)}}</summary>
+    <ul class="stack-sm">{{range .Rejected}}<li><span class="mono">{{.ID}}</span>{{tr ": ##separator"}}<span lang="en">{{.Reason}}</span></li>{{end}}</ul>
+  </details>
+  {{- end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "ev-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr "%s: ##word" .}}</span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ": ##separator"}}<span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">{{range trParts "(was %s)" (decode .Old)}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: verdict before and after, effects, differences of each file; at the top, the overall verdict. Argument: *overlay.Report. */}}
+{{define "ev-report"}}<section class="section stack-sm" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{tr "Preview"}}</h2>
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "A file changed since this page was opened") "text" (trs "The differences below are those between the current file and your change. Reload the page to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would reject this change: the write is blocked. Fix it, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this change at the next startup. Read the effects and the differences again, then write."}}</p></div>
+  {{- end}}
+  <div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the write") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "identical") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed##file") "icon" "pencil")}}
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "depends on the change") "icon" "git-compare")}}{{end}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "ev-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "ev-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "ev-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+  </div>
+</section>{{end}}
+
+{{/* Default button of a form (Enter in a field): visually hidden, out of the tab order. Argument: the value of op. */}}
+{{define "ev-default"}}<button type="submit" name="op" value="{{.}}" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>{{end}}
+
+{{/* The fields of a Bazaar offer. Argument: dict "p" (prefix of the fields: o or no) "F" (offerForm) "E" (errList). */}}
+{{define "ev-offer-fields"}}{{$p := .p}}{{$E := .E}}{{$F := .F}}
+<div class="grid-2">
+  <div class="field">
+    <label for="{{$p}}_name">{{tr "Name shown in the Bazaar"}} <span class="req" aria-hidden="true">*</span></label>
+    <input class="input" id="{{$p}}_name" name="{{$p}}_name" value="{{$F.Name}}" maxlength="120" autocomplete="off"{{if $E.For (print $p "_name")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "ev-field-error" (dict "id" (print $p "_name-err") "text" ($E.For (print $p "_name")))}}
+  </div>
+  <div class="field">
+    <label for="{{$p}}_id">{{tr "Offer id"}}</label>
+    <input class="input mono" id="{{$p}}_id" name="{{$p}}_id" value="{{$F.ID}}" maxlength="64" spellcheck="false" autocomplete="off" aria-describedby="{{$p}}_id-help"{{if $E.For (print $p "_id")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="{{$p}}_id-help">{{tr "Empty: \"token-type-target\", like the offers of the image. The players' purchase record follows this id."}}</p>
+    {{template "ev-field-error" (dict "id" (print $p "_id-err") "text" ($E.For (print $p "_id")))}}
+  </div>
+  <div class="field">
+    <label for="{{$p}}_price">{{tr "Price (tokens)"}}</label>
+    <input class="input" id="{{$p}}_price" name="{{$p}}_price" type="number" min="1" value="{{$F.Price}}" inputmode="numeric"{{if $E.For (print $p "_price")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "ev-field-error" (dict "id" (print $p "_price-err") "text" ($E.For (print $p "_price")))}}
+  </div>
+  <div class="field">
+    <label for="{{$p}}_limit">{{tr "Purchase limit per player"}}</label>
+    <input class="input" id="{{$p}}_limit" name="{{$p}}_limit" type="number" min="1" value="{{$F.Limit}}" inputmode="numeric" aria-describedby="{{$p}}_limit-help"{{if $E.For (print $p "_limit")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="{{$p}}_limit-help">{{tr "For a featured event, the limit starts again at each run."}}</p>
+    {{template "ev-field-error" (dict "id" (print $p "_limit-err") "text" ($E.For (print $p "_limit")))}}
+  </div>
+  <div class="field">
+    <label for="{{$p}}_type">{{tr "Prize type"}}</label>
+    <select class="select" id="{{$p}}_type" name="{{$p}}_type"{{if $E.For (print $p "_type")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <option value="4"{{if eq $F.Type "4"}} selected{{end}}>{{tr "4 · item"}}</option>
+      <option value="5"{{if eq $F.Type "5"}} selected{{end}}>{{tr "5 · material"}}</option>
+      <option value="6"{{if eq $F.Type "6"}} selected{{end}}>{{tr "6 · unit"}}</option>
+      <option value="7"{{if eq $F.Type "7"}} selected{{end}}>{{tr "7 · sphere"}}</option>
+    </select>
+    {{template "ev-field-error" (dict "id" (print $p "_type-err") "text" ($E.For (print $p "_type")))}}
+  </div>
+  <div class="field">
+    <label for="{{$p}}_qty">{{tr "Quantity per purchase"}}</label>
+    <input class="input" id="{{$p}}_qty" name="{{$p}}_qty" type="number" min="1" value="{{$F.Qty}}" inputmode="numeric"{{if $E.For (print $p "_qty")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{template "ev-field-error" (dict "id" (print $p "_qty-err") "text" ($E.For (print $p "_qty")))}}
+  </div>
+  <div class="field picker" data-picker="{{url "/search/units"}}">
+    <label for="{{$p}}_unit_text">{{tr "Target: unit (type 6)"}}</label>
+    <input class="input" id="{{$p}}_unit_text" name="{{$p}}_unit_text" value="{{if eq $F.Type "6"}}{{$F.Target}}{{end}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}_unit-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}_unit-help"{{if $E.For (print $p "_unit_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <input type="hidden" name="{{$p}}_unit">
+    <ul class="picker-results" id="{{$p}}_unit-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+    <p class="hint" id="{{$p}}_unit-help">{{tr "Name or id; without script, type the id. The unit must be in the unit archive."}}</p>
+    {{template "ev-field-error" (dict "id" (print $p "_unit-err") "text" ($E.For (print $p "_unit_text")))}}
+  </div>
+  <div class="field picker" data-picker="{{url "/search/items"}}">
+    <label for="{{$p}}_item_text">{{tr "Target: item (types 4, 5 and 7)"}}</label>
+    <input class="input" id="{{$p}}_item_text" name="{{$p}}_item_text" value="{{if ne $F.Type "6"}}{{$F.Target}}{{end}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}_item-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}_item-help"{{if $E.For (print $p "_item_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <input type="hidden" name="{{$p}}_item">
+    <ul class="picker-results" id="{{$p}}_item-list" role="listbox" aria-label="{{tr "Items"}}" hidden></ul>
+    <p class="hint" id="{{$p}}_item-help">{{tr "Name or id; without script, type the id. The item must be in item_mst."}}</p>
+    {{template "ev-field-error" (dict "id" (print $p "_item-err") "text" ($E.For (print $p "_item_text")))}}
+  </div>
+  <div class="field">
+    <label for="{{$p}}_skill">{{tr "Elgif skill (optional)"}}</label>
+    <input class="input" id="{{$p}}_skill" name="{{$p}}_skill" type="number" min="0" value="{{$F.Skill}}" inputmode="numeric" aria-describedby="{{$p}}_skill-help"{{if $E.For (print $p "_skill")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="{{$p}}_skill-help">{{tr "Only on a unit (type 6): an id of extra_passive_skill_mst; the Elgif then goes to the Presents box."}}</p>
+    {{template "ev-field-error" (dict "id" (print $p "_skill-err") "text" ($E.For (print $p "_skill")))}}
+  </div>
+</div>{{end}}

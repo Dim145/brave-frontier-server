@@ -1,0 +1,122 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Event in service") "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter"}}">{{icon "chevron-left"}}Frontier Hunter</a>
+    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/rewards"}}">{{icon "gift"}}{{tr "Rank rewards"}}</a>
+  </div>
+</div>
+<p class="lead">{{range trParts "The server keeps a single Frontier Hunter event open: the last row of challenge_mst, like the original server. The file %s puts another one in service, with its quests, its grades, its rewards and its MVP boards. It is read at the startup of the server." "server/frontier_hunter.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "df-tabs" .Tabs}}
+
+{{- if not .Enabled}}
+<div class="alert alert-info" role="status">{{icon "layers"}}<p>{{range trParts "The overlay is disabled (%s empty): the server serves the last row of challenge_mst, and the list below is read-only." "BF_BALANCE_ROOT"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- else}}
+{{template "df-files" (dict "Files" .Files "Pending" .Pending)}}
+{{- if .FileError}}
+<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p><strong>{{range trParts "%s does not read" "server/frontier_hunter.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</strong> (<span lang="en">{{.FileError}}</span>){{tr ". The server will not apply it at the next startup and will serve the last row of challenge_mst; nothing can be written to it while it is there. \"Back to the original event\" deletes it."}}</p></div>
+{{- end}}
+{{- range .Files}}
+{{- if and (eq .State "refused") (not $v.FileError)}}
+<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr .Detail}}</p></div>
+{{- else if and .Present .Verdict.Refused}}
+<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{range trParts "The file as written would be rejected at the next startup, and the last row of challenge_mst would stay in service: %s" .Verdict.Error}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- end}}
+{{- end}}
+{{- end}}
+
+<div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<div class="stack-sm">
+  <p class="mb-0"><strong>{{tr "The change takes effect at the restart of the server, and is made on a Monday just after midnight (server time)."}}</strong> {{tr "The current investigation week ends on"}} {{dt lang .WeekEnds}}.</p>
+  <p class="mb-0">{{tr "In the middle of a week, the total ranking would mix the service earned in the two events. A week already played and not claimed yet is settled with the rank rewards of the event in service at the time of the claim."}}</p>
+</div></div>
+
+<section class="panel stack-sm" aria-labelledby="title-service">
+  <div class="panel-header">
+    <h2 id="title-service">{{icon "crown"}} {{tr "In service"}}</h2>
+    <span class="cluster cluster-sm">
+      {{- if not .Served.ID}}{{template "c-pill" (dict "kind" "off" "text" (trs "no event") "icon" "circle-dot")}}
+      {{- else if .ByFile}}{{template "c-pill" (dict "kind" "gold" "text" (trs "chosen by the file") "icon" "pencil")}}
+      {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "original event##pill") "icon" "lock")}}{{end}}
+    </span>
+  </div>
+  {{- if .Served.ID}}
+  <dl class="kv">
+    <dt>{{tr "Event"}}</dt><dd>{{tr "no."}} <span class="mono">{{.Served.ID}}</span>{{with .Served.Description}} · {{short 120 .}}{{end}}{{if .ServedGone}} {{template "c-pill" (dict "kind" "warn" "text" (trs "removed at the next startup") "icon" "clock")}}{{end}}</dd>
+    <dt>{{tr "Dungeon"}}</dt><dd>{{with .Served.Dungeon}}{{.}} {{end}}<span class="mono">{{.Served.DungeonID}}</span></dd>
+    <dt>{{tr "Quests"}}</dt><dd>{{template "df-event-quests" .Served.Quests}}</dd>
+    <dt>{{tr "Original event"}}</dt><dd>{{tr "no."}} <span class="mono">{{.Origin}}</span> <span class="subtle">{{tr "· the last row of challenge_mst, served without a file"}}</span></dd>
+    <dt>{{tr "At the next startup"}}</dt><dd>{{if .Next}}{{tr "no."}} <span class="mono">{{.Next}}</span>{{else}}{{tr "no event: challenge_mst will be empty"}}{{end}}{{if ne .Next .Served.ID}} {{template "c-pill" (dict "kind" "warn" "text" (trs "pending restart##pill") "icon" "clock")}}{{else}} <span class="subtle">{{tr "· unchanged"}}</span>{{end}}</dd>
+  </dl>
+  {{- if .ServedGone}}
+  <p class="hint mb-0">{{tr "The table of the next startup no longer has this event (an override of challenge_mst is pending): the game serves it until the restart."}}</p>
+  {{- end}}
+  {{- else}}
+  <p class="subtle mb-0">{{tr "The server serves no event: challenge_mst was empty at its startup."}}</p>
+  {{- end}}
+</section>
+
+{{- if .CanWrite}}
+<form id="choice" class="panel form stack" method="post" action="{{url "/challenges/frontier-hunter/event"}}" data-focus-first-error aria-labelledby="title-choice">
+  <div class="panel-header"><h2 id="title-choice">{{icon "pencil"}} {{tr "Choose the event"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{template "df-errors" .Errors}}
+  <div class="field">
+    <label for="event">{{tr "Event to put in service (id)"}}</label>
+    <input class="input mono" id="event" name="event" type="number" min="1" inputmode="numeric" required value="{{.Form}}" aria-describedby="event-help{{if .Errors.For "event"}} event-err{{end}}"{{if .Errors.For "event"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="event-help">{{tr "The Id column of the list below, or the \"Pick\" link of a row. The event must have a dungeon, at least one quest, and a battle in the archive for each quest."}}</p>
+    {{template "c-field-error" (dict "id" "event-err" "text" (.Errors.For "event"))}}
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-ghost" href="{{url "/challenges/frontier-hunter/event"}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+{{- if .Present}}
+<form class="section cluster cluster-sm" method="post" action="{{url "/challenges/frontier-hunter/event"}}" data-confirm="{{tr "Delete server/frontier_hunter.json? At the next startup, the server will serve event %d again, the last row of challenge_mst." .Origin}}" data-confirm-title="{{tr "Back to the original event"}}" data-confirm-ok="{{tr "Delete the file"}}" aria-label="{{tr "Back to the original event"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="op" value="origin">
+  <button type="submit" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Back to the original event (no. %d)" .Origin}}</button>
+  <span class="hint">{{if .FileError}}{{tr "Deletes the unreadable file (no version of it is kept); the deletion is logged."}}{{else}}{{tr "Deletes the file; a version of it is kept, and the deletion is logged."}}{{end}}</span>
+</form>
+{{- end}}
+{{- end}}
+{{- with .Report}}{{template "df-report" .}}{{end}}
+
+<section class="section stack-sm" aria-labelledby="title-events">
+  <h2 id="title-events">{{icon "list-ordered"}} {{tr "Events of challenge_mst (%d)" .Total}}</h2>
+  <p class="hint">{{tr "As the next startup will read them, in the order of the table: the last row is the original event."}}</p>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="title-events" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col" class="num">Id</th><th scope="col">Description</th><th scope="col">{{tr "Dungeon"}}</th><th scope="col">{{tr "Quests"}}</th><th scope="col">{{tr "Rank rewards"}}</th><th scope="col">{{tr "State"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Action"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <th scope="row" data-label="Id" class="num mono">{{.ID}}</th>
+          <td data-label="Description">{{with .Description}}{{short 90 .}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Dungeon"}}">{{if .DungeonID}}{{with .Dungeon}}{{.}} {{end}}<span class="mono subtle">{{.DungeonID}}</span>{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</td>
+          <td data-label="{{tr "Quests"}}">{{template "df-event-quests" .Quests}}</td>
+          <td data-label="{{tr "Rank rewards"}}">{{tr "%d row(s)" .RankRewards}}<br><span class="subtle">{{tr "%d MVP board(s)" .Boards}}</span></td>
+          <td data-label="{{tr "State"}}">
+            {{- if .Served}}{{template "c-pill" (dict "kind" "ok" "text" (trs "in service##pill") "icon" "circle-check")}} {{end}}
+            {{- if and .Next (not .Served)}}{{template "c-pill" (dict "kind" "warn" "text" (trs "at the next startup##pill") "icon" "clock")}} {{end}}
+            {{- if .Origin}}{{template "c-pill" (dict "kind" "off" "text" (trs "original##pill") "icon" "lock")}} {{end}}
+            {{- if and $v.Enabled .Refusal}}{{template "c-pill" (dict "kind" "err" "text" (trs "cannot be chosen") "icon" "octagon-alert")}}<br><span class="subtle" lang="en">{{.Refusal}}</span>
+            {{- else if not (or .Served .Next .Origin)}}<span class="subtle">—</span>{{end}}
+          </td>
+          {{- if $v.CanWrite}}<td data-label="{{tr "Action"}}" class="actions">{{if not .Refusal}}<a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/event"}}?event={{.ID}}#choice">{{icon "pencil"}}{{tr "Pick"}}<span class="visually-hidden"> {{tr "event %d##pick" .ID}}</span></a>{{else}}<span class="subtle">—</span>{{end}}</td>{{end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "crown" "title" (trs "No event") "text" (trs "challenge_mst is empty: the Frontier Hunter has no event to serve."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

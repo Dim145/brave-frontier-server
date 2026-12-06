@@ -1,0 +1,51 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<div class="container">
+  <header class="page-head page-head-center">
+    <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "gates.title"}}</h1></div>
+    <p class="page-lead">{{t .Lang "gates.lead"}}</p>
+  </header>
+  {{/* Recherche et filtres (lot 132b) : un formulaire GET ; la recherche porte aussi sur les unités
+       du bassin. */ -}}
+  <search class="filters-wrap" aria-label="{{t .Lang "gates.filter"}}">
+  <form class="filters" method="get" action="{{.Action}}">
+    {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+    <div class="filters-search">
+      <label class="visually-hidden" for="gq">{{t .Lang "gates.search"}}</label>
+      <span class="search-icon">{{icon "search"}}</span>
+      <input class="input" type="search" id="gq" name="q" value="{{.Q}}" maxlength="64" placeholder="{{t .Lang "gates.search"}}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </div>
+    {{- range .Facets}}{{template "facet" .}}{{end}}
+    <div class="filters-foot">
+      <button class="btn btn-blue" type="submit">{{icon "funnel"}}{{t .Lang "units.apply"}}</button>
+      <a class="btn btn-link" href="{{.Reset}}">{{t .Lang "units.reset"}}</a>
+    </div>
+  </form>
+  </search>
+  {{- if .Active}}
+  {{template "p-active" (dict "Label" (t .Lang "units.active") "Remove" (t .Lang "units.remove") "Items" .Active "Clear" .Clear "ClearText" (t .Lang "units.clear"))}}
+  {{- end}}
+  {{- if .Filtered}}
+  <p class="result-count" role="status">{{.Count}}</p>
+  {{- end}}
+  {{- if .Groups}}
+
+  {{template "p-anchors" (dict "Label" (t .Lang "a11y.onpage") "Items" .Anchors)}}
+  {{- range .Groups}}
+
+  <section class="section gate-group" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+    {{template "p-section-head" (dict "ID" (printf "%s-title" .ID) "Title" .Title "Lead" .Lead)}}
+    <ul class="gate-grid{{if ne .ID "featured"}} gate-grid-quiet{{end}}" role="list">
+      {{- range .Cards}}
+      {{template "p-gate-card" .}}
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+  {{- else if .Filtered}}
+  <div role="status">{{template "c-empty" (dict "icon" "search" "title" (t .Lang "gates.none") "text" (t .Lang "units.none.text") "href" .Reset "link" (t .Lang "units.clear"))}}</div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "sparkles" "title" (t .Lang "gates.empty"))}}
+  {{- end}}
+</div>
+{{end}}{{end}}

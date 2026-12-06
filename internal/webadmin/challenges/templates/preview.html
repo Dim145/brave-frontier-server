@@ -1,0 +1,30 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Challenges") "level" 1)}}
+</div>
+<p class="lead">{{tr "The game's challenge modes: raids, Frontier Gate, Frontier Hunter, Colosseum, Arena and daily tasks. Everything can be read here; the admin fixes a player's raid state, closes an abandoned raid room and resets a Frontier Gate, each time with a line in the audit log."}}</p>
+{{template "df-tabs" .Tabs}}
+<section class="section" aria-labelledby="title-sections">
+  <h2 id="title-sections" class="visually-hidden">{{tr "Sections"}}</h2>
+  <div class="grid-tiles">
+    {{- range .Cards}}
+    <article class="card card-link">
+      <h3 class="card-title">{{icon .Icon}} <a class="card-target" href="{{url .Href}}">{{.Title}}</a></h3>
+      <p class="stat-value{{if gt (len .Value) 8}} stat-value-sm{{end}} mb-0">{{.Value}}</p>
+      <p class="card-meta">{{.Hint}}</p>
+      {{- range .Lines}}
+      <p class="card-meta">{{.}}</p>
+      {{- end}}
+      {{- if .Warn}}
+      <p class="mb-0">{{template "c-pill" (dict "kind" "warn" "text" (trs "to review") "icon" "triangle-alert")}}</p>
+      {{- end}}
+    </article>
+    {{- end}}
+  </div>
+</section>
+<section class="section stack-sm" aria-labelledby="title-player">
+  <h2 id="title-player">{{icon "users"}} {{tr "A player's challenges##heading"}}</h2>
+  {{template "df-player-search" (dict "query" "" "error" "")}}
+</section>
+{{end}}{{end}}

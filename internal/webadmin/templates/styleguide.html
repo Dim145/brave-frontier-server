@@ -1,0 +1,260 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Component gallery") "level" 1)}}
+  <p class="subtle mb-0">{{tr "\"The summoner's grimoire\" system · tokens in"}} <code>internal/web/static/css/tokens.css</code></p>
+</div>
+<nav aria-label="{{tr "Sections of the gallery"}}"><ul class="tabs">
+  <li><a href="#colors">{{tr "Colors"}}</a></li><li><a href="#typo">{{tr "Typography"}}</a></li><li><a href="#buttons">{{tr "Buttons"}}</a></li>
+  <li><a href="#surfaces">{{tr "Plates and panels"}}</a></li><li><a href="#cards">{{tr "Cards"}}</a></li><li><a href="#states">{{tr "States"}}</a></li>
+  <li><a href="#tables">{{tr "Tables"}}</a></li><li><a href="#forms">{{tr "Forms"}}</a></li><li><a href="#data">{{tr "Data"}}</a></li>
+  <li><a href="#navigation">{{tr "Navigation"}}</a></li><li><a href="#icons">{{tr "Icons"}}</a></li>
+</ul></nav>
+
+<section id="colors" class="section sg-section" aria-labelledby="t-colors">
+  <h2 id="t-colors">{{tr "Colors"}}</h2>
+  <p class="lead">{{tr "WCAG contrasts computed on"}} <code>--bf-navy-800</code> {{tr "(checked by a Go test). The components only use the semantic tokens"}} <code>--color-*</code>.</p>
+  <div class="styleguide-grid">
+    {{- range .Swatches}}
+    <div class="swatch"><div class="swatch-chip {{.Class}}"></div><div class="swatch-body"><strong class="mono">{{.Name}}</strong><br><span class="mono">{{.Value}}</span> · {{tr .Use}}</div></div>
+    {{- end}}
+  </div>
+</section>
+
+<section id="typo" class="section sg-section" aria-labelledby="t-typo">
+  <h2 id="t-typo">{{tr "Typography"}}</h2>
+  <div class="panel stack">
+    <p class="type-sample"><span class="plate-title gold-text">{{tr "M PLUS 1 900: Brave Frontier"}}</span></p>
+    <p class="type-sample sg-h1">{{tr "Heading h1 (30 px, 900)"}}</p>
+    <h2 class="type-sample">{{tr "Heading h2 (24 px)"}}</h2>
+    <h3 class="type-sample">{{tr "Heading h3 (20 px)"}}</h3>
+    <p class="type-sample">{{tr "Fira Sans 16 px for the running text: \"Summon, fight, explore.\" Tabular figures:"}} <span class="num">{{tr "1,234,567"}}</span>{{tr ", thin no-break space before the colons: 12% · 3d 4h."}}</p>
+    <p class="type-sample"><small>{{tr "Caption 13 px, the minimum."}}</small> <code>{{tr "Fira Code: {\"gems\": 50}"}}</code> <kbd>{{tr "Esc"}}</kbd></p>
+    <p class="type-sample game-text">{{tr "\"Game\" text with a dark outline (20 px and more)"}}</p>
+  </div>
+</section>
+
+<section id="buttons" class="section sg-section" aria-labelledby="t-buttons">
+  <h2 id="t-buttons">{{tr "Buttons"}}</h2>
+  <div class="panel stack">
+    <div class="sg-row"><button class="btn btn-blue" type="button">{{icon "check"}}{{tr "Blue (main)"}}</button><button class="btn btn-red" type="button">{{icon "trash-2"}}{{tr "Red (important)"}}</button><button class="btn btn-gold" type="button">{{icon "star"}}{{tr "Gold (secondary)"}}</button><button class="btn btn-ghost" type="button">{{tr "Ghost"}}</button><button class="btn btn-link" type="button">{{tr "Link"}}</button><button class="btn" type="button">{{tr "Neutral"}}</button></div>
+    <div class="sg-row"><button class="btn btn-blue" type="button" disabled>{{tr "Disabled"}}</button><button class="btn btn-red" type="button" aria-busy="true">{{tr "Loading"}}</button><button class="btn btn-gold" type="button" aria-disabled="true">aria-disabled</button></div>
+    <div class="sg-row"><button class="btn btn-blue btn-sm" type="button">{{tr "Small"}}</button><button class="btn btn-blue" type="button">{{tr "Medium"}}</button><button class="btn btn-blue btn-lg" type="button">{{tr "Large"}}</button></div>
+    <div class="sg-row"><a class="btn btn-red btn-game btn-lg" href="#buttons">{{tr "Game button"}}</a><a class="btn btn-blue btn-game" href="#buttons">Close</a><a class="btn btn-gold btn-game btn-sm" href="#buttons">Summon</a></div>
+    <p class="hint">{{tr "Hover: brightness; press: shifted by one pixel and pressed gradient; focus: gold ring of 3 px (white on the red). 44 px on touch (pointer: coarse), 32 px at least in the dense version."}}</p>
+  </div>
+</section>
+
+<section id="surfaces" class="section sg-section" aria-labelledby="t-surfaces">
+  <h2 id="t-surfaces">{{tr "Plates and panels"}}</h2>
+  <div class="stack">
+    <div>{{template "c-plate" (dict "text" (trs "Page plate") "level" 2)}}</div>
+    <div>{{template "c-plate" (dict "text" (trs "Section plate") "level" 2 "small" true)}}</div>
+    <hr class="rule">
+    <div class="grid-2">
+      <section class="panel"><div class="panel-header"><h3>{{icon "layers"}} {{tr "Panel with a header"}}</h3><span class="pill pill-info">{{icon "info"}}{{tr "info"}}</span></div><p>{{tr "Navy surface, gold rule, inner glow."}}</p></section>
+      <section class="panel panel-ornate"><h3>{{tr "Ornate panel"}}</h3><p>{{tr "Four corners drawn in SVG, double gold rule. Reserved for the sign-in and the in-game pages."}}</p></section>
+    </div>
+  </div>
+</section>
+
+<section id="cards" class="section sg-section" aria-labelledby="t-cards">
+  <h2 id="t-cards">{{tr "Cards"}}</h2>
+  <div class="grid-cards">
+    <article class="card card-unit card-link rarity-silver"><div class="card-thumb">{{icon "swords"}}</div><h3 class="card-title"><a class="card-target" href="#cards">Burny</a></h3>{{stars 3}}{{element lang "fire"}}</article>
+    <article class="card card-unit card-link rarity-gold"><div class="card-thumb">{{icon "swords"}}</div><h3 class="card-title"><a class="card-target" href="#cards">Selena</a></h3>{{stars 5}}{{element lang "water"}}</article>
+    <article class="card card-unit card-link rarity-6"><div class="card-thumb">{{icon "swords"}}</div><h3 class="card-title"><a class="card-target" href="#cards">Lance</a></h3>{{stars 6}}{{element lang "earth"}}</article>
+    <article class="card card-unit card-link rarity-7"><div class="card-thumb">{{icon "swords"}}</div><h3 class="card-title"><a class="card-target" href="#cards">Vargas</a></h3>{{stars 7}}{{element lang "thunder"}}</article>
+    <article class="card card-unit card-link rarity-omni"><div class="card-thumb">{{icon "crown"}}</div><h3 class="card-title"><a class="card-target" href="#cards">Omni</a></h3>{{stars 8}}{{element lang "light"}}</article>
+    <article class="card card-link"><div class="card-banner"></div><h3 class="card-title"><a class="card-target" href="#cards">{{tr "Featured gate"}}</a></h3><p class="card-meta">{{tr "5 gems · until Monday midnight"}}</p>{{template "c-pill" (dict "kind" "active" "text" (trs "open") "icon" "circle-check")}}</article>
+  </div>
+</section>
+
+<section id="states" class="section sg-section" aria-labelledby="t-states">
+  <h2 id="t-states">{{tr "States and messages"}}</h2>
+  <div class="stack">
+    <div class="sg-row">
+      {{template "c-pill" (dict "kind" "active" "text" (trs "active") "icon" "circle-check")}}
+      {{template "c-pill" (dict "kind" "upcoming" "text" (trs "upcoming") "icon" "clock")}}
+      {{template "c-pill" (dict "kind" "ended" "text" (trs "ended") "icon" "history")}}
+      {{template "c-pill" (dict "kind" "draft" "text" (trs "draft") "icon" "pencil")}}
+      {{template "c-pill" (dict "kind" "scheduled" "text" (trs "scheduled") "icon" "calendar-days")}}
+      {{template "c-pill" (dict "kind" "pending" "text" (trs "pending restart") "icon" "hourglass")}}
+      {{template "c-pill" (dict "kind" "refused" "text" (trs "rejected") "icon" "ban")}}
+      {{template "c-pill" (dict "kind" "online" "text" (trs "online") "icon" "circle-dot")}}
+      {{template "c-pill" (dict "kind" "locked" "text" (trs "locked") "icon" "lock")}}
+      {{template "c-pill" (dict "kind" "owner" "text" (trs "owner") "icon" "crown")}}
+    </div>
+    <div class="sg-row">{{element lang "fire"}}{{element lang "water"}}{{element lang "earth"}}{{element lang "thunder"}}{{element lang "light"}}{{element lang "dark"}} {{stars 3}} {{stars 5}} {{stars 6}} {{stars 7}}</div>
+    <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p><strong>{{tr "Success."}}</strong> {{tr "The account was created."}}</p></div>
+    <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "Warning."}}</strong> {{tr "Two files are pending restart."}}</p></div>
+    <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p><strong>{{tr "Error."}}</strong> {{tr "The file is rejected: line 12, column 4."}}</p></div>
+    <div class="alert alert-info" role="note">{{icon "info"}}<p><strong>{{tr "Information."}}</strong> {{tr "Times are server time (%s)." zone}}</p></div>
+    {{template "c-banner" (dict "Kind" "warn" "Text" (trs "Banner: unencrypted connection.") "Href" "#states" "Link" (trs "Details"))}}
+    {{template "c-banner" (dict "Kind" "info" "Text" (trs "Banner: 2 files pending restart.") "Href" "" "Link" "")}}
+    <div class="toast" role="status">{{icon "circle-check"}}<span>{{tr "Notification: copied (5 s)."}}</span></div>
+    <div class="toast toast-err" role="alert">{{icon "octagon-alert"}}<span>{{tr "Error notification: persistent."}}</span></div>
+    {{template "c-empty" (dict "icon" "gift" "title" (trs "Empty state") "text" (trs "No pending gift.") "href" "#states" "link" (trs "Send a gift"))}}
+  </div>
+</section>
+
+<section id="tables" class="section sg-section" aria-labelledby="t-tables">
+  <h2 id="t-tables">{{tr "Tables"}}</h2>
+  <div class="cluster"><label class="visually-hidden" for="sg-filter">{{tr "Filter"}}</label><input class="input" id="sg-filter" type="search" placeholder="{{tr "Filter the table…"}}" data-filter="#sg-table"></div>
+  <div class="table-wrap section" role="region" aria-labelledby="sg-legend" tabindex="0">
+    <table class="table table-stack" id="sg-table" data-sortable>
+      <caption id="sg-legend">{{tr "Dense table, sortable (click a header), multiple selection"}}</caption>
+      <thead><tr><th scope="col"><span class="visually-hidden">{{tr "Pick"}}</span></th><th scope="col" data-sort="text">{{tr "Player"}}</th><th scope="col" data-sort="num" class="num">{{tr "Gems"}}</th><th scope="col" data-sort="num" class="num">{{tr "Level"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+        <tr><td><label class="check"><input type="checkbox"><span class="visually-hidden">{{tr "Pick %s" "Alice"}}</span></label></td><th scope="row" data-label="{{tr "Player"}}">Alice</th><td data-label="{{tr "Gems"}}" class="num">{{num lang 9120}}</td><td data-label="{{tr "Level"}}" class="num">87</td><td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" "online" "text" (trs "online") "icon" "circle-dot")}}</td></tr>
+        <tr class="row-selected"><td><label class="check"><input type="checkbox" checked><span class="visually-hidden">{{tr "Pick %s" "Bob"}}</span></label></td><th scope="row" data-label="{{tr "Player"}}">Bob</th><td data-label="{{tr "Gems"}}" class="num">{{num lang 50}}</td><td data-label="{{tr "Level"}}" class="num">12</td><td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" "off" "text" (trs "offline"))}}</td></tr>
+        <tr class="row-error"><td><label class="check"><input type="checkbox"><span class="visually-hidden">{{tr "Pick %s" "Chloé"}}</span></label></td><th scope="row" data-label="{{tr "Player"}}">Chloé</th><td data-label="{{tr "Gems"}}" class="num">{{num lang 1234567}}</td><td data-label="{{tr "Level"}}" class="num">250</td><td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" "err" "text" (trs "in error") "icon" "circle-x")}}</td></tr>
+      </tbody>
+    </table>
+    <div class="bulk-bar"><strong>{{tr "1 selected"}}</strong><button class="btn btn-gold btn-sm" type="button">{{icon "gift"}}{{tr "Send a gift"}}</button><button class="btn btn-ghost btn-sm" type="button">{{tr "Deselect all"}}</button></div>
+  </div>
+  <div class="table-wrap" role="region" aria-label="{{tr "Airy table"}}" tabindex="0">
+    <table class="table table-airy"><thead><tr><th scope="col">{{tr "Gate"}}</th><th scope="col">{{tr "Price"}}</th><th scope="col">{{tr "End"}}</th></tr></thead>
+      <tbody><tr><td>{{tr "Divine Summon: Fire"}}</td><td>{{tr "5 gems"}}</td><td>{{dt lang .Week}}</td></tr></tbody></table>
+  </div>
+</section>
+
+<section id="forms" class="section sg-section" aria-labelledby="t-forms">
+  <h2 id="t-forms">{{tr "Forms"}}</h2>
+  <div class="grid-2">
+    <div class="panel form">
+      <div class="error-summary" role="alert"><h2>{{tr "2 errors to fix"}}</h2><ul><li><a href="#sg-name">{{tr "The name is required."}}</a></li><li><a href="#sg-gems">{{tr "9,999 gems at most."}}</a></li></ul></div>
+      <div class="field"><label for="sg-name">{{tr "Name"}} <span class="req" aria-hidden="true">*</span></label><input class="input" id="sg-name" required aria-invalid="true" aria-describedby="sg-name-err" data-server-invalid="1">{{template "c-field-error" (dict "id" "sg-name-err" "text" (trs "The name is required."))}}</div>
+      <div class="field"><label for="sg-gems">{{tr "Gems"}}</label><div class="input-group"><input class="input" id="sg-gems" type="number" inputmode="numeric" value="12000" aria-invalid="true" data-server-invalid="1" aria-describedby="sg-gems-err"><span class="addon">{{tr "≤ 9,999"}}</span></div>{{template "c-field-error" (dict "id" "sg-gems-err" "text" (trs "9,999 gems at most."))}}</div>
+      <div class="field"><label for="sg-pattern">{{tr "Reason##form"}}</label><input class="input" id="sg-pattern" placeholder="{{tr "compensation for the outage of 11/12"}}" aria-describedby="sg-pattern-hint"><p class="hint" id="sg-pattern-hint">{{tr "Written to the audit log."}}</p></div>
+      <div class="field"><label for="sg-reading">{{tr "Read-only"}}</label><input class="input" id="sg-reading" value="u5Tq8Lm2" readonly></div>
+      <div class="field"><label for="sg-off">{{tr "Disabled"}}</label><input class="input" id="sg-off" value="{{tr "unavailable"}}" disabled></div>
+      <div class="field"><label for="sg-choice">{{tr "Choice"}}</label><select class="select" id="sg-choice"><option>{{tr "Dungeons"}}</option><option>{{tr "Areas"}}</option><option>{{tr "Gates"}}</option></select></div>
+      <div class="field"><label for="sg-text">{{tr "Text area"}}</label><textarea class="textarea" id="sg-text">{{tr "The server will be stopped for **30 minutes**."}}</textarea></div>
+      {{template "c-password" (dict "id" "sg-mdp" "name" "sg-mdp" "label" (trs "Password (with Show)") "autocomplete" "new-password" "hint" (trs "At least 12 characters."))}}
+    </div>
+    <div class="stack">
+      <fieldset><legend>{{tr "Checkboxes, radio buttons, switch"}}</legend>
+        <div class="stack stack-sm">
+          <label class="check"><input type="checkbox" checked> {{tr "Notify the player"}}</label>
+          <label class="check"><input type="checkbox"> {{tr "Close their session"}}</label>
+          <label class="radio"><input type="radio" name="sg-r" checked> {{tr "Add"}}</label>
+          <label class="radio"><input type="radio" name="sg-r"> {{tr "Remove"}}</label>
+          <label class="switch"><input type="checkbox" role="switch" checked> {{tr "Gate active"}}</label>
+        </div>
+      </fieldset>
+      <div class="panel panel-tight">{{template "c-datetime" (dict "id" "sg-debut" "name" "sg-debut" "label" (trs "Opening") "value" "2026-10-27T08:00")}}</div>
+      <fieldset><legend>{{tr "Weekly time slots"}}</legend>
+        <div class="slots">
+          <div class="slot"><label class="visually-hidden" for="sg-j1">{{tr "Day"}}</label><select class="select" id="sg-j1"><option>{{tr "Saturday"}}</option></select><label class="visually-hidden" for="sg-h1">{{tr "Start"}}</label><input class="input" id="sg-h1" type="time" value="00:00"><span>→</span><label class="visually-hidden" for="sg-h2">{{tr "End"}}</label><input class="input" id="sg-h2" type="time" value="23:59"><button class="btn btn-ghost btn-sm" type="button">{{icon "minus"}}<span class="visually-hidden">{{tr "Remove this time slot"}}</span></button></div>
+          <div><button class="btn btn-ghost btn-sm" type="button">{{icon "plus"}}{{tr "Add a time slot"}}</button></div>
+        </div>
+      </fieldset>
+      <div class="field picker" data-picker="{{url "/search/units"}}">
+        <label for="sg-picker">{{tr "Entity picker (unit)"}}</label>
+        <input class="input" id="sg-picker" role="combobox" aria-expanded="true" aria-controls="sg-picker-list" aria-autocomplete="list" value="Varg">
+        <input type="hidden" name="unit_id">
+        <ul class="picker-results" id="sg-picker-list" role="listbox" aria-label="{{tr "Units"}}">
+          <li class="picker-option" id="sg-o1" role="option" aria-selected="true"><span class="card-thumb">{{icon "swords"}}</span><span>Vargas, Fire God <small>7★ · 860217</small></span></li>
+          <li class="picker-option" id="sg-o2" role="option" aria-selected="false"><span class="card-thumb">{{icon "swords"}}</span><span>Vargas <small>5★ · 10017</small></span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="section">
+    <h3>{{tr "Ordered list (rotation pool)"}}</h3>
+    <ol class="ordered">
+      <li><span>Uprising</span><span class="cluster cluster-sm"><button class="btn btn-ghost btn-sm" type="button" disabled>{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move up"}}</span></button><button class="btn btn-ghost btn-sm" type="button">{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move down"}}</span></button></span></li>
+      <li><span>VA4 Earth</span><span class="cluster cluster-sm"><button class="btn btn-ghost btn-sm" type="button">{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move up"}}</span></button><button class="btn btn-ghost btn-sm" type="button">{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move down"}}</span></button></span></li>
+      <li><span>Brave 1903</span><span class="cluster cluster-sm"><button class="btn btn-ghost btn-sm" type="button">{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move up"}}</span></button><button class="btn btn-ghost btn-sm" type="button" disabled>{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move down"}}</span></button></span></li>
+    </ol>
+  </div>
+  <div class="section">
+    <h3><label for="sg-json">{{tr "JSON editor (expert mode)"}}</label></h3>
+    <textarea class="textarea json-editor" id="sg-json" data-json="sg-json-status" spellcheck="false">{
+  "rules": [
+    { "id": "halloween-2026", "open": "2026-10-27 08:00", "close": "2026-11-03 08:00" }
+  ]
+}</textarea>
+    <div class="cluster"><button class="btn btn-gold btn-sm" type="button" data-json-validate="sg-json" hidden>{{icon "check"}}{{tr "Validate as a dry run"}}</button><p class="json-status" id="sg-json-status" aria-live="polite"></p></div>
+    <p class="hint">{{tr "Tab: two spaces; Escape gives the focus back to the page."}}</p>
+  </div>
+</section>
+
+<section id="data" class="section sg-section" aria-labelledby="t-data">
+  <h2 id="t-data">{{tr "Data"}}</h2>
+  <div class="grid-2">
+    <div class="panel stack-sm stack">
+      <h3>{{tr "Rate bars"}}</h3>
+      {{template "c-rate" (dict "label" "7★" "value" 41.2 "text" (trs "41.2%"))}}
+      {{template "c-rate" (dict "label" "5★" "value" 58.8 "text" (trs "58.8%"))}}
+      {{template "c-rate" (dict "label" "Vargas" "value" 1.29 "text" (trs "1.29%") "blue" true)}}
+    </div>
+    <div class="panel stack-sm stack">
+      <h3>{{tr "Differences"}}</h3>
+      <ul class="diff">
+        <li class="diff-add"><span class="sym" aria-hidden="true">+</span><span>{{tr "added: 13-7-30004 Divine Sword, price 3"}}</span></li>
+        <li class="diff-del"><span class="sym" aria-hidden="true">−</span><span>{{tr "removed: %s" "13-6-730301"}}</span></li>
+        <li class="diff-mod"><span class="sym" aria-hidden="true">~</span><span>{{tr "changed: 13-6-730322 price 5 → 4"}}</span></li>
+      </ul>
+      <h3>{{tr "Countdown"}}</h3>
+      <p>{{tr "Weekly rollover in"}} {{template "c-countdown" (dict "until" .Week "lang" lang)}} ({{dt lang .Week}})</p>
+    </div>
+  </div>
+  <div class="grid-2 section">
+    <div class="table-wrap" role="region" aria-label="{{tr "Calendar"}}" tabindex="0">
+      <table class="table calendar"><caption>{{tr "Calendar (weeks × sources)"}}</caption>
+        <thead><tr><th scope="col">{{tr "Week"}}</th><th scope="col">{{tr "Gates"}}</th><th scope="col">{{tr "Event"}}</th></tr></thead>
+        <tbody>
+          <tr class="past"><th scope="row">{{tr "W-1 · 10/27"}}</th><td>Brave 1902</td><td>—</td></tr>
+          <tr class="current"><th scope="row">{{tr "W0 · 11/03"}}</th><td>Uprising · VA4 Earth</td><td>Realm of the Gods</td></tr>
+          <tr><th scope="row">{{tr "W+1 · 11/10"}}</th><td>Brave 1903</td><td>Trick or Treat</td></tr>
+        </tbody></table>
+    </div>
+    <div class="table-wrap" role="region" aria-label="{{tr "Weekly matrix"}}" tabindex="0">
+      <table class="table matrix"><caption>{{tr "Weekly matrix (Vortex)"}}</caption>
+        <thead><tr><th scope="col">{{tr "Dungeon"}}</th><th scope="col">{{tr "Mon"}}</th><th scope="col">{{tr "Tue"}}</th><th scope="col">{{tr "Wed"}}</th><th scope="col">{{tr "Sat"}}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">{{tr "Fire"}}</th><td class="on">✓ <span class="visually-hidden">{{tr "open"}}</span></td><td class="off">– <span class="visually-hidden">{{tr "closed"}}</span></td><td class="off">–</td><td class="on">✓</td></tr>
+          <tr><th scope="row">{{tr "Water"}}</th><td class="off">–</td><td class="on">✓</td><td class="off">–</td><td class="on">✓</td></tr>
+        </tbody></table>
+    </div>
+  </div>
+</section>
+
+<section id="navigation" class="section sg-section" aria-labelledby="t-navigation">
+  <h2 id="t-navigation">{{tr "Navigation and dialogs"}}</h2>
+  <div class="stack">
+    {{template "c-breadcrumb" (list (dict "Label" (trs "Players") "Href" "#navigation") (dict "Label" "Alice (u5Tq8Lm2)" "Href" ""))}}
+    <nav aria-label="{{tr "Tabs of a record"}}"><ul class="tabs">
+      <li><a aria-current="page" href="#navigation">{{tr "Overview"}}</a></li>
+      <li><a href="#navigation">{{tr "Units"}} <span class="tab-count">214</span></a></li>
+      <li><a href="#navigation">{{tr "Gifts"}} <span class="tab-count">3</span></a></li>
+    </ul></nav>
+    {{template "c-pagination" (dict "Page" 2 "Pages" 5 "Total" 230 "Prev" "#navigation" "Next" "#navigation")}}
+    <div class="sg-row">
+      <button type="button" class="btn btn-red" commandfor="sg-dialog" command="show-modal">{{icon "trash-2"}}{{tr "Open a dialog"}}</button>
+      <form method="post" action="#navigation" data-confirm="{{tr "Delete the player Alice and all their data?"}}" data-confirm-title="{{tr "Delete the player"}}" data-confirm-ok="{{tr "Delete"}}" data-confirm-type="Alice">
+        <button type="submit" class="btn btn-ghost">{{icon "shield-alert"}}{{tr "Typed confirmation"}}</button>
+      </form>
+    </div>
+    <dialog id="sg-dialog" class="dialog" aria-labelledby="sg-dialog-title" closedby="any">
+      <form method="dialog">
+        <div class="dialog-body"><h2 id="sg-dialog-title">{{tr "Delete this gift?"}}</h2><p>{{tr "The player has not claimed it yet. This action is written to the log."}}</p></div>
+        <div class="dialog-actions"><button class="btn btn-ghost" value="cancel" autofocus>{{tr "Cancel"}}</button><button class="btn btn-red" value="ok">{{tr "Delete"}}</button></div>
+      </form>
+    </dialog>
+    <div class="cluster">
+      {{template "c-phone" (dict "id" "sg-phone" "src" "/preview/game/terms" "title" (trs "Phone frame: Terms of Use"))}}
+    </div>
+  </div>
+</section>
+
+<section id="icons" class="section sg-section" aria-labelledby="t-icons">
+  <h2 id="t-icons">{{tr "Icons"}}</h2>
+  <p class="lead">{{tr "Subset of Lucide (ISC), stroke of 1.75, copied into the page: no extra request."}}</p>
+  <div class="icon-grid">
+    {{- range .Icons}}<figure>{{icon .}}<figcaption>{{.}}</figcaption></figure>{{end}}
+  </div>
+</section>
+{{end}}{{end}}

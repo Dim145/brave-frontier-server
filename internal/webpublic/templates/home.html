@@ -1,0 +1,124 @@
+{{template "layout/public" .}}
+{{define "content"}}{{with .Data}}
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-bg" aria-hidden="true"><div class="hero-sigil">{{template "p-summon-circle"}}</div></div>
+  <div class="container hero-inner">
+    <p class="hero-kicker">{{.Kicker}}</p>
+    <h1 id="hero-title" class="hero-title gold-text">{{if .Name}}{{.Name}}{{else}}{{t .Lang "site.name"}}{{end}}</h1>
+    <p class="hero-tagline">{{.Tagline}}</p>
+    {{- with .HeroText}}
+    <div class="hero-text">{{.}}</div>
+    {{- end}}
+    <div class="hero-actions">
+      <a class="btn btn-red btn-game btn-lg btn-cta" href="#how">{{t .Lang "hero.cta"}}</a>
+      {{- with .Discord}}
+      <a class="btn btn-ghost btn-lg" href="{{.}}" rel="noopener noreferrer">{{icon "message-circle"}}{{t $.Lang "hero.discord"}}</a>
+      {{- end}}
+    </div>
+    <p class="hero-status-line">
+      <a class="hero-status" href="{{.StatusHref}}"><span class="hero-status-state"><span class="dot-online" aria-hidden="true"></span><strong>{{t .Lang "hero.online"}}</strong></span>
+        {{- with .Players}}<span>{{.}}</span>{{end}}
+        {{- with .Active}}<span>{{.}}</span>{{end}}
+        <span class="visually-hidden">, {{t .Lang "hero.status"}}</span></a>
+    </p>
+  </div>
+</section>
+
+<section class="section section-week" aria-labelledby="week-title">
+  <div class="container">
+    {{template "p-section-head" (dict "ID" "week-title" "Eyebrow" .WeekEyebrow "Title" (t .Lang "week.title") "Lead" (t .Lang "home.week.lead") "Seal" .Seal)}}
+    {{- if .Gates}}
+    <ul class="gate-grid" role="list">
+      {{- range .Gates}}
+      {{template "p-gate-card" .}}
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="muted">{{t .Lang "home.week.nogates"}}</p>
+    {{- end}}
+    <div class="fact-grid">
+      {{- range .Facts}}
+      <article class="fact">
+        <span class="fact-icon">{{icon .Icon}}</span>
+        <p class="eyebrow">{{.Eyebrow}}</p>
+        <h3 class="fact-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+        {{- with .Text}}<p class="fact-text">{{.}}</p>{{end}}
+        {{- if .Href}}<span class="fact-go" aria-hidden="true">{{icon "chevron-right"}}</span>{{end}}
+      </article>
+      {{- end}}
+    </div>
+    <p class="section-more more-row more-row-center">
+      <a class="btn btn-ghost btn-lg" href="{{.WeekHref}}">{{t .Lang "home.week.all"}}{{icon "chevron-right"}}</a>
+      <a class="more-link" href="{{.Calendar}}"><span>{{t .Lang "week.calendar"}}</span>{{icon "chevron-right"}}</a>
+    </p>
+  </div>
+</section>
+
+{{- /* Chercher une unité (lot 132b) : un formulaire GET vers la liste, et des raccourcis. */}}
+<section class="section section-find" aria-labelledby="find-title">
+  <div class="container">
+    {{template "p-section-head" (dict "ID" "find-title" "Eyebrow" (t .Lang "home.find.eyebrow") "Title" (t .Lang "home.find.title") "Lead" (t .Lang "home.find.lead"))}}
+    {{- with .Find}}
+    <search class="home-find" aria-label="{{t $.Lang "home.find.title"}}">
+    <form class="home-find-form" method="get" action="{{.Action}}">
+      {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
+      <label class="visually-hidden" for="home-q">{{t $.Lang "units.search"}}</label>
+      <div class="filters-search"><span class="search-icon">{{icon "search"}}</span><input class="input" type="search" id="home-q" name="q" maxlength="64" placeholder="{{t $.Lang "units.search"}}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search"></div>
+      <button class="btn btn-blue" type="submit">{{icon "search"}}{{t $.Lang "home.find.button"}}</button>
+    </form>
+    </search>
+    <ul class="shortcut-list" role="list">
+      {{- range .Shortcuts}}
+      <li><a class="shortcut" href="{{.Href}}">{{icon .Icon}}<span>{{.Label}}</span>{{with .Count}}<span class="shortcut-count">{{.}}</span>{{end}}</a></li>
+      {{- end}}
+    </ul>
+    {{- end}}
+  </div>
+</section>
+
+<div class="container home-split">
+  <section class="section section-news" id="news" aria-labelledby="news-title">
+    {{template "p-section-head" (dict "ID" "news-title" "Eyebrow" (t .Lang "home.news.eyebrow") "Title" (t .Lang "home.news.title"))}}
+    {{- if .News}}
+    <ol class="news-list" role="list">
+      {{- range .News}}
+      <li class="news-item">
+        <time class="news-date"{{with .ISO}} datetime="{{.}}"{{end}}><span class="news-day">{{.Day}}</span><span class="news-month">{{.Month}}</span></time>
+        <div class="news-body"><h3 class="news-title"><a href="{{.Href}}">{{.Title}}</a></h3>{{with .Text}}<p>{{.}}</p>{{end}}</div>
+      </li>
+      {{- end}}
+    </ol>
+    <p class="section-more"><a class="more-link" href="{{.NewsHref}}"><span>{{t .Lang "news.all"}}</span>{{icon "chevron-right"}}</a></p>
+    {{- else}}
+    <p class="muted">{{t .Lang "home.news.text"}}</p>
+    {{- end}}
+  </section>
+
+  <section class="section section-how" id="how" aria-labelledby="how-title">
+    {{template "p-section-head" (dict "ID" "how-title" "Eyebrow" (t .Lang "home.how.eyebrow") "Title" .HowTitle)}}
+    {{- if .How}}
+    <div class="howto">{{.How}}</div>
+    {{- else}}
+    <ol class="steps">
+      <li><h3>{{t .Lang "home.how.1.title"}}</h3><p>{{t .Lang "home.how.1.text"}}</p></li>
+      <li><h3>{{t .Lang "home.how.2.title"}}</h3><p>{{t .Lang "home.how.2.text"}}</p></li>
+      <li><h3>{{t .Lang "home.how.3.title"}}</h3><p>{{t .Lang "home.how.3.text"}}</p></li>
+    </ol>
+    {{- end}}
+    {{- /* Le guide d'installation d'abord ; Discord n'est cité que si son adresse est renseignée. */ -}}
+    {{- if or .Guide .Transfer .Discord}}
+    <p class="section-more more-row">
+      {{- with .Guide}}
+      <a class="btn btn-gold btn-game" href="{{.Href}}">{{.Title}}</a>
+      {{- end}}
+      {{- with .Transfer}}
+      <a class="more-link" href="{{.Href}}"><span>{{.Title}}</span>{{icon "chevron-right"}}</a>
+      {{- end}}
+      {{- with .Discord}}
+      <a class="more-link" href="{{.}}" rel="noopener noreferrer">{{icon "message-circle"}}<span>{{t $.Lang "home.how.discord"}}</span></a>
+      {{- end}}
+    </p>
+    {{- end}}
+  </section>
+</div>
+{{end}}{{end}}

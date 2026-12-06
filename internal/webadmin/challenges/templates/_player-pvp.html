@@ -1,0 +1,88 @@
+{{/* Colosseum tab of a player's profile. dict "v" (playerView). */}}
+{{define "df-player-colosseum"}}{{$v := .v}}{{$p := $v.Colosseum}}
+<section class="panel stack-sm" aria-labelledby="title-colosseum-player">
+  <div class="panel-header"><h2 id="title-colosseum-player">{{icon "shield-check"}} {{tr "Colosseum"}}</h2></div>
+  {{- if $p.Known}}
+  <dl class="kv">
+    <dt>{{tr "CBP to spend"}}</dt><dd class="num"><strong>{{num lang $p.CBP}}</strong> <span class="subtle">{{tr "· %s earned in all" (num lang $p.TotalCBP)}}</span></dd>
+    <dt>{{tr "Tickets"}}</dt><dd class="num">{{$p.Tickets}} <span class="subtle">{{tr "· topped up to 10 at the first visit of each game day; they are fixed in"}} <a href="{{url (print "/players/" $v.ID)}}/currencies">{{tr "their profile"}}</a></span></dd>
+    <dt>{{tr "CBP exchange"}}</dt><dd>{{tr "chest no. %d" $p.Stage}}</dd>
+    <dt>{{tr "Current season"}}</dt><dd>{{$v.SeasonTitle}} <span class="mono subtle">{{$p.Season}}</span></dd>
+  </dl>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "This player has never entered the Colosseum."}}</p>
+  {{- end}}
+</section>
+{{- if $p.Classes}}
+<section class="section stack-sm" aria-labelledby="title-classes-player">
+  <h2 id="title-classes-player">{{icon "trophy"}} {{tr "Their classes"}}</h2>
+  <div class="table-wrap" role="region" aria-labelledby="title-classes-player" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Class"}}</th><th scope="col">{{tr "Season of the row"}}</th><th scope="col" class="num">CBP</th><th scope="col" class="num">{{tr "Place"}}</th><th scope="col" class="num">{{tr "Battles"}}</th><th scope="col" class="num">{{tr "Wins"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Classes}}
+        <tr>
+          <th scope="row" data-label="{{tr "Class"}}">{{tr .Class.Name}} <span class="mono subtle">{{.Class.ID}}</span>{{with .OpenBattle}} {{template "c-pill" (dict "kind" "warn" "text" (trs "open battle no. %s" .) "icon" "swords")}}{{end}}</th>
+          <td data-label="{{tr "Season of the row"}}"><span class="mono">{{.SeasonID}}</span>{{if .Stale}} {{template "c-pill" (dict "kind" "off" "text" (trs "season over: not back yet") "icon" "clock")}}{{end}}</td>
+          <td data-label="CBP" class="num">{{num lang .Points}}</td>
+          <td data-label="{{tr "Place"}}" class="num">{{if .Position}}{{.Position}}{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td data-label="{{tr "Battles"}}" class="num">{{.SeasonBattles}} <span class="subtle">{{tr "this season · %d in all" .Battles}}</span></td>
+          <td data-label="{{tr "Wins"}}" class="num">{{.Wins}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint mb-0">{{tr "A row left on a finished season will be closed by the game when the player comes back: place archived, season gems in their Presents box."}}</p>
+</section>
+{{- end}}
+{{- if $p.Past}}
+<section class="section stack-sm" aria-labelledby="title-seasons-player">
+  <h2 id="title-seasons-player">{{icon "history"}} {{tr "Past seasons (%d)" (len $p.Past)}}</h2>
+  <details{{if le (len $p.Past) 8}} open{{end}}>
+    <summary>{{tr "See the %d archived place(s)" (len $p.Past)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="title-seasons-player" tabindex="0">
+      <table class="table table-stack">
+        <thead><tr><th scope="col">{{tr "Season"}}</th><th scope="col">{{tr "Class"}}</th><th scope="col" class="num">{{tr "Place"}}</th><th scope="col" class="num">CBP</th></tr></thead>
+        <tbody>
+          {{- range $p.Past}}
+          <tr><th scope="row" data-label="{{tr "Season"}}"><a href="{{url "/challenges/colosseum"}}?season={{.SeasonID}}">{{.Title}}</a></th><td data-label="{{tr "Class"}}">{{.Class}}</td><td data-label="{{tr "Place"}}" class="num">{{.Position}}</td><td data-label="CBP" class="num">{{num lang .Points}}</td></tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+{{- end}}
+{{end}}
+
+{{/* Arena tab of a player's profile. dict "v" (playerView). */}}
+{{define "df-player-arena"}}{{$v := .v}}{{$p := $v.Arena}}{{$s := $p.Standing}}
+<div class="grid-2">
+  <section class="panel stack-sm" aria-labelledby="title-arena-player">
+    <div class="panel-header"><h2 id="title-arena-player">{{icon "star"}} {{tr "Arena"}}</h2></div>
+    {{- if not $p.Known}}
+    <p class="hint mb-0">{{tr "This player has never fought in the Arena: the values are those of a beginner."}}</p>
+    {{- end}}
+    <dl class="kv">
+      <dt>{{tr "Rank"}}</dt><dd>{{with $p.RankName}}{{.}} {{end}}<span class="mono subtle">{{$s.RankID}}</span> <span class="subtle">{{tr "· best rank %d" $s.MaxRankID}}</span></dd>
+      <dt>{{tr "Points"}}</dt><dd class="num"><strong>{{num lang $s.Points}}</strong></dd>
+      <dt>{{tr "Place"}}</dt><dd class="num">{{$p.Position}} <span class="subtle">{{if $p.Sandbox}}{{tr "in the Sandbox pool"}}{{else}}{{tr "in the normal pool"}}{{end}}</span></dd>
+      <dt>{{tr "Battles"}}</dt><dd class="num">{{$s.BattleCnt}} <span class="subtle">{{tr "· %d win(s) ·" $s.WinCnt}} {{tr $p.WinRate}}</span></dd>
+      <dt>{{tr "Arena orbs"}}</dt><dd class="num">{{$p.Orbs}} <span class="subtle">/ {{$p.OrbMax}}</span>{{if $p.OrbRest}} <span class="subtle">{{tr "· the next one in %s" $p.OrbRestText}}</span>{{end}}</dd>
+      {{- if $p.OpenBattles}}<dt>{{tr "Open battle"}}</dt><dd>{{template "c-pill" (dict "kind" "warn" "text" (trs "an arena battle is open") "icon" "swords")}}</dd>{{end}}
+    </dl>
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-archives-arena">
+    <div class="panel-header"><h2 id="title-archives-arena">{{icon "history"}} {{tr "Records"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Win streak in attack"}}</dt><dd class="num">{{$s.AtkSeriesWin}} <span class="subtle">{{tr "· record %d" $s.MaxAtkSeriesWin}}</span></dd>
+      <dt>{{tr "Win streak in defense"}}</dt><dd class="num">{{$s.DefSeriesWin}} <span class="subtle">{{tr "· record %d" $s.MaxDefSeriesWin}}</span></dd>
+      <dt>{{tr "Defenses"}}</dt><dd class="num">{{$s.BattleCntAccept}} <span class="subtle">{{tr "· %d won" $s.WinCntAccept}}</span></dd>
+      <dt>{{tr "Units defeated"}}</dt><dd class="num">{{num lang $s.DefeatUnitCnt}}</dd>
+      <dt>{{tr "Damage in one turn"}}</dt><dd class="num">{{num lang $s.MaxTurnDamage}}</dd>
+      <dt>{{tr "Sparks in one turn"}}</dt><dd class="num">{{num lang $s.MaxTurnSpark}}</dd>
+    </dl>
+  </section>
+</div>
+{{end}}

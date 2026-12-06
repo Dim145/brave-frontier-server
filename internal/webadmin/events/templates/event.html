@@ -1,0 +1,150 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Title "level" 1)}}
+  <div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url "/events"}}">{{icon "chevron-left"}}{{tr "Rotation"}}</a></div>
+</div>
+<p class="lead">{{range trParts "A featured event pays its token during its week: each listed mission brings the payout on every run (each), on the first run of the game day (daily) or on the first run of the week (run). %s in the whole pool, and a token belongs to one event only. Its Bazaar is open only that week." (trs "A mission pays only once")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "ev-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "File of the rotation"}}">{{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}</section>
+
+<form method="post" action="{{url (print "/events/event/" .N)}}" class="panel stack" data-focus-first-error aria-label="{{tr "Featured event"}}">
+  {{template "ev-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{template "ev-errors" .Errors}}
+
+  <section class="stack-sm" aria-labelledby="title-identity">
+    <h2 id="title-identity">{{icon "party-popper"}} {{tr "Identity"}}</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="name">{{tr "Name of the event"}} <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="name" name="name" value="{{.Name}}" maxlength="64" required autocomplete="off"{{if $ro}} readonly{{end}}{{if .Errors.For "name"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "ev-field-error" (dict "id" "name-err" "text" (.Errors.For "name"))}}
+      </div>
+      <div class="field">
+        <label for="token">{{tr "Token paid"}} <span class="req" aria-hidden="true">*</span></label>
+        <select class="select" id="token" name="token" aria-describedby="token-help"{{if .Errors.For "token"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <option value="">{{tr "Choose a token…"}}</option>
+          {{- range .Tokens}}
+          <option value="{{.ID}}"{{if eq .ID $v.Token}} selected{{end}}{{if .Used}} disabled{{end}}>{{.ID}} · {{.Name}}{{with .Used}} {{tr "(already held by \"%s\")" .}}{{end}}</option>
+          {{- end}}
+        </select>
+        <p class="hint" id="token-help">{{tr "A token of event_token_mst (the client can only name those). The players see it only during the week of the event."}}</p>
+        {{template "ev-field-error" (dict "id" "token-err" "text" (.Errors.For "token"))}}
+      </div>
+    </div>
+    {{- if .New}}
+    <label class="check"><input type="checkbox" name="keep" value="1"{{if .Keep}} checked{{end}}> <span>{{tr "Keep this week's event: the first week is realigned, the new event comes at the end of the cycle."}}</span></label>
+    {{- end}}
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-gains">
+    <h2 id="title-gains">{{icon "swords"}} {{tr "Paying missions (%d)" (len .Payouts)}}</h2>
+    {{- if .Payouts}}
+    <details id="gains"{{if .OpenPayouts}} open{{end}}>
+    <summary>{{tr "See the %d paying mission(s)" (len .Payouts)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="legend-gains" tabindex="0">
+      <table class="table">
+        <caption id="legend-gains" class="visually-hidden">{{tr "Missions that pay the token"}}</caption>
+        <thead><tr><th scope="col">{{tr "Mission"}}</th><th scope="col">{{tr "Payout"}}</th><th scope="col">{{tr "Mode"}}</th>{{if not $ro}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+        <tbody>
+          {{- range .Payouts}}
+          <tr>
+            <th scope="row"><input type="hidden" name="p_mission" value="{{.Mission}}">{{if .Known}}{{.MissionName}}{{else}}{{template "c-pill" (dict "kind" "err" "text" (trs "missing from mission_mst") "icon" "circle-alert")}}{{end}} <span class="mono subtle">{{.Mission}}</span></th>
+            <td><input class="input num" id="p_amount-{{.Index}}" name="p_amount" type="number" min="1" value="{{.Amount}}" inputmode="numeric" size="6" aria-label="{{tr "Payout of mission %d" .Mission}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "p_amount-" .Index)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            <td><select class="select" id="p_mode-{{.Index}}" name="p_mode" aria-label="{{tr "Mode of mission %d" .Mission}}">{{$mode := .Mode}}{{range (list "each" "daily" "run")}}<option value="{{.}}"{{if eq . $mode}} selected{{end}}>{{.}}</option>{{end}}</select></td>
+            {{- if not $ro}}<td><button class="btn btn-ghost btn-sm" type="submit" name="op" value="p-remove:{{.Index}}">{{icon "minus"}}<span class="visually-hidden">{{tr "Remove mission %d" .Mission}}</span></button></td>{{end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    </details>
+    {{- else}}
+    <p class="subtle">{{tr "No mission pays this token yet."}}</p>
+    {{- end}}
+    {{- if not $ro}}
+    <details id="add-gain"{{if .OpenNP}} open{{end}}>
+    <summary>{{tr "Add a paying mission"}}</summary>
+    <div class="stack-sm">
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/missions"}}">
+          <label for="np_mission_text">{{tr "Mission"}}</label>
+          <input class="input" id="np_mission_text" name="np_mission_text" value="{{.NP.Mission}}" role="combobox" aria-expanded="false" aria-controls="np-list" aria-autocomplete="list" autocomplete="off" aria-describedby="np-help"{{if .Errors.For "np_mission_text"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="np_mission">
+          <ul class="picker-results" id="np-list" role="listbox" aria-label="{{tr "Missions"}}" hidden></ul>
+          <p class="hint" id="np-help">{{tr "Name, dungeon or id of a mission of mission_mst; without script, type the id."}}</p>
+          {{template "ev-field-error" (dict "id" "np-err" "text" (.Errors.For "np_mission_text"))}}
+        </div>
+        <div class="field">
+          <label for="np_amount">{{tr "Payout (tokens)"}}</label>
+          <input class="input" id="np_amount" name="np_amount" type="number" min="1" value="{{.NP.Amount}}" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="np_mode">{{tr "Mode"}}</label>
+          <select class="select" id="np_mode" name="np_mode">
+            <option value="each"{{if eq .NP.Mode "each"}} selected{{end}}>{{tr "each · on every run"}}</option>
+            <option value="daily"{{if eq .NP.Mode "daily"}} selected{{end}}>{{tr "daily · on the first run of the game day"}}</option>
+            <option value="run"{{if eq .NP.Mode "run"}} selected{{end}}>{{tr "run · on the first run of the featured week"}}</option>
+          </select>
+        </div>
+      </div>
+      <p><button type="submit" name="op" value="p-add" class="btn btn-gold btn-sm">{{icon "plus"}}{{tr "Add the mission"}}</button></p>
+    </div>
+    </details>
+    {{- end}}
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-offers">
+    <h2 id="title-offers">{{icon "gem"}} {{tr "Bazaar of the event (%d offers)" (len .Offers)}}</h2>
+    {{- if .Offers}}
+    <details id="offers"{{if .OpenOffers}} open{{end}}>
+    <summary>{{tr "See the %d offer(s) of the event's Bazaar" (len .Offers)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="legend-offers" tabindex="0">
+      <table class="table">
+        <caption id="legend-offers" class="visually-hidden">{{tr "Offers of the event's Bazaar"}}</caption>
+        <thead><tr><th scope="col">{{tr "Id"}}</th><th scope="col">{{tr "Name"}}</th><th scope="col">{{tr "Price"}}</th><th scope="col">{{tr "Limit"}}</th><th scope="col">{{tr "Type"}}</th><th scope="col">{{tr "Target"}}</th><th scope="col">{{tr "Qty"}}</th><th scope="col">{{tr "Elgif"}}</th>{{if not $ro}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+        <tbody>
+          {{- range .Offers}}{{$i := .Index}}{{$id := .O.ID}}
+          <tr>
+            <td><input type="hidden" name="o_source" value="{{.O.Source}}"><input class="input mono" id="o_id-{{$i}}" name="o_id" value="{{.O.ID}}" maxlength="64" size="16" spellcheck="false" autocomplete="off" aria-label="{{tr "Id of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_id-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            <td><input class="input" id="o_name-{{$i}}" name="o_name" value="{{.O.Name}}" maxlength="120" size="18" autocomplete="off" aria-label="{{tr "Name of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_name-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            <td><input class="input num" id="o_price-{{$i}}" name="o_price" type="number" min="1" value="{{.O.Price}}" size="6" inputmode="numeric" aria-label="{{tr "Price of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_price-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            <td><input class="input num" id="o_limit-{{$i}}" name="o_limit" type="number" min="1" value="{{.O.Limit}}" size="4" inputmode="numeric" aria-label="{{tr "Limit of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_limit-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            <td><select class="select" id="o_type-{{$i}}" name="o_type" aria-label="{{tr "Prize type of offer %s" $id}}"{{if $v.Errors.For (print "o_type-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}>{{$t := .O.RewardType}}{{range (list 4 5 6 7)}}<option value="{{.}}"{{if eq (print .) (print $t)}} selected{{end}}>{{.}}</option>{{end}}</select></td>
+            <td><input class="input num" id="o_target-{{$i}}" name="o_target" data-pick-from="o_type-{{$i}}" type="number" min="1" value="{{.O.TargetID}}" size="9" inputmode="numeric" aria-label="{{tr "Target of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_target-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}><br>{{if .Thumb}}<img class="thumb-sm" src="{{url (print "/content/" .Thumb)}}" alt="" width="44" height="44" loading="lazy"> {{end}}<span class="subtle">{{tr .TypeLabel}} · {{tr .Target.Name}}</span>{{if not .Target.Known}} {{template "c-pill" (dict "kind" "err" "text" (trs "unknown target") "icon" "circle-alert")}}{{end}}</td>
+            <td><input class="input num" id="o_qty-{{$i}}" name="o_qty" type="number" min="1" value="{{.O.Quantity}}" size="4" inputmode="numeric" aria-label="{{tr "Quantity of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_qty-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            <td><input class="input num" id="o_skill-{{$i}}" name="o_skill" type="number" min="0" value="{{if .O.ExtraSkill}}{{.O.ExtraSkill}}{{end}}" size="8" inputmode="numeric" aria-label="{{tr "Elgif skill of offer %s" $id}}"{{if $ro}} readonly{{end}}{{if $v.Errors.For (print "o_skill-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></td>
+            {{- if not $ro}}<td><button class="btn btn-ghost btn-sm" type="submit" name="op" value="o-remove:{{$i}}">{{icon "minus"}}<span class="visually-hidden">{{tr "Remove offer %s" $id}}</span></button></td>{{end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+    </details>
+    {{- else}}
+    <p class="subtle">{{tr "No offer: the token would buy nothing."}}</p>
+    {{- end}}
+    {{- if not $ro}}
+    <details id="add-offer"{{if .OpenNO}} open{{end}}>
+    <summary>{{tr "Add an offer to the event's Bazaar"}}</summary>
+    <div class="stack-sm">
+      {{template "ev-offer-fields" (dict "p" "no" "F" .NO "E" .Errors)}}
+      <p><button type="submit" name="op" value="o-add" class="btn btn-gold btn-sm">{{icon "plus"}}{{tr "Add the offer"}}</button></p>
+    </div>
+    </details>
+    {{- end}}
+  </section>
+
+  {{- if not $ro}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-link" href="{{url "/events"}}">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+
+{{- with .Report}}{{template "ev-report" .}}{{end}}
+{{end}}{{end}}

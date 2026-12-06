@@ -1,0 +1,7 @@
+{
+  "%s: %d chest row(s), the heaviest %d → %d": "%s : %d ligne(s) de coffre, la plus lourde %d → %d",
+  "Mimic chest %d": "coffre mimic %d",
+  "rolled Mimic %d": "mimic tiré %d",
+  "script monster %d (monster %d)": "monstre de script %d (monstre %d)",
+  "wave %d, enemy %d (monster %d)": "vague %d, ennemi %d (monstre %d)"
+}

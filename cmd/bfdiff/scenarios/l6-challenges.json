@@ -1,0 +1,2109 @@
+{
+  "name": "batch L6: Arena, Colosseum, Frontier Hunter",
+  "description": "The 20 requests of batch L6 on FOUR accounts prepared on the oracle (l6-preparation.json, twice) then switched to Sandbox, so that matching, rankings and places see only them (and the Sandbox accounts already there): A (attacker, 1150 points, rank 1), B (defender, 2100 points, friend of A for Frontier Hunter), C (attacker at 900000 points, offer prepared on the bot ARENABOT2), D (friend of A in user_friends, season 202609 archived). A also carries a Colosseum class left on season 202609, 1000 CBP, a Hunter Orb recharging, and Frontier Hunter scores on the previous week and the current week (B too). The oracle database is then copied into the Go server's: both sides start from the same state, and the requests carry the plain identity of the prepared accounts (tokens included). The identities are \"<prepared>\": data/diff/l6/prepare.sh (outside git) writes a copy of the scenario with the real ones. Values taken from the C++ server (Arena.cpp, Colosseum.cpp, Challenge*.cpp) and from the KDL schemas.",
+  "vars": {
+    "a_user": "<prepared>",
+    "a_gumi": "<prepared>",
+    "a_token": "<prepared>",
+    "a_unit": "<prepared>",
+    "b_user": "<prepared>",
+    "b_gumi": "<prepared>",
+    "b_token": "<prepared>",
+    "b_unit": "<prepared>",
+    "c_user": "<prepared>",
+    "c_gumi": "<prepared>",
+    "c_token": "<prepared>",
+    "c_unit": "<prepared>",
+    "d_user": "<prepared>",
+    "d_gumi": "<prepared>",
+    "d_token": "<prepared>"
+  },
+  "normalize": [
+    {
+      "path": "fEi17cnx.jp9s8IyY",
+      "mode": "time",
+      "tolerance": 30,
+      "why": "fight_rest_timer: seconds before the next Arena orb (clock of each server)"
+    },
+    {
+      "path": "kN2i7qds.RHKA30s5",
+      "mode": "time",
+      "tolerance": 30,
+      "why": "seconds before the next Hunter Orb"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "login",
+      "note": "throwaway account: the requests carry the identity of the prepared accounts"
+    },
+    {
+      "name": "ChallengeArenaResetInfo",
+      "request": "Zw3WIoWu",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "timers + hub: first Colosseum sync of A (season 202609 closed: place, present, summary; tickets of the day)"
+    },
+    {
+      "name": "ArenaInfo",
+      "request": "oim9TU1D",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "the hub again (summary already handed out)"
+    },
+    {
+      "name": "ArenaStart",
+      "request": "zu6ifpy0",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "note": "no offer in progress: rejected"
+    },
+    {
+      "name": "ArenaMatching",
+      "request": "82ztj6Iy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "B, the only player of the bracket (Sandbox, 2100 points against 1150)"
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "capture": {
+        "arena_1": "9NX83YVe[0].xL0p2MkY"
+      },
+      "note": "one orb spent"
+    },
+    {
+      "name": "ArenaBattleRestart",
+      "request": "NPyXDgV9",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ArenaBattleEnd",
+      "request": "oQNtKU51",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "{{arena_1}}",
+            "3pAQY5KW": "1",
+            "hoG2ieT5": "12",
+            "6PLsn8xo": "99999",
+            "5NRJQ1LU": "5000",
+            "XP06YWdT": "7",
+            "mFID53JZ": "9",
+            "Wnc6A31E": "2",
+            "s92RgSwp": "1"
+          }
+        ]
+      },
+      "note": "victory: 1150 -> 1269, ranks 2 (gem) and 3 (item), karma; AV task of the day"
+    },
+    {
+      "name": "ArenaBattleEnd",
+      "request": "oQNtKU51",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "{{arena_1}}",
+            "3pAQY5KW": "1"
+          }
+        ]
+      },
+      "note": "sent again: the kept response"
+    },
+    {
+      "name": "ArenaBattleEnd",
+      "request": "oQNtKU51",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "999999999",
+            "3pAQY5KW": "1"
+          }
+        ]
+      },
+      "note": "unknown battle: rejected"
+    },
+    {
+      "name": "ArenaMatching",
+      "request": "82ztj6Iy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "capture": {
+        "arena_2": "9NX83YVe[0].xL0p2MkY"
+      }
+    },
+    {
+      "name": "ArenaMatching",
+      "request": "82ztj6Iy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "capture": {
+        "arena_3": "9NX83YVe[0].xL0p2MkY"
+      },
+      "note": "battle 2, still open, is lost (status 3)"
+    },
+    {
+      "name": "ArenaRetire",
+      "request": "eyg8sA32",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "{{arena_3}}"
+          }
+        ]
+      },
+      "note": "battle 3 abandoned"
+    },
+    {
+      "name": "ArenaBattleRestart",
+      "request": "NPyXDgV9",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "no open battle left: rejected"
+    },
+    {
+      "name": "ArenaMatching",
+      "request": "82ztj6Iy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "note": "no Arena orb left: rejected"
+    },
+    {
+      "name": "ArenaFriendList",
+      "request": "xkd9H50w",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "ranking of the Sandbox pool and friends (D)"
+    },
+    {
+      "name": "ArenaInfo",
+      "request": "oim9TU1D",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "iN7buP2h": "{{b_gumi}}",
+            "iN7buP1i": "{{b_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "the defender: defenses counted"
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "ARENABOT2",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "capture": {
+        "arena_c": "9NX83YVe[0].xL0p2MkY"
+      },
+      "note": "prepared offer: the bot Kevin, deterministic"
+    },
+    {
+      "name": "ArenaBattleEnd",
+      "request": "oQNtKU51",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "{{arena_c}}",
+            "3pAQY5KW": "0"
+          }
+        ]
+      },
+      "note": "defeat against the bot"
+    },
+    {
+      "name": "ArenaMatching",
+      "request": "82ztj6Iy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "normalize": [
+        {
+          "path": "fQ3XImM2.h7eY3sAK",
+          "mode": "ignore",
+          "why": "bot drawn at random (RandomUInt, not seeded)"
+        },
+        {
+          "path": "fQ3XImM2.B5JQyV8j",
+          "mode": "ignore",
+          "why": "name of the drawn bot"
+        },
+        {
+          "path": "fQ3XImM2.pn16CNah",
+          "mode": "ignore",
+          "why": "leader of the drawn bot"
+        }
+      ],
+      "note": "nobody in the bracket: a bot drawn at random (RandomUInt)"
+    },
+    {
+      "name": "ArenaBattleStart",
+      "request": "7f1rg92L",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{d_user}}",
+            "iN7buP2h": "{{d_gumi}}",
+            "iN7buP1i": "{{d_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "9NX83YVe": [
+          {
+            "h7eY3sAK": "ARENABOT1",
+            "Z7PXoxc2": "0"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "Z0Y4RoD7": "0",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "capture": {
+        "arena_d": "9NX83YVe[0].xL0p2MkY"
+      },
+      "note": "prepared offer: the bot Seria (BB already there)"
+    },
+    {
+      "name": "ArenaBattleEnd",
+      "request": "oQNtKU51",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{d_user}}",
+            "iN7buP2h": "{{d_gumi}}",
+            "iN7buP1i": "{{d_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "{{arena_d}}",
+            "3pAQY5KW": "1",
+            "mFID53JZ": "-4",
+            "hoG2ieT5": "abc"
+          }
+        ]
+      },
+      "note": "victory: 5000 -> 5100, ranks 2 to 6 passed at once (gems and items)"
+    },
+    {
+      "name": "ArenaRetire",
+      "request": "eyg8sA32",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{d_user}}",
+            "iN7buP2h": "{{d_gumi}}",
+            "iN7buP1i": "{{d_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "yTEvm85f": [
+          {
+            "xL0p2MkY": "{{arena_d}}"
+          }
+        ]
+      },
+      "note": "abandoning a battle already settled: the place alone"
+    },
+    {
+      "name": "ArenaInfo",
+      "request": "oim9TU1D",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{d_user}}",
+            "iN7buP2h": "{{d_gumi}}",
+            "iN7buP1i": "{{d_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ]
+      },
+      "note": "no squad: rejected"
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "7"
+          }
+        ]
+      },
+      "note": "unknown class: rejected"
+    },
+    {
+      "name": "ColosseumDeckEdit",
+      "request": "rdZbaKBG",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ],
+        "Pgz43hTE": [
+          {
+            "zsiAn9P1": "0",
+            "U9ABSYEp": "1",
+            "edy7fq3L": "{{a_unit}}",
+            "gr48vsdJ": "0",
+            "XuJL4pc5": "0"
+          },
+          {
+            "zsiAn9P1": "1",
+            "U9ABSYEp": "2",
+            "edy7fq3L": "{{a_unit}}",
+            "gr48vsdJ": "0",
+            "XuJL4pc5": "0"
+          },
+          {
+            "zsiAn9P1": "0",
+            "U9ABSYEp": "1",
+            "edy7fq3L": "999999999",
+            "gr48vsdJ": "1",
+            "XuJL4pc5": "1"
+          }
+        ],
+        "vAPeUI3X": [
+          {
+            "U9ABSYEp": "1",
+            "peCeLuNq": "102",
+            "NungTq5g": "700"
+          },
+          {
+            "U9ABSYEp": "2",
+            "peCeLuNq": "999",
+            "NungTq5g": "800"
+          }
+        ]
+      },
+      "note": "squads of class 1 (a unit not owned discarded)"
+    },
+    {
+      "name": "ColosseumDeckEdit",
+      "request": "rdZbaKBG",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "iN7buP2h": "{{b_gumi}}",
+            "iN7buP1i": "{{b_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ],
+        "Pgz43hTE": [
+          {
+            "zsiAn9P1": "0",
+            "U9ABSYEp": "1",
+            "edy7fq3L": "{{b_unit}}",
+            "gr48vsdJ": "0",
+            "XuJL4pc5": "0"
+          },
+          {
+            "zsiAn9P1": "1",
+            "U9ABSYEp": "2",
+            "edy7fq3L": "{{b_unit}}",
+            "gr48vsdJ": "0",
+            "XuJL4pc5": "0"
+          },
+          {
+            "zsiAn9P1": "0",
+            "U9ABSYEp": "1",
+            "edy7fq3L": "999999999",
+            "gr48vsdJ": "1",
+            "XuJL4pc5": "1"
+          }
+        ],
+        "vAPeUI3X": [
+          {
+            "U9ABSYEp": "1",
+            "peCeLuNq": "102",
+            "NungTq5g": "700"
+          },
+          {
+            "U9ABSYEp": "2",
+            "peCeLuNq": "999",
+            "NungTq5g": "800"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "69vnphig": "2",
+            "ciDqCjAF": "bt",
+            "59b1eE6N": "bp"
+          }
+        ]
+      },
+      "capture": {
+        "colo_1": "y7A1mZft[0].1kisc6IF"
+      },
+      "note": "against B, two tickets"
+    },
+    {
+      "name": "ColosseumBattleRestart",
+      "request": "ohH9lfDE",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ColosseumBattleEnd",
+      "request": "fGDPoQI3",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ],
+        "BZ95Eg3M": [
+          {
+            "1kisc6IF": "{{colo_1}}",
+            "2QOPHXW1": "1",
+            "3pAQY5KW": "1",
+            "mFID53JZ": "3",
+            "WDYR11jJ": "100,50",
+            "chy3HnIm": "0"
+          },
+          {
+            "1kisc6IF": "{{colo_1}}",
+            "2QOPHXW1": "2",
+            "3pAQY5KW": "0",
+            "mFID53JZ": "9",
+            "WDYR11jJ": "10",
+            "chy3HnIm": "200,x5,-3"
+          }
+        ]
+      },
+      "note": "one battle won, one lost; HP 160 against 200: match lost"
+    },
+    {
+      "name": "ColosseumBattleEnd",
+      "request": "fGDPoQI3",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "BZ95Eg3M": [
+          {
+            "1kisc6IF": "{{colo_1}}",
+            "2QOPHXW1": "1",
+            "3pAQY5KW": "1"
+          }
+        ]
+      },
+      "note": "sent again"
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "69vnphig": "1"
+          }
+        ]
+      },
+      "capture": {
+        "colo_2": "y7A1mZft[0].1kisc6IF"
+      },
+      "note": "second match, left open"
+    },
+    {
+      "name": "ColosseumBattleEnd",
+      "request": "fGDPoQI3",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "BZ95Eg3M": [
+          {
+            "1kisc6IF": "{{colo_2}}",
+            "2QOPHXW1": "1",
+            "3pAQY5KW": "1",
+            "mFID53JZ": "5"
+          },
+          {
+            "1kisc6IF": "{{colo_2}}",
+            "2QOPHXW1": "2",
+            "3pAQY5KW": "1",
+            "mFID53JZ": "5"
+          }
+        ]
+      },
+      "note": "flawless: bonus"
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ]
+      },
+      "capture": {
+        "colo_3": "y7A1mZft[0].1kisc6IF"
+      },
+      "note": "third match, left open"
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ]
+      },
+      "capture": {
+        "colo_4": "y7A1mZft[0].1kisc6IF"
+      },
+      "note": "the open match 3 is abandoned (status 3)"
+    },
+    {
+      "name": "ColosseumBattleEnd",
+      "request": "fGDPoQI3",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "BZ95Eg3M": [
+          {
+            "1kisc6IF": "{{colo_3}}",
+            "2QOPHXW1": "1",
+            "3pAQY5KW": "1"
+          }
+        ]
+      },
+      "note": "abandoned match: rejected"
+    },
+    {
+      "name": "ColosseumBattleEnd",
+      "request": "fGDPoQI3",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "BZ95Eg3M": [
+          {
+            "1kisc6IF": "{{colo_4}}"
+          }
+        ]
+      },
+      "note": "no battle announced: two defeats"
+    },
+    {
+      "name": "ColosseumFriendList",
+      "request": "AoBvG2YN",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1"
+          }
+        ]
+      },
+      "note": "current season"
+    },
+    {
+      "name": "ColosseumFriendList",
+      "request": "AoBvG2YN",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "1",
+            "ZW19nYrU": "0"
+          }
+        ]
+      },
+      "note": "overall ranking"
+    },
+    {
+      "name": "ColosseumFriendList",
+      "request": "AoBvG2YN",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "2",
+            "ZW19nYrU": "202609"
+          }
+        ]
+      },
+      "note": "past season (archived by the preparation)"
+    },
+    {
+      "name": "ColosseumGetRewardInfo",
+      "request": "jv0dI88o",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ColosseumRewardReceipt",
+      "request": "PN5CVaWy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "zcN7zXLn": [
+          {
+            "N1b6SUW4": "101",
+            "VgU78CYj": "1",
+            "H6k1LIxC": "1"
+          },
+          {
+            "N1b6SUW4": "102"
+          },
+          {
+            "N1b6SUW4": "101"
+          },
+          {
+            "N1b6SUW4": "201"
+          }
+        ]
+      },
+      "note": "two rewards of chest 1"
+    },
+    {
+      "name": "ColosseumGetRewardInfo",
+      "request": "jv0dI88o",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "1x6T2Trz": [
+          {
+            "mQhKzRxu": "2",
+            "VgU78CYj": "1"
+          }
+        ]
+      },
+      "note": "\"Go to Next Stage\""
+    },
+    {
+      "name": "ColosseumRewardReceipt",
+      "request": "PN5CVaWy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "zcN7zXLn": [
+          {
+            "N1b6SUW4": "103"
+          }
+        ]
+      },
+      "note": "chest left behind: rejected"
+    },
+    {
+      "name": "ColosseumGetRewardInfo",
+      "request": "jv0dI88o",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "1x6T2Trz": [
+          {
+            "mQhKzRxu": "4"
+          }
+        ]
+      },
+      "note": "floor not the next one: stays at 2"
+    },
+    {
+      "name": "ColosseumRewardReceipt",
+      "request": "PN5CVaWy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "zcN7zXLn": [
+          {
+            "N1b6SUW4": "101"
+          }
+        ]
+      },
+      "note": "not enough CBP"
+    },
+    {
+      "name": "ColosseumDeckEdit",
+      "request": "rdZbaKBG",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "3"
+          }
+        ],
+        "Pgz43hTE": [
+          {
+            "zsiAn9P1": "0",
+            "U9ABSYEp": "1",
+            "edy7fq3L": "{{c_unit}}",
+            "gr48vsdJ": "0",
+            "XuJL4pc5": "0"
+          },
+          {
+            "zsiAn9P1": "1",
+            "U9ABSYEp": "2",
+            "edy7fq3L": "{{c_unit}}",
+            "gr48vsdJ": "0",
+            "XuJL4pc5": "0"
+          },
+          {
+            "zsiAn9P1": "0",
+            "U9ABSYEp": "1",
+            "edy7fq3L": "999999999",
+            "gr48vsdJ": "1",
+            "XuJL4pc5": "1"
+          }
+        ],
+        "vAPeUI3X": [
+          {
+            "U9ABSYEp": "1",
+            "peCeLuNq": "102",
+            "NungTq5g": "700"
+          },
+          {
+            "U9ABSYEp": "2",
+            "peCeLuNq": "999",
+            "NungTq5g": "800"
+          }
+        ]
+      },
+      "note": "class 3: nobody else has a squad there"
+    },
+    {
+      "name": "ColosseumBattleStart",
+      "request": "ysP6qYcy",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "KtSHFZY7": [
+          {
+            "3mMAn6L5": "3"
+          }
+        ],
+        "fq2C03jh": [
+          {
+            "69vnphig": "1"
+          }
+        ]
+      },
+      "capture": {
+        "colo_c": "y7A1mZft[0].1kisc6IF"
+      },
+      "normalize": [
+        {
+          "path": "y7A1mZft.h7eY3sAK",
+          "mode": "ignore",
+          "why": "id of the generated bot (RandomUInt)"
+        },
+        {
+          "path": "y7A1mZft.B5JQyV8j",
+          "mode": "ignore",
+          "why": "drawn name"
+        },
+        {
+          "path": "y7A1mZft.INT1K9Pf",
+          "mode": "ignore",
+          "why": "squad: carries the drawn id"
+        },
+        {
+          "path": "y7A1mZft.U42YcFNu",
+          "mode": "ignore",
+          "why": "units drawn from the pool of the class, unit types drawn"
+        },
+        {
+          "path": "y7A1mZft.XRaf10Pu",
+          "mode": "ignore",
+          "why": "drawn formation"
+        },
+        {
+          "path": "y7A1mZft.dgtpPK70",
+          "mode": "ignore",
+          "why": "drawn support"
+        },
+        {
+          "path": "y7A1mZft.5MjZwxqH",
+          "mode": "ignore",
+          "why": "drawn formation"
+        },
+        {
+          "path": "y7A1mZft.kPvAtLWr",
+          "mode": "ignore",
+          "why": "drawn support"
+        },
+        {
+          "path": "y7A1mZft.z1rMbo8n",
+          "mode": "ignore",
+          "why": "drawn CBP (±100)"
+        }
+      ],
+      "note": "generated squad (botSide): everything is drawn at random, except the squads (ids 900001+)"
+    },
+    {
+      "name": "ColosseumBattleRestart",
+      "request": "ohH9lfDE",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "normalize": [
+        {
+          "path": "y7A1mZft.h7eY3sAK",
+          "mode": "ignore",
+          "why": "id of the generated bot (RandomUInt)"
+        },
+        {
+          "path": "y7A1mZft.B5JQyV8j",
+          "mode": "ignore",
+          "why": "drawn name"
+        },
+        {
+          "path": "y7A1mZft.INT1K9Pf",
+          "mode": "ignore",
+          "why": "squad: carries the drawn id"
+        },
+        {
+          "path": "y7A1mZft.U42YcFNu",
+          "mode": "ignore",
+          "why": "units drawn from the pool of the class, unit types drawn"
+        },
+        {
+          "path": "y7A1mZft.XRaf10Pu",
+          "mode": "ignore",
+          "why": "drawn formation"
+        },
+        {
+          "path": "y7A1mZft.dgtpPK70",
+          "mode": "ignore",
+          "why": "drawn support"
+        },
+        {
+          "path": "y7A1mZft.5MjZwxqH",
+          "mode": "ignore",
+          "why": "drawn formation"
+        },
+        {
+          "path": "y7A1mZft.kPvAtLWr",
+          "mode": "ignore",
+          "why": "drawn support"
+        },
+        {
+          "path": "y7A1mZft.z1rMbo8n",
+          "mode": "ignore",
+          "why": "drawn CBP (±100)"
+        }
+      ]
+    },
+    {
+      "name": "ColosseumBattleEnd",
+      "request": "fGDPoQI3",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{c_user}}",
+            "iN7buP2h": "{{c_gumi}}",
+            "iN7buP1i": "{{c_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "BZ95Eg3M": [
+          {
+            "1kisc6IF": "{{colo_c}}",
+            "2QOPHXW1": "1",
+            "3pAQY5KW": "0",
+            "WDYR11jJ": "5",
+            "chy3HnIm": "1"
+          },
+          {
+            "1kisc6IF": "{{colo_c}}",
+            "2QOPHXW1": "2",
+            "3pAQY5KW": "1",
+            "WDYR11jJ": "9",
+            "chy3HnIm": "2"
+          }
+        ]
+      },
+      "note": "against the generated squad: one battle each, HP 14 against 3, match won"
+    },
+    {
+      "name": "ChallengeArenaResetInfo",
+      "request": "Zw3WIoWu",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "iN7buP2h": "{{b_gumi}}",
+            "iN7buP1i": "{{b_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "B's hub: their squads and defenses"
+    },
+    {
+      "name": "ArenaInfo",
+      "request": "oim9TU1D",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "hub after the Colosseum"
+    },
+    {
+      "name": "ChallengeBase",
+      "request": "nUAW2B0a",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      },
+      "note": "exploration office: previous week to claim (phase 3), orbs caught up"
+    },
+    {
+      "name": "ChallengeUserInfo",
+      "request": "jF3AS4cp",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "a7HQ9sEB": [
+          {
+            "c5yZnpB4": "0",
+            "j28VNcUW": "1009700"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChallengeRanking",
+      "request": "2Kxi7rIB",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "cvg8hzp9": [
+          {
+            "c5yZnpB4": "97"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChallengeRankReward",
+      "request": "m3fr7vxo",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "cvg8hzp9": [
+          {
+            "c5yZnpB4": "97"
+          }
+        ]
+      },
+      "note": "claim: RC, items, MVP"
+    },
+    {
+      "name": "ChallengeRankReward",
+      "request": "m3fr7vxo",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "cvg8hzp9": [
+          {
+            "c5yZnpB4": "97"
+          }
+        ]
+      },
+      "note": "nothing left to claim"
+    },
+    {
+      "name": "ChallengeUserInfo",
+      "request": "jF3AS4cp",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{a_user}}",
+            "iN7buP2h": "{{a_gumi}}",
+            "iN7buP1i": "{{a_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "a7HQ9sEB": [
+          {
+            "c5yZnpB4": "97",
+            "j28VNcUW": "1009701"
+          }
+        ]
+      },
+      "note": "current week"
+    },
+    {
+      "name": "ChallengeRanking",
+      "request": "2Kxi7rIB",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "iN7buP2h": "{{b_gumi}}",
+            "iN7buP1i": "{{b_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ],
+        "cvg8hzp9": [
+          {
+            "c5yZnpB4": "97"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChallengeBase",
+      "request": "nUAW2B0a",
+      "body": {
+        "IKqx1Cn9": [
+          {
+            "h7eY3sAK": "{{b_user}}",
+            "iN7buP2h": "{{b_gumi}}",
+            "iN7buP1i": "{{b_token}}",
+            "nrg19RGe": "0",
+            "iN7buP0j": "bfdiff_android17",
+            "DFY3k6qp": "2",
+            "j2lk52Be": "2"
+          }
+        ],
+        "6FrKacq7": [
+          {
+            "Kn51uR4Y": "5EdKHavF"
+          }
+        ]
+      }
+    }
+  ]
+}

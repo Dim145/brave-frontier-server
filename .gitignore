@@ -1,0 +1,46 @@
+# --- Game data, APKs and third-party sources: never in git ---
+/data/
+/upstream/
+*.apk
+*.xapk
+*.apks
+*.obb
+/eu-version/
+# As a precaution, everywhere: libraries, archives, databases, traffic captures, certificates and keys
+*.so
+*.dat
+*.zip
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.mitm
+*.har
+*.pcap
+*.pcapng
+*.pem
+*.key
+*.crt
+
+
+# --- Secrets and signing keys ---
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+!.env.example
+
+# --- Local environment ---
+.DS_Store
+/.claude/
+
+# --- Go ---
+/bin/
+/bfserver
+*.test
+coverage.out
+
+# --- IDE (JetBrains) ---
+.idea
+*.iml

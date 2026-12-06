@@ -1,0 +1,110 @@
+{
+ "source": "scripts/shop/shop.s",
+ "source_sha256": "a67228877613f1c09b2bf6badba981e52edd3ff2d9803c093404841d87ad307e",
+ "lib": "lib/arm64-v8a/libgame.so",
+ "lib_sha256": "076c8ed12e84d122938255c1530a4d4b1853d876b5928dd0c2389538fc4cad95",
+ "symbols": {
+  "shop_open": "0x1360090",
+  "so_end": "0x1360124",
+  "shop_response": "0x1360130",
+  "sr_shop": "0x1360148"
+ },
+ "requires": {
+  "scripts/accounts/patches.json": {
+   "account_handle": "0x14eb228"
+  }
+ },
+ "patches": [
+  {
+   "offset": "0x1ad6738",
+   "address": "0x1ad6738",
+   "role": "ShopTopScene::touchBegan: Gems button -> shop_open (instead of scene 705)",
+   "old": "2158805255000014",
+   "new": "5626e29757000014",
+   "instructions": [
+    "bl #0x1360090",
+    "b #0x1ad6898"
+   ]
+  },
+  {
+   "offset": "0x1360090",
+   "address": "0x1360090",
+   "role": "added code: Gems button of the Shop menu -> shop page",
+   "old": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "new": "e00313aafd7bbca9fd030091f35301a9f30300aa687241b9e803283705d9e297f40300aa486184d2680eadf2e80dcef20800e0f2090080d2e82702a9ff1b00f9e00314aae18300916e02e397ff7f02a9ff1b00f9e00314aae1830091713ce397886a88526828a872684e03b9687241b908011432687201b9000480d2a9b6e397f40300aaa359e497e00313aae10314aa9062e397f35341a9fd7bc4a8c0035fd6094c43b98a6a88526a28a8723f010a6b400000543bd70a14fd7bbda9fd030091f30b00f981698052342c069413000012d8d8e297ffff01a9ff1700f9e16300914802e397e003132af30b40f9fd7bc3a8c0035fd6",
+   "instructions": [
+    "mov x0, x19",
+    "stp x29, x30, [sp, #-0x40]!",
+    "mov x29, sp",
+    "stp x19, x20, [sp, #0x10]",
+    "mov x19, x0",
+    "ldr w8, [x19, #0x170]",
+    "tbnz w8, #5, #0x1360124",
+    "bl #0xc164c0",
+    "mov x20, x0",
+    "mov x8, #0x230a",
+    "movk x8, #0x6873, lsl #16",
+    "movk x8, #0x706f, lsl #32",
+    "movk x8, #0, lsl #48",
+    "mov x9, #0",
+    "stp x8, x9, [sp, #0x20]",
+    "str xzr, [sp, #0x30]",
+    "mov x0, x20",
+    "add x1, sp, #0x20",
+    "bl #0xc20a90",
+    "stp xzr, xzr, [sp, #0x20]",
+    "str xzr, [sp, #0x30]",
+    "mov x0, x20",
+    "add x1, sp, #0x20",
+    "bl #0xc2f2b0",
+    "mov w8, #0x4354",
+    "movk w8, #0x4143, lsl #16",
+    "str w8, [x19, #0x34c]",
+    "ldr w8, [x19, #0x170]",
+    "orr w8, w8, #0x1000",
+    "str w8, [x19, #0x170]",
+    "mov x0, #0x20",
+    "bl #0xc4dbb0",
+    "mov x20, x0",
+    "bl #0xc767a0",
+    "mov x0, x19",
+    "mov x1, x20",
+    "bl #0xc38b60",
+    "ldp x19, x20, [sp, #0x10]",
+    "ldp x29, x30, [sp], #0x40",
+    "ret ",
+    "ldr w9, [x0, #0x34c]",
+    "mov w10, #0x4354",
+    "movk w10, #0x4143, lsl #16",
+    "cmp w9, w10",
+    "b.eq #0x1360148",
+    "b #0x1615e30",
+    "stp x29, x30, [sp, #-0x30]!",
+    "mov x29, sp",
+    "str x19, [sp, #0x10]",
+    "mov w1, #0x34c",
+    "bl #0x14eb228",
+    "and w19, w0, #1",
+    "bl #0xc164c0",
+    "stp xzr, xzr, [sp, #0x18]",
+    "str xzr, [sp, #0x28]",
+    "add x1, sp, #0x18",
+    "bl #0xc20a90",
+    "mov w0, w19",
+    "ldr x19, [sp, #0x10]",
+    "ldp x29, x30, [sp], #0x30",
+    "ret "
+   ]
+  },
+  {
+   "offset": "0x9656a0",
+   "address": "0x27cfbf0",
+   "role": "vtable of ShopTopScene: checkConnectResult -> shop_response",
+   "old": "f0fb7c0200000000010100001bca00000000000000000000",
+   "new": "f0fb7c020000000003040000000000003001360100000000",
+   "instructions": [
+    "R_AARCH64_ABS64 _ZN9GameScene18checkConnectResultEv -> R_AARCH64_RELATIVE 0x1360130 (shop_response)"
+   ]
+  }
+ ]
+}

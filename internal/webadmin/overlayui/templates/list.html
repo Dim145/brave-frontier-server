@@ -1,0 +1,80 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Overlay") "level" 1)}}
+  <div class="page-head-actions">
+    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/overlay/edit"}}">{{icon "plus"}}{{tr "New file"}}</a>{{end}}
+    <a class="btn btn-ghost btn-sm" href="{{url "/export"}}">{{icon "download"}}{{tr "Export"}}</a>
+  </div>
+</div>
+<p class="lead">{{range trParts "The files of the balance overlay (%s), in the forge's formats. The server reloads some of them hot; the others are read at startup and wait for the next restart." .Root}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "ov-tabs" .Tabs}}
+
+<section class="section" aria-labelledby="title-figures">
+  <h2 id="title-figures" class="visually-hidden">{{tr "At a glance"}}</h2>
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "label" (trs "Files present") "value" (num lang .Summary.Files) "icon" "layers" "hint" (trs "under BF_BALANCE_ROOT"))}}
+    {{template "c-stat" (dict "label" (trs "Pending") "value" (num lang (len .Summary.Pending)) "icon" "clock" "hint" (trs "applied at the next restart"))}}
+    {{template "c-stat" (dict "label" (trs "Rejected") "value" (num lang (len .Summary.Refused)) "icon" "octagon-alert" "hint" (trs "the server keeps the image"))}}
+    {{template "c-stat" (dict "label" (trs "Outside the admin") "value" (num lang (len .Summary.External)) "icon" "git-compare" "hint" (trs "different from the last saved version"))}}
+  </div>
+</section>
+
+{{- if .Summary.Pending}}
+<section class="panel panel-ornate stack-sm" aria-labelledby="title-wait">
+  <div class="panel-header"><h2 id="title-wait">{{icon "clock"}} {{tr "Pending restart"}}</h2></div>
+  <p class="mb-0">{{tr "These files are read at startup and have changed since: the game still serves their previous version."}}</p>
+  <ul class="cluster cluster-sm">{{range .Summary.Pending}}<li><a class="mono" href="{{url (print "/overlay/file/" .)}}">{{.}}</a></li>{{end}}</ul>
+  <p class="mb-0">{{if and .RestartEnabled .CanRestart}}<a class="btn btn-red btn-sm" href="{{url "/restart"}}">{{icon "power"}}{{tr "Restart the server…"}}</a> <span class="subtle">{{tr "%s open game session(s)" (num lang .Sessions)}}</span>{{else if .RestartEnabled}}<span class="subtle">{{tr "An owner can restart the server from the Restart page."}}</span>{{else}}<span class="subtle">{{tr "Restart from the admin disabled (BF_WEB_RESTART): restart the container."}}</span>{{end}}</p>
+</section>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-files">
+  <div class="cluster cluster-between">
+    <h2 id="title-files" class="mb-0">{{tr "Files"}}</h2>
+    <form class="cluster cluster-sm" method="get" action="{{url "/overlay"}}" role="search" aria-label="{{tr "Filter by domain"}}">
+      <label for="f-domain" class="visually-hidden">{{tr "Domain"}}</label>
+      <select class="select" id="f-domain" name="domain">
+        <option value="">{{tr "All the domains"}}</option>
+        {{- range .Domains}}<option value="{{.ID}}"{{if eq .ID $.Data.Domain}} selected{{end}}>{{tr .Label}}</option>{{end}}
+      </select>
+      <button type="submit" class="btn btn-ghost btn-sm">{{icon "funnel"}}{{tr "Filter"}}</button>
+    </form>
+  </div>
+  {{- if .Rows}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-files" tabindex="0">
+    <table class="table table-stack" data-sortable>
+      <caption id="legend-files" class="visually-hidden">{{tr "Overlay files and their state"}}</caption>
+      <thead><tr><th scope="col" data-sort="text">{{tr "File"}}</th><th scope="col">{{tr "Reading"}}</th><th scope="col" data-sort="text">{{tr "State"}}</th><th scope="col" data-sort="num">{{tr "Content"}}</th><th scope="col">{{tr "Last version"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rows}}
+        <tr>
+          <td data-label="{{tr "File"}}"><a class="mono" href="{{url .URL}}">{{.Spec.Path}}</a><br><span class="subtle">{{tr .Spec.Label}}</span></td>
+          <td data-label="{{tr "Reading"}}">{{if .Spec.Unread}}<span class="subtle">{{tr "never"}}</span>{{else}}{{template "ov-apply" .Spec}}{{end}}<br><span class="subtle">{{tr .Spec.Kind.Label}}</span></td>
+          <td data-label="{{tr "State"}}" data-value="{{.State}}"><span class="cluster cluster-sm">{{template "ov-state" .}}{{if .External}}{{template "c-pill" (dict "kind" "warn" "text" (trs "outside the admin") "icon" "git-compare")}}{{end}}</span></td>
+          <td data-label="{{tr "Content"}}" data-value="{{.Size}}">{{if .Present}}<span class="mono" title="{{.SHA}}">{{short 12 .SHA}}</span><br><span class="subtle">{{tr "%s bytes" (num lang .Size)}}</span>{{else}}<span class="subtle">{{tr "no file"}}</span>{{end}}</td>
+          <td data-label="{{tr "Last version"}}">{{with .Last}}<a href="{{url (print "/overlay/versions/" .ID)}}">{{dt lang .CreatedAt}}</a><br><span class="subtle">{{tr .OriginLabel}}{{with .By}} · {{.}}{{end}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "layers" "title" (trs "No file") "text" (trs "No file of this domain in the overlay: the game serves the image."))}}
+  {{- end}}
+</section>
+
+<section class="panel panel-tight stack-sm" aria-labelledby="title-kinds">
+  <div class="panel-header"><h2 id="title-kinds">{{icon "info"}} {{tr "The kinds of files"}}</h2></div>
+  <div class="table-wrap" role="region" aria-labelledby="title-kinds" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Path"}}</th><th scope="col">{{tr "Content"}}</th><th scope="col">{{tr "Reloaded"}}</th><th scope="col">{{tr "Format"}}</th><th scope="col">{{tr "Batches"}}</th></tr></thead>
+      <tbody>
+        {{- range .Kinds}}{{if .Pattern}}
+        <tr><td data-label="{{tr "Path"}}" class="mono">{{.Pattern}}</td><td data-label="{{tr "Content"}}">{{tr .Label}}</td><td data-label="{{tr "Reloaded"}}">{{tr .Reload}}</td><td data-label="{{tr "Format"}}">{{tr .Format}}</td><td data-label="{{tr "Batches"}}">{{tr .Batches}}</td></tr>
+        {{- end}}{{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}{{end}}

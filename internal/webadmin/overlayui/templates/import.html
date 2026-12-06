@@ -1,0 +1,28 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Import##noun") "level" 1)}}</div>
+<p class="lead">{{range trParts "An export envelope (%s, a domain or everything), or a single file in the forge's format. The import is first read and validated as a dry run on the proposed state of the whole overlay; nothing is written before you apply it, all or nothing." "bf-web-export"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{template "ov-tabs" .Tabs}}
+
+<form method="post" action="{{url "/import"}}" enctype="multipart/form-data" class="panel stack" aria-labelledby="title-upload" data-focus-first-error>
+  <div class="panel-header"><h2 id="title-upload">{{icon "upload"}} {{tr "Upload"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <div class="field">
+    <label for="file">{{tr "JSON file"}}</label>
+    <input class="input" type="file" id="file" name="file" accept=".json,application/json" aria-describedby="file-help">
+    <p class="hint" id="file-help">{{tr "%d MiB at most, strict JSON (UTF-8)." .MaxMiB}}</p>
+  </div>
+  <div class="field">
+    <label for="text">{{tr "Or the content, pasted"}}</label>
+    <textarea class="textarea json-editor" id="text" name="text" rows="10" spellcheck="false" autocapitalize="off" data-json="text-status"></textarea>
+    <div class="cluster"><button class="btn btn-ghost btn-sm" type="button" data-json-validate="text" hidden>{{icon "check"}}{{tr "Read the JSON"}}</button><p class="json-status" id="text-status" aria-live="polite"></p></div>
+  </div>
+  <div class="field">
+    <label for="path">{{tr "Path (single file, optional)"}}</label>
+    <input class="input mono" id="path" name="path" value="{{.Path}}" list="paths-import" spellcheck="false" autocomplete="off" aria-describedby="path-help">
+    <datalist id="paths-import">{{range .Paths}}<option value="{{.}}">{{end}}{{range .Tables}}<option value="server/mst/{{.}}">{{end}}</datalist>
+    <p class="hint" id="path-help">{{tr "Empty: deduced from the content (MST table, archive, rules.json, starter.json, posts.json…). Ignored for an envelope."}}</p>
+  </div>
+  <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Read and check"}}</button></div>
+</form>
+{{end}}{{end}}

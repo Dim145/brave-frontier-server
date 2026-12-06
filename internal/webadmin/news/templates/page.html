@@ -1,0 +1,58 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "News page") "level" 1)}}
+</div>
+<p class="lead">{{tr "The header of news/posts.json: the title of the page, the text shown when nothing is visible, and the stylesheet of the data: page of NoticeInfo (the game page has the site's). \"Design stylesheet\" draws it from the tokens of the design system: same colors as our pages."}}</p>
+{{template "an-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "News file"}}">{{template "an-files" (dict "Files" .Files "Pending" false)}}</section>
+
+<form method="post" action="{{url "/news/page"}}" class="panel stack" data-focus-first-error aria-label="{{tr "News page"}}">
+  {{template "an-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{template "an-errors" .Errors}}
+  <div class="grid-2">
+    <div class="field">
+      <label for="title">{{tr "Page title"}} <span class="req" aria-hidden="true">*</span></label>
+      <input class="input" id="title" name="title" value="{{.Page.Title}}" maxlength="200" required autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor "title"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{template "an-field-error" (dict "id" "title-err" "text" ($v.ErrFor "title"))}}
+    </div>
+    <div class="field">
+      <label for="empty">{{tr "\"Nothing new\" text"}} <span class="req" aria-hidden="true">*</span></label>
+      <input class="input" id="empty" name="empty" value="{{.Page.Empty}}" maxlength="500" required autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor "empty"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{template "an-field-error" (dict "id" "empty-err" "text" ($v.ErrFor "empty"))}}
+    </div>
+  </div>
+  <div class="field">
+    <label for="css">{{tr "Stylesheet of the data: page"}}</label>
+    <p class="cluster cluster-sm mb-0">
+      {{- if .Design}}{{template "c-pill" (dict "kind" "ok" "text" (trs "design stylesheet") "icon" "palette")}}
+      {{- else if .Fallback}}{{template "c-pill" (dict "kind" "off" "text" (trs "empty: fallback stylesheet of the server") "icon" "circle-dot")}}
+      {{- else}}{{template "c-pill" (dict "kind" "info" "text" (trs "custom stylesheet") "icon" "pencil")}}{{end}}
+    </p>
+    <textarea class="textarea json-editor" id="css" name="css" rows="8" spellcheck="false" autocapitalize="off" aria-describedby="css-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "css"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Page.CSS}}</textarea>
+    <p class="hint" id="css-help">{{tr "Put in the &lt;style&gt; tag of the data: page (64 KiB at most). The classes of the page:"}} <code>article</code>, <code>h2</code>, <code>.date</code>, <code>.empty</code>.</p>
+    {{template "an-field-error" (dict "id" "css-err" "text" ($v.ErrFor "css"))}}
+  </div>
+  {{- if not $ro}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Check and see the preview"}}</button>
+    <button type="submit" name="op" value="design" class="btn btn-ghost">{{icon "palette"}}{{tr "Design stylesheet"}}</button>
+    <button type="submit" name="op" value="server" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Fallback stylesheet"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+  </div>
+  {{- end}}
+</form>
+{{- if .Preview}}
+<section class="section stack-sm" aria-labelledby="title-preview-pages">
+  <h2 id="title-preview-pages">{{tr "Preview in the game"}}</h2>
+  <p class="hint">{{tr "The announcements visible now, with this page. Nothing is written yet."}}</p>
+  <div class="cluster">
+    {{- if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/" .Preview "/game") "title" (trs "Game page (News, INFO, Menu)"))}}{{end}}
+    {{template "c-phone" (dict "id" "preview-data" "src" (print "/news/preview/" .Preview "/data") "title" (trs "data: page (raids, patched clients)"))}}
+  </div>
+</section>
+{{- end}}
+{{- with .Report}}{{template "an-report" .}}{{end}}
+{{end}}{{end}}

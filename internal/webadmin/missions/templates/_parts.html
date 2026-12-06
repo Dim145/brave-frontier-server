@@ -1,0 +1,184 @@
+{{/* Parts shared by the pages of the missions. */}}
+
+{{/* Tabs of the section. Argument: []tab. */}}
+{{define "ms-tabs"}}<nav aria-label="{{tr "Mission sections"}}"><ul class="tabs">
+  {{- range .}}
+  <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{tr .Label}}</a></li>
+  {{- end}}
+</ul></nav>{{end}}
+
+{{/* State of an overlay file. Argument: overlay.FileState. */}}
+{{define "ms-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
+
+{{/* The files of a page and their state; the "pending restart" banner. Argument: dict "Files" "Pending". */}}
+{{define "ms-files"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- range .Files}}<span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Spec.Path}}</a> {{template "ms-state" .}}</span>{{end}}
+  </p>
+  {{- if .Pending}}
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "These files are read at startup: the game still serves their previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  {{- end}}
+</div>{{end}}
+
+{{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
+{{define "ms-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* Error under a field. Argument: dict "id" "text". */}}
+{{define "ms-field-error"}}{{template "c-field-error" .}}{{end}}
+
+{{/* Verdict of a file. Argument: overlay.Verdict. */}}
+{{define "ms-verdict"}}<div class="stack-sm">
+  <p class="cluster cluster-sm mb-0">
+    {{- if .BootError}}{{template "c-pill" (dict "kind" "err" "text" (trs "the startup would fail") "icon" "octagon-alert")}}{{end}}
+    {{- if eq .Status "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs .Label) "icon" "check")}}
+    {{- else if eq .Status "partial"}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "triangle-alert")}}
+    {{- else if eq .Status "refused"}}{{template "c-pill" (dict "kind" "err" "text" (trs .Label) "icon" "octagon-alert")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "circle-dot")}}{{end}}
+    {{- if not .Summary.IsZero}}<span class="subtle">{{tr .Summary}}</span>{{end}}
+  </p>
+  {{- with .Error}}<p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}
+  {{- with .BootError}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{range trParts "The server would not start: %s" .}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span></p>{{end}}
+  {{- if .Rejected}}
+  <details>
+    <summary>{{tr "%d element(s) set aside" (len .Rejected)}}</summary>
+    <ul class="stack-sm">{{range .Rejected}}<li><span class="mono">{{.ID}}</span>{{tr ": ##separator"}}<span lang="en">{{.Reason}}</span></li>{{end}}</ul>
+  </details>
+  {{- end}}
+</div>{{end}}
+
+{{/* Differences. Argument: overlay.Diff. The symbol is hidden from screen readers, the word replaces it. */}}
+{{define "ms-diff"}}{{if eq .Mode "same"}}<p class="subtle mb-0">{{icon "check"}} {{tr "No difference."}}</p>
+{{- else if eq .Mode "new"}}<p class="mb-0">{{icon "plus"}} {{tr "File created (%d line(s))." .Added}}</p>
+{{- else if eq .Mode "delete"}}<p class="mb-0">{{icon "minus"}} {{tr "File deleted (%d line(s) removed)." .Removed}}</p>
+{{- else}}
+<p class="subtle mb-0">{{tr .Summary}}{{if .Truncated}} · {{tr "only the first %d are shown" (len .Lines)}}{{end}}</p>
+<div class="table-wrap" role="region" aria-label="{{tr "Differences"}}" tabindex="0">
+  <ul class="diff">
+    {{- range .Lines}}
+    <li{{with .Class}} class="{{.}}"{{end}}><span class="sym" aria-hidden="true">{{.Op}}</span><span>{{with .Word}}<span class="visually-hidden">{{tr "%s: ##word" .}}</span>{{end}}{{if .Text}}<span class="mono">{{decode .Text}}</span>{{else}}<span class="mono">{{decode .Path}}</span>{{if eq .Op "~"}}{{tr ": ##separator"}}<span class="mono">{{decode .Old}}</span> → <span class="mono">{{decode .New}}</span>{{else if eq .Op "+"}} = <span class="mono">{{decode .New}}</span>{{else}} <span class="subtle">{{range trParts "(was %s)" (decode .Old)}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</span>{{end}}{{end}}</span></li>
+    {{- end}}
+  </ul>
+</div>
+{{- end}}{{end}}
+
+{{/* Preview of a change: verdict before and after, effects, differences of each file; at the top, the overall verdict. Argument: *overlay.Report. */}}
+{{define "ms-report"}}<section class="section stack-sm" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{tr "Preview"}}</h2>
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "A file changed since this page was opened") "text" (trs "The differences below are those between the current file and your change. Reload the page to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The server would reject this change: the write is blocked. Fix it, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this change. Read the effects and the differences again, then write."}}</p></div>
+  {{- end}}
+  <div class="stack">
+  {{- range $i, $f := .Files}}{{with $f}}
+  <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
+    <div class="panel-header">
+      <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
+      <span class="cluster cluster-sm">
+        {{- if .Conflict}}{{template "c-pill" (dict "kind" "err" "text" (trs "conflict") "icon" "git-compare")}}{{end}}
+        {{- if .Blocking}}{{template "c-pill" (dict "kind" "err" "text" (trs "blocks the write") "icon" "ban")}}{{end}}
+        {{- if .Delete}}{{template "c-pill" (dict "kind" "warn" "text" (trs "deletion") "icon" "trash-2")}}
+        {{- else if .NoChange}}{{template "c-pill" (dict "kind" "off" "text" (trs "identical") "icon" "check")}}
+        {{- else if .Changed}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed##file") "icon" "pencil")}}
+        {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "depends on the change") "icon" "git-compare")}}{{end}}
+      </span>
+    </div>
+    <dl class="kv">
+      <dt>{{tr "Today"}}</dt><dd>{{template "ms-verdict" .Before}}</dd>
+      <dt>{{tr "After the change"}}</dt><dd>{{template "ms-verdict" .After}}</dd>
+    </dl>
+    {{- if .Effects}}
+    <ul class="stack-sm">{{range .Effects}}<li>{{tr .}}</li>{{end}}</ul>
+    {{- end}}
+    {{- if and .Changed (not .NoChange)}}{{template "ms-diff" .Diff}}{{end}}
+  </article>
+  {{- end}}{{end}}
+  </div>
+</section>{{end}}
+
+{{/* Default button of a form (Enter in a field): visually hidden, out of the tab order. Argument: the value of op. */}}
+{{define "ms-default"}}<button type="submit" name="op" value="{{.}}" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>{{end}}
+
+{{/* Named targets of a rule. Argument: []target. */}}
+{{define "ms-targets"}}{{range $i, $t := .}}{{if $i}}<br>{{end}}<span class="subtle">{{tr $t.Label}}</span> {{if $t.Href}}<a href="{{url $t.Href}}">{{$t.Name}}</a>{{else}}{{$t.Name}}{{end}} <span class="mono subtle">{{$t.ID}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}{{end}}
+
+{{/* Rule dropped by the server: the forge's reason. Argument: the reason. */}}
+{{define "ms-dropped"}}{{if .}}<p class="mb-0">{{template "c-pill" (dict "kind" "err" "text" (trs "dropped by the server") "icon" "octagon-alert")}}</p><p class="field-error mb-0">{{icon "circle-alert"}}<span lang="en">{{.}}</span></p>{{end}}{{end}}
+
+{{/* State of a window at an instant. Argument: catalog.WindowState. */}}
+{{define "ms-window-state"}}{{if .Open}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##fem") "icon" "lock-open")}} <span class="subtle">{{if .Until}}{{tr "closes on"}} {{dt lang .Until}}{{else}}{{tr "no closing planned"}}{{end}}</span>
+{{- else if .Ended}}{{template "c-pill" (dict "kind" "off" "text" (trs "ended##fem") "icon" "ban")}} <span class="subtle">{{tr "never opens again"}}</span>
+{{- else}}{{template "c-pill" (dict "kind" "warn" "text" (trs "closed##fem") "icon" "lock")}} <span class="subtle">{{tr "next opening on"}} {{dt lang .Next}}{{if .NextEnd}}{{tr ", until##date"}} {{dt lang .NextEnd}}{{end}}</span>{{end}}{{end}}
+
+{{/* Field of a list of ids with its entity picker. dict "id" "name" "add" "label" "value" "picker" "list" "hint" "names" "err". */}}
+{{define "ms-idlist"}}<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input mono" id="{{.id}}" name="{{.name}}" value="{{.value}}" inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="{{.id}}-help"{{if .err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  <p class="hint" id="{{.id}}-help">{{.hint}}</p>
+  {{template "c-field-error" (dict "id" (print .id "-err") "text" .err)}}
+  {{- if .names}}<p class="mb-0">{{template "ms-targets" .names}}</p>{{end}}
+  <div class="picker" data-picker="{{url .picker}}">
+    <label for="{{.id}}-add" class="subtle">{{tr "Add by name"}}</label>
+    <input class="input" id="{{.id}}-add" name="{{.add}}_add" role="combobox" aria-expanded="false" aria-controls="{{.id}}-list" aria-autocomplete="list" autocomplete="off" placeholder="{{tr "Name or id…"}}">
+    <input type="hidden" name="{{.add}}_chosen">
+    <ul class="picker-results" id="{{.id}}-list" role="listbox" aria-label="{{.list}}" hidden></ul>
+  </div>
+</div>{{end}}
+
+{{/* State of a mission at an instant. Argument: catalog.MissionState. */}}
+{{define "ms-mission-state"}}{{$k := .Kind}}{{$st := .}}
+{{- if eq $k "open"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##fem") "icon" "lock-open")}}
+{{- else if eq $k "no-battle"}}{{template "c-pill" (dict "kind" "off" "text" (trs "no battle") "icon" "ban")}}
+{{- else if eq $k "closed"}}{{template "c-pill" (dict "kind" "warn" "text" (trs "closed##fem") "icon" "lock")}} <a class="mono" href="{{url "/missions/rules/window"}}?id={{.ClosedBy}}">{{.ClosedBy}}</a>
+{{- else if eq $k "off-day"}}{{template "c-pill" (dict "kind" "off" "text" (trs "off its day") "icon" "calendar-days")}}
+{{- else if eq $k "keyed"}}{{template "c-pill" (dict "kind" "info" "text" (trs "with a key") "icon" "key-round")}}
+{{- else if eq $k "prerequisite"}}{{template "c-pill" (dict "kind" "info" "text" (trs "under a prerequisite") "icon" "lock")}} <span class="subtle">{{tr "after##prerequisite"}}</span>{{range $i, $n := .Needs}}{{if $i}},{{end}} {{if $st.NeedKnown $n}}<a class="mono" href="{{url (print "/missions/" $n)}}">{{$n}}</a>{{else}}<span class="mono">{{$n}}</span>{{end}}{{end}}
+{{- else}}{{template "c-pill" (dict "kind" "info" "text" (trs "under a condition") "icon" "lock")}} <a class="mono" href="{{url "/missions/rules/condition"}}?id={{.LockedBy}}">{{.LockedBy}}</a>{{end}}
+{{- if .Handmade}} {{template "c-pill" (dict "kind" "gold" "text" (trs "handmade battle") "icon" "pencil")}}{{end}}
+{{- range .Squads}} <a class="mono" href="{{url "/missions/rules/squad"}}?id={{.}}">{{tr "squad %s" .}}</a>{{end}}{{end}}
+
+{{/* Count of the missions by state. Argument: catalog.MissionCounts. */}}
+{{define "ms-counts"}}{{tr "%d open" .Open}}{{if .Closed}} · <strong>{{tr "%d closed by a window" .Closed}}</strong>{{end}}{{if .Locked}} · {{tr "%d under a condition" .Locked}}{{end}}{{if .Prereq}} · {{tr "%d under a story prerequisite" .Prereq}}{{end}}{{if .OffDay}} · {{tr "%d off their day" .OffDay}}{{end}}{{if .NoFight}} · <span class="subtle">{{tr "%d without a battle" .NoFight}}</span>{{end}}{{if .Handmade}} · {{tr "%d handmade battle(s)" .Handmade}}{{end}}{{end}}
+
+{{/* Date simulator. dict "action" "at" (instant) "hidden" (dict name → value). */}}
+{{define "ms-simulator"}}<form method="get" action="{{url .action}}" class="panel panel-tight stack-sm" aria-label="{{tr "Date of the state shown"}}">
+  <div class="cluster">
+    {{- range $k, $val := .hidden}}{{if $val}}<input type="hidden" name="{{$k}}" value="{{$val}}">{{end}}{{end}}
+    <div class="field">
+      <label for="at">{{if .at.Simulated}}{{tr "State simulated on"}}{{else}}{{tr "State now; see at another date"}}{{end}}</label>
+      <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="at" name="at" value="{{.at.Value}}" aria-describedby="au-tz"><span class="addon" id="au-tz">{{zone}}</span></div></div>
+    </div>
+    <button class="btn btn-blue btn-sm" type="submit">{{icon "clock"}}{{tr "See at this date"}}</button>
+    {{- if .at.Simulated}}{{template "c-pill" (dict "kind" "warn" "text" (trs "simulation") "icon" "clock")}}{{end}}
+  </div>
+</form>{{end}}
+
+{{/* Table of missions with their state. dict "rows" []catalog.MissionState "amp" "caption" "id" "where". */}}
+{{define "ms-missions-table"}}{{$amp := .amp}}{{$where := .where}}<div class="table-wrap" role="region" aria-labelledby="{{.id}}" tabindex="0">
+  <table class="table table-stack">
+    <caption id="{{.id}}" class="visually-hidden">{{.caption}}</caption>
+    <thead><tr><th scope="col" class="num">{{tr "Id"}}</th><th scope="col">{{tr "Mission"}}</th>{{if $where}}<th scope="col">{{tr "Dungeon, area"}}</th>{{end}}<th scope="col" class="num">{{tr "Energy"}}</th><th scope="col" class="num">{{tr "Battles"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+    <tbody>
+      {{- range .rows}}
+      <tr>
+        <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
+        <th scope="row" data-label="{{tr "Mission"}}"><a href="{{url (print "/missions/" .ID)}}{{if $amp}}?{{slice $amp 1}}{{end}}">{{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}}</a></th>
+        {{- if $where}}<td data-label="{{tr "Dungeon, area"}}">{{.DungeonName}} · <a href="{{url "/missions"}}?zone={{.Area}}{{$amp}}">{{.AreaName}}</a></td>{{end}}
+        <td data-label="{{tr "Energy"}}" class="num">{{.Energy}}</td>
+        <td data-label="{{tr "Battles"}}" class="num">{{.Battles}}</td>
+        <td data-label="{{tr "State"}}">{{template "ms-mission-state" .}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>{{end}}
+
+{{/* Named list of rewards. dict "list" ([]rewardEntry) "raw" (the text of the table). */}}
+{{define "ms-rewards"}}{{if .list}}<span class="cluster cluster-sm">{{range .list}}<span>{{if not .Label.IsZero}}{{.Amount}} × {{tr .Label}}{{with .Name}} {{tr "\"%s\"##name" .}}{{end}}{{with .ID}} <span class="mono subtle">{{.}}</span>{{end}}{{with .Skill}} <span class="subtle">{{tr "(skill %s)" .}}</span>{{end}}{{else}}<span class="mono">{{.Raw}}</span> <span class="subtle">{{tr "(unknown type)"}}</span>{{end}}</span>{{end}}<span class="mono subtle">{{.raw}}</span></span>{{else if .raw}}<span class="mono">{{.raw}}</span>{{else}}<span class="subtle">{{tr "no reward"}}</span>{{end}}{{end}}

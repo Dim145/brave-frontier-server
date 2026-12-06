@@ -1,0 +1,134 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$u := .U}}{{$r := .R}}
+{{template "pl-head" (dict "v" $v)}}
+{{template "pl-tabs" $v.Tabs}}
+<section class="panel stack-sm" aria-labelledby="title-unit">
+  <div class="cluster">
+    {{if $v.UThumb}}<span class="card-thumb"><img src="{{url $v.UThumb}}" alt="" width="64" height="64" decoding="async"></span>{{else}}<span class="card-thumb" aria-hidden="true">{{icon "swords"}}</span>{{end}}
+    <div class="stack-sm">
+      <h2 id="title-unit" class="mb-0">{{$v.UName}} <span class="subtle mono">{{$u.UnitID}}</span></h2>
+      <p class="cluster cluster-sm mb-0">{{if eq $v.URarity 8}}{{template "c-pill" (dict "kind" "gold" "text" "Omni" "icon" "crown")}}{{else if $v.URarity}}{{stars $v.URarity}}{{end}}{{with $v.UElement}} {{element lang .}}{{end}}
+        <span>{{tr $v.UType}}</span>
+        <span class="subtle">· {{tr "instance"}} <span class="mono">{{$u.UserUnitID}}</span></span>
+        {{- if $u.Locked}} {{template "c-pill" (dict "kind" "locked" "text" (trs "locked##unit") "icon" "lock")}}{{end}}
+        {{- if $u.Helper}} {{template "c-pill" (dict "kind" "gold" "text" (trs "leader · friends' helper") "icon" "crown")}}{{else if $u.Leader}} {{template "c-pill" (dict "kind" "gold" "text" (trs "squad leader") "icon" "flag")}}{{end}}
+        {{- if $u.DbbUnlocked}} {{template "c-pill" (dict "kind" "info" "text" (trs "DBB slot open") "icon" "sparkles")}}{{end}}</p>
+    </div>
+  </div>
+  {{- if not $r.Known}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "This unit is missing from %s: level, stats and imps cannot be changed." "unit_mst"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>{{end}}
+  <div class="grid-2">
+    <dl class="kv">
+      <dt>{{tr "Level"}}</dt><dd class="num">{{$u.Level}}{{if $r.Known}} <span class="subtle">/ {{$r.MaxLevel}}</span>{{end}}</dd>
+      <dt>EXP</dt><dd class="num">{{num lang $u.Exp}}{{if $v.Span}} <span class="subtle">/ {{tr "%s for the next level" (num lang $v.Span)}}</span>{{end}} <span class="subtle">· {{tr "total %s" (num lang $u.TotalExp)}}</span></dd>
+      <dt>BB · SBB</dt><dd class="num">{{if $r.HasBb}}{{$u.BbLvl}} <span class="subtle">/ {{$r.BbMax}}</span>{{else}}<span class="subtle">{{tr "no BB"}}</span>{{end}} · {{if $r.HasSbb}}{{$u.SbbLvl}} <span class="subtle">/ {{$r.SbbMax}}</span>{{else}}<span class="subtle">{{tr "no SBB"}}</span>{{end}}</dd>
+      <dt>Omni+</dt><dd class="num">{{if $r.OmniUnit}}+{{$u.Omni}} <span class="subtle">/ {{$r.OmniMax}}</span>{{else}}<span class="subtle">{{tr "not an Omni unit"}}</span>{{end}}</dd>
+    </dl>
+    <dl class="kv">
+      <dt>{{tr "Sphere 1"}}</dt><dd>{{or $v.Sphere1 "—"}}</dd>
+      <dt>{{tr "Sphere 2"}}</dt><dd>{{if $u.SphereExt}}{{or $v.Sphere2 "—"}}{{else}}<span class="subtle">{{tr "slot closed"}}</span>{{end}}</dd>
+      <dt>{{if $r.Elgif}}{{tr "Carried skill"}}{{else}}{{tr "Elgif skill"}}{{end}}</dt><dd class="mono">{{if $v.ElgifValue}}{{$v.ElgifValue}}{{else}}<span class="subtle">{{tr "none##f"}}</span>{{end}}</dd>
+      <dt>{{tr "Enhancement SP"}}</dt><dd class="num">{{$u.FeSp}} <span class="subtle">{{tr "free · %d spent · limit %d" $u.FeUsedSp $u.FeMaxSp}}</span></dd>
+    </dl>
+  </div>
+  <div class="table-wrap" role="region" aria-labelledby="leg-stats" tabindex="0">
+    <table class="table">
+      <caption id="leg-stats">{{tr "Stats: base (level curve and type growth), additions, imps, limit break"}}</caption>
+      <thead><tr><th scope="col">{{tr "Stat"}}</th><th scope="col" class="num">{{tr "Base"}}</th><th scope="col" class="num">{{tr "Additions"}}</th><th scope="col" class="num">{{tr "Imps"}}</th><th scope="col" class="num">{{tr "Limit break"}}</th><th scope="col" class="num">{{tr "Total"}}</th></tr></thead>
+      <tbody>{{range $v.Stats}}<tr><th scope="row">{{.Label}}</th><td class="num">{{num lang .Base}}</td><td class="num">{{num lang .Add}}</td><td class="num">{{num lang .Imps}}{{if $r.Known}} <span class="subtle">/ {{num lang .ImpCap}}</span>{{end}}</td><td class="num">{{num lang .Over}}</td><td class="num"><strong>{{num lang .Total}}</strong></td></tr>{{end}}</tbody>
+    </table>
+  </div>
+  <div>
+    <h3 class="mb-0">{{tr "Uses"}}</h3>
+    {{- if $u.Uses}}<ul>{{range $u.Uses}}<li>{{tr .Label}}{{if .Helper}} <span class="subtle">· {{tr "the helper unit friends see"}}</span>{{end}}</li>{{end}}</ul>
+    {{- else}}<p class="subtle mb-0">{{tr "Free: in no squad, with no DBB link."}}</p>{{end}}
+  </div>
+</section>
+
+{{- if $v.CanWrite}}
+{{template "pl-online" $v}}
+<section class="panel stack-sm section" aria-labelledby="title-edit">
+  <div class="panel-header"><h2 id="title-edit">{{icon "pencil"}} {{tr "Edit the unit"}}</h2></div>
+  <p class="hint mb-0">{{tr "Only the changed fields are applied, within the bounds of the game tables. The species does not change: an evolution goes through the game."}}</p>
+  <form class="form stack-sm" method="post" action="{{url $v.Base}}/units/{{$u.UserUnitID}}/edit">
+    {{template "c-csrf" $csrf}}
+    {{template "pl-error" (dict "v" $v "form" "modifier")}}
+    <fieldset><legend>{{tr "Level and EXP"}}</legend>
+      <div class="grid-tiles">
+        <div class="field"><label for="u-level">{{tr "Level"}}</label><input class="input" id="u-level" name="level" type="number" inputmode="numeric" min="1"{{if $r.Known}} max="{{$r.MaxLevel}}"{{end}} value="{{$v.Field "level" $u.Level}}" aria-describedby="u-level-help"{{if not $r.ExpTable}} disabled{{end}}>
+          <p class="hint" id="u-level-help">{{if $r.ExpTable}}{{tr "From 1 to %d; the total EXP and the base stats follow." $r.MaxLevel}}{{else}}{{tr "Unknown EXP pattern: level frozen."}}{{end}}</p></div>
+        <div class="field"><label for="u-exp">{{tr "EXP in the tier"}}</label><input class="input" id="u-exp" name="exp" type="number" inputmode="numeric" min="0" value="{{$v.Field "exp" $u.Exp}}" aria-describedby="u-exp-help"{{if not $r.ExpTable}} disabled{{end}}>
+          <p class="hint" id="u-exp-help">{{tr "Reset to 0 when only the level changes."}}</p></div>
+      </div>
+      <label class="check"><input type="checkbox" name="growth" value="remove"{{if eq ($v.Value "growth") "remove"}} checked{{end}}> {{tr "Remove the type growth (base stats = the curve alone)"}}</label>
+    </fieldset>
+    <fieldset><legend>{{tr "Skills and type"}}</legend>
+      <div class="grid-tiles">
+        <div class="field"><label for="u-bb">BB</label><input class="input" id="u-bb" name="bb" type="number" inputmode="numeric" min="{{if $r.HasBb}}1{{else}}0{{end}}" max="{{$r.BbMax}}" value="{{$v.Field "bb" $u.BbLvl}}" aria-describedby="u-bb-help"{{if not $r.HasBb}} disabled{{end}}>
+          <p class="hint" id="u-bb-help">{{if $r.HasBb}}{{tr "From 1 to %d." $r.BbMax}}{{else}}{{tr "No Brave Burst."}}{{end}}</p></div>
+        <div class="field"><label for="u-sbb">SBB</label><input class="input" id="u-sbb" name="sbb" type="number" inputmode="numeric" min="0" max="{{$r.SbbMax}}" value="{{$v.Field "sbb" $u.SbbLvl}}" aria-describedby="u-sbb-help"{{if not $r.HasSbb}} disabled{{end}}>
+          <p class="hint" id="u-sbb-help">{{if $r.HasSbb}}{{tr "From 0 to %d; 0 until the BB is at %d." $r.SbbMax $r.BbMax}}{{else}}{{tr "No Super Brave Burst."}}{{end}}</p></div>
+        <div class="field"><label for="u-type">{{tr "Type"}}</label>
+          <select class="select" id="u-type" name="type">{{range $v.Types}}<option value="{{.ID}}"{{if eq ($v.Field "type" $u.Type) (print .ID)}} selected{{end}}>{{tr .Label}}</option>{{end}}</select></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>{{tr "Imps"}}</legend>
+      <div class="grid-tiles">
+        {{- range $v.Stats}}
+        <div class="field"><label for="u-{{.ImpName}}">{{.Label}}</label><input class="input" id="u-{{.ImpName}}" name="{{.ImpName}}" type="number" inputmode="numeric" min="0" max="{{.ImpCap}}" value="{{$v.Field .ImpName .Imps}}" aria-describedby="u-{{.ImpName}}-help"{{if not $r.Known}} disabled{{end}}>
+          <p class="hint" id="u-{{.ImpName}}-help">{{tr "Cap %s." (num lang .ImpCap)}}</p></div>
+        {{- end}}
+      </div>
+      <p class="hint mb-0">{{tr "Caps: the unit's ParamMax plus the bonus of its Omni+ level (unit_evo_omni_mst); they follow the requested Omni+."}}</p>
+    </fieldset>
+    <fieldset><legend>{{tr "Omni+ and enhancement SP"}}</legend>
+      <div class="grid-tiles">
+        <div class="field"><label for="u-omni">Omni+</label><input class="input" id="u-omni" name="omni" type="number" inputmode="numeric" min="0" max="{{$r.OmniMax}}" value="{{$v.Field "omni" $u.Omni}}" aria-describedby="u-omni-help"{{if not $r.OmniUnit}} disabled{{end}}>
+          <p class="hint" id="u-omni-help">{{if $r.OmniUnit}}{{tr "From 0 to %d; the SP do not move." $r.OmniMax}}{{else}}{{tr "Omni units only."}}{{end}}</p></div>
+        <div class="field"><label for="u-sp">{{tr "Free SP"}}</label><input class="input" id="u-sp" name="sp" type="number" inputmode="numeric" min="0" value="{{$v.Field "sp" $u.FeSp}}" aria-describedby="u-sp-help">
+          <p class="hint" id="u-sp-help">{{tr "Free SP + %d spent ≤ limit." $u.FeUsedSp}}</p></div>
+        <div class="field"><label for="u-sp-limit">{{tr "SP limit"}}</label><input class="input" id="u-sp-limit" name="sp_limit" type="number" inputmode="numeric" min="0" max="{{$r.FeMax}}" value="{{$v.Field "sp_limit" $u.FeMaxSp}}" aria-describedby="u-sp-limit-help">
+          <p class="hint" id="u-sp-limit-help">{{tr "%d at most." $r.FeMax}}</p></div>
+      </div>
+    </fieldset>
+    <fieldset><legend>{{tr "Spheres, Elgif and lock"}}</legend>
+      <div class="stack-sm">
+        <label class="check"><input type="checkbox" name="slot" value="1"{{if $v.Checked "slot" $u.SphereExt}} checked{{end}}> <span>{{tr "Second sphere slot open"}}{{if $u.Sphere2}} <span class="subtle">{{tr "(a sphere is equipped there: it does not close)"}}</span>{{end}}</span></label>
+        <div class="field"><label for="u-elgif">{{if $r.Elgif}}{{tr "Skill carried by the Elgif"}}{{else}}{{tr "Elgif skill"}}{{end}}</label><input class="input mono" id="u-elgif" name="elgif" data-pick="skills" inputmode="numeric" maxlength="10" value="{{$v.Field "elgif" $v.ElgifValue}}" aria-describedby="u-elgif-help" autocomplete="off" spellcheck="false">
+          <p class="hint" id="u-elgif-help">{{if $r.Elgif}}{{tr "A row of ExtraPassiveSkillMst: an Elgif always carries one."}}{{else}}{{tr "0: none; otherwise a row of ExtraPassiveSkillMst."}}{{end}}</p></div>
+        <label class="check"><input type="checkbox" name="locked" value="1"{{if $v.Checked "locked" $u.Locked}} checked{{end}}> {{tr "Locked (neither sold nor fused in the game)"}}</label>
+      </div>
+    </fieldset>
+    {{template "pl-reason" (dict "v" $v "id" "reason-edit")}}
+    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "check"}}{{tr "Save"}}</button></div>
+  </form>
+</section>
+
+<section class="panel stack-sm section" aria-labelledby="title-delete-unit">
+  <div class="panel-header"><h2 id="title-delete-unit">{{icon "trash-2"}} {{tr "Delete the unit"}}</h2></div>
+  {{- if $u.Helper}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Leader of the active squad, hence the helper unit friends see: it cannot be deleted here. The player first changes the leader in the game."}}</p></div>
+  {{- else if $u.Leader}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Leader of a squad: it cannot be deleted here. The player first changes the leader in the game."}}</p></div>
+  {{- else}}
+  <p class="hint mb-0">{{tr "Equipped spheres go back to the item storage. Impossible for the player's last unit. Nothing can be restored: the row is deleted."}}</p>
+  <form class="form stack-sm" method="post" action="{{url $v.Base}}/units/{{$u.UserUnitID}}/delete" data-confirm="{{tr "Permanently delete %s (instance %d)?" $v.UName $u.UserUnitID}}" data-confirm-title="{{tr "Delete the unit"}}" data-confirm-ok="{{tr "Delete"}}">
+    {{template "c-csrf" $csrf}}
+    {{template "pl-error" (dict "v" $v "form" "delete")}}
+    {{- if $u.InSquad}}
+    <label class="check"><input type="checkbox" name="squads" value="1"> {{tr "Remove it from its squads and undo its DBB links (%d use(s))" (len $u.Uses)}}</label>
+    {{- end}}
+    {{- if $u.Locked}}
+    <div class="field"><label for="u-confirmation">{{tr "Locked unit: type its instance again"}} <span class="mono">{{$u.UserUnitID}}</span> <span class="req" aria-hidden="true">*</span></label>
+      <input class="input mono" id="u-confirmation" name="confirmation" inputmode="numeric" required autocomplete="off" spellcheck="false"></div>
+    {{- end}}
+    <label class="check"><input type="checkbox" name="session" value="1"{{if $v.P.SessionOpen}} checked{{end}}> <span>{{tr "End the game session"}}{{if $v.P.SessionOpen}} <span class="subtle">{{tr "(open: otherwise the client keeps the old list and can send the unit back into a squad)"}}</span>{{end}}</span></label>
+    {{template "pl-reason" (dict "v" $v "id" "reason-delete")}}
+    <div class="form-actions"><button type="submit" class="btn btn-danger">{{icon "trash-2"}}{{tr "Delete the unit"}}</button></div>
+  </form>
+  {{- end}}
+</section>
+{{- else}}
+{{template "pl-readonly"}}
+{{- end}}
+<p class="section"><a class="btn btn-ghost" href="{{url $v.Base}}/units">{{icon "chevron-left"}}{{tr "All the units"}}</a></p>
+{{end}}{{end}}

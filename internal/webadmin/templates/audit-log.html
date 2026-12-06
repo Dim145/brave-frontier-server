@@ -1,0 +1,69 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Audit log") "level" 1)}}
+  <div class="page-head-actions">
+    <a class="btn btn-ghost btn-sm" href="{{url .ExportCSV}}">{{icon "download"}}{{tr "Export as CSV"}}</a>
+    <a class="btn btn-ghost btn-sm" href="{{url .ExportJS}}">{{icon "file-json"}}{{tr "Export as JSON"}}</a>
+  </div>
+</div>
+<p class="lead">{{tr "Every write, every rejection (permission, origin check, token), every sign-in and every export. Append-only; never a password, a token or a digest."}}</p>
+
+<form class="panel panel-tight" method="get" action="{{url "/audit-log"}}" aria-labelledby="title-filters" data-live-search="#audit-log-entries">
+  <div class="panel-header"><h2 id="title-filters">{{icon "funnel"}} {{tr "Filters"}}</h2>{{if .Filtered}}<a class="btn btn-link btn-sm" href="{{url "/audit-log"}}">{{tr "Clear the filters"}}</a>{{end}}</div>
+  <div class="grid-tiles">
+    <div class="field"><label for="f-actor">{{tr "Who (username)"}}</label><input class="input" id="f-actor" name="actor" value="{{.F.Actor}}" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="f-action">{{tr "Action or domain"}}</label><input class="input" id="f-action" name="action" value="{{.F.Action}}" list="known-actions" autocomplete="off" spellcheck="false"><datalist id="known-actions">{{range .Actions}}<option value="{{.}}">{{end}}</datalist></div>
+    <div class="field"><label for="f-target_kind">{{tr "Target type"}}</label><input class="input" id="f-target_kind" name="target_kind" value="{{.F.TargetKind}}" placeholder="account, session…" autocomplete="off"></div>
+    <div class="field"><label for="f-target_id">{{tr "Target (id)"}}</label><input class="input" id="f-target_id" name="target_id" value="{{.F.TargetID}}" autocomplete="off"></div>
+    <div class="field"><label for="f-result">{{tr "Result"}}</label>
+      <select class="select" id="f-result" name="result">
+        <option value="">{{tr "all"}}</option>
+        <option value="ok"{{if eq .F.Result "ok"}} selected{{end}}>{{tr "succeeded"}}</option>
+        <option value="refused"{{if eq .F.Result "refused"}} selected{{end}}>{{tr "rejected"}}</option>
+        <option value="error"{{if eq .F.Result "error"}} selected{{end}}>{{tr "error"}}</option>
+      </select></div>
+    <div class="field"><label for="f-from">{{tr "From (%s)" zone}}</label><input class="input" type="date" id="f-from" name="from" value="{{.F.From}}"></div>
+    <div class="field"><label for="f-to">{{tr "To (%s, inclusive)" zone}}</label><input class="input" type="date" id="f-to" name="to" value="{{.F.To}}"></div>
+  </div>
+  <div class="form-actions"><button type="submit" class="btn btn-blue btn-sm">{{icon "search"}}{{tr "Filter"}}</button></div>
+</form>
+
+<section class="section" aria-labelledby="legend-audit-log" id="audit-log-entries">
+{{- if .Records}}
+<div class="table-wrap" role="region" aria-labelledby="legend-audit-log" tabindex="0">
+  <table class="table table-stack">
+    <caption id="legend-audit-log">{{if .Filtered}}{{tr "%d entry(ies) for this filter" .Pager.Total}}{{else}}{{tr "%d entry(ies)" .Pager.Total}}{{end}}</caption>
+    <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col">{{tr "Action"}}</th><th scope="col">{{tr "Target"}}</th><th scope="col">{{tr "Result"}}</th><th scope="col">{{tr "Summary"}}</th></tr></thead>
+    <tbody>
+      {{- range .Records}}
+      <tr{{if ne .Result "ok"}} class="row-error"{{end}}>
+        <td data-label="{{tr "Date"}}" class="nowrap"><a href="{{url (print "/audit-log/" .ID)}}">{{dt lang .CreatedAt}}</a></td>
+        <td data-label="{{tr "Who"}}">{{if .ActorName}}<strong>{{.ActorName}}</strong>{{end}} <span class="subtle">{{.ActorKind}}</span>{{if .IP}}<br><span class="subtle mono">{{.IP}}</span>{{end}}</td>
+        <td data-label="{{tr "Action"}}" class="mono">{{.Action}}</td>
+        <td data-label="{{tr "Target"}}">{{if .TargetKind}}{{.TargetKind}} <span class="mono">{{.TargetID}}</span>{{else}}<span class="subtle">—</span>{{end}}</td>
+        <td data-label="{{tr "Result"}}">{{template "audit-result" .Result}}</td>
+        <td data-label="{{tr "Summary"}}">{{short 120 (decode (or .Summary .Error))}}</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>
+{{template "c-pagination" .Pager}}
+{{- else}}
+{{template "c-empty" (dict "icon" "scroll-text" "title" (trs "No entry") "text" (trs "No entry matches this filter."))}}
+{{- end}}
+</section>
+
+{{- if .CanPurge}}
+<section class="panel panel-tight measure" aria-labelledby="title-purge">
+  <div class="panel-header"><h2 id="title-purge">{{icon "trash-2"}} {{tr "Purge the old entries"}}</h2></div>
+  <p>{{tr "Deletes the entries older than the given number of days (%d at least). The purge itself is written to the log." .MinPurge}}</p>
+  <form class="cluster" method="post" action="{{url "/audit-log/purge"}}" data-confirm="{{tr "Delete for good the log entries older than this number of days?"}}" data-confirm-title="{{tr "Purge the log"}}" data-confirm-ok="{{tr "Purge"}}">
+    {{template "c-csrf" $csrf}}
+    <div class="field"><label for="days">{{tr "Keep the"}}</label><div class="input-group"><input class="input" type="number" id="days" name="days" min="{{.MinPurge}}" max="36500" value="365" required inputmode="numeric"><span class="addon">{{tr "last days"}}</span></div></div>
+    <button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Purge"}}</button>
+  </form>
+</section>
+{{- end}}
+{{end}}{{end}}

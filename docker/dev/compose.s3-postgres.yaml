@@ -1,0 +1,8 @@
+# S3 and PostgreSQL together: bfserver without any volume (game data in the bucket,
+# accounts in PostgreSQL). To be placed last, after the two overlays:
+#   docker compose -f docker/dev/compose.yaml -f docker/dev/compose.s3.yaml \
+#       -f docker/dev/compose.postgres.yaml -f docker/dev/compose.s3-postgres.yaml up -d --build
+# (compose.s3.yaml keeps the SQLite database volume; here, it has no use any more.)
+services:
+  bfserver:
+    volumes: !reset []

@@ -1,0 +1,18 @@
+{{template "layout/bare" .}}
+{{define "content"}}{{with .Data}}
+<section class="panel panel-ornate" aria-labelledby="title-code">
+  <h1 id="title-code">{{tr "Two-factor authentication"}}</h1>
+  {{- with .Error}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+  <p class="lead">{{tr "Password accepted. Enter the six-digit code of your app, or a recovery code."}}</p>
+  <form class="form" method="post" action="{{url "/login/code"}}" data-focus-first-error>
+    <input type="hidden" name="ticket" value="{{.Ticket}}">
+    {{- if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+    <div class="field">
+      <label for="code">{{tr "Code"}}</label>
+      <input class="input" id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required maxlength="32" enterkeyhint="done" autofocus>
+    </div>
+    <button type="submit" class="btn btn-blue btn-lg btn-block">{{icon "shield-check"}}{{tr "Validate"}}</button>
+  </form>
+  <p class="hint"><a href="{{url "/login"}}">{{tr "Back to sign-in"}}</a>. {{tr "Lost device and no recovery code left: an owner can remove the two-factor authentication, or, from the container,"}} <code>{{tr "bfserver admin-reset-password &lt;username&gt;"}}</code>.</p>
+</section>
+{{end}}{{end}}

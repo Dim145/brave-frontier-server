@@ -1,0 +1,3870 @@
+{
+ "name": "batch L3: missions, resume, dungeon keys, Grand Quest, Frontier Gate",
+ "description": "The requests of batch L3 on two accounts prepared on the oracle (l6-preparation.json): A (missions 10 and 11 already cleared, energy 300, 20 gems, 5 Hunter Orbs) plays everything; B serves as a real helper. The oracle database is then copied into the Go server's: both sides start from the same state. The identities are \"<prepared>\": data/diff/l3/prepare.sh (outside git) writes a copy of the scenario with the real ones. Rules: cmd/bfdiff/scenarios/l3.rules.json.",
+ "vars": {
+  "a_user": "<prepared>",
+  "a_gumi": "<prepared>",
+  "a_token": "<prepared>",
+  "a_unit": "<prepared>",
+  "a_unit_id": "<prepared>",
+  "b_user": "<prepared>"
+ },
+ "steps": [
+  {
+   "kind": "login",
+   "note": "throwaway account: the requests carry the identity of the prepared accounts"
+  },
+  {
+   "name": "GetUserInfo (A)",
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   },
+   "note": "start: 10 and 11 cleared (preparation)"
+  },
+  {
+   "name": "UpdatePermitPlaceInfo (A)",
+   "request": "UpdatePermitPlaceInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Chronology (A)",
+   "request": "Chronology",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "UpdateEventInfo (A)",
+   "request": "UpdateEventInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonEventUpdate (A)",
+   "request": "DungeonEventUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2",
+      "9yVsu21R": "randall,frontiergate_v2,",
+      "N4XVE1uA": "0,0@0@2@1&|0,0"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "scene markers saved"
+  },
+  {
+   "name": "GetUserInfo markers (A)",
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "MissionStart 30 locked (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "30",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "note": "dungeon 30: requires 23 (soft rejection, back to the home screen)"
+  },
+  {
+   "name": "MissionStart 1 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "1",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s1": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "mission 1 (tutorial), without energy"
+  },
+  {
+   "name": "MissionEnd 1 won (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s1}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "40202:1:3,40204:2:4",
+      "4T0Q2Bh5": "10300:2",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "first clear: unit and item loot"
+  },
+  {
+   "name": "MissionEnd 1 replayed (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s1}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "same number: nothing open any more, no reward"
+  },
+  {
+   "name": "MissionEnd unknown number (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "1999999999",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "\"Unknown battle\""
+  },
+  {
+   "name": "MissionEnd mission number (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "1",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "old number: not the open battle"
+  },
+  {
+   "name": "MissionStart 12 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "12",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s2": "Kz7qfSs5[0].k9cxD7Ba"
+   }
+  },
+  {
+   "name": "MissionContinue accepted (A)",
+   "request": "MissionContinue",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j3g5P4cq": "4"
+     }
+    ],
+    "5PR2VmH1": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j0Uszek2": "4",
+      "K2gIYm0h": "B1"
+     }
+    ]
+   },
+   "note": "one gem"
+  },
+  {
+   "name": "MissionContinue repeated (A)",
+   "request": "MissionContinue",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j3g5P4cq": "4"
+     }
+    ],
+    "5PR2VmH1": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j0Uszek2": "4",
+      "K2gIYm0h": "B1"
+     }
+    ]
+   },
+   "note": "sent again: no second charge"
+  },
+  {
+   "name": "MissionContinue two battles (A)",
+   "request": "MissionContinue",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j3g5P4cq": "4"
+     }
+    ],
+    "5PR2VmH1": [
+     {
+      "k9cxD7Ba": "123",
+      "j0Uszek2": "4",
+      "K2gIYm0h": "B2"
+     }
+    ]
+   },
+   "note": "the two numbers differ: Retry rejection"
+  },
+  {
+   "name": "MissionContinue second (A)",
+   "request": "MissionContinue",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j3g5P4cq": "6"
+     }
+    ],
+    "5PR2VmH1": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j0Uszek2": "6",
+      "K2gIYm0h": "B3"
+     }
+    ]
+   },
+   "note": "new blob: second revive paid"
+  },
+  {
+   "name": "MissionRestart (A)",
+   "request": "MissionRestart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s2}}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "GetUserInfo interrupted battle (A)",
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   },
+   "note": "5PR2VmH1: the open battle"
+  },
+  {
+   "name": "MissionEnd 12 won (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s2}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "20000:1",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "10300:1",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "first clear: dungeon 10 is finished (gem), first-clear present, resume closed"
+  },
+  {
+   "name": "MissionStart 12 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "12",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s3": "Kz7qfSs5[0].k9cxD7Ba"
+   }
+  },
+  {
+   "name": "MissionEnd 12 lost (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s3}}",
+      "j3g5P4cq": "3"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "7",
+      "HTVh8a65": "3",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "defeat: nothing archived"
+  },
+  {
+   "name": "MissionStart 12 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "12",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s4": "Kz7qfSs5[0].k9cxD7Ba"
+   }
+  },
+  {
+   "name": "MissionEnd 12 repeated (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s4}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "40202:1:3",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "repeat: no clear id"
+  },
+  {
+   "name": "MissionStart daily already done (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "8301422",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "note": "daily dungeon (type 100) already won today (preparation)"
+  },
+  {
+   "name": "MissionStart helper already in the squad (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "MYUNIT{{a_unit}}",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "12",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "note": "ticket #98: the MYUNIT card of a unit of squad 0"
+  },
+  {
+   "name": "MissionStart 12 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "MYUNIT999999",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "12",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s8": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "MYUNIT card outside the squad: saved as solo"
+  },
+  {
+   "name": "MissionEnd 12 MYUNIT helper (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s8}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "MissionStart 85 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "85",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s9": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "73, 81 to 84 cleared (preparation)"
+  },
+  {
+   "name": "MissionEnd 85 opens an area (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s9}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "40202:1:3",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "first clear: dungeon 80 finished (gem), area 200 opened (NgPQbA46)"
+  },
+  {
+   "name": "MissionStart 104000 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "104000",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "t1": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "without a written battle: the content of mission 10 relabeled, without energy"
+  },
+  {
+   "name": "MissionEnd 104000 template (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{t1}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "rewards of the template (mission 10)"
+  },
+  {
+   "name": "CampaignReceipt auto-sell (A)",
+   "request": "CampaignReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "4MCxgS5p": [
+     {
+      "pCIRMw04": "AUTOSELL"
+     }
+    ]
+   }
+  },
+  {
+   "name": "MissionStart 12 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "12",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s10": "Kz7qfSs5[0].k9cxD7Ba"
+   }
+  },
+  {
+   "name": "MissionEnd 12 auto-sell (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s10}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "40202:1:3,40204:1:4,40203:1:4,10011:3:1",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "the 1 to 3 star units dropped are sold"
+  },
+  {
+   "name": "CampaignReceipt auto-sell off (A)",
+   "request": "CampaignReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "4MCxgS5p": [
+     {
+      "pCIRMw04": "AUTOSELL"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FriendGet (A)",
+   "request": "FriendGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "capture": {
+    "helper": "tojMy68W[0].h7eY3sAK"
+   },
+   "note": "NPC helpers seeded by user_id"
+  },
+  {
+   "name": "MissionStart 2 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "{{helper}}",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "2",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s5": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "NPC helper"
+  },
+  {
+   "name": "MissionEnd 2 with a helper (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s5}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "Honor of the helper"
+  },
+  {
+   "name": "MissionStart 2 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "{{b_user}}",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "2",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s6": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "real player (B) from the same pool"
+  },
+  {
+   "name": "MissionEnd 2 with B (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s6}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "Honor, then that of the lender"
+  },
+  {
+   "name": "MissionStart 2 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "NOBODY1",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "2",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "s7": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "unknown helper: saved as solo"
+  },
+  {
+   "name": "MissionEnd 2 without a helper (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{s7}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "GetDistributeDungeonKeyInfo (A)",
+   "request": "GetDistributeDungeonKeyInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyReceipt 1 (A)",
+   "request": "DungeonKeyReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9S5M2yI3": [
+     {
+      "i1WQkh4G": "1",
+      "16KMNJLb": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyReceipt 1 already received (A)",
+   "request": "DungeonKeyReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9S5M2yI3": [
+     {
+      "i1WQkh4G": "1",
+      "16KMNJLb": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyReceipt all (A)",
+   "request": "DungeonKeyReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9S5M2yI3": [
+     {
+      "i1WQkh4G": "2",
+      "16KMNJLb": "0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyReceipt unknown (A)",
+   "request": "DungeonKeyReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9S5M2yI3": [
+     {
+      "i1WQkh4G": "1",
+      "16KMNJLb": "9"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyUse not a tier (A)",
+   "request": "DungeonKeyUse",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "xki65BPq": [
+     {
+      "phe9Ta54": "2",
+      "16KMNJLb": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyUse Metal x1 (A)",
+   "request": "DungeonKeyUse",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "xki65BPq": [
+     {
+      "phe9Ta54": "1",
+      "16KMNJLb": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyUse Imps x1 (A)",
+   "request": "DungeonKeyUse",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "xki65BPq": [
+     {
+      "phe9Ta54": "1",
+      "16KMNJLb": "3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "DungeonKeyUse Jewel x5 without keys (A)",
+   "request": "DungeonKeyUse",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "xki65BPq": [
+     {
+      "phe9Ta54": "5",
+      "16KMNJLb": "2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "PresentList (A)",
+   "request": "PresentList",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "including a dungeon key as a present (preparation)"
+  },
+  {
+   "name": "PresentReceipt all (A)",
+   "request": "PresentReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "o6uWU0Z7": [
+     {
+      "i1WQkh4G": "2"
+     }
+    ]
+   },
+   "note": "the key received: the response carries eFU7Qtb0 (gme.DungeonKeyState of batch L3)"
+  },
+  {
+   "name": "GetUserInfo parades (A)",
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignMissionGet (A)",
+   "request": "CampaignMissionGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignStart (A)",
+   "request": "CampaignStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignDeckGet (A)",
+   "request": "CampaignDeckGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignDeckEdit (A)",
+   "request": "CampaignDeckEdit",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2",
+      "9yVsu21R": "randall,frontiergate_v2,challenge,"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "2I9V0o6J": [
+     {
+      "j28VNcUW": "5000001"
+     }
+    ],
+    "hT95cq8K": [
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     },
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "999999999",
+      "gr48vsdJ": "1",
+      "XuJL4pc5": "1"
+     },
+     {
+      "zsiAn9P1": "1",
+      "edy7fq3L": "",
+      "gr48vsdJ": "1",
+      "XuJL4pc5": "0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignDeckGet after editing (A)",
+   "request": "CampaignDeckGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignItemEdit (A)",
+   "request": "CampaignItemEdit",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Ckf3Zx7E": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "kixHbe54": "20000",
+      "XuJL4pc5": "0",
+      "wgV86x1q": "2"
+     },
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "kixHbe54": "0",
+      "XuJL4pc5": "1",
+      "wgV86x1q": "0"
+     }
+    ],
+    "5EByfWJ4": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "kixHbe54": "10300",
+      "XuJL4pc5": "0",
+      "wgV86x1q": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignStart items (A)",
+   "request": "CampaignStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignBattleStart (A)",
+   "request": "CampaignBattleStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "j28VNcUW": "5000001"
+   },
+   "note": "j28VNcUW as a simple key (missionId)"
+  },
+  {
+   "name": "CampaignBattleEnd (A)",
+   "request": "CampaignBattleEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "wVTBA6b5": [
+     {
+      "Najhr8m6": "1500",
+      "HTVh8a65": "-4"
+     }
+    ],
+    "Yusr3Zg5": [
+     {
+      "zsiAn9P1": "0",
+      "7w0inC1R": "3",
+      "XuJL4pc5": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignSave (A)",
+   "request": "CampaignSave",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "2I9V0o6J": [
+     {
+      "j28VNcUW": "5000001"
+     }
+    ],
+    "NjZ6ds1S": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "kixHbe54": "20000",
+      "XuJL4pc5": "0",
+      "wgV86x1q": "1"
+     }
+    ],
+    "Yusr3Zg5": [
+     {
+      "zsiAn9P1": "0",
+      "7w0inC1R": "5",
+      "XuJL4pc5": "1"
+     },
+     {
+      "zsiAn9P1": "1",
+      "7w0inC1R": "2",
+      "XuJL4pc5": "2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignRestart (A)",
+   "request": "CampaignRestart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignEnd succeeded (A)",
+   "request": "CampaignEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "2I9V0o6J": [
+     {
+      "j28VNcUW": "5000001"
+     }
+    ],
+    "CHd0w9WU": [
+     {
+      "C03bapzk": "1",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "NjZ6ds1S": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "kixHbe54": "20000",
+      "XuJL4pc5": "0",
+      "wgV86x1q": "1"
+     }
+    ],
+    "RseDpY04": [
+     {
+      "JcKMjH64": "200,201,205",
+      "8n7oG4fS": "0",
+      "W1EkCyc3": "0"
+     }
+    ],
+    "Yusr3Zg5": [
+     {
+      "zsiAn9P1": "0",
+      "7w0inC1R": "9",
+      "XuJL4pc5": "1"
+     }
+    ]
+   },
+   "note": "40 %: first clear, threshold 30 %, flags 200 and 201"
+  },
+  {
+   "name": "CampaignEnd already paid (A)",
+   "request": "CampaignEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "2I9V0o6J": [
+     {
+      "j28VNcUW": "5000001"
+     }
+    ],
+    "CHd0w9WU": [
+     {
+      "C03bapzk": "1",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "RseDpY04": [
+     {
+      "JcKMjH64": "200",
+      "8n7oG4fS": "0",
+      "W1EkCyc3": "0"
+     }
+    ]
+   },
+   "note": "run closed: nothing"
+  },
+  {
+   "name": "CampaignStart reopens (A)",
+   "request": "CampaignStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignEnd second (A)",
+   "request": "CampaignEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "2I9V0o6J": [
+     {
+      "j28VNcUW": "5000001"
+     }
+    ],
+    "CHd0w9WU": [
+     {
+      "C03bapzk": "1",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "RseDpY04": [
+     {
+      "JcKMjH64": "200,201,202,203,204,205,206,207",
+      "8n7oG4fS": "0",
+      "W1EkCyc3": "0"
+     }
+    ]
+   },
+   "note": "unique rewards already won skipped"
+  },
+  {
+   "name": "CampaignEnd lost (A)",
+   "request": "CampaignEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "CHd0w9WU": [
+     {
+      "C03bapzk": "1",
+      "j3g5P4cq": "3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignMissionGet after (A)",
+   "request": "CampaignMissionGet",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignReceipt AUTOSELL (A)",
+   "request": "CampaignReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "4MCxgS5p": [
+     {
+      "pCIRMw04": " autosell"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignReceipt AUTOSELL again (A)",
+   "request": "CampaignReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "4MCxgS5p": [
+     {
+      "pCIRMw04": "AUTO SELL"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignReceipt wrong code (A)",
+   "request": "CampaignReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "4MCxgS5p": [
+     {
+      "pCIRMw04": "nope"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CampaignReceipt without a code (A)",
+   "request": "CampaignReceipt",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "j28VNcUW": "5000001"
+   }
+  },
+  {
+   "name": "MissionStart 1009700 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "1009700",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ]
+   },
+   "capture": {
+    "h1": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "Frontier Hunter quest: one Hunter Orb, 7B5Ue9kH and kN2i7qds"
+  },
+  {
+   "name": "MissionEnd Frontier Hunter (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{h1}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ],
+    "ZYSWU9V1": [
+     {
+      "TPR79fyI": "15000",
+      "7cev0fzQ": "1:3,2:1",
+      "pG2n1A28": "1"
+     }
+    ]
+   },
+   "note": "score, Frontier Service and points of the run"
+  },
+  {
+   "name": "MissionEnd Frontier Hunter replayed (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{h1}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ]
+   },
+   "note": "replayRun: lists emptied"
+  },
+  {
+   "name": "FrontierGateInfo (A)",
+   "request": "FrontierGateInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FrontierGateStart opens (A)",
+   "request": "FrontierGateStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1",
+      "NungTq5g": "100"
+     }
+    ],
+    "MxmCpDRC": [
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "{{a_unit}}",
+      "98WfKiyA": "",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0",
+      "a3qJ6QhX": "500",
+      "3WMz78t6": "500",
+      "gU2xtQ0V": "0",
+      "nIGZ1X9C": "0"
+     }
+    ],
+    "52xDBRGr": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "edy7fq3L": "{{a_unit}}",
+      "pn16CNah": "{{a_unit_id}}",
+      "nBTx56W9": "1",
+      "D9wXQI2V": "1",
+      "e7DK0FQT": "500"
+     }
+    ]
+   },
+   "note": "one Hunter Orb"
+  },
+  {
+   "name": "FrontierGateStart resumes (A)",
+   "request": "FrontierGateStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1",
+      "NungTq5g": "-858993460"
+     }
+    ],
+    "MxmCpDRC": [
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "{{a_unit}}",
+      "98WfKiyA": "",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0",
+      "a3qJ6QhX": "500",
+      "3WMz78t6": "500",
+      "gU2xtQ0V": "0",
+      "nIGZ1X9C": "0"
+     }
+    ],
+    "52xDBRGr": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "edy7fq3L": "{{a_unit}}",
+      "pn16CNah": "{{a_unit_id}}",
+      "nBTx56W9": "1",
+      "D9wXQI2V": "1",
+      "e7DK0FQT": "500"
+     }
+    ]
+   },
+   "note": "same gate: resume without an orb, support kept"
+  },
+  {
+   "name": "FrontierGateStart unknown (A)",
+   "request": "FrontierGateStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "999999",
+      "NungTq5g": "0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "MissionStart 3000010 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "3000010",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1",
+      "NungTq5g": "100",
+      "2FQdEbG3": "1"
+     }
+    ]
+   },
+   "capture": {
+    "f1": "Kz7qfSs5[0].k9cxD7Ba"
+   },
+   "note": "Frontier Gate battle: eIQ79KO2 of the run"
+  },
+  {
+   "name": "MissionEnd Frontier Gate won (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{f1}}",
+      "j3g5P4cq": "2"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "40202:1:3",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ],
+    "dPM7oJDl": [
+     {
+      "hBNPQAU0": "1"
+     }
+    ],
+    "eIQ79KO2": [
+     {
+      "TPR79fyI": "0",
+      "7cev0fzQ": "1,2",
+      "pG2n1A28": "5",
+      "H7f9NAXu": "od1",
+      "PYbfxpTp": "60000"
+     }
+    ]
+   },
+   "note": "5 floors: floor reward paid"
+  },
+  {
+   "name": "FrontierGateContinue (A)",
+   "request": "FrontierGateContinue",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "2FQdEbG3": "7"
+     }
+    ]
+   },
+   "note": "wrong number: the saved run"
+  },
+  {
+   "name": "FrontierGateSave (A)",
+   "request": "FrontierGateSave",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1",
+      "j3g5P4cq": "4"
+     }
+    ],
+    "MxmCpDRC": [
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "{{a_unit}}",
+      "98WfKiyA": "",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0",
+      "a3qJ6QhX": "500",
+      "3WMz78t6": "500",
+      "gU2xtQ0V": "0",
+      "nIGZ1X9C": "0"
+     }
+    ],
+    "52xDBRGr": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "edy7fq3L": "{{a_unit}}",
+      "pn16CNah": "{{a_unit_id}}",
+      "nBTx56W9": "1",
+      "D9wXQI2V": "1",
+      "e7DK0FQT": "500"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FrontierGateRetry (A)",
+   "request": "FrontierGateRetry",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "2FQdEbG3": "1",
+      "j3g5P4cq": "0"
+     }
+    ],
+    "MxmCpDRC": [
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "{{a_unit}}",
+      "98WfKiyA": "",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0",
+      "a3qJ6QhX": "500",
+      "3WMz78t6": "500",
+      "gU2xtQ0V": "0",
+      "nIGZ1X9C": "0"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FrontierGateEnd abandon (A)",
+   "request": "FrontierGateEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "2FQdEbG3": "1",
+      "j3g5P4cq": "3"
+     }
+    ]
+   },
+   "note": "result, Merit Points"
+  },
+  {
+   "name": "FrontierGateEnd without a run (A)",
+   "request": "FrontierGateEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "2FQdEbG3": "1",
+      "j3g5P4cq": "3"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FrontierGateContinue without a run (A)",
+   "request": "FrontierGateContinue",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "2FQdEbG3": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FrontierGateInfo after (A)",
+   "request": "FrontierGateInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "FrontierGateStart second run (A)",
+   "request": "FrontierGateStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1",
+      "NungTq5g": "0"
+     }
+    ],
+    "MxmCpDRC": [
+     {
+      "zsiAn9P1": "0",
+      "edy7fq3L": "{{a_unit}}",
+      "98WfKiyA": "",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0",
+      "a3qJ6QhX": "500",
+      "3WMz78t6": "500",
+      "gU2xtQ0V": "0",
+      "nIGZ1X9C": "0"
+     }
+    ],
+    "52xDBRGr": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "edy7fq3L": "{{a_unit}}",
+      "pn16CNah": "{{a_unit_id}}",
+      "nBTx56W9": "1",
+      "D9wXQI2V": "1",
+      "e7DK0FQT": "500"
+     }
+    ]
+   }
+  },
+  {
+   "name": "MissionStart 3000010 (A)",
+   "request": "MissionStart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "9Q1Lq5FS": [
+     {
+      "h7eY3sAK": "0",
+      "J3stQ7jd": "0",
+      "j28VNcUW": "3000010",
+      "jkldTrhL": "0",
+      "Z0Y4RoD7": "0",
+      "nA95Bdj6": "0",
+      "5Z1LNoyH": "0",
+      "u1iPEVUq": "-1"
+     }
+    ],
+    "JzS3uxsZ": [
+     {
+      "0b4efi1W": "1"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1",
+      "NungTq5g": "0",
+      "2FQdEbG3": "2"
+     }
+    ]
+   },
+   "capture": {
+    "f2": "Kz7qfSs5[0].k9cxD7Ba"
+   }
+  },
+  {
+   "name": "MissionEnd Frontier Gate lost (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{f2}}",
+      "j3g5P4cq": "3"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ],
+    "dPM7oJDl": [
+     {
+      "hBNPQAU0": "1"
+     }
+    ],
+    "eIQ79KO2": [
+     {
+      "TPR79fyI": "0",
+      "7cev0fzQ": "",
+      "pG2n1A28": "10",
+      "H7f9NAXu": "",
+      "PYbfxpTp": "123456"
+     }
+    ]
+   },
+   "note": "defeat: the run ends and pays"
+  },
+  {
+   "name": "FrontierGateRestart (A)",
+   "request": "FrontierGateRestart",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Mg8K8Y1a": [
+     {
+      "hBNPQAU0": "1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "MissionEnd Frontier Gate replayed (A)",
+   "request": "MissionEnd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "Kz7qfSs5": [
+     {
+      "k9cxD7Ba": "{{f2}}",
+      "j3g5P4cq": "3"
+     }
+    ],
+    "rXvA1E5y": [
+     {
+      "47cJBUxz": "",
+      "Najhr8m6": "120",
+      "HTVh8a65": "40",
+      "3MAT6quo": "",
+      "4T0Q2Bh5": "",
+      "hoG2ieT5": "12",
+      "6PLsn8xo": "3",
+      "5NRJQ1LU": "839",
+      "XP06YWdT": "2",
+      "U8uZLA34": "2",
+      "rZQJF5G9": "5",
+      "TW1Mrtp5": "0",
+      "13HeZJ0o": "8",
+      "8vHibp6o": "12",
+      "B0p2kASC": "3",
+      "EcDR3f6M": "9",
+      "GRCVD1i8": "3",
+      "C2aU1feD": "2014",
+      "vELiH4Q1": "2",
+      "Lu0pAk1R": "2,3,1",
+      "e6BKoYy9": "561",
+      "2IHBUL5i": "5",
+      "vgBY76Ky": "4:3"
+     }
+    ],
+    "0xgIw1Ns": [
+     {
+      "edy7fq3L": "{{a_unit}}",
+      "gr48vsdJ": "0",
+      "XuJL4pc5": "0"
+     }
+    ],
+    "dPM7oJDl": [
+     {
+      "hBNPQAU0": "1"
+     }
+    ],
+    "eIQ79KO2": [
+     {
+      "TPR79fyI": "0",
+      "7cev0fzQ": "",
+      "pG2n1A28": "10",
+      "H7f9NAXu": "",
+      "PYbfxpTp": "123456"
+     }
+    ]
+   }
+  },
+  {
+   "name": "GetUserInfo end (A)",
+   "request": "GetUserInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{a_user}}",
+      "iN7buP2h": "{{a_gumi}}",
+      "iN7buP1i": "{{a_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "563Dtye3": [
+     {
+      "ad37Bdr1": "1"
+     }
+    ]
+   }
+  }
+ ]
+}

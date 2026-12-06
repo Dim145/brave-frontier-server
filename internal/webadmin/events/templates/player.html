@@ -1,0 +1,100 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Title "level" 1)}}
+  {{- if .Found}}<div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url (print "/players/" .ID)}}">{{icon "users"}}{{tr "Player record"}}</a></div>{{end}}
+</div>
+{{- if .Login}}
+<p class="lead">{{tr "A player's cell in the login calendar: the last paid cell, and the game day on which it moved. Placing it pays nothing: the game pays the next cell when the player logs in. The write is logged."}}</p>
+{{- else}}
+<p class="lead">{{tr "A player's event tokens and their purchase record (permanent Bazaar, Bazaars of the featured events by run, \"daily\" and \"run\" payouts already taken), read-only. The tokens are edited in their record (Items and inventories)."}}</p>
+{{- end}}
+{{template "ev-tabs" .Tabs}}
+
+<form method="get" action="{{url .Section}}/player" class="section stack-sm" role="search" aria-label="{{tr "Find a player"}}">
+  <div class="field picker" data-picker="{{url "/search/players"}}">
+    <label for="q_text">{{tr "Player"}}</label>
+    <input class="input" id="q_text" name="q_text" value="{{.Query}}" role="combobox" aria-expanded="false" aria-controls="q-list" aria-autocomplete="list" autocomplete="off" aria-describedby="q-help"{{if .Error}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <input type="hidden" name="q">
+    <ul class="picker-results" id="q-list" role="listbox" aria-label="{{tr "Players"}}" hidden></ul>
+    <p class="hint" id="q-help">{{tr "Id, Friend ID, username or gumi id, exact; with the script, the name is enough."}}</p>
+    {{template "ev-field-error" (dict "id" "q-err" "text" .Error)}}
+  </div>
+  <p><button type="submit" class="btn btn-blue btn-sm">{{icon "search"}}{{tr "Open"}}</button></p>
+</form>
+
+{{- if and .Found .Login}}
+<section class="section stack-sm" aria-labelledby="title-cell">
+  <h2 id="title-cell">{{icon "calendar-check"}} {{.Name}} <span class="mono subtle">{{.ID}}</span></h2>
+  <dl class="kv">
+    <dt>{{tr "Last paid cell"}}</dt><dd><strong>{{.Cell.Day}}</strong> {{tr "of %d day(s) in service" .Cell.Total}} {{if .Cell.Finished}}{{template "c-pill" (dict "kind" "ended" "text" (trs "calendar finished") "icon" "check")}}{{end}}</dd>
+    <dt>{{tr "Moved on"}}</dt><dd>{{if .Cell.LastDay}}<span class="mono">{{.Cell.LastDay}}</span> {{tr "(game day)"}}{{else}}<span class="subtle">{{tr "never"}}</span>{{end}} · {{tr "today:"}} <span class="mono">{{.Cell.Today}}</span></dd>
+    <dt>{{tr "Next prize"}}</dt><dd>{{if .Cell.Finished}}<span class="subtle">{{tr "nothing more is paid"}}</span>{{else if .Cell.Counted}}{{tr "on the next game day (switch at midnight, server time)"}}{{else}}{{tr "at their next login"}}{{end}}{{if .Next}}{{tr ": ##separator"}}{{range $i, $p := .Next}}{{if $i}}, {{end}}{{$p.Label}}{{end}}{{end}}</dd>
+  </dl>
+</section>
+{{- if .CanWrite}}
+<form method="post" action="{{url (print "/login-calendar/players/" .ID)}}" class="panel stack" data-focus-first-error aria-labelledby="title-place">
+  {{template "c-csrf" $csrf}}
+  <h2 id="title-place">{{icon "pencil"}} {{tr "Place the cell"}}</h2>
+  {{template "ev-errors" .Errors}}
+  <div class="grid-2">
+    <div class="field">
+      <label for="day">{{tr "Last paid cell"}}</label>
+      <input class="input" id="day" name="day" type="number" min="0" max="{{.Cell.Total}}" value="{{.DayText}}" inputmode="numeric" aria-describedby="day-help"{{if .Errors.For "day"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="day-help">{{tr "From 0 (no cell) to %d. The player will then receive the next cell; the skipped cells are not paid (a gift replaces them, in their record)." .Cell.Total}}</p>
+      {{template "ev-field-error" (dict "id" "day-err" "text" (.Errors.For "day"))}}
+    </div>
+    <fieldset class="stack-sm">
+      <legend>{{tr "The next cell is paid"}}</legend>
+      <label class="check"><input type="radio" name="counted" value="no"{{if not .Counted}} checked{{end}}> <span>{{tr "at their next login (today included)"}}</span></label>
+      <label class="check"><input type="radio" name="counted" value="yes"{{if .Counted}} checked{{end}}> <span>{{tr "from the next game day (the cell counts for today)"}}</span></label>
+    </fieldset>
+    <div class="field">
+      <label for="reason">{{tr "Reason (log)"}}</label>
+      <input class="input" id="reason" name="reason" value="{{.Reason}}" maxlength="200" autocomplete="off">
+    </div>
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save the cell"}}</button>
+  </div>
+</form>
+{{- end}}
+{{- end}}
+
+{{- if and .Found (not .Login)}}
+<section class="section stack-sm" aria-labelledby="title-tokens">
+  <h2 id="title-tokens">{{icon "gem"}} {{tr "Tokens of %s" .Name}} <span class="mono subtle">{{.ID}}</span></h2>
+  {{- if .Tokens}}
+  <div class="table-wrap" role="region" aria-labelledby="title-tokens" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">{{tr "Token"}}</th><th scope="col">{{tr "Balance"}}</th><th scope="col">{{tr "Featured event"}}</th></tr></thead>
+      <tbody>
+        {{- range .Tokens}}
+        <tr><th scope="row">{{.Name}} <span class="mono subtle">{{.ID}}</span></th><td class="num">{{num lang .Count}}</td><td>{{with .Event}}{{.}}{{else}}<span class="subtle">—</span>{{end}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "gem" "title" (trs "No token") "text" (trs "This player has received no event token."))}}
+  {{- end}}
+</section>
+<section class="section stack-sm" aria-labelledby="title-purchases">
+  <h2 id="title-purchases">{{icon "scroll-text"}} {{tr "Purchase record"}}</h2>
+  {{- if .Purchases}}
+  <div class="table-wrap" role="region" aria-labelledby="title-purchases" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">{{tr "Shop"}}</th><th scope="col">{{tr "Offer"}}</th><th scope="col">{{tr "Count"}}</th></tr></thead>
+      <tbody>
+        {{- range .Purchases}}
+        <tr><th scope="row">{{.Where}}<br><span class="mono subtle">{{.Shop}}</span></th><td>{{with .What}}{{.}}<br>{{end}}<span class="mono subtle">{{.Offer}}</span>{{with .Detail}}<br><span class="subtle">{{.}}</span>{{end}}</td><td class="num">{{.Count}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "scroll-text" "title" (trs "No purchase") "text" (trs "This player has bought nothing at the Bazaar and has taken no \"daily\" or \"run\" payout."))}}
+  {{- end}}
+</section>
+{{- end}}
+{{end}}{{end}}

@@ -1,0 +1,39 @@
+{{template "layout/admin" .}}
+{{define "content"}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Admin accounts") "level" 1)}}
+  <div class="page-head-actions"><a class="btn btn-blue" href="{{url "/accounts/new"}}">{{icon "user-plus"}}{{tr "New account"}}</a></div>
+</div>
+<p class="lead">{{tr "Only an owner creates an account: there is no sign-up. An account is never deleted, only disabled, so that the log keeps its references. The last active owner can be neither disabled nor demoted."}}</p>
+<div class="cluster" hidden>
+  <label class="visually-hidden" for="filter-accounts">{{tr "Filter the accounts"}}</label>
+  <input class="input" id="filter-accounts" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-accounts">
+</div>
+<div class="table-wrap" role="region" aria-labelledby="legend-accounts" tabindex="0">
+  <table class="table table-stack" id="table-accounts" data-sortable>
+    <caption id="legend-accounts">{{tr "%d account(s)" (len .Data)}}</caption>
+    <thead><tr>
+      <th scope="col" data-sort="text">{{tr "Username"}}</th>
+      <th scope="col" data-sort="text">{{tr "Display name"}}</th>
+      <th scope="col" data-sort="text">{{tr "Role"}}</th>
+      <th scope="col">{{tr "State"}}</th>
+      <th scope="col" data-sort="text">{{tr "Last sign-in"}}</th>
+      <th scope="col" data-sort="text">{{tr "Created by"}}</th>
+      <th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>
+    </tr></thead>
+    <tbody>
+      {{- range .Data}}
+      <tr{{if .A.Disabled}} class="row-muted"{{end}}>
+        <th scope="row" data-label="{{tr "Username"}}"><a href="{{url (print "/accounts/" .A.ID)}}">{{.A.Login}}</a>{{if .Self}} <span class="subtle">{{tr "(you)"}}</span>{{end}}</th>
+        <td data-label="{{tr "Display name"}}">{{if .A.DisplayName}}{{.A.DisplayName}}{{else}}<span class="subtle">—</span>{{end}}</td>
+        <td data-label="{{tr "Role"}}">{{template "account-role" .A}}</td>
+        <td data-label="{{tr "State"}}">{{template "account-state" (dict "a" .A "locked" .Locked)}}</td>
+        <td data-label="{{tr "Last sign-in"}}" data-value="{{.A.LastLoginAt}}">{{if .A.LastLoginAt}}{{dt lang .A.LastLoginAt}}<br><span class="subtle mono">{{.A.LastLoginIP}}</span>{{else}}<span class="subtle">{{tr "never"}}</span>{{end}}</td>
+        <td data-label="{{tr "Created by"}}">{{.CreatedBy}}<br><span class="subtle">{{date lang .A.CreatedAt}}</span></td>
+        <td class="actions"><a class="btn btn-ghost btn-sm" href="{{url (print "/accounts/" .A.ID)}}">{{icon "user-cog"}}{{tr "Manage"}}</a></td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

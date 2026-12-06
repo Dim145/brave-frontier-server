@@ -1,0 +1,61 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}
+{{- $action := print $href "/route/new"}}{{$title := trs "New group"}}{{if not .New}}{{$action = print $href "/route/" .Index}}{{$title = trs "Group %d" .Index}}{{end}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" $title "level" 1)}}
+  <div class="page-head-actions cluster cluster-sm">
+    <a class="btn btn-ghost btn-sm" href="{{url $href}}#title-route">{{icon "chevron-left"}}{{.Mission.Name}}</a>
+  </div>
+</div>
+<p class="lead">{{tr "A route enemy group of quest %s" .Mission.Name}} (<span class="mono">{{.Mission.ID}}</span>){{tr ", in##file"}} <span class="mono">server/raids.json</span>{{tr ": 1 to 6 enemies, at their figures, without scaling by the raid class. A route battle draws a group of the quest by its battle number; it pays nothing in battle."}}</p>
+{{template "df-tabs" .Tabs}}
+{{template "df-raid-files" .}}
+{{- if .CodeFirst}}
+<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The file does not describe the route of this quest yet: this group will replace the %d code wave(s). To start from all of them, use \"Write the whole route at once\" on" .CodeFirst}} <a href="{{url $href}}#fill">{{tr "the quest's page"}}</a>.</p></div>
+{{- end}}
+{{- with .Model}}
+<p class="hint">{{tr "Filled from group"}} <span class="mono">{{.}}</span>{{tr ": nothing is written before \"Write\"."}}</p>
+{{- end}}
+{{- if not .CanWrite}}
+<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{if .Enabled}}{{tr "Read-only: your role does not edit the content."}}{{else}}{{tr "Read-only: the overlay is disabled."}}{{end}}</p></div>
+{{- end}}
+
+<form id="group" class="panel form stack" method="post" action="{{url $action}}" data-focus-first-error aria-labelledby="title-group">
+  <div class="panel-header"><h2 id="title-group">{{icon "swords"}} {{tr "%s: enemies" $title}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{- if .CanWrite}}
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Validate as a dry run"}}</button>
+  {{- end}}
+  {{template "df-raid-errors" .Errors}}
+  {{template "df-raid-input" (dict "id" "name" "label" (trs "Group name") "value" .Name "errs" .Errors "max" 64 "hint" (trs "For the server log (\"uses origin group …\"); 64 bytes at most, empty allowed."))}}
+  {{template "df-raid-ais" .Ais}}
+  {{- range $i, $m := .Slots}}
+  {{- if or $m.Open (eq $i 0) ($v.Errors.Has (print $m.Prefix "-"))}}
+  {{template "df-raid-monster" (dict "m" $m "errs" $v.Errors "elements" $v.Elements)}}
+  {{- else}}
+  <details>
+    <summary>{{tr "%s: free slot" $m.Legend}}</summary>
+    {{template "df-raid-monster" (dict "m" $m "errs" $v.Errors "elements" $v.Elements)}}
+  </details>
+  {{- end}}
+  {{- end}}
+  {{- if .CanWrite}}
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <a class="btn btn-ghost" href="{{url $href}}#title-route">{{tr "Cancel"}}</a>
+  </div>
+  {{- end}}
+</form>
+{{- if and .CanWrite (not .New)}}
+<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove group %d from the route of the quest? The next groups take a number one lower." .Index}}" data-confirm-title="{{tr "Remove the group"}}" data-confirm-ok="{{tr "Remove"}}" aria-label="{{tr "Remove group %d" .Index}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="op" value="remove">
+  <button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Remove group %d" .Index}}</button>
+  <span class="hint">{{tr "The last group removed gives the route back to the code."}} {{tr "A version of the file is kept."}}</span>
+</form>
+{{- end}}
+{{- with .Report}}{{template "df-report" .}}{{end}}
+{{end}}{{end}}

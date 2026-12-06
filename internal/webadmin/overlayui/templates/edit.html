@@ -1,0 +1,61 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (or .Path (trs "New file")) "level" 1)}}
+  {{- if and .Path (not .NewFile)}}<div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url .FileURL}}">{{icon "chevron-left"}}{{tr "Back to the file"}}</a></div>{{end}}
+</div>
+<p class="lead">{{tr "Expert mode: the file as the server reads it, in the forge's format. \"Check\" validates it as a dry run with the same checks as the server, on the proposed state of the whole overlay, and shows the differences; nothing is written before \"Save\"."}}</p>
+{{template "ov-tabs" .Tabs}}
+
+<form method="post" action="{{url "/overlay/edit"}}" enctype="multipart/form-data" class="stack" aria-labelledby="title-editor" data-focus-first-error>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{- if .NewFile}}<input type="hidden" name="new" value="1">{{end}}
+  <section class="panel stack-sm">
+    <div class="panel-header"><h2 id="title-editor">{{icon "file-json"}} {{if .NewFile}}{{tr "New file"}}{{else}}{{tr "Content"}}{{end}}</h2>
+      {{- if .Known}}<span class="cluster cluster-sm">{{template "ov-apply" .Spec}}<span class="subtle">{{tr .Spec.Kind.Label}}</span></span>{{end}}</div>
+    {{- if or .NewFile (not .Path)}}
+    <div class="field">
+      <label for="path">{{tr "Path in the overlay"}} <span class="req" aria-hidden="true">*</span></label>
+      <input class="input mono" id="path" name="path" value="{{.Path}}" list="known-paths" required spellcheck="false" autocomplete="off" aria-describedby="path-help" placeholder="server/rules.json">
+      <datalist id="known-paths">{{range .Paths}}<option value="{{.}}">{{end}}{{range .Tables}}<option value="server/mst/{{.}}">{{end}}</datalist>
+      <p class="hint" id="path-help">{{range trParts "Fixed files (server/rules.json…), a table %s, a handmade battle %s." "server/mst/<table>.json" "server/missions/<id>.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+    </div>
+    {{- else}}
+    <input type="hidden" name="path" value="{{.Path}}">
+    <p class="mb-0">{{tr "File"}} <span class="mono">{{.Path}}</span>{{if .Base}} · {{tr "starting fingerprint"}} <span class="mono">{{short 12 .Base}}</span>{{end}}</p>
+    {{- end}}
+    {{- if .Large}}<p class="hint">{{tr "Large file: the editor may be slow. Importing a file does the same thing."}}</p>{{end}}
+    <div class="field">
+      <label for="json-content">JSON <span class="req" aria-hidden="true">*</span></label>
+      <textarea class="textarea json-editor" id="json-content" name="content" rows="22" spellcheck="false" autocapitalize="off" data-json="json-content-status" aria-describedby="json-content-help"{{if .Disabled}} readonly{{end}}>
+{{.Content}}</textarea>
+      <div class="cluster"><button class="btn btn-ghost btn-sm" type="button" data-json-validate="json-content" hidden>{{icon "check"}}{{tr "Read the JSON"}}</button><p class="json-status" id="json-content-status" aria-live="polite"></p></div>
+      <p class="hint" id="json-content-help">{{tr "Tab: two spaces; Escape gives the focus back to the page."}} {{tr "%d MiB at most." .MaxMiB}}</p>
+    </div>
+    {{- if not .Disabled}}
+    <div class="form-actions form-actions-sticky cluster">
+      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Check"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+      {{- if .Path}}<a class="btn btn-link" href="{{if .NewFile}}{{url "/overlay"}}{{else}}{{url .FileURL}}{{end}}">{{tr "Cancel"}}</a>{{end}}
+    </div>
+    {{- end}}
+  </section>
+</form>
+
+{{- with .Report}}
+<section class="section stack-sm" aria-labelledby="title-preview">
+  <h2 id="title-preview">{{tr "Preview"}}</h2>
+  {{- if .Conflict}}
+  {{template "c-empty" (dict "icon" "git-compare" "title" (trs "The file has changed since the editor was opened") "text" (trs "The differences below are those between the current file and your text. Reload the editor to start again from the current content."))}}
+  {{- else if .Blocked}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "This change would be rejected by the server: saving is blocked. Fix the text, then check again."}}</p></div>
+  {{- else if not .Changed}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The content is identical to the current one: nothing will be written."}}</p></div>
+  {{- else}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this file. Review the differences, then save."}}</p></div>
+  {{- end}}
+  {{template "ov-report" .}}
+</section>
+{{- end}}
+{{end}}{{end}}

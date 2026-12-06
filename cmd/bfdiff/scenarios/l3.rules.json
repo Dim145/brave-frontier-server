@@ -1,0 +1,20 @@
+{
+  "doc": "Rules of the scenario l3-missions.json (to pass with -add, on top of the default rules). Both sides play the SAME accounts, oracle database copied: only the timers (clock of each server) and the global AUTOINCREMENT ids differ.",
+  "rules": [
+    {"path": "H6k1LIxC", "mode": "time", "tolerance": 30, "why": "cnt: seconds left in the window of a dungeon key (active_until - now, clock of each server)"},
+    {"path": "b6QR1CH5", "mode": "time", "tolerance": 30, "why": "next_receipt_possible_date: local midnight of the next distribution day"},
+    {"path": "qY49LBjw", "mode": "time", "tolerance": 30, "why": "countdown of a parade or of the challenge dungeon in PermitPlace"},
+    {"path": "RHKA30s5", "mode": "time", "tolerance": 30, "why": "aube_rest_timer: seconds before the next Hunter Orb"},
+    {"path": "1kisc6IF", "mode": "alias", "as": "mission_run", "why": "number of the open battle: global AUTOINCREMENT of user_mission_runs"},
+    {"path": "$.a3vSYuq2.as8G75gK", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46 (Grand Quest): CampaignStart no longer returns the ten master tables (here the missions), which CampaignMissionGet sends before the mission is chosen; returned at the start, they left the client on a released mission"},
+    {"path": "$.a3vSYuq2.iyCP4N1h", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the maps, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.aqb6LS9y", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the points, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.Ri1S0JQX", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the routes, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.HUo5G8gz", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the icons, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.hpGBs2R1", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the treasures, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.27tgwCUN", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the flags, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.0sT4d2zV", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the run ends, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.x3kCNR4Y", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the events, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.Q83eyrJM", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the rewards, no longer returned by CampaignStart"}
+  ]
+}

@@ -1,0 +1,102 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$p := .Plan}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Publish") "level" 1)}}
+</div>
+<p class="lead">{{tr "What goes, all or nothing: the full validation of the overlay, the presence of each requested file, the writing of the files (once each), then that of the overlay (versions, log). The game reads them at startup: the publication then offers the restart."}}</p>
+
+{{- if not $p.Contents}}
+<section class="section">
+  {{template "c-empty" (dict "icon" "circle-check" "title" (trs "Nothing to publish") "text" (trs "No workshop content is waiting for publication.") "href" "/workshop" "link" (trs "Back to the workshop"))}}
+</section>
+{{- else}}
+<section class="section stack-sm" aria-labelledby="title-contents">
+  <h2 id="title-contents">{{icon "list-ordered"}} {{tr "Contents (%d)" (len $p.Contents)}}</h2>
+  <ul class="stack-sm">
+    {{- range $p.Contents}}
+    <li><a href="{{url (print "/workshop/" .ID)}}"><span class="mono">{{.Kind}} {{.Ident}}</span>{{tr ": %s" .Name}}</a> {{template "at-state" .}}</li>
+    {{- end}}
+  </ul>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-files">
+  <h2 id="title-files">{{icon "image"}} {{tr "Files"}}</h2>
+  {{- if $p.Files}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-files" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-files" class="visually-hidden">{{tr "Files requested by the published contents"}}</caption>
+      <thead><tr><th scope="col">{{tr "Path"}}</th><th scope="col">{{tr "Content"}}</th><th scope="col">{{tr "State"}}</th><th scope="col" class="num">{{tr "Size"}}</th></tr></thead>
+      <tbody>
+        {{- range $p.Files}}
+        <tr>
+          <th scope="row" data-label="{{tr "Path"}}" class="mono">content/{{.Slot.Path}}</th>
+          <td data-label="{{tr "Content"}}">{{.Draft.Kind}} {{.Draft.Ident}} ({{trs .Slot.Label}})</td>
+          <td data-label="{{tr "State"}}">{{template "at-file-state" .SlotState}}{{with trs .Problem}} <span class="field-error">{{.}}</span>{{end}}</td>
+          <td data-label="{{tr "Size"}}" class="num">{{with .File}}{{tr "%s B" (num lang .Size)}}{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle">{{tr "No requested file."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-tables">
+  <h2 id="title-tables">{{icon "download"}} {{tr "Client tables"}}</h2>
+  {{- if $p.Tables}}
+  <p class="hint">{{tr "Each table whose version changes is downloaded again in full by each player, at the next launch of the game."}}</p>
+  <ul class="stack-sm">{{range $p.Tables}}<li><span class="mono">{{.ID}}</span>{{tr ": v%d → v%d" .Before .After}}{{if .NewlyPublished}} {{tr "(published for the first time)"}}{{end}}{{tr ", %d more row(s); about %s bytes per player" .RowsAdded (num lang .Bytes)}}</li>{{end}}</ul>
+  {{- with trs $p.PlacesWarning}}
+  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>
+  {{- end}}
+  {{- with trs $p.RaidsWarning}}
+  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>
+  {{- end}}
+  {{- else}}
+  <p class="subtle">{{tr "None: these contents go through tables that the server sends itself; the players download nothing again."}}</p>
+  {{- end}}
+</section>
+
+{{- if $p.Kept.Any}}{{with $p.Kept}}
+<section class="section stack-sm" aria-labelledby="title-guards">
+  <h2 id="title-guards">{{icon "lock"}} {{tr "Places kept from outside"}}</h2>
+  <p class="hint">{{tr "server/client_places.json (or server/client_raids.json) also carries places that no workshop content provides (a file imported by hand): the workshop keeps them as they are and only adds its own."}}</p>
+  <ul class="stack-sm">
+    {{- with .Dungeons}}<li>{{tr "Dungeon(s):"}} {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</li>{{end}}
+    {{- with .Missions}}<li>{{tr "Mission(s):"}} {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</li>{{end}}
+    {{- if .Lands}}<li>{{tr "%d land(s) (rows of F_LAND_MST)" .Lands}}</li>{{end}}
+    {{- with .Recipes}}<li>{{tr "Recipe(s):"}} {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</li>{{end}}
+    {{- with .RaidQuests}}<li>{{tr "Raid quest(s):"}} {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</li>{{end}}
+    {{- with .RaidBosses}}<li>{{tr "Raid boss(es):"}} {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</li>{{end}}
+    {{- with .RaidMaps}}<li>{{tr "Raid map(s):"}} {{range $i, $id := .}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}</li>{{end}}
+    {{- if .RaidLocks}}<li>{{tr "%d element lock(s) (rows of F_RAID_ELEMENTAL_LOCK_MST)" .RaidLocks}}</li>{{end}}
+  </ul>
+</section>
+{{- end}}{{end}}
+
+{{- if $p.Problems}}
+<section class="section stack-sm" aria-labelledby="title-problems">
+  <h2 id="title-problems">{{icon "octagon-alert"}} {{tr "Publication rejected"}}</h2>
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "Nothing will be written as long as these points are not settled."}}</p></div>
+  <ul class="stack-sm">{{range $p.Problems}}<li>{{trs .}}</li>{{end}}</ul>
+</section>
+{{- end}}
+
+{{- with $p.Report}}{{template "at-report" (dict "r" . "h" 2)}}{{end}}
+
+{{- if not $p.Problems}}
+<form method="post" action="{{url "/workshop/publish"}}" class="panel stack-sm" aria-labelledby="title-publish">
+  <div class="panel-header"><h2 id="title-publish">{{icon "upload"}} {{tr "Publish these %d content(s)" (len $p.Contents)}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="plan" value="{{$p.Key}}">
+  <p class="hint">{{tr "Sensitive mode: your password is asked again if it was not entered in the last 10 minutes."}} {{if $v.Restart}}{{tr "The controlled restart is offered next."}}{{else}}{{tr "The controlled restart is disabled (BF_WEB_RESTART): you will have to restart the server yourself."}}{{end}}</p>
+  <div class="form-actions cluster">
+    <button type="submit" class="btn btn-gold">{{icon "upload"}}{{tr "Publish"}}</button>
+    <a class="btn btn-link" href="{{url "/workshop"}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+{{- end}}
+{{- end}}
+{{end}}{{end}}

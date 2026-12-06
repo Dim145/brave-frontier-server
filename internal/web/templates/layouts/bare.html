@@ -1,0 +1,32 @@
+{{/* Pages without a menu (admin): sign-in, forced password change, errors before sign-in. */}}
+{{define "layout/bare"}}<!doctype html>
+<html lang="{{lang}}" class="{{.ArtClass}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="same-origin">
+<title>{{if .Title}}{{.Title}} · {{end}}{{tr "Admin"}} · Brave Frontier</title>
+<link rel="icon" href="{{url (asset "icons/favicon.svg")}}" type="image/svg+xml">
+<link rel="preload" href="{{url (asset "fonts/fira-sans-latin-400-normal.woff2")}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{url (asset "admin.css")}}">
+<script type="module" src="{{url (asset "js/admin.js")}}"></script>
+</head>
+<body class="bare">
+<a class="skip-link" href="#content">{{tr "Skip to content"}}</a>
+<main id="content" class="bare-main" tabindex="-1">
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="login-title gold-text">Brave Frontier</span>
+      <p class="login-sub">{{tr "Server admin"}}</p>
+    </div>
+    {{range .Banners}}<div class="alert alert-{{.Kind}}" role="status">{{icon "triangle-alert"}}<p>{{.Text}}</p></div>{{end}}
+    {{template "content" .}}
+    <div class="login-foot">{{template "admin-lang" .}}</div>
+    <p class="login-foot">{{tr "Server"}} <span class="mono">{{if .Version}}{{.Version}}{{else}}{{tr "unknown version"}}{{end}}</span></p>
+  </div>
+</main>
+</body>
+</html>
+{{end}}

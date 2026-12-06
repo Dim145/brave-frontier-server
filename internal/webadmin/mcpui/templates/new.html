@@ -1,0 +1,43 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "New MCP key") "level" 1)}}</div>
+<section class="panel measure" aria-labelledby="title-new">
+  <h2 id="title-new" class="visually-hidden">{{tr "Create an MCP key"}}</h2>
+  <p class="lead">{{range trParts "The key's secret (%s, 256 random bits) is shown only once, then only its digest is kept. Give each AI its own key, with only the scopes it needs." "bfmcp_…"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "The key was not created"}}</h2>
+    <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
+  </div>{{end}}
+  <form class="form" method="post" action="{{url "/mcp-keys/new"}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    <div class="field">
+      <label for="name">{{tr "Name"}} <span class="req" aria-hidden="true">*</span></label>
+      <input class="input" id="name" name="name" value="{{.Form.Name}}" required maxlength="64" autocomplete="off" aria-describedby="name-hint{{if index .Errors "name"}} name-err{{end}}"{{if index .Errors "name"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="name-hint">{{tr "To recognize it in the log (\"%s\"): \"Alice's Claude Code\", \"read-only assistant\"…" (trs "mcp:<name>")}}</p>
+      {{template "c-field-error" (dict "id" "name-err" "text" (index .Errors "name"))}}
+    </div>
+    <fieldset id="scopes">
+      <legend>{{tr "Scopes"}}</legend>
+      <div class="stack stack-sm">
+        {{- range .Scopes}}
+        <label class="choice-card"><input type="checkbox" name="scopes" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Allowed}} disabled{{end}}><span><strong class="mono">{{.ID}}</strong><span>{{tr .Label}}{{if not .Allowed}} {{tr "(beyond your permissions)"}}{{end}}</span></span></label>
+        {{- end}}
+      </div>
+      {{template "c-field-error" (dict "id" "scopes-err" "text" (index .Errors "scopes"))}}
+    </fieldset>
+    <div class="field">
+      <label for="duration">{{tr "Lifetime"}}</label>
+      <select class="select" id="duration" name="duration">
+        {{- $d := .Form.Days}}{{range .Days}}
+        <option value="{{.}}"{{if eq . $d}} selected{{end}}>{{tr "%d days" .}}</option>
+        {{- end}}
+      </select>
+      {{template "c-field-error" (dict "id" "duration-err" "text" (index .Errors "duration"))}}
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-blue">{{icon "key-round"}}{{tr "Create the key"}}</button>
+      <a class="btn btn-ghost" href="{{url "/mcp-keys"}}">{{tr "Cancel"}}</a>
+    </div>
+  </form>
+</section>
+{{end}}{{end}}

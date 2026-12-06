@@ -1,0 +1,107 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Vortex") "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" "warn" "text" (trs "at startup") "icon" "power")}}</div>
+</div>
+<p class="lead">{{tr "The Vortex dungeons day by day, as the game built them at startup. The day of a dungeon comes from the name of its banner (sp_quest_banner_&lt;day&gt;), or from server/vortex.json if it asks for it; it switches at midnight in the server time zone (%s), like the game day. To close a dungeon between two dates or at certain times, without a restart: a rules.json window." .Zone}}</p>
+{{template "ms-tabs" .Tabs}}
+<div class="section">{{template "ms-simulator" (dict "action" "/missions/vortex" "at" .At "hidden" (dict))}}</div>
+
+<section class="section panel panel-tight stack-sm" aria-labelledby="title-file">
+  <div class="panel-header"><h2 id="title-file">{{icon "file-json"}} {{tr "Editable days"}}</h2></div>
+  {{- if .Files}}{{template "ms-files" (dict "Files" .Files "Pending" .Pending)}}
+  {{- else}}<p class="subtle mb-0">{{tr "Overlay disabled (BF_BALANCE_ROOT empty): the Vortex follows the banners and the configuration."}}</p>{{end}}
+  {{- with .FileProblem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+  <dl class="kv">
+    <dt>{{tr "Written requests"}}</dt>
+    <dd id="vortex-requests">{{if .Asked}}{{tr "%d dungeon(s)" .Asked}}{{else}}<span class="subtle">{{tr "no dungeon"}}</span>{{end}}{{if .WeekendAsk}} · {{tr "weekend effect:"}} {{if eq .WeekendAsk "yes"}}{{tr "yes"}}{{else}}{{tr "no"}}{{end}}{{end}}</dd>
+    <dt>{{tr "Taken at startup"}}</dt>
+    <dd id="vortex-startup">{{if .Boot.Applied}}{{template "c-pill" (dict "kind" "ok" "text" (trs "applied") "icon" "circle-check")}} {{tr "%d dungeon(s) on chosen days, %d always open" .Boot.Dungeons .Boot.AlwaysOpen}}
+      {{- else if .Boot.Present}}{{template "c-pill" (dict "kind" "err" "text" (trs "rejected") "icon" "octagon-alert")}} <span lang="en">{{.Boot.Error}}</span>
+      {{- else}}<span class="subtle">{{tr "no file: the original Vortex"}}</span>{{end}}</dd>
+    <dt>{{tr "Weekend effect"}}</dt>
+    <dd id="vortex-weekend">{{if .WeekendAll}}{{template "c-pill" (dict "kind" "ok" "text" (trs "active") "icon" "check")}} {{tr "Saturday and Sunday also open the dungeons of the week"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off##masc") "icon" "minus")}} {{tr "each dungeon keeps its days at the weekend"}}{{end}}
+      {{- if .CanWrite}} <a class="btn btn-ghost btn-sm" href="{{url "/missions/vortex/edit"}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden">{{tr " the weekend effect"}}</span></a>{{end}}</dd>
+    <dt>{{tr "Always open by setting"}}</dt>
+    <dd>{{if .Forced}}{{template "ms-targets" .Forced}}{{else}}<span class="subtle">{{tr "no Vortex dungeon"}}</span>{{end}}</dd>
+  </dl>
+  <p class="hint">{{tr "Without a request, BF_VORTEX_WEEKEND_OPENS_ALL and BF_VORTEX_ALWAYS_OPEN_DUNGEONS decide (System › Configuration). server/vortex.json is read at startup: a request waits for the restart of the server."}}</p>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-matrix">
+  <h2 id="title-matrix">{{icon "calendar-days"}} {{tr "Rotation (%d dungeons)" (len .Rotation)}} · {{if .At.Simulated}}{{tr "simulated day:"}}{{else}}{{tr "today:"}}{{end}} {{index .Days .Weekday}} · {{tr "%d open##masc" (len .Today)}}</h2>
+  <nav aria-label="{{tr "Day of the matrix"}}"><ul class="tabs">
+    {{- range .DayLinks}}
+    <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <span class="subtle">({{.Count}})</span></a></li>
+    {{- end}}
+  </ul></nav>
+  {{- if .Shown}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-matrix" tabindex="0">
+    <table class="table matrix" id="table-matrix">
+      <caption id="legend-matrix" class="visually-hidden">{{tr "Vortex dungeons by day of the week"}}</caption>
+      <thead><tr><th scope="col">{{tr "Dungeon"}}</th>{{range $i, $d := .Days}}<th scope="col"{{if eq $i $v.Weekday}} aria-current="date"{{end}}>{{$d}}</th>{{end}}<th scope="col">{{tr "Battles"}}</th>{{if .CanWrite}}<th scope="col">{{tr "Days"}}</th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Shown}}{{$row := .}}
+        <tr>
+          <th scope="row">{{if .HasArea}}<a href="{{url "/missions"}}?zone={{.Area}}&amp;dungeon={{.ID}}#d{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="mono subtle">{{.ID}}</span>{{if .Gated}} <span class="subtle">· {{tr "under a prerequisite"}}</span>{{end}}{{if .Keyed}} <span class="subtle">· {{tr "with a key"}}</span>{{end}}{{if .FromFile}} <span class="subtle">· {{tr "days from vortex.json"}}</span>{{end}}
+            {{- with .Asked}}<br>{{template "c-pill" (dict "kind" (or (and $v.Pending "warn") "info") "text" (trs "asked: %s" .) "icon" "clock")}}{{end}}</th>
+          {{- range $i, $on := .Days}}
+          {{- if $on}}<td class="on" aria-label="{{if index $row.Weekend $i}}{{tr "open through the weekend effect"}}{{else}}{{tr "open"}}{{end}}">✓{{if index $row.Weekend $i}}<small>{{tr " weekend"}}</small>{{end}}</td>
+          {{- else}}<td class="off" aria-label="{{tr "closed"}}">–</td>{{end}}
+          {{- end}}
+          <td>{{if .Fights}}{{.Fights}} / {{.Total}}{{else}}<span class="subtle">{{tr "none: tile missing"}}</span>{{end}}</td>
+          {{- if $v.CanWrite}}<td>{{if .Keyed}}<span class="subtle">{{tr "with a key"}}</span>{{else}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/vortex/edit"}}?dungeon={{.ID}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden">{{tr " the days of dungeon %d" .ID}}</span></a>{{end}}</td>{{end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">{{tr "\"weekend\": open that day only through the weekend effect. Battles: missions of the dungeon that have a battle (archive or handmade); with none, the game does not show the dungeon. \"asked\": what server/vortex.json writes for this dungeon"}}{{if .Pending}}{{tr ", pending the restart"}}{{end}}.</p>
+  {{- else if .Rotation}}
+  {{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No dungeon this day") "text" (trs "No dungeon of the rotation opens on that day.") "href" "/missions/vortex?day=all" "link" (trs "Whole week"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No dungeon on a fixed day") "text" (trs "No Vortex dungeon carries a day, neither through its banner nor through server/vortex.json."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-always">
+  <h2 id="title-always">{{icon "lock-open"}} {{tr "Open every day (%d)" (len .Always)}}</h2>
+  {{- if .Always}}
+  <details id="always"{{if le (len .Always) 8}} open{{end}}>
+    <summary>{{tr "See the %d dungeon(s) open every day" (len .Always)}}</summary>
+    <div class="table-wrap" role="region" aria-labelledby="legend-always" tabindex="0">
+      <table class="table table-stack" id="table-always" data-sortable>
+        <caption id="legend-always" class="visually-hidden">{{tr "Vortex dungeons open every day"}}</caption>
+        <thead><tr><th scope="col" data-sort="num" class="num">{{tr "Id"}}</th><th scope="col" data-sort="text">{{tr "Dungeon"}}</th><th scope="col" data-sort="text">{{tr "Area"}}</th><th scope="col">{{tr "Battles"}}</th><th scope="col">{{tr "Remarks"}}</th>{{if .CanWrite}}<th scope="col">{{tr "Days"}}</th>{{end}}</tr></thead>
+        <tbody>
+          {{- range .Always}}
+          <tr>
+            <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
+            <th scope="row" data-label="{{tr "Dungeon"}}">{{if .HasArea}}<a href="{{url "/missions"}}?zone={{.Area}}&amp;dungeon={{.ID}}#d{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</th>
+            <td data-label="{{tr "Area"}}">{{.AreaName}}</td>
+            <td data-label="{{tr "Battles"}}">{{if .Fights}}{{.Fights}} / {{.Total}}{{else}}<span class="subtle">{{tr "none: tile missing"}}</span>{{end}}</td>
+            <td data-label="{{tr "Remarks"}}">{{if .FromFile}}{{tr "always open through vortex.json"}}{{else if .Forced}}{{tr "always open through the configuration"}}{{else}}<span class="subtle">{{tr "no day in its banner"}}</span>{{end}}{{if .Gated}} · {{tr "under a prerequisite"}}{{end}}{{with .Asked}} · {{template "c-pill" (dict "kind" (or (and $v.Pending "warn") "info") "text" (trs "asked: %s" .) "icon" "clock")}}{{end}}</td>
+            {{- if $v.CanWrite}}<td data-label="{{tr "Days"}}"><a class="btn btn-ghost btn-sm" href="{{url "/missions/vortex/edit"}}?dungeon={{.ID}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden">{{tr " the days of dungeon %d" .ID}}</span></a></td>{{end}}
+          </tr>
+          {{- end}}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "None."}}</p>
+  {{- end}}
+</section>
+
+{{- if .Keyed}}
+<section class="section stack-sm" aria-labelledby="title-keys">
+  <h2 id="title-keys">{{icon "key-round"}} {{tr "Opened by a dungeon key (%d)" (len .Keyed)}}</h2>
+  <p class="hint">{{tr "dungeon_key_mst: the player opens the parade with a key, for a duration; the day does not count, and server/vortex.json does not apply to it."}}</p>
+  <details id="keys"{{if le (len .Keyed) 8}} open{{end}}>
+    <summary>{{tr "See the %d keyed dungeon(s)" (len .Keyed)}}</summary>
+    <ul class="stack-sm">{{range .Keyed}}<li>{{if .HasArea}}<a href="{{url "/missions"}}?zone={{.Area}}&amp;dungeon={{.ID}}#d{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="mono subtle">{{.ID}}</span> · {{.AreaName}}</li>{{end}}</ul>
+  </details>
+</section>
+{{- end}}
+{{end}}{{end}}

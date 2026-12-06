@@ -1,0 +1,158 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$f := .F}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" .Title "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" "info" "text" (trs "hot reload: reread in 2 s") "icon" "timer")}}</div>
+</div>
+{{template "ms-tabs" .Tabs}}
+<form method="post" action="{{url (print "/missions/rules/" $f.Kind)}}" class="panel stack" data-focus-first-error aria-label="{{.Label}}">
+  {{template "ms-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  <input type="hidden" name="origin" value="{{$f.Origin}}">
+  {{- if .Errors}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "Nothing was written: %d error(s)" (len .Errors)}}</h2>
+    <ul>{{range .Errors}}<li><a href="#{{.Field}}">{{if .Forge}}{{range trParts "The server would reject this rule: %s" .Msg}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{.Msg}}{{end}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  <div class="field">
+    <label for="rule-id">{{tr "Rule id"}}</label>
+    <input class="input mono" id="rule-id" name="id" value="{{$f.ID}}" maxlength="64" spellcheck="false" autocomplete="off" required aria-describedby="rule-id-help"{{if .ErrFor "rule-id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="rule-id-help">{{tr "1 to 64 letters, digits, \"_\", \".\" or \"-\"; unique in the file. It appears in the game's log."}}</p>
+    {{template "c-field-error" (dict "id" "rule-id-err" "text" (.ErrFor "rule-id"))}}
+  </div>
+
+  <fieldset class="stack-sm"><legend>{{tr "Targets"}}</legend>
+    <p class="hint">{{if eq $f.Kind "squad"}}{{tr "Missions, dungeons or areas: a dungeon covers its missions, an area its dungeons."}}{{else}}{{tr "Missions, dungeons, areas or gates: a dungeon covers its missions, an area its dungeons."}}{{end}} {{tr "Lists of ids separated by commas; the \"Add by name\" field adds one at the next check."}}</p>
+    <div class="grid-2">
+      {{template "ms-idlist" (dict "id" "rule-missions" "name" "missions" "add" "mission" "label" (trs "Missions") "value" $f.Missions "picker" "/search/missions" "list" (trs "Missions") "hint" (trs "Ids of mission_mst.") "err" (.ErrFor "rule-missions"))}}
+      {{template "ms-idlist" (dict "id" "rule-dungeons" "name" "dungeons" "add" "dungeon" "label" (trs "Dungeons") "value" $f.Dungeons "picker" "/missions/search/dungeons" "list" (trs "Dungeons") "hint" (trs "Ids of dungeon_mst.") "err" (.ErrFor "rule-dungeons"))}}
+      {{template "ms-idlist" (dict "id" "rule-zones" "name" "zones" "add" "zone" "label" (trs "Areas") "value" $f.Areas "picker" "/missions/search/zones" "list" (trs "Areas") "hint" (trs "Ids of area_mst (not a category that holds other areas).") "err" (.ErrFor "rule-zones"))}}
+      {{- if ne $f.Kind "squad"}}
+      {{template "ms-idlist" (dict "id" "rule-gates" "name" "gates" "add" "gate" "label" (trs "Gates") "value" $f.Gates "picker" "/search/gates" "list" (trs "Gates") "hint" (trs "Ids of the summon gates (not 2000, the tutorial).") "err" (.ErrFor "rule-gates"))}}
+      {{- end}}
+    </div>
+    {{- if .Targets}}<p class="mb-0"><strong>{{tr "Targets read:"}}</strong><br>{{template "ms-targets" .Targets}}</p>{{end}}
+  </fieldset>
+
+  {{- if eq $f.Kind "window"}}
+  <fieldset class="stack-sm"><legend>{{tr "Dates (UTC, as in rules.json)"}}</legend>
+    <div class="grid-2">
+      <div class="field">
+        <label for="rule-open">{{tr "Opening"}}</label>
+        <div class="datetime"><div class="input-group"><input class="input" type="datetime-local"{{if gt (len $f.Open) 16}} step="1"{{end}} id="rule-open" name="open" value="{{$f.Open}}" aria-describedby="rule-open-tz rule-open-help"><span class="addon" id="rule-open-tz">UTC</span></div></div>
+        <p class="hint" id="rule-open-help">{{tr "Empty: open from now on. The opening instant is included; the seconds are set in expert mode."}}</p>
+      </div>
+      <div class="field">
+        <label for="rule-close">{{tr "Closing"}}</label>
+        <div class="datetime"><div class="input-group"><input class="input" type="datetime-local"{{if gt (len $f.Close) 16}} step="1"{{end}} id="rule-close" name="close" value="{{$f.Close}}" aria-describedby="rule-close-tz rule-close-help"><span class="addon" id="rule-close-tz">UTC</span></div></div>
+        <p class="hint" id="rule-close-help">{{tr "Empty: no end. The closing instant is excluded."}}</p>
+      </div>
+    </div>
+  </fieldset>
+  <fieldset class="stack-sm"><legend>{{tr "Weekly time slots (UTC, as in rules.json)"}}</legend>
+    <p class="hint">{{tr "Without a time slot, the window is open between its dates. A time slot can go over Sunday (from Saturday to Monday). A line whose two times are empty is ignored; two empty lines are offered at each check."}}</p>
+    <div class="slots">
+      {{- range $i, $s := $f.Slots}}
+      <div class="slot">
+        <label class="visually-hidden" for="day-from-{{$i}}">{{tr "Time slot %d: start day" (add $i 1)}}</label>
+        <select class="select" id="day-from-{{$i}}" name="day_from">{{range $v.Days}}<option value="{{.Code}}"{{if eq .Code $s.FromDay}} selected{{end}}>{{tr .Label}}</option>{{end}}</select>
+        <label class="visually-hidden" for="time-from-{{$i}}">{{tr "Time slot %d: start time" (add $i 1)}}</label>
+        <input class="input" id="time-from-{{$i}}" name="time_from" type="time" value="{{$s.FromTime}}">
+        <span aria-hidden="true">→</span>
+        <label class="visually-hidden" for="day-to-{{$i}}">{{tr "Time slot %d: end day" (add $i 1)}}</label>
+        <select class="select" id="day-to-{{$i}}" name="day_to">{{range $v.Days}}<option value="{{.Code}}"{{if eq .Code $s.ToDay}} selected{{end}}>{{tr .Label}}</option>{{end}}</select>
+        <label class="visually-hidden" for="time-to-{{$i}}">{{tr "Time slot %d: end time" (add $i 1)}}</label>
+        <input class="input" id="time-to-{{$i}}" name="time_to" type="time" value="{{$s.ToTime}}">
+      </div>
+      {{- end}}
+    </div>
+  </fieldset>
+  {{- end}}
+
+  {{- if eq $f.Kind "condition"}}
+  <fieldset class="stack-sm"><legend>{{tr "Missions to finish"}}</legend>
+    {{template "ms-idlist" (dict "id" "rule-required" "name" "required" "add" "require" "label" (trs "Required missions") "value" $f.Needs "picker" "/search/missions" "list" (trs "Missions") "hint" (trs "1 to 20 missions; none can be a target of the rule.") "names" .NeedNames "err" (.ErrFor "rule-required"))}}
+    <div class="field">
+      <label for="rule-mode">{{tr "The player must have finished"}}</label>
+      <select class="select" id="rule-mode" name="mode">
+        <option value="all"{{if eq $f.Mode "all"}} selected{{end}}>{{tr "all these missions"}}</option>
+        <option value="any"{{if eq $f.Mode "any"}} selected{{end}}>{{tr "at least one of these missions"}}</option>
+      </select>
+    </div>
+  </fieldset>
+  {{- end}}
+
+  {{- if eq $f.Kind "squad"}}
+  <fieldset class="stack-sm"><legend>{{tr "Squad"}}</legend>
+    <fieldset><legend>{{tr "Allowed elements (none ticked: all)"}}</legend>
+      <div class="cluster">{{range .Elements}}<label class="check"><input type="checkbox" name="elements" value="{{.N}}"{{if .On}} checked{{end}}> {{tr .Label}}</label>{{end}}</div>
+    </fieldset>
+    <label class="check"><input type="checkbox" name="one_element" value="1"{{if $f.OneElement}} checked{{end}}> {{tr "The whole squad of the same element"}}</label>
+    <div class="grid-2">
+      <div class="field">
+        <label for="rule-cost">{{tr "Maximum cost"}}</label>
+        <input class="input" id="rule-cost" name="cost_max" value="{{$f.MaxCost}}" inputmode="numeric" aria-describedby="rule-cost-help"{{if .ErrFor "rule-cost"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="rule-cost-help">{{tr "1 to 999; empty: no limit. The helper is not counted."}}</p>
+        {{template "c-field-error" (dict "id" "rule-cost-err" "text" (.ErrFor "rule-cost"))}}
+      </div>
+      <div class="field">
+        <label for="rule-units">{{tr "Maximum number of units"}}</label>
+        <input class="input" id="rule-units" name="units_max" value="{{$f.MaxUnits}}" inputmode="numeric" aria-describedby="rule-units-help"{{if .ErrFor "rule-units"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="rule-units-help">{{tr "1 to 5; empty: no limit. The helper is not counted."}}</p>
+        {{template "c-field-error" (dict "id" "rule-units-err" "text" (.ErrFor "rule-units"))}}
+      </div>
+      {{template "ms-idlist" (dict "id" "rule-banned" "name" "banned" "add" "ban" "label" (trs "Banned units") "value" $f.Banned "picker" "/search/units" "list" (trs "Units") "hint" (trs "Ids of units forbidden in the squad.") "names" .Banned "err" (.ErrFor "rule-banned"))}}
+      {{template "ms-idlist" (dict "id" "rule-mandatory" "name" "required" "add" "require" "label" (trs "Required units") "value" $f.Required "picker" "/search/units" "list" (trs "Units") "hint" (trs "5 at most; the whole evolution line of the unit counts.") "names" .Required "err" (.ErrFor "rule-mandatory"))}}
+    </div>
+    <div class="field">
+      <label for="rule-help">{{tr "Helper"}}</label>
+      <select class="select" id="rule-help" name="help">{{range .Helpers}}<option value="{{.Code}}"{{if eq .Code $f.Helper}} selected{{end}}>{{tr .Label}}</option>{{end}}</select>
+    </div>
+    <fieldset><legend>{{tr "Allowed elements for the helper (none ticked: all)"}}</legend>
+      <div class="cluster">{{range .HelperEl}}<label class="check"><input type="checkbox" name="element_help" value="{{.N}}"{{if .On}} checked{{end}}> {{tr .Label}}</label>{{end}}</div>
+    </fieldset>
+  </fieldset>
+  {{- end}}
+
+  <div class="field">
+    <label for="rule-message">{{tr "Message to the player"}}</label>
+    <textarea class="textarea" id="rule-message" name="message" maxlength="300" lang="en" aria-describedby="rule-message-help">{{$f.Message}}</textarea>
+    <p class="hint" id="rule-message-help">{{tr "300 characters at most, in the language of the game. Empty: the game writes its own"}}{{if eq $f.Kind "window"}} {{tr "(\"This quest is closed right now. It opens again on …\")"}}{{end}}.</p>
+  </div>
+
+  {{- if eq $f.Kind "window"}}
+  <div class="field">
+    <label for="rule-at">{{tr "Simulate the state at this date"}}</label>
+    <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="rule-at" name="at" value="{{if .At.Simulated}}{{.At.Value}}{{end}}" aria-describedby="rule-at-tz rule-at-help"><span class="addon" id="rule-at-tz">{{zone}}</span></div></div>
+    <p class="hint" id="rule-at-help">{{tr "Empty: now. Used for the preview only, nothing is written in the rule."}}</p>
+  </div>
+  {{- end}}
+
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    {{- if .CanWrite}}<button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>{{end}}
+    <a class="btn btn-link" href="{{url "/missions/rules"}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+
+{{- with .Preview}}
+<section class="section panel panel-tight stack-sm" aria-labelledby="title-state">
+  <div class="panel-header"><h2 id="title-state">{{icon "clock"}} {{if $v.At.Simulated}}{{tr "On##date"}} {{dt lang $v.At.At}} {{tr "(simulation)"}}{{else}}{{tr "Now"}}{{end}}</h2></div>
+  <p class="mb-0">{{template "ms-window-state" .State}}</p>
+  {{- if .Periods}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-periods" tabindex="0">
+    <table class="table">
+      <caption id="legend-periods">{{tr "Next openings (8 weeks)"}}</caption>
+      <thead><tr><th scope="col">{{tr "Opens"}}</th><th scope="col">{{tr "Closes"}}</th></tr></thead>
+      <tbody>{{range .Periods}}<tr><td>{{if .HasStart}}{{dt lang .From}}{{else}}<span class="subtle">{{tr "already open"}}</span>{{end}}</td><td>{{if .HasEnd}}{{dt lang .To}}{{else}}<span class="subtle">{{tr "never"}}</span>{{end}}</td></tr>{{end}}</tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No opening in the next 8 weeks."}}</p>
+  {{- end}}
+</section>
+{{- end}}
+{{- with .Report}}{{template "ms-report" .}}{{end}}
+{{end}}{{end}}

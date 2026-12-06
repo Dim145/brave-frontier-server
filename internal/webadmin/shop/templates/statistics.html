@@ -1,0 +1,66 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$E := .Errors}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Statistics") "level" 1)}}
+</div>
+<p class="lead">{{tr "The purchases made (refunds excluded), per day and per offer, in server time (%s). The gems delivered are created by the shop; the gems spent leave it: enough to watch the economy." zone}}</p>
+{{template "bq-tabs" .Tabs}}
+
+<form class="panel form stack-sm" method="get" action="{{url "/shop/statistics"}}" aria-label="{{tr "Date range"}}">
+  <div class="cluster cluster-sm">
+    <div class="field"><label for="from">{{tr "From"}}</label><input class="input" id="from" name="from" type="date" value="{{.From}}"{{if $E.For "from"}} aria-invalid="true"{{end}}></div>
+    <div class="field"><label for="to">{{tr "To"}}</label><input class="input" id="to" name="to" type="date" value="{{.To}}"{{if $E.For "to"}} aria-invalid="true"{{end}}></div>
+  </div>
+  {{template "c-field-error" (dict "id" "from-err" "text" ($E.For "from"))}}
+  {{template "c-field-error" (dict "id" "to-err" "text" ($E.For "to"))}}
+  <div class="form-actions cluster"><button type="submit" class="btn btn-blue">{{icon "activity"}}{{tr "Show"}}</button></div>
+</form>
+
+<section class="section stack-sm" aria-labelledby="title-total">
+  <h2 id="title-total">{{icon "activity"}} {{tr "Over the range"}}</h2>
+  <div class="grid-tiles">
+    {{template "c-stat" (dict "icon" "history" "label" (trs "Purchases") "value" (num lang .Total.Purchases))}}
+    {{template "c-stat" (dict "icon" "gem" "label" (trs "Gems spent") "value" (num lang .Total.GemsSpent))}}
+    {{template "c-stat" (dict "icon" "gift" "label" (trs "Gems delivered") "value" (num lang .Total.GemsGiven))}}
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-days">
+  <h2 id="title-days">{{icon "calendar-days"}} {{tr "Per day"}}</h2>
+  {{- if .Days}}
+  <div class="table-wrap" role="region" aria-labelledby="title-days" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Day"}}</th><th scope="col" class="num">{{tr "Purchases"}}</th><th scope="col" class="num">{{tr "Gems spent"}}</th><th scope="col" class="num">{{tr "Gems delivered"}}</th></tr></thead>
+      <tbody>
+        {{- range .Days}}
+        <tr><th scope="row" data-label="{{tr "Day"}}" class="nowrap">{{.Day}}</th><td data-label="{{tr "Purchases"}}" class="num">{{num lang .Purchases}}</td><td data-label="{{tr "Gems spent"}}" class="num">{{num lang .GemsSpent}}</td><td data-label="{{tr "Gems delivered"}}" class="num">{{num lang .GemsGiven}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No purchases over the range") "text" (trs "Widen the dates."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-by-offer">
+  <h2 id="title-by-offer">{{icon "gem"}} {{tr "Per offer"}}</h2>
+  {{- if .Truncated}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "More than 10,000 purchases over the range: only the 10,000 most recent are counted per offer. Narrow the range."}}</p></div>
+  {{- end}}
+  {{- if .Offers}}
+  <div class="table-wrap" role="region" aria-labelledby="title-by-offer" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Offer"}}</th><th scope="col" class="num">{{tr "Purchases"}}</th><th scope="col" class="num">{{tr "Quantity"}}</th><th scope="col" class="num">{{tr "Buyers"}}</th><th scope="col" class="num">{{tr "Gems spent"}}</th><th scope="col" class="num">{{tr "Gems delivered"}}</th></tr></thead>
+      <tbody>
+        {{- range .Offers}}
+        <tr><th scope="row" data-label="{{tr "Offer"}}"><a href="{{url (print "/shop/offers/" .ID)}}">{{if .Title}}{{.Title}}{{else}}{{tr "offer %d" .ID}}{{end}}</a></th><td data-label="{{tr "Purchases"}}" class="num">{{num lang .Purchases}}</td><td data-label="{{tr "Quantity"}}" class="num">{{num lang .Quantity}}</td><td data-label="{{tr "Buyers"}}" class="num">{{num lang .Buyers}}</td><td data-label="{{tr "Gems spent"}}" class="num">{{num lang .Spent}}</td><td data-label="{{tr "Gems delivered"}}" class="num">{{num lang .Given}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle">{{tr "No purchases over the range."}}</p>
+  {{- end}}
+</section>
+{{end}}{{end}}

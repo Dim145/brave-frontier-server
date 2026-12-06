@@ -1,0 +1,57 @@
+# Overlay of docker/dev/compose.yaml: monitoring (Prometheus + Grafana) of the Go server.
+#   docker compose -f docker/dev/compose.yaml -f docker/dev/compose.monitoring.yaml up -d --build
+#   (with PostgreSQL: add -f docker/dev/compose.postgres.yaml before this file)
+#
+# bfserver opens an operations listener SEPARATE from the game port (BF_ADMIN_LISTEN): /metrics
+# without a token, /admin/ with BF_ADMIN_TOKEN. It is NOT published on the network: only
+# Prometheus, on the Docker network, reads it; the host reaches it only through 127.0.0.1.
+#
+# Prometheus: http://127.0.0.1:9092 (BF_PROM_PORT; 9091 is the web admin of compose.web.yaml)
+# Grafana: http://127.0.0.1:3000 (admin / GRAFANA_PASSWORD)
+# Dashboard "Brave Frontier : serveur Go" loaded automatically, in the "Brave Frontier" folder.
+# Configuration: docker/monitoring/. Documentation: docs/operations.md.
+services:
+  bfserver:
+    environment:
+      BF_ADMIN_LISTEN: ":9090"
+      # Empty: /admin/ disabled (404), /metrics still served. At least 32 characters:
+      #   BF_ADMIN_TOKEN=$(openssl rand -hex 32)
+      BF_ADMIN_TOKEN: ${BF_ADMIN_TOKEN:-}
+    # Host loopback only, never 0.0.0.0: see "Security" in docs/operations.md.
+    ports:
+      - "127.0.0.1:${BF_ADMIN_PORT:-9090}:9090"
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${BF_PROM_RETENTION:-30d}
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:${BF_PROM_PORT:-9092}:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/bfserver.json
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+volumes:
+  promdata:
+  grafanadata:

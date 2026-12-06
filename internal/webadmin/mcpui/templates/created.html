@@ -1,0 +1,26 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$k := .Created}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Key created") "level" 1)}}</div>
+<section class="panel measure" aria-labelledby="title-created">
+  <h2 id="title-created">{{tr "Key \"%s\"" $k.Name}}</h2>
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "This secret is shown only once."}}</strong> {{tr "Copy it into the configuration of your MCP client; it is never written in a repository or in a message. Lost: revoke the key and create another one."}}</p></div>
+  <dl class="kv">
+    <dt>{{tr "Scopes"}}</dt><dd class="mono">{{range $i, $s := $k.Labels}}{{if $i}}, {{end}}{{$s}}{{end}}</dd>
+    <dt>{{tr "Expires"}}</dt><dd>{{dt lang $k.ExpiresAt}}</dd>
+  </dl>
+  <div class="secret">
+    <code id="key-secret">{{.Secret}}</code>
+    <button type="button" class="btn btn-gold btn-sm" data-copy="#key-secret" hidden>{{icon "copy"}}{{tr "Copy"}}</button>
+  </div>
+  <h3>{{tr "Connect Claude Code"}}</h3>
+  <p>{{tr "In a terminal, with the address of this admin (SSH tunnel or HTTPS):"}}</p>
+  <div class="secret">
+    <code id="command-claude">claude mcp add --transport http bf-admin {{.Endpoint}} --header "Authorization: Bearer {{.Secret}}"</code>
+    <button type="button" class="btn btn-ghost btn-sm" data-copy="#command-claude" hidden>{{icon "copy"}}{{tr "Copy"}}</button>
+  </div>
+  {{- if not .Enabled}}
+  <p class="subtle">{{range trParts "The MCP server is off: %s turns it on." "BF_MCP=true"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{- end}}
+  <p class="form-actions"><a class="btn btn-blue" href="{{url (print "/mcp-keys/" $k.ID)}}">{{icon "key-round"}}{{tr "View the key"}}</a><a class="btn btn-ghost" href="{{url "/mcp-keys"}}">{{tr "All keys"}}</a></p>
+</section>
+{{end}}{{end}}

@@ -1,0 +1,359 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$E := .Errors}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (or (and .ID (trs "Edit the offer")) (trs "New offer")) "level" 1)}}
+  {{- if .ID}}<div class="page-head-actions">{{template "c-pill" (dict "kind" "info" "text" (trs "version %d" .Version) "icon" "history")}}</div>{{end}}
+</div>
+<p class="lead">{{if .ID}}{{tr "Each save creates a new version: a confirmation page open on the previous version rejects the purchase, and another change made in the meantime is rejected here."}}{{else}}{{tr "A new offer is a draft: nothing is on sale before it is activated."}}{{end}} {{tr "\"Validate as a dry run\" shows what the players will see, without writing anything."}}</p>
+{{template "bq-tabs" .Tabs}}
+{{- if .Stale}}
+<div class="alert alert-warn" role="status">{{icon "git-compare"}}<p><strong>{{tr "Stale version."}}</strong> <a href="{{url (print "/shop/offers/" .ID)}}/edit">{{tr "Reloading the offer"}}</a> {{tr "starts again from its current version (your entries below would be lost)."}}</p></div>
+{{- end}}
+
+<form method="post" action="{{url .Action}}" class="panel stack stack-lg" data-focus-first-error aria-label="{{tr "Shop offer"}}">
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Validate as a dry run"}}</button>
+  {{template "c-csrf" $csrf}}
+  {{- if .ID}}<input type="hidden" name="version" value="{{.Version}}">{{end}}
+  {{template "bq-errors" .Errors}}
+
+  <section class="stack-sm" aria-labelledby="title-offer">
+    <h2 id="title-offer">{{icon "gem"}} {{tr "Offer"}}</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="title_en">{{tr "Title in English"}} <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="title_en" name="title_en" value="{{.TitleEN}}" maxlength="80" required autocomplete="off" lang="en" aria-describedby="title_en-help"{{if $E.For "title_en"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="title_en-help">{{tr "80 characters at most. It is also the name of the native bundle and the text of the gifts (\"Shop: …\")."}}</p>
+        {{template "c-field-error" (dict "id" "title_en-err" "text" ($E.For "title_en"))}}
+      </div>
+      <div class="field">
+        <label for="title_fr">{{tr "Title in French"}}</label>
+        <input class="input" id="title_fr" name="title_fr" value="{{.TitleFR}}" maxlength="80" autocomplete="off" lang="fr" aria-describedby="title_fr-help"{{if $E.For "title_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="title_fr-help">{{tr "Empty: players in French see the English one."}}</p>
+        {{template "c-field-error" (dict "id" "title_fr-err" "text" ($E.For "title_fr"))}}
+      </div>
+      <div class="field">
+        <label for="text_en">{{tr "Text in English"}}</label>
+        <textarea class="textarea" id="text_en" name="text_en" rows="3" maxlength="1000" lang="en" aria-describedby="text_en-help"{{if $E.For "text_en"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.TextEN}}</textarea>
+        <p class="hint" id="text_en-help">{{tr "1,000 characters at most; the description of the native bundle."}}</p>
+        {{template "c-field-error" (dict "id" "text_en-err" "text" ($E.For "text_en"))}}
+      </div>
+      <div class="field">
+        <label for="text_fr">{{tr "Text in French"}}</label>
+        <textarea class="textarea" id="text_fr" name="text_fr" rows="3" maxlength="1000" lang="fr"{{if $E.For "text_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.TextFR}}</textarea>
+        {{template "c-field-error" (dict "id" "text_fr-err" "text" ($E.For "text_fr"))}}
+      </div>
+    </div>
+    <fieldset class="stack-sm">
+      <legend>{{tr "Channels"}}</legend>
+      <label class="choice-card"><input type="radio" id="channels-page" name="channels" value="page"{{if eq .Channels "page"}} checked{{end}}{{if $E.For "channels-page"}} aria-invalid="true" data-server-invalid="1"{{end}}><span><strong>{{tr "Player's page"}}</strong><span>{{tr "Any cost and any content, quantities, units given as payment."}}</span></span></label>
+      <label class="choice-card"><input type="radio" id="channels-native" name="channels" value="native"{{if eq .Channels "native"}} checked{{end}}><span><strong>{{tr "Native bundles of the Shop menu"}}</strong><span>{{tr "Without a patch, for all clients: cost in gems only or free, contents the client can display, a category with an image, an image."}}</span></span></label>
+      <label class="choice-card"><input type="radio" id="channels-both" name="channels" value="page+native"{{if eq .Channels "page+native"}} checked{{end}}><span><strong>{{tr "Both"}}</strong><span>{{tr "The native rules apply."}}</span></span></label>
+      {{template "c-field-error" (dict "id" "channels-err" "text" ($E.For "channels-page"))}}
+    </fieldset>
+    <div class="grid-2">
+      <div class="field">
+        <label for="category">{{tr "Category"}}</label>
+        <select class="select" id="category" name="category" aria-describedby="category-help"{{if $E.For "category"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <option value="0"{{if eq .CategoryID 0}} selected{{end}}>{{tr "none (page only)"}}</option>
+          {{- range .Categories}}
+          <option value="{{.ID}}"{{if eq $v.CategoryID .ID}} selected{{end}}>{{.TitleEN}} ({{.State}})</option>
+          {{- end}}
+        </select>
+        <p class="hint" id="category-help">{{tr "The section of the page, and the category of the Shop menu in native."}} <a href="{{url "/shop/categories"}}">{{tr "Manage the categories"}}</a>.</p>
+        {{template "c-field-error" (dict "id" "category-err" "text" ($E.For "category"))}}
+      </div>
+      <div class="field">
+        <label for="sort_order">{{tr "Order in the category"}}</label>
+        <input class="input" id="sort_order" name="sort_order" type="number" value="{{.SortOrder}}" inputmode="numeric"{{if $E.For "sort_order"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "c-field-error" (dict "id" "sort_order-err" "text" ($E.For "sort_order"))}}
+      </div>
+      <div class="field">
+        <label for="image">{{tr "Image"}}</label>
+        <input class="input mono" id="image" name="image" value="{{.Image}}" maxlength="200" spellcheck="false" autocomplete="off" aria-describedby="image-help" list="images-bundle" data-pick="images:bundle" data-pick-path="folder"{{if $E.For "image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <datalist id="images-bundle">{{range .NativeIcons}}<option value="bundle/{{.}}">{{end}}</datalist>
+        <p class="hint" id="image-help">{{tr "A simple file name. Native: required, a file the client already has (offered:"}} <span class="mono">bundle/…</span>{{tr "). Page: empty, the thumbnail of the first content."}}</p>
+        {{template "c-field-error" (dict "id" "image-err" "text" ($E.For "image"))}}
+      </div>
+      <div class="field">
+        <label for="icon">{{tr "Icon (native)"}}</label>
+        <input class="input mono" id="icon" name="icon" value="{{.Icon}}" maxlength="200" spellcheck="false" autocomplete="off" aria-describedby="icon-help" list="icons-bundle" data-pick="images:bundle"{{if $E.For "icon"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <datalist id="icons-bundle">{{range .NativeIcons}}<option value="{{.}}">{{end}}</datalist>
+        <p class="hint" id="icon-help">{{tr "The image of the bundle in the list of the Shop menu: a file of the"}} <span class="mono">bundle/</span> {{tr "folder of the game content (the client adds this folder itself). Empty:"}} <span class="mono">chest_thum.png</span>.</p>
+        {{template "c-field-error" (dict "id" "icon-err" "text" ($E.For "icon"))}}
+      </div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="title-content">
+    <h2 id="title-content">{{icon "gift"}} {{tr "What one receives, for a quantity of 1"}}</h2>
+    <p class="hint">{{tr "1 to 12 lines. Everything goes to the Presents box, except expansions, applied at once. The gems received must not take the player above 9,999 (pending gifts included)."}}</p>
+    <fieldset class="stack-sm">
+      <legend>{{tr "Currencies, counters and expansions"}}</legend>
+      <div class="grid-2">
+        {{- range .RAmounts}}
+        <div class="field">
+          <label for="{{.Name}}">{{.Label}}</label>
+          <input class="input" id="{{.Name}}" name="{{.Name}}" type="number" min="0" value="{{.Value}}" inputmode="numeric" aria-describedby="{{.Name}}-help"{{if $E.For .Name}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <p class="hint" id="{{.Name}}-help">{{.Hint}}</p>
+          {{template "c-field-error" (dict "id" (print .Name "-err") "text" ($E.For .Name))}}
+        </div>
+        {{- end}}
+      </div>
+    </fieldset>
+    <details{{if .UnitsOpen}} open{{end}}>
+      <summary>{{tr "Units"}}</summary>
+      <div class="stack-sm">
+      {{- range .RUnits}}{{$p := .Prefix}}
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/units"}}">
+          <label for="{{$p}}_text">{{tr "Unit %d" .Rank}}</label>
+          <input class="input" id="{{$p}}_text" name="{{$p}}_text" value="{{.ID}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="{{$p}}">
+          <ul class="picker-results" id="{{$p}}-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+          <p class="hint" id="{{$p}}-help">{{tr "Name or id; without script, type the id. A unit of the archive, known to the client."}}</p>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_text")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Quantity (unit %d)" .Rank}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_p">{{tr "Extra skill (unit %d, optional)" .Rank}}</label>
+          <input class="input mono" id="{{$p}}_p" name="{{$p}}_p" data-pick="skills" value="{{.Param}}" inputmode="numeric" autocomplete="off"{{if $E.For (print $p "_p")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_p-err") "text" ($E.For (print $p "_p")))}}
+        </div>
+      </div>
+      {{- end}}
+      </div>
+    </details>
+    <details{{if .ItemsOpen}} open{{end}}>
+      <summary>{{tr "Items, materials, spheres"}}</summary>
+      <div class="stack-sm">
+      {{- range .RItems}}{{$p := .Prefix}}
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/items"}}">
+          <label for="{{$p}}_text">{{tr "Item %d" .Rank}}</label>
+          <input class="input" id="{{$p}}_text" name="{{$p}}_text" value="{{.ID}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="{{$p}}">
+          <ul class="picker-results" id="{{$p}}-list" role="listbox" aria-label="{{tr "Items"}}" hidden></ul>
+          <p class="hint" id="{{$p}}-help">{{tr "Name or id; without script, type the id. The type of the gift (item, material, sphere) follows item_mst."}}</p>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_text")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Quantity (item %d)" .Rank}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+      </div>
+      {{- end}}
+      </div>
+    </details>
+    <details{{if .OthersOpen}} open{{end}}>
+      <summary>{{tr "Others: dungeon key, medal, v2 ticket, event token, selector ticket, Summoner weapon"}}</summary>
+      <div class="stack-sm">
+        {{- range .ROthers}}{{$p := .Prefix}}{{$row := .}}
+        <fieldset class="stack-sm">
+          <legend>{{tr "Other content %d" .Rank}}</legend>
+          <div class="grid-2">
+            <div class="field">
+              <label for="{{$p}}_type">{{tr "Type"}}</label>
+              <select class="select" id="{{$p}}_type" name="{{$p}}_type">
+                {{- range $v.OtherKinds}}
+                <option value="{{.Name}}"{{if eq $row.Type .Name}} selected{{end}}>{{tr .Label}}</option>
+                {{- end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="{{$p}}_id">{{tr "Id"}}</label>
+              <input class="input mono" id="{{$p}}_id" name="{{$p}}_id" data-pick-from="{{$p}}_type" value="{{.ID}}" maxlength="32" spellcheck="false" autocomplete="off"{{if $E.For (print $p "_id")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_id")))}}
+            </div>
+            <div class="field">
+              <label for="{{$p}}_n">{{tr "Quantity"}}</label>
+              <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+              {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+            </div>
+          </div>
+        </fieldset>
+        {{- end}}
+      </div>
+    </details>
+  </section>
+
+  <section class="stack" aria-labelledby="title-cost">
+    <h2 id="title-cost">{{icon "gem"}} {{tr "The cost, for a quantity of 1"}}</h2>
+    <p class="hint">{{tr "0 to 6 lines; none: free. In native: gems only, or nothing. Gems for zel or karma require a limit per player."}}</p>
+    <fieldset class="stack-sm">
+      <legend>{{tr "Currencies"}}</legend>
+      <div class="grid-2">
+        {{- range .CAmounts}}
+        <div class="field">
+          <label for="{{.Name}}">{{.Label}}</label>
+          <input class="input" id="{{.Name}}" name="{{.Name}}" type="number" min="0" value="{{.Value}}" inputmode="numeric" aria-describedby="{{.Name}}-help"{{if $E.For .Name}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <p class="hint" id="{{.Name}}-help">{{.Hint}}</p>
+          {{template "c-field-error" (dict "id" (print .Name "-err") "text" ($E.For .Name))}}
+        </div>
+        {{- end}}
+      </div>
+    </fieldset>
+    <details{{if .CostOpen}} open{{end}}>
+      <summary>{{tr "Items, units and tokens requested (page only for units)"}}</summary>
+      <div class="stack-sm">
+      {{- range .CItems}}{{$p := .Prefix}}
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/items"}}">
+          <label for="{{$p}}_text">{{tr "Requested item %d" .Rank}}</label>
+          <input class="input" id="{{$p}}_text" name="{{$p}}_text" value="{{.ID}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="{{$p}}">
+          <ul class="picker-results" id="{{$p}}-list" role="listbox" aria-label="{{tr "Items"}}" hidden></ul>
+          <p class="hint" id="{{$p}}-help">{{tr "Taken from the player's item storage."}}</p>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_text")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Number (requested item %d)" .Rank}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+      </div>
+      {{- end}}
+      {{- range .CUnits}}{{$p := .Prefix}}
+      <div class="grid-2">
+        <div class="field picker" data-picker="{{url "/search/units"}}">
+          <label for="{{$p}}_text">{{tr "Requested unit"}}</label>
+          <input class="input" id="{{$p}}_text" name="{{$p}}_text" value="{{.ID}}" role="combobox" aria-expanded="false" aria-controls="{{$p}}-list" aria-autocomplete="list" autocomplete="off" aria-describedby="{{$p}}-help"{{if $E.For (print $p "_text")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          <input type="hidden" name="{{$p}}">
+          <ul class="picker-results" id="{{$p}}-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+          <p class="hint" id="{{$p}}-help">{{tr "A precise species; the player chooses which ones on the confirmation page (not in a squad, not a favorite, not bound)."}}</p>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_text")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Number of units requested"}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" max="10" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+      </div>
+      {{- end}}
+      {{- range .CTokens}}{{$p := .Prefix}}
+      <div class="grid-2">
+        <div class="field">
+          <label for="{{$p}}_id">{{tr "Requested event token (id)"}}</label>
+          <input class="input mono" id="{{$p}}_id" name="{{$p}}_id" data-pick="tokens" value="{{.ID}}" maxlength="32" spellcheck="false" autocomplete="off"{{if $E.For (print $p "_id")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_id")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_n">{{tr "Number of tokens"}}</label>
+          <input class="input" id="{{$p}}_n" name="{{$p}}_n" type="number" min="0" value="{{.Count}}" inputmode="numeric"{{if $E.For (print $p "_n")}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" (print $p "_n-err") "text" ($E.For (print $p "_n")))}}
+        </div>
+      </div>
+      {{- end}}
+      </div>
+    </details>
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-sale">
+    <h2 id="title-sale">{{icon "users"}} {{tr "Sale"}}</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="player_limit">{{tr "Limit per player"}}</label>
+        <input class="input" id="player_limit" name="player_limit" type="number" min="0" value="{{.PlayerLimit}}" inputmode="numeric" aria-describedby="player_limit-help"{{if $E.For "player_limit"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="player_limit-help">{{tr "Purchases (in quantity) per player and per window; empty: no limit."}}</p>
+        {{template "c-field-error" (dict "id" "player_limit-err" "text" ($E.For "player_limit"))}}
+      </div>
+      <div class="field">
+        <label for="limit_reset">{{tr "Renewal of the limit"}}</label>
+        <select class="select" id="limit_reset" name="limit_reset"{{if $E.For "limit_reset"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{- range .Resets}}
+          <option value="{{.Value}}"{{if eq $v.LimitReset .Value}} selected{{end}}>{{tr .Label}}</option>
+          {{- end}}
+        </select>
+        {{template "c-field-error" (dict "id" "limit_reset-err" "text" ($E.For "limit_reset"))}}
+      </div>
+      <div class="field">
+        <label for="max_per_purchase">{{tr "Quantity per purchase (page)"}}</label>
+        <input class="input" id="max_per_purchase" name="max_per_purchase" type="number" min="1" max="10" value="{{.MaxPerPurchase}}" inputmode="numeric" aria-describedby="max_per_purchase-help"{{if $E.For "max_per_purchase"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="max_per_purchase-help">{{tr "1 to 10; empty: 1. Always 1 in native."}}</p>
+        {{template "c-field-error" (dict "id" "max_per_purchase-err" "text" ($E.For "max_per_purchase"))}}
+      </div>
+      <div class="field">
+        <label for="global_stock">{{tr "Stock (all players)"}}</label>
+        <input class="input" id="global_stock" name="global_stock" type="number" min="0" value="{{.GlobalStock}}" inputmode="numeric" aria-describedby="global_stock-help"{{if $E.For "global_stock"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="global_stock-help">{{tr "Empty: no stock."}}{{if .Sold}} {{tr "Already sold: %s; the stock does not go below." (num lang .Sold)}}{{end}}</p>
+        {{template "c-field-error" (dict "id" "global_stock-err" "text" ($E.For "global_stock"))}}
+      </div>
+      <div class="field">
+        <label for="min_level">{{tr "Minimum level"}}</label>
+        <input class="input" id="min_level" name="min_level" type="number" min="0" value="{{.MinLevel}}" inputmode="numeric"{{if $E.For "min_level"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "c-field-error" (dict "id" "min_level-err" "text" ($E.For "min_level"))}}
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" name="sandbox" value="1"{{if .Sandbox}} checked{{end}}> {{tr "Also sell to players in Sandbox mode"}}</label>
+        <p class="hint">{{tr "Excluded by default, as for gifts."}}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="stack-sm" aria-labelledby="title-periods">
+    <h2 id="title-periods">{{icon "clock"}} {{tr "Sale periods"}}</h2>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="always" name="always" value="1"{{if .Always}} checked{{end}}{{if $E.For "always"}} aria-invalid="true" data-server-invalid="1"{{end}}> {{tr "Always on sale (no period)"}}</label>
+      {{template "c-field-error" (dict "id" "always-err" "text" ($E.For "always"))}}
+    </div>
+    <p class="hint">{{tr "Server time (%s). A period runs from its start (included) to its end (excluded); they do not overlap. An empty line is ignored; save to get more lines." zone}}</p>
+    {{- range .Periods}}{{$p := print "p" .N}}
+    <fieldset class="stack-sm">
+      <legend>{{tr "Period %d" .Rank}}</legend>
+      <div class="grid-2">
+        <div class="field">
+          <label for="{{$p}}_start">{{tr "Start"}}</label>
+          <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="{{$p}}_start" name="{{$p}}_start" value="{{.Start}}" aria-describedby="{{$p}}-tz"{{if $E.For (print $p "_start")}} aria-invalid="true" data-server-invalid="1"{{end}}><span class="addon" id="{{$p}}-tz">{{zone}}</span></div></div>
+          {{template "c-field-error" (dict "id" (print $p "-err") "text" ($E.For (print $p "_start")))}}
+        </div>
+        <div class="field">
+          <label for="{{$p}}_end">{{tr "End"}}</label>
+          <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="{{$p}}_end" name="{{$p}}_end" value="{{.End}}" aria-describedby="{{$p}}-tz"></div></div>
+        </div>
+      </div>
+    </fieldset>
+    {{- end}}
+  </section>
+
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{if .ID}}{{tr "Save (version %d → next)" .Version}}{{else}}{{tr "Save the draft"}}{{end}}</button>
+    <a class="btn btn-link" href="{{if .ID}}{{url (print "/shop/offers/" .ID)}}{{else}}{{url "/shop"}}{{end}}">{{tr "Cancel"}}</a>
+  </div>
+</form>
+
+{{- with .Preview}}
+<section class="section stack-sm" aria-labelledby="title-preview" id="preview">
+  <h2 id="title-preview">{{icon "eye"}} {{tr "Preview (nothing is written)"}}</h2>
+  {{- if .Valid}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The offer passes the validation of the service."}}</p></div>
+  {{- else}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "%d problem(s): the offer would not be saved as it is (details in the form)." .Count}}</p></div>
+  {{- end}}
+  {{- if .Warnings}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<ul class="stack-sm">{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>
+  {{- end}}
+  <div class="grid-2">
+    {{- range .Langs}}
+    <article class="panel panel-tight stack-sm" lang="{{.Lang}}" aria-label="{{tr "Player's page, %s" .Label}}">
+      <div class="panel-header"><h3>{{icon "smartphone"}} {{tr "Player's page"}} · <span lang="{{lang}}">{{.Label}}</span></h3></div>
+      <p class="mb-0"><strong>{{.Title}}</strong></p>
+      {{- with .Text}}<p class="mb-0">{{.}}</p>{{end}}
+    </article>
+    {{- end}}
+  </div>
+  <dl class="kv">
+    <dt>{{tr "One receives"}}</dt><dd><ul class="stack-sm">{{range .Rewards}}<li>{{.}}</li>{{else}}<li class="subtle">{{tr "nothing"}}</li>{{end}}</ul></dd>
+    <dt>{{tr "One pays"}}</dt><dd>{{.Cost}}</dd>
+    <dt>{{tr "Sale"}}</dt><dd><ul class="stack-sm">{{range .Limits}}<li>{{.}}</li>{{end}}</ul></dd>
+    {{- if .Native}}
+    <dt>{{tr "Native bundle"}}</dt><dd>{{tr "displayed cost: %s gem(s)" (num lang .Gems)}} ({{if .Gems}}{{tr "\"Do you want to buy this bundle for %d Gems?\"" .Gems}}{{else}}{{tr "free"}}{{end}}){{tr "; purchases left: %s (999: no limit)" .Left}}</dd>
+    {{- end}}
+  </dl>
+</section>
+{{- end}}
+{{end}}{{end}}

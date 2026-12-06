@@ -1,0 +1,2572 @@
+{
+ "name": "batch L5: guilds",
+ "description": "Guild.cpp (GuildInfo, GuildCreate, GuildRecomendedMember, GuildMemberUpdate, GuildJoin, GuildRanking, GuildRankingDetail, GuildUnimplemented) and GuildSocialHandlers.cpp (GuildSearch, GuildMemberGuildInfo, GuildJoinedList, GuildUpdate, GuildBoardInfo, GuildBoardPost, GuildInviteManage, InboxMessageManage): founding, invitations, requests, ranks, board, ranking, departures and dissolution. To play after l5-friends. The six accounts (Alpha, Beta, Gamma, Epsilon, Zeta: Sandbox pool; Delta: normal pool) are created on the oracle by l5-preparation.json (three runs oracle against oracle), given by SQL in its database (names, Sandbox, zel, Gamma's presents, Zeta's friend list full: a hundred fake NPC friends), then the oracle database is copied into the Go server's (sqlite3 backup in its container, Go server stopped during the copy). The requests carry the identity of the prepared accounts, the same on both sides: the lists seeded by std::hash(user_id) (NPC friends, strangers, spheres, gift of the day) become comparable. The variables <…> are replaced by data/diff/l5/prepare.sh (outside git). The scenarios are played in the order l5-friends, l5-guilds, l5-presents, with -rules cmd/bfdiff/scenarios/l5.rules.json. The Sandbox pool isolates the lists of real strangers from the accounts that other agents create on the oracle in the meantime.",
+ "vars": {
+  "alpha_user": "<alpha : user_id>",
+  "alpha_gumi": "<alpha : gumi_user_id>",
+  "alpha_token": "<alpha : jeton>",
+  "alpha_fid": "<alpha : identifiant public d'ami>",
+  "beta_user": "<beta : user_id>",
+  "beta_gumi": "<beta : gumi_user_id>",
+  "beta_token": "<beta : jeton>",
+  "beta_fid": "<beta : identifiant public d'ami>",
+  "gamma_user": "<gamma : user_id>",
+  "gamma_gumi": "<gamma : gumi_user_id>",
+  "gamma_token": "<gamma : jeton>",
+  "gamma_fid": "<gamma : identifiant public d'ami>",
+  "delta_user": "<delta : user_id>",
+  "delta_gumi": "<delta : gumi_user_id>",
+  "delta_token": "<delta : jeton>",
+  "delta_fid": "<delta : identifiant public d'ami>",
+  "epsilon_user": "<epsilon : user_id>",
+  "epsilon_gumi": "<epsilon : gumi_user_id>",
+  "epsilon_token": "<epsilon : jeton>",
+  "epsilon_fid": "<epsilon : identifiant public d'ami>",
+  "zeta_user": "<zeta : user_id>",
+  "zeta_gumi": "<zeta : gumi_user_id>",
+  "zeta_token": "<zeta : jeton>",
+  "zeta_fid": "<zeta : identifiant public d'ami>",
+  "guild_a": "0",
+  "guild_b": "0",
+  "npc_1": "DCF00001",
+  "npc_2": "DCF00002",
+  "invite_c": "0",
+  "invite_d": "0",
+  "app_b": "0"
+ },
+ "steps": [
+  {
+   "kind": "login",
+   "note": "throwaway account: the identity of the requests is that of the prepared accounts"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: without a guild: founding cost, row at zero, recommended guilds"
+  },
+  {
+   "request": "GuildCreate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "0",
+      "s35idar9": "Pauvre",
+      "qp37xTDh": "",
+      "dDKCN293": "1"
+     }
+    ]
+   },
+   "note": "Delta: not enough zel: error (session closed)"
+  },
+  {
+   "request": "GuildCreate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "0",
+      "s35idar9": "   ",
+      "qp37xTDh": "x",
+      "dDKCN293": "1"
+     }
+    ]
+   },
+   "note": "Alpha: empty name: rejected, back to the home screen"
+  },
+  {
+   "request": "GuildCreate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "0",
+      "s35idar9": "  L5 Guilde  ",
+      "qp37xTDh": "  Bienvenue <b>  ",
+      "dDKCN293": "abc"
+     }
+    ]
+   },
+   "capture": {
+    "guild_a": "IkdSufj5[0].sD73jd20"
+   },
+   "note": "Alpha: founded (name and description cleaned, unreadable emblem: 1)"
+  },
+  {
+   "request": "GuildCreate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "0",
+      "s35idar9": "Deuxième",
+      "qp37xTDh": "",
+      "dDKCN293": "7"
+     }
+    ]
+   },
+   "note": "Alpha: already in a guild: refunded, the current guild"
+  },
+  {
+   "request": "GuildRecomendedMember",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "capture": {
+    "npc_1": "fRaBu6et[0].h7eY3sAK",
+    "npc_2": "fRaBu6et[1].h7eY3sAK"
+   },
+   "note": "Alpha: invitable NPC friends (cards and profiles)"
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "h7eY3sAK": "{{npc_1}}",
+      "xvkLFco0": "2"
+     }
+    ]
+   },
+   "note": "Alpha: NPC friend: joins right away"
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "h7eY3sAK": "{{gamma_user}}",
+      "xvkLFco0": "2"
+     }
+    ]
+   },
+   "note": "Alpha: real player: invitation"
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "h7eY3sAK": "{{gamma_user}}",
+      "xvkLFco0": "3"
+     }
+    ]
+   },
+   "note": "Alpha: unknown type: ignored"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: without a guild: Alpha's guild recommended"
+  },
+  {
+   "request": "GuildSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "kj1d80ai": [
+     {
+      "bj729kiq": " l5 GUILDE "
+     }
+    ]
+   },
+   "note": "Beta: name, case-insensitive"
+  },
+  {
+   "request": "GuildSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "kj1d80ai": [
+     {
+      "bj729kiq": "{{guild_a}}"
+     }
+    ]
+   },
+   "note": "Beta: id in digits"
+  },
+  {
+   "request": "GuildSearch",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "kj1d80ai": [
+     {
+      "bj729kiq": "zzz-introuvable"
+     }
+    ]
+   },
+   "note": "Beta: none"
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "h7eY3sAK": "{{beta_user}}",
+      "xvkLFco0": "1"
+     }
+    ]
+   },
+   "note": "Beta: applies"
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "h7eY3sAK": "{{beta_user}}",
+      "xvkLFco0": "1"
+     }
+    ]
+   },
+   "note": "Beta: already applied"
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "999999",
+      "h7eY3sAK": "{{beta_user}}",
+      "xvkLFco0": "1"
+     }
+    ]
+   },
+   "note": "Beta: unknown guild"
+  },
+  {
+   "request": "InboxMessageManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "78Zema70": "0",
+      "Hhgi79M1": "2"
+     }
+    ]
+   },
+   "note": "Beta: their request (action 91)"
+  },
+  {
+   "request": "InboxMessageManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "78Zema70": "0",
+      "Hhgi79M1": "2"
+     }
+    ]
+   },
+   "capture": {
+    "invite_c": "D9dkXSPY[0].78Zema70"
+   },
+   "note": "Gamma: Alpha's invitation (action 90)"
+  },
+  {
+   "request": "GuildJoinedList",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "capture": {
+    "app_b": "aj38Jk10[xvkLFco0=1].7ad38bad"
+   },
+   "note": "Alpha: Beta's request (type 1) and Gamma's invitation (type 2)"
+  },
+  {
+   "request": "GuildInviteManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "7ad38bad": "{{app_b}}",
+      "ad8D1kqP": "1"
+     }
+    ]
+   },
+   "note": "Beta: Beta cannot accept their own request"
+  },
+  {
+   "request": "GuildInviteManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "7ad38bad": "{{app_b}}",
+      "ad8D1kqP": "1"
+     }
+    ]
+   },
+   "note": "Alpha: Alpha accepts Beta: \"{}\""
+  },
+  {
+   "request": "GuildInviteManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "7ad38bad": "{{invite_c}}",
+      "ad8D1kqP": "1"
+     }
+    ]
+   },
+   "note": "Gamma: Gamma accepts: the guild joined"
+  },
+  {
+   "request": "GuildInviteManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "7ad38bad": "{{invite_c}}",
+      "ad8D1kqP": "1"
+     }
+    ]
+   },
+   "note": "Gamma: already used"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: Alpha, the NPC friend, Beta and Gamma"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "gr48vsdJ": "2"
+     }
+    ]
+   },
+   "note": "Alpha: Gamma Vice"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "gr48vsdJ": "2"
+     }
+    ]
+   },
+   "note": "Alpha: only one Vice: rejected"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "gr48vsdJ": "0"
+     }
+    ]
+   },
+   "note": "Beta: a Member manages nobody"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "gr48vsdJ": "3"
+     }
+    ]
+   },
+   "note": "Gamma: the Vice names Beta Officer"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "gr48vsdJ": "2"
+     }
+    ]
+   },
+   "note": "Gamma: a Vice does not give rank 2"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "gr48vsdJ": "2"
+     }
+    ]
+   },
+   "note": "Alpha: their own rank: rejected"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{npc_1}}",
+      "gr48vsdJ": "1"
+     }
+    ]
+   },
+   "note": "Alpha: handing over to an NPC: rejected"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{npc_1}}",
+      "gr48vsdJ": "x"
+     }
+    ]
+   },
+   "note": "Alpha: unreadable rank: ignored"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{npc_1}}",
+      "gr48vsdJ": "0"
+     }
+    ]
+   },
+   "note": "Alpha: dismisses the NPC friend"
+  },
+  {
+   "request": "GuildBoardPost",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "ZC0msu2L": "  Bonjour la guilde  "
+     }
+    ]
+   },
+   "note": "Alpha: message"
+  },
+  {
+   "request": "GuildBoardPost",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "ZC0msu2L": "   "
+     }
+    ]
+   },
+   "note": "Alpha: empty message: rejected, the board"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: unread board badge"
+  },
+  {
+   "request": "GuildBoardInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: opens the board: all read"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Beta: badge off"
+  },
+  {
+   "request": "GuildUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "qp37xTDh": " Nouvelle description ",
+      "dDKCN293": "5",
+      "ad8bdAj1": "0"
+     }
+    ]
+   },
+   "note": "Alpha: saves"
+  },
+  {
+   "request": "GuildUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "qp37xTDh": "pirate",
+      "dDKCN293": "9",
+      "ad8bdAj1": "0"
+     }
+    ]
+   },
+   "note": "Beta: not Guild Master: rejected"
+  },
+  {
+   "request": "GuildRanking",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "g7hx43Pq": [
+     {
+      "C6W4Vpow": "0",
+      "X7hZ03iq": "0"
+     }
+    ]
+   },
+   "note": "Alpha: ranking, their guild last"
+  },
+  {
+   "request": "GuildRanking",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "g7hx43Pq": [
+     {
+      "C6W4Vpow": "1",
+      "X7hZ03iq": "3"
+     }
+    ]
+   },
+   "note": "Delta: without a guild: row \"-\""
+  },
+  {
+   "request": "GuildRankingDetail",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "R6YwbeCB": [
+     {
+      "dk39bDa1": "1",
+      "sD73jd20": "{{guild_a}}"
+     }
+    ]
+   },
+   "note": "Alpha: the members"
+  },
+  {
+   "request": "GuildRankingDetail",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "R6YwbeCB": [
+     {
+      "dk39bDa1": "1",
+      "sD73jd20": "0"
+     }
+    ]
+   },
+   "note": "Delta: without a guild: empty"
+  },
+  {
+   "request": "GuildRankingDetail",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "R6YwbeCB": [
+     {
+      "dk39bDa1": "1",
+      "sD73jd20": "999999"
+     }
+    ]
+   },
+   "note": "Delta: unknown guild"
+  },
+  {
+   "request": "GuildMemberGuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{alpha_user}}"
+     }
+    ]
+   },
+   "note": "Delta: View Guild: with Nt38aDqi"
+  },
+  {
+   "request": "GuildMemberGuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{delta_user}}"
+     }
+    ]
+   },
+   "note": "Delta: without a guild: \"{}\""
+  },
+  {
+   "request": "W1Dgsfnz",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "38b67ie1",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "bk30i39b",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "adk28bij",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "yDDcC0vW",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "oRa3ztp8",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "dsRW32K",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "9b98aKj1",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "MTzXyuFL",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "36jhZ9YZ",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "bka03Bi1",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "v87b3Diq",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "zGk5R8Dd",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "Xdi3ebD9",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "Ie01B83k",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "L3D9eK19",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "Z3d9b0ew",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "v83Diq7b",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "d735ub8o",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "fd54Sey",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "W1Daxfnz",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "7di8aie9",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "U83BiqDw",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "83kBdiqD",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "Q8Eib8Xv",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "M2dD4b0A",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "26ZGiseY",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "ZZ9xaJoi",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "0Dl4rdsn",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "aXPZmq9h",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "Xfpo7jE2",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "cXi7b58e",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "a38B82bG",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "38bad198",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: GuildUnimplemented: \"{}\""
+  },
+  {
+   "request": "GuildJoinedList",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Delta: without a guild: \"{}\""
+  },
+  {
+   "request": "GuildBoardInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Delta: without a guild: \"{}\""
+  },
+  {
+   "request": "GuildJoin",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "aj38Jk10": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "h7eY3sAK": "{{delta_user}}",
+      "xvkLFco0": "2"
+     }
+    ]
+   },
+   "note": "Alpha: invites Delta (real player, other pool)"
+  },
+  {
+   "request": "InboxMessageManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "78Zema70": "0",
+      "Hhgi79M1": "2"
+     }
+    ]
+   },
+   "capture": {
+    "invite_d": "D9dkXSPY[0].78Zema70"
+   },
+   "note": "Delta: the invitation"
+  },
+  {
+   "request": "InboxMessageManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "78Zema70": "{{invite_d}}",
+      "Hhgi79M1": "0"
+     },
+     {
+      "78Zema70": "7",
+      "Hhgi79M1": "5"
+     }
+    ]
+   },
+   "note": "Delta: rejects (deletes); unknown action"
+  },
+  {
+   "request": "InboxMessageManage",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{delta_user}}",
+      "iN7buP2h": "{{delta_gumi}}",
+      "iN7buP1i": "{{delta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "YBsNO3cI": [
+     {
+      "78Zema70": "0",
+      "Hhgi79M1": "2"
+     }
+    ]
+   },
+   "note": "Delta: nothing left"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "iN7buP2h": "{{beta_gumi}}",
+      "iN7buP1i": "{{beta_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{beta_user}}",
+      "gr48vsdJ": "0"
+     }
+    ]
+   },
+   "note": "Beta: Beta leaves"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "gr48vsdJ": "1"
+     }
+    ]
+   },
+   "note": "Alpha: Alpha hands over to Gamma"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Gamma: Gamma Guild Master, Alpha Vice"
+  },
+  {
+   "request": "GuildUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}",
+      "qp37xTDh": "x",
+      "dDKCN293": "1",
+      "ad8bdAj1": "-1"
+     }
+    ]
+   },
+   "note": "Alpha: no longer Guild Master: dissolution rejected"
+  },
+  {
+   "request": "GuildMemberUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_a}}"
+     }
+    ],
+    "csIuech30": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "gr48vsdJ": "0"
+     }
+    ]
+   },
+   "note": "Alpha: Alpha leaves"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{gamma_user}}",
+      "iN7buP2h": "{{gamma_gumi}}",
+      "iN7buP1i": "{{gamma_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Gamma: Gamma alone; the guild stays for l5-presents"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: without a guild again"
+  },
+  {
+   "request": "GuildCreate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "0",
+      "s35idar9": "Éphémère",
+      "qp37xTDh": "",
+      "dDKCN293": "2"
+     }
+    ]
+   },
+   "capture": {
+    "guild_b": "IkdSufj5[0].sD73jd20"
+   },
+   "note": "Alpha: second guild"
+  },
+  {
+   "request": "GuildUpdate",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ],
+    "IkdSufj5": [
+     {
+      "sD73jd20": "{{guild_b}}",
+      "qp37xTDh": "",
+      "dDKCN293": "0",
+      "ad8bdAj1": "-1"
+     }
+    ]
+   },
+   "note": "Alpha: dissolved"
+  },
+  {
+   "request": "GuildInfo",
+   "body": {
+    "IKqx1Cn9": [
+     {
+      "h7eY3sAK": "{{alpha_user}}",
+      "iN7buP2h": "{{alpha_gumi}}",
+      "iN7buP1i": "{{alpha_token}}",
+      "nrg19RGe": "0",
+      "iN7buP0j": "bfdiff_android17",
+      "DFY3k6qp": "2",
+      "j2lk52Be": "2"
+     }
+    ],
+    "6FrKacq7": [
+     {
+      "Kn51uR4Y": "5EdKHavF"
+     }
+    ]
+   },
+   "note": "Alpha: without a guild"
+  }
+ ]
+}

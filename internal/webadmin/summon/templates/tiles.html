@@ -1,0 +1,67 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Rail tiles") "level" 1)}}
+</div>
+<p class="lead">{{tr "gacha_category_mst: the fixed tiles of the summon rail, in display order, and the gates each one opens (several: the player scrolls through them). The gates of the rotation pool leave the fixed tiles; the featured slots (tiles %s), the selectors and Unit Pick are tiles the server fills itself." .Slots}}</p>
+{{template "pt-tabs" .Tabs}}
+<section class="section" aria-label="{{tr "File of the tiles"}}">{{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}</section>
+{{- with .Problem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+{{- with .Deleted}}<p class="hint">{{tr "Tiles of the image removed by the overlay: %s (expert mode to restore them)." (join . ", ")}}</p>{{end}}
+
+<form method="post" action="{{url "/gates/tiles"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Rail tiles"}}">
+  {{template "pt-default" "check"}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}">
+  {{template "pt-errors" .Errors}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-tiles" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-tiles" class="visually-hidden">{{tr "Fixed tiles of the rail: image, order, gates"}}</caption>
+      <thead><tr><th scope="col">{{tr "Tile"}}</th><th scope="col">{{tr "Image"}}</th><th scope="col">{{tr "Order"}}</th><th scope="col">{{tr "Gates"}}</th>{{if not $ro}}<th scope="col">{{tr "Remove"}}</th>{{end}}</tr></thead>
+      <tbody>
+        {{- range .Lines}}{{$i := print .Index}}
+        <tr>
+          <th scope="row" data-label="{{tr "Tile"}}"><span class="mono">{{.ID}}</span>{{if .Protected}} {{template "c-pill" (dict "kind" "locked" "text" (trs "protected") "icon" "lock")}}{{end}}{{if .Overlay}} {{template "c-pill" (dict "kind" "info" "text" (trs "overlay"))}}{{end}}<input type="hidden" name="tile_id" value="{{.ID}}"></th>
+          <td data-label="{{tr "Image"}}">
+            <span class="cluster cluster-sm">{{if .Art}}<img class="thumb-sm" src="{{url (print "/content/" .Art)}}" alt="" width="44" height="44" loading="lazy">{{end}}
+            <label class="visually-hidden" for="tile-image-{{$i}}">{{tr "Image of tile %s" .ID}}</label>
+            <input class="input mono" id="tile-image-{{$i}}" name="tile_image" value="{{.Img}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if $v.ErrFor (print "tile-image-" $i)}} aria-invalid="true" data-server-invalid="1"{{end}}></span>
+            {{template "pt-field-error" (dict "id" (print "tile-image-err-" $i) "text" ($v.ErrFor (print "tile-image-" $i)))}}
+          </td>
+          <td data-label="{{tr "Order"}}"><label class="visually-hidden" for="tile-order-{{$i}}">{{tr "Order of tile %s" .ID}}</label><input class="input num" id="tile-order-{{$i}}" name="tile_order" value="{{.Order}}" type="number" inputmode="numeric"{{if $ro}} readonly{{end}}>
+            {{template "pt-field-error" (dict "id" (print "tile-order-err-" $i) "text" ($v.ErrFor (print "tile-order-" $i)))}}</td>
+          <td data-label="{{tr "Gates"}}"><label class="visually-hidden" for="tile-gates-{{$i}}">{{tr "Gates of tile %s" .ID}}</label><input class="input mono" id="tile-gates-{{$i}}" name="tile_gates" value="{{.Gates}}" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}>
+            <br><span class="subtle">{{.Titles}}</span>
+            {{template "pt-field-error" (dict "id" (print "tile-gates-err-" $i) "text" ($v.ErrFor (print "tile-gates-" $i)))}}</td>
+          {{- if not $ro}}
+          <td data-label="{{tr "Remove"}}">{{if .Protected}}<span class="subtle">—</span>{{else}}<label class="check"><input type="checkbox" name="removed" value="{{.ID}}"><span class="visually-hidden">{{tr "Remove tile %s" .ID}}</span></label>{{end}}</td>
+          {{- end}}
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if not $ro}}
+  <fieldset class="stack-sm">
+    <legend>{{tr "New tile"}}</legend>
+    <div class="grid-2">
+      <div class="field"><label for="new_id">{{tr "Id"}}</label><input class="input mono" id="new_id" name="new_id" value="{{.New.ID}}" inputmode="numeric" aria-describedby="nid-help"{{if $v.ErrFor "new_id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="nid-help">{{tr "Not 21 to 23, 101 to 199, 9101 to 9104, 9111 or 9112."}}</p>
+        {{template "pt-field-error" (dict "id" "nid-err" "text" ($v.ErrFor "new_id"))}}</div>
+      <div class="field"><label for="new_image">{{tr "Image"}}</label><input class="input mono" id="new_image" name="new_image" value="{{.New.Img}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off"{{if $v.ErrFor "new_image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "pt-field-error" (dict "id" "nim-err" "text" ($v.ErrFor "new_image"))}}</div>
+      <div class="field"><label for="new_order">{{tr "Order"}}</label><input class="input num" id="new_order" name="new_order" value="{{.New.Order}}" type="number" inputmode="numeric" placeholder="{{tr "at the end"}}"></div>
+      <div class="field"><label for="new_gates">{{tr "Gates"}}</label><input class="input mono" id="new_gates" name="new_gates" value="{{.New.Gates}}" placeholder="18060,18070" spellcheck="false" autocomplete="off"{{if $v.ErrFor "new_gates"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{template "pt-field-error" (dict "id" "npo-err" "text" ($v.ErrFor "new_gates"))}}</div>
+    </div>
+  </fieldset>
+  <datalist id="images-gacha">{{range .Images}}<option value="{{.}}">{{end}}</datalist>
+  <div class="form-actions form-actions-sticky cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <span class="subtle">{{tr "at the next server startup"}}</span>
+  </div>
+  {{- end}}
+</form>
+{{- with .Report}}{{template "pt-report" .}}{{end}}
+{{end}}{{end}}

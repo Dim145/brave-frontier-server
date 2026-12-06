@@ -1,0 +1,94 @@
+{{/* Admin: sidebar (1024 px and wider), top bar, breadcrumb, banners. */}}
+{{define "layout/admin"}}<!doctype html>
+<html lang="{{lang}}" class="{{.ArtClass}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="same-origin">
+<title>{{if .Title}}{{.Title}} · {{end}}{{tr "Admin"}} · Brave Frontier</title>
+<link rel="icon" href="{{url (asset "icons/favicon.svg")}}" type="image/svg+xml">
+<link rel="preload" href="{{url (asset "fonts/fira-sans-latin-400-normal.woff2")}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{url (asset "admin.css")}}">
+<script type="module" src="{{url (asset "js/admin.js")}}"></script>
+</head>
+<body class="admin" data-base="{{url "/"}}">
+<a class="skip-link" href="#content">{{tr "Skip to content"}}</a>
+<div class="admin-shell">
+  <aside class="sidebar" aria-label="{{tr "Admin menu"}}">
+    {{template "admin-brand" .}}
+    {{template "admin-nav" .}}
+  </aside>
+  <div class="main-col">
+    <header class="topbar">
+      <button type="button" class="btn btn-ghost btn-sm menu-btn" commandfor="nav-dialog" command="show-modal" aria-haspopup="dialog">{{icon "menu"}}<span>Menu</span></button>
+      {{template "c-breadcrumb" .Crumbs}}
+      {{- if .Shell}}
+      <button type="button" class="btn btn-ghost btn-sm palette-btn" data-palette hidden aria-keyshortcuts="Control+K /">{{icon "search"}}<span class="palette-btn-text">{{tr "Search…"}}</span><kbd>Ctrl K</kbd></button>
+      {{- end}}
+      {{template "admin-account" .}}
+    </header>
+    {{range .Banners}}{{template "c-banner" .}}{{end}}
+    <main id="content" class="admin-main" tabindex="-1">
+      {{template "c-flash" .}}
+      {{template "content" .}}
+    </main>
+    <footer class="admin-footer">
+      {{tr "Brave Frontier, private server · version"}} <span class="mono">{{if .Version}}{{.Version}}{{else}}{{tr "unknown"}}{{end}}</span>
+      {{tr "· not affiliated with gumi or Alim"}}
+    </footer>
+  </div>
+</div>
+<dialog id="nav-dialog" class="nav-dialog" aria-label="{{tr "Admin menu"}}" closedby="any">
+  <div class="nav-dialog-head">
+    {{template "admin-brand" .}}
+    <button type="button" class="btn btn-ghost btn-sm" commandfor="nav-dialog" command="close">{{icon "x"}}<span class="visually-hidden">{{tr "Close the menu"}}</span></button>
+  </div>
+  {{template "admin-nav" .}}
+</dialog>
+</body>
+</html>
+{{end}}
+
+{{define "admin-brand"}}<a class="brand" href="{{url "/"}}">
+  <span class="brand-mark">{{icon "swords"}}</span>
+  <span><span class="brand-name gold-text">Brave Frontier</span><span class="brand-sub">{{tr "Server admin"}}</span></span>
+</a>{{end}}
+
+{{define "admin-nav"}}<nav class="nav" aria-label="{{tr "Main menu"}}">
+  {{- $path := .Path}}
+  {{- range .Shell.Nav}}
+  <div class="nav-group">
+    {{- if .Title}}<p class="nav-group-title">{{.Title}}</p>{{end}}
+    <ul>
+      {{- range .Items}}
+      <li><a href="{{url .Href}}"{{if active $path .Href}} aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Label}}</span>{{if .Soon}}<span class="soon">{{tr "soon"}}</span>{{end}}</a></li>
+      {{- end}}
+    </ul>
+  </div>
+  {{- end}}
+</nav>{{end}}
+
+{{define "admin-account"}}{{with .Shell}}<div class="account">
+  <span class="account-name">{{.Name}}</span>
+  <span class="pill {{if eq .Role "owner"}}pill-owner{{else}}pill-info{{end}}">{{icon "shield-user"}}{{.RoleLabel}}</span>
+  <a class="btn btn-ghost btn-sm" href="{{url "/password"}}" title="{{tr "Change my password"}}">{{icon "key-round"}}<span class="visually-hidden">{{tr "My password"}}</span></a>
+  <a class="btn btn-ghost btn-sm" href="{{url "/two-factor"}}" title="{{tr "Two-factor authentication of my account"}}">{{icon "shield-check"}}<span class="visually-hidden">{{tr "My two-factor authentication"}}</span></a>
+  {{template "admin-lang" $}}
+  <form method="post" action="{{url "/logout"}}">
+    {{template "c-csrf" $.CSRF}}
+    <button type="submit" class="btn btn-ghost btn-sm">{{icon "log-out"}}<span class="btn-text">{{tr "Sign out"}}</span></button>
+  </form>
+</div>{{end}}{{end}}
+
+{{/* Language switch (POST /lang): one button for the other language. Argument: the page. */}}
+{{define "admin-lang"}}<form method="post" action="{{url "/lang"}}">
+    {{- if .CSRF}}{{template "c-csrf" .CSRF}}{{end}}
+    <input type="hidden" name="next" value="{{.Path}}">
+    {{- if eq lang "fr"}}
+    <button type="submit" class="btn btn-ghost btn-sm" name="lang" value="en" title="{{tr "Show the admin in English"}}">{{icon "globe"}}<span class="btn-text" lang="en">EN</span></button>
+    {{- else}}
+    <button type="submit" class="btn btn-ghost btn-sm" name="lang" value="fr" title="{{tr "Show the admin in French"}}">{{icon "globe"}}<span class="btn-text" lang="fr">FR</span></button>
+    {{- end}}
+  </form>{{end}}

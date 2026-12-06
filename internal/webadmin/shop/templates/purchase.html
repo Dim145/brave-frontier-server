@@ -1,0 +1,64 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$E := .Errors}}{{$p := .P}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Purchase no. %d" .P.ID) "level" 1)}}
+  <div class="page-head-actions">{{if eq .P.State "refunded"}}{{template "c-pill" (dict "kind" "off" "text" (trs "refunded") "icon" "rotate-ccw")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "done") "icon" "check")}}{{end}}</div>
+</div>
+{{template "bq-tabs" .Tabs}}
+
+<section class="section stack-sm" aria-labelledby="title-purchase">
+  <h2 id="title-purchase">{{icon "history"}} {{tr "The purchase"}}</h2>
+  <dl class="kv">
+    <dt>{{tr "Player"}}</dt><dd><a href="{{url (print "/players/" .P.UserID)}}">{{if .Player}}{{.Player}}{{else}}{{.P.UserID}}{{end}}</a> <span class="subtle mono">{{.P.UserID}}</span> · <a href="{{url "/shop/purchases"}}?player={{.P.UserID}}">{{tr "their purchases"}}</a></dd>
+    <dt>{{tr "Offer"}}</dt><dd><a href="{{url (print "/shop/offers/" .P.OfferID)}}">{{if .P.Offer}}{{.P.Offer}}{{else}}{{tr "offer %d" .P.OfferID}}{{end}}</a> <span class="subtle">{{tr "version %d" .P.OfferVersion}}</span></dd>
+    <dt>{{tr "Date"}}</dt><dd>{{dt lang .P.CreatedAt}}</dd>
+    <dt>{{tr "Channel"}}</dt><dd>{{if eq .P.Channel "native"}}{{tr "native bundle"}}{{else}}{{tr "player's page"}}{{end}}</dd>
+    <dt>{{tr "Quantity"}}</dt><dd>{{num lang .P.Quantity}}</dd>
+    <dt>{{tr "Cost debited"}}</dt><dd>{{.P.Cost}}</dd>
+    <dt>{{tr "Content delivered"}}</dt><dd>{{.P.Rewards}}</dd>
+    {{- if .Units}}
+    <dt>{{tr "Units given"}}</dt><dd><ul class="stack-sm">{{range .Units}}<li><span class="mono">{{.UnitID}}</span> ({{tr "no. %d" .UserUnitID}}), {{tr "level %d" .Level}}{{if .Omni}}, Omni {{.Omni}}{{end}}</li>{{end}}</ul></dd>
+    {{- end}}
+    {{- if eq .P.State "refunded"}}
+    <dt>{{tr "Refunded##purchase"}}</dt><dd>{{tr "%s by %s" (dt lang .P.RefundedAt) .P.RefundedBy}}{{if .CanAudit}} · <a href="{{url "/audit-log"}}?action=shop.purchase.refund&amp;target_id={{.P.UserID}}">{{tr "the reason, in the audit log"}}</a>{{end}}</dd>
+    {{- end}}
+  </dl>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-gifts">
+  <h2 id="title-gifts">{{icon "gift"}} {{tr "Gifts of the purchase"}}</h2>
+  {{- if .Gifts}}
+  <p>{{tr "%d claimed, %d pending, out of %d." .Claimed .Pending (len .Gifts)}}</p>
+  <ul class="stack-sm">{{range .Gifts}}<li>{{tr "gift no. %d" .ID}} {{template "c-pill" (dict "kind" .Pill "text" (trs .Label))}}{{with .Text}} <span class="subtle" lang="en">{{.}}</span>{{end}}</li>{{end}}</ul>
+  {{- else}}
+  <p class="subtle">{{tr "No gifts: the purchase only gave expansions, applied at once."}}</p>
+  {{- end}}
+  {{- if .Refunds}}
+  <h3>{{tr "Gifts of the refund"}}</h3>
+  <ul class="stack-sm">{{range .Refunds}}<li>{{tr "gift no. %d" .ID}} {{template "c-pill" (dict "kind" .Pill "text" (trs .Label))}}{{with .Text}} <span class="subtle" lang="en">{{.}}</span>{{end}}</li>{{end}}</ul>
+  {{- end}}
+</section>
+
+{{- if .CanRefund}}
+<section class="section stack-sm" aria-labelledby="title-refund">
+  <h2 id="title-refund">{{icon "rotate-ccw"}} {{tr "Refund"}}</h2>
+  <p class="hint">{{tr "Only if no gift of the purchase is claimed, and with no expansion applied. The gifts still in the box are removed; each cost goes back to the player as a gift; the units given are not given back; the stock and the player's limit are given back. The password is asked again if it was not entered in the last 10 minutes."}}</p>
+  {{- if .Claimed}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "%d gift(s) already claimed: the refund will be rejected." .Claimed}}</p></div>
+  {{- end}}
+  <form method="post" action="{{url (print "/shop/purchases/" .P.ID)}}/refund" class="panel stack-sm" data-focus-first-error data-confirm="{{tr "The unclaimed gifts of this purchase leave the player's box and its costs go back to the player as gifts. This action cannot be undone."}}" data-confirm-title="{{tr "Refund purchase no. %d" .P.ID}}" data-confirm-ok="{{tr "Refund"}}">
+    {{template "c-csrf" $csrf}}
+    {{template "bq-errors" .Errors}}
+    <div class="field">
+      <label for="reason">{{tr "Reason"}} <span class="req" aria-hidden="true">*</span></label>
+      <textarea class="textarea" id="reason" name="reason" rows="2" maxlength="500" required aria-describedby="reason-help"{{if $E.For "reason"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Reason}}</textarea>
+      <p class="hint" id="reason-help">{{tr "It goes to the audit log, with the purchase."}}</p>
+      {{template "c-field-error" (dict "id" "reason-err" "text" ($E.For "reason"))}}
+    </div>
+    <div class="form-actions cluster">
+      <button type="submit" class="btn btn-red">{{icon "rotate-ccw"}}{{tr "Refund the purchase"}}</button>
+    </div>
+  </form>
+</section>
+{{- end}}
+{{end}}{{end}}

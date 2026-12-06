@@ -1,0 +1,16 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+{{- if .Posts}}
+<ol class="news-list">
+  {{- range .Posts}}
+  <li class="news-item">
+    <p class="news-date"><time datetime="{{.Date}}">{{.Date}}</time></p>
+    <h2>{{.Title}}</h2>
+    <div class="news-body">{{.Body}}</div>
+  </li>
+  {{- end}}
+</ol>
+{{- else}}
+<section class="panel panel-ornate"><p class="center mb-0">{{.Empty}}</p></section>
+{{- end}}
+{{end}}{{end}}

@@ -1,0 +1,102 @@
+{{/* Parts of the server/raids.json forms (batch AT8a, extension X8). */}}
+
+{{/* Summary of the errors; a rejection by the server's reader is in English. Argument: raidErrs. */}}
+{{define "df-raid-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
+  <h2>{{tr "Nothing was written: %d error(s) to fix" (len .)}}</h2>
+  <ul>{{range .}}<li><a href="#{{.Field}}">{{if .En}}{{range trParts "The server would reject this file: %s" .Msg}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{else}}{{.Msg}}{{end}}</a></li>{{end}}</ul>
+</div>{{end}}{{end}}
+
+{{/* The error of a field. dict "id" "errs". */}}
+{{define "df-raid-ferr"}}{{with .errs.Find .id}}<p class="field-error" id="{{$.id}}-err">{{icon "circle-alert"}}<span{{if .En}} lang="en"{{end}}>{{.Msg}}</span></p>{{end}}{{end}}
+
+{{/* An input field. dict "id" "label" "value" "errs", and optionally "hint", "num" (numeric keypad), "mono", "pick" (data-pick picker), "list" (datalist), "max" (maxlength). */}}
+{{define "df-raid-input"}}{{$err := .errs.Find .id}}<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input{{if .mono}} mono{{end}}" id="{{.id}}" name="{{.id}}" value="{{.value}}"{{if .num}} inputmode="numeric"{{end}}{{with .pick}} data-pick="{{.}}"{{end}}{{with .list}} list="{{.}}"{{end}}{{with .max}} maxlength="{{.}}"{{end}} autocomplete="off" spellcheck="false"{{if or .hint $err}} aria-describedby="{{if .hint}}{{.id}}-help{{end}}{{if $err}}{{if .hint}} {{end}}{{.id}}-err{{end}}"{{end}}{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{- with .hint}}
+  <p class="hint" id="{{$.id}}-help">{{.}}</p>
+  {{- end}}
+  {{template "df-raid-ferr" (dict "id" .id "errs" .errs)}}
+</div>{{end}}
+
+{{/* The AIs in service, offered to the "AI" fields (browser list). Argument: []archive.AiName. */}}
+{{define "df-raid-ais"}}<datalist id="ai-list">
+  {{- range .}}
+  <option value="{{.ID}}">{{.ID}} · {{.Name}}</option>
+  {{- end}}
+</datalist>{{end}}
+
+{{/* A monster: route enemy or boss part. dict "m" (raidMonsterForm) "errs" "elements". */}}
+{{define "df-raid-monster"}}{{$e := .errs}}{{$els := .elements}}{{with .m}}{{$p := .Prefix}}
+<fieldset class="stack-sm" id="{{$p}}">
+  <legend>{{.Legend}}</legend>
+  {{- if .Part}}
+  <input type="hidden" name="{{$p}}-id" value="{{.ID}}">
+  {{- end}}
+  <div class="grid-tiles">
+    {{- if not .Part}}
+    {{template "df-raid-input" (dict "id" (print $p "-id") "label" (trs "Monster id") "value" .ID "errs" $e "num" true "mono" true "hint" (trs "Its monster row in the battle; distinct within the group."))}}
+    {{- end}}
+    {{template "df-raid-input" (dict "id" (print $p "-name") "label" (trs "Name") "value" .Name "errs" $e "max" 64)}}
+    {{- if .Part}}
+    {{- $el := .Element}}{{$err := $e.Find (print $p "-element")}}
+    <div class="field">
+      <label for="{{$p}}-element">{{tr "Element"}}</label>
+      <select class="select" id="{{$p}}-element" name="{{$p}}-element"{{if $err}} aria-describedby="{{$p}}-element-err" aria-invalid="true" data-server-invalid="1"{{end}}>
+        <option value=""{{if not $el}} selected{{end}}>{{tr "Choose…"}}</option>
+        {{- range $els}}
+        <option value="{{.Value}}"{{if eq .Value $el}} selected{{end}}>{{.Label}}</option>
+        {{- end}}
+      </select>
+      {{template "df-raid-ferr" (dict "id" (print $p "-element") "errs" $e)}}
+    </div>
+    {{- else}}
+    {{template "df-raid-input" (dict "id" (print $p "-unit") "label" (trs "Unit") "value" .Unit "errs" $e "num" true "mono" true "pick" "units" "hint" (or .UnitName (trs "The archive unit that draws the enemy and gives its element.")))}}
+    {{template "df-raid-input" (dict "id" (print $p "-position") "label" "Position" "value" .Pos "errs" $e "mono" true "hint" (trs "\"x:y\" on the field, like 180:302 or 120:248."))}}
+    {{- end}}
+    {{template "df-raid-input" (dict "id" (print $p "-hp") "label" (trs "HP") "value" .Hp "errs" $e "num" true "mono" true)}}
+    {{template "df-raid-input" (dict "id" (print $p "-atk") "label" "ATK" "value" .Atk "errs" $e "num" true "mono" true)}}
+    {{template "df-raid-input" (dict "id" (print $p "-def") "label" "DEF" "value" .Def "errs" $e "num" true "mono" true)}}
+    {{- $aiHint := trs "An AI of ai.json in service: type its id, or pick it in the list."}}
+    {{- if .AiName}}{{$aiHint = trs "AI in service: %s" .AiName}}{{else if .AiUnknown}}{{$aiHint = trs "This AI is not in service (ai.json): the battle would not start."}}{{end}}
+    {{template "df-raid-input" (dict "id" (print $p "-ai") "label" (trs "AI") "value" .Ai "errs" $e "num" true "mono" true "list" "ai-list" "hint" $aiHint)}}
+    {{template "df-raid-input" (dict "id" (print $p "-act-min") "label" (trs "Actions per turn, at least") "value" .ActMin "errs" $e "num" true "mono" true)}}
+    {{template "df-raid-input" (dict "id" (print $p "-act-max") "label" (trs "Actions per turn, at most") "value" .ActMax "errs" $e "num" true "mono" true)}}
+  </div>
+  {{template "df-raid-input" (dict "id" (print $p "-skills") "label" (trs "Skills") "value" .Skills "errs" $e "mono" true "hint" (trs "Ids of skill_mst separated by commas; \":1\" after an id shows its name in battle (example: 2000:1, 6690). Empty: none."))}}
+  <fieldset class="stack-sm">
+    <legend>{{tr "Resistances to ailments (%)"}}</legend>
+    <p class="hint mb-0">{{tr "All empty: no resistance. Otherwise all six, from 0 to 100."}}</p>
+    <div class="grid-tiles">
+      {{- range .ResistFields}}
+      {{template "df-raid-input" (dict "id" .ID "label" (trs .Label) "value" .Value "errs" $e "num" true "mono" true)}}
+      {{- end}}
+    </div>
+  </fieldset>
+</fieldset>
+{{- end}}{{end}}
+
+{{/* The drop lines of one kind. dict "lines" ([]raidDropForm) "random" "errs" "legend" "count" (hidden field of the number of lines) "name". */}}
+{{define "df-raid-drops"}}{{$e := .errs}}{{$random := .random}}
+<fieldset class="stack-sm">
+  <legend>{{.legend}}</legend>
+  <input type="hidden" name="{{.name}}" value="{{len .lines}}">
+  {{- range $i, $l := .lines}}
+  <div class="grid-tiles" role="group" aria-label="{{if $random}}{{tr "Random drop %d" (add $i 1)}}{{else}}{{tr "Guaranteed drop %d" (add $i 1)}}{{end}}">
+    {{template "df-raid-input" (dict "id" (print $l.Prefix "-item") "label" (trs "Item %d" (add $i 1)) "value" $l.Item "errs" $e "num" true "mono" true "pick" "items" "hint" $l.ItemName)}}
+    {{template "df-raid-input" (dict "id" (print $l.Prefix "-qty") "label" (trs "Quantity %d" (add $i 1)) "value" $l.Count "errs" $e "num" true "mono" true)}}
+    {{- if $random}}
+    {{template "df-raid-input" (dict "id" (print $l.Prefix "-rate") "label" (trs "Rate %d (out of 10 000)" (add $i 1)) "value" $l.Rate "errs" $e "num" true "mono" true)}}
+    {{- end}}
+  </div>
+  {{- end}}
+</fieldset>{{end}}
+
+{{/* The raids state of a page: file, pending, overlay disabled. Argument: raidsPage. */}}
+{{define "df-raid-files"}}
+{{- if not .Enabled}}
+<div class="alert alert-info" role="status">{{icon "layers"}}<p>{{range trParts "The overlay is disabled (%s empty): %s is not written, the raids are those of the server's code. This page is read-only." "BF_BALANCE_ROOT" "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+{{- else}}
+{{template "df-files" (dict "Files" .Files "Pending" .Pending)}}
+{{- end}}
+{{- end}}

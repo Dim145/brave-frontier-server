@@ -1,0 +1,11 @@
+{{template "layout/game" .}}
+{{define "content"}}{{with .Data}}
+<section class="panel panel-ornate">
+  {{template "game-friend-id" .}}
+  {{template "game-text" .}}
+  <dl class="credits">
+    <dt>{{t .Lang "game.credits.licenses"}}</dt>
+    <dd>{{t .Lang "game.credits.licenses.text"}}</dd>
+  </dl>
+</section>
+{{end}}{{end}}
