@@ -1,0 +1,8 @@
+# Server time (intended deviation E44): the oracle in the time zone where its days start
+# (08:00 UTC), so that its localtime calls (login streak, dates of presents, Vortex day, dungeon
+# keys…) follow the same zone as the Go server (BF_TZ=Etc/GMT+8). Used by run.sh only:
+#   docker compose -f docker/phase0/compose.yaml -f scripts/bench/oracle-tz.yaml up -d --no-deps oracle
+services:
+  oracle:
+    environment:
+      TZ: Etc/GMT+8

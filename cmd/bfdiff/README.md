@@ -15,7 +15,7 @@ Both stacks must exist: `docker/phase0` (oracle on `http://oracle:9960`) and `do
 
 **Likewise, `BF_SCENARIO_REPLAY=false`** (2026-11-27, intended deviation E47, [docs/intended-deviations.md](../../docs/intended-deviations.md#e47-the-gate-of-memoirs-lists-the-scenarios-of-won-missions-empty-screens-in-prod-2026-11-27)). On by default, it adds to `GetScenarioPlayingInfo` the scenarios of the missions won, for Randall's Gate of Memories: the response of `l1-account` (advanced account) would have more of them.
 
-**And `TZ=Etc/GMT+8`** (server time, 2026-11-21, intended deviation E44, [docs/intended-deviations.md](../../docs/intended-deviations.md#e44-the-day-and-the-times-in-the-servers-time-zone-tz-server-time-2026-11-21)). The Go server counts its days at midnight in its time zone (`TZ`, UTC by default; `BF_TZ` in the compose files); the C++ server counts them at 08:00 UTC, that is, midnight at UTC−8. The oracle then also runs with `TZ=Etc/GMT+8` (`docker compose -f docker/phase0/compose.yaml -f data/diff/tz/oracle-tz.yaml up -d --no-deps oracle`): its `localtime` calls (login streak, dates of gifts and dungeon keys, Vortex day) follow the same time zone. `data/diff/tz/tout.sh` holds the oracle lock for the whole regression run, restarts the oracle in this time zone and puts it back as it was at the end. The `_value` rule of `getServerTime` stays: the response has not changed. `getServerTimeZone.php` does not exist in the C++ server and is in no scenario.
+**And `TZ=Etc/GMT+8`** (server time, 2026-11-21, intended deviation E44, [docs/intended-deviations.md](../../docs/intended-deviations.md#e44-the-day-and-the-times-in-the-servers-time-zone-tz-server-time-2026-11-21)). The Go server counts its days at midnight in its time zone (`TZ`, UTC by default; `BF_TZ` in the compose files); the C++ server counts them at 08:00 UTC, that is, midnight at UTC−8. The oracle then also runs with `TZ=Etc/GMT+8` (`docker compose -f docker/phase0/compose.yaml -f scripts/bench/oracle-tz.yaml up -d --no-deps oracle`): its `localtime` calls (login streak, dates of gifts and dungeon keys, Vortex day) follow the same time zone. The [regression bench](#regression-bench) holds the oracle lock for the whole run, restarts the oracle in this time zone and puts it back as it was at the end. The `_value` rule of `getServerTime` stays: the response has not changed. `getServerTimeZone.php` does not exist in the C++ server and is in no scenario.
 
 ```bash
 # 1. Scenario drawn from the phase 0 corpus (game data: it stays in data/diff/)
@@ -176,7 +176,38 @@ A calibration must be redone when a scenario touches requests never played befor
 - Draws seeded by the account id (friends, wished gifts) cannot be compared: the two accounts do not have the same `user_id`. They belong in unit tests.
 - A variable that was not captured takes the corpus value. It can designate an object of the account captured on the oracle: the `~` warning flags it.
 
+## Regression bench
+`scripts/bench/` plays the whole regression against the oracle: 21 scenarios, 999 steps (the corpus, `new-account`, the frame scenario, `l1-home`, `l1-transfer`, then batches L1 to L8 and the crossings, each with its preparation on the oracle), in three storage modes of the Go server: `sqlite`, `pg` and `s3`.
+
+```bash
+scripts/bench/run.sh sqlite                            # the checkout that holds the scripts
+BENCH_TREE=/path/to/tree scripts/bench/run.sh sqlite   # another server tree (worktree, archive)
+BENCH_SEL="corpus l3" scripts/bench/run.sh sqlite      # only these steps of regression.sh
+scripts/bench/run.sh                                   # the three modes, one after the other
+```
+
+The tree under test builds the Go image and starts `docker/dev/compose.yaml`, which mounts the game data of `data/` and `upstream/` next to it. A worktree has neither: link them to the main checkout first (`ln -s <main checkout>/data data`, the same for `upstream`; git ignores both links). Without them, `run.sh` stops before taking the lock.
+
+For each mode, `run.sh`:
+- takes the machine-wide oracle lock `data/diff/.verrou-oracle` (it waits while another run holds it) and restarts the oracle with `TZ=Etc/GMT+8` (`oracle-tz.yaml`);
+- starts a new Go stack, project `bf-bench-<mode>`, image built from the tree under test, with the switches of a regression (`BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_PUSH=false`, `BF_TZ=Etc/GMT+8`) and an empty overlay;
+- runs `regression.sh` (the steps and the `prepare-<batch>.sh` scripts) and `py/summary.py`;
+- removes the stack with its volumes and its image, puts the oracle back without `TZ` (stopped if it was stopped) and releases the lock, even on failure or interruption.
+
+One run of a mode takes about five minutes; never stop it in the middle of a step (a stopped run can leave the lock held).
+
+**Outside git**: the scripts read and write under `data/` of the main checkout (found by walking up from `scripts/bench/`, or `BENCH_ROOT`), never in the tree under test:
+- inputs: `data/diff/corpus.json` (`scripts/bench/make-corpus.sh` rebuilds it from the phase 0 capture), `data/diff/frame-f.json`, `data/diff/l8-events.json`, `data/diff/bench/data/l5-presents.json`, and the tables of `data/game/mst-json` (batch L2);
+- `data/diff/bench/state/`: the accounts of earlier runs, which batches L6 and L7 neutralise on the oracle;
+- `data/diff/bench/runs/`: one log per call (`run-<date>.log`) and one new folder per mode (`<mode>-<date>/`, with `summary.txt` and the bfdiff outputs). Nothing is ever removed there.
+
+**Expected totals**: the last line of the log for each mode, for example `sqlite: TOTAL: 21 scenarios, 999 steps, 991 identical, 8 different, 0 in error`.
+- **991 of 999** identical between 08:00 and 24:00 UTC. The 8 differences are intended deviations: E25 seven times (`EventTokenExchangeInfo` and `EventTokenExchangePurchase` of `corpus`, `l8-events` and `l8-corpus`: the Elgif reward carries its skill) and E26 once (`GuildRaidInfo`, step 63 of `l5-guilds`).
+- **968 of 999** between 00:00 and 08:00 UTC: what the C++ server counts in UTC rolls over 8 hours later in the Go server (E44, [docs/intended-deviations.md](../../docs/intended-deviations.md#e44-the-day-and-the-times-in-the-servers-time-zone-tz-server-time-2026-11-21)).
+- Rarely **990**: `FriendApply`, step 23 of `l5-friends`, lists two friends in swapped order (`tojMy68W`, L5 Alpha and L5 Gamma), when one side crosses a second boundary between them and the other does not. Not a defect: run it again.
+
 ## Files
 - Code and hand-written scenarios, without game data: `cmd/bfdiff/`, `cmd/bfdiff/scenarios/`.
 - Scenarios extracted from the corpus, reports and outputs: `data/diff/` (outside git).
+- Regression bench: `scripts/bench/` (scripts), `data/diff/bench/` (its data and runs, outside git).
 - `go vet` and tests: `scripts/go.sh vet ./cmd/bfdiff/...`, `scripts/go.sh test ./cmd/bfdiff/...`.

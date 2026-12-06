@@ -385,9 +385,9 @@ func deducePath(v any) (string, bool) {
 			// The dungeons and missions published to the client (extension X20): before
 			// capture.json, which also has "missions" (an object).
 			return PathClientPlaces, true
-		case has(t, "format", "language", "texts") && len(t) == 3+countKeys(t, "added", "server"):
+		case has(t, "format", "language", "texts") && len(t) == 3+countKeys(t, "added", "server", "english"):
 			// The client texts per language (extension X13): these three fields alone, plus the
-			// optional sections of batch 104 ("added", "server").
+			// optional sections of batch 104 ("added", "server") and of 2026-12-06 ("english").
 			return PathClientTexts, true
 		case has(t, "format") && (has(t, "quests") || has(t, "drops")):
 			// The original raids (extension X8).

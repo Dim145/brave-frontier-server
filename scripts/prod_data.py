@@ -14,6 +14,12 @@ Run by scripts/prod-data.sh in the tools container (bf-tools:phase0), never on t
       builds the tree (the overlay is already copied into it by a tar stream), its manifest
       (header "path size sha256"; "chemin taille sha256" before 2026-12-06) and the build report.
 
+  prod_data.py checkzip --zip <bundle> --manifest /out/MANIFEST.tsv --report /out/BUILD.txt
+      reads every entry of the zip bundle and compares it with the manifest; exit code 1 on any
+      difference. The manifest takes its checksums from the bytes read at the source while the
+      tree is written (those of the overlay, from its copy): an entry that matches went to the
+      tree and into the zip undamaged.
+
 The tree keeps the server's paths under BF_BASE_DIR (/data, or the root of the bucket):
   game_content/  the roots of BF_ASSETS_DIRS merged (content/ and mst/ of each one);
   mst/, archive/, system/  BF_MST_ROOT, BF_ARCHIVE_ROOT, BF_SYSTEM_ROOT;
@@ -43,6 +49,8 @@ import os
 import posixpath
 import stat
 import sys
+import zipfile
+import zlib
 from collections import defaultdict
 
 JUNK_NAMES = {".ds_store", "thumbs.db"}
@@ -555,23 +563,97 @@ def cmd_merge(args, dry=False):
         sys.exit(4)
 
 
+def zip_entry_name(info: zipfile.ZipInfo) -> str:
+    """The stored name. Without the UTF-8 flag, zipfile decodes a name as cp437: undo it."""
+    if info.flag_bits & 0x800:
+        return info.filename
+    try:
+        return info.filename.encode("cp437").decode("utf-8", "surrogateescape")
+    except UnicodeError:
+        return info.filename
+
+
+def cmd_checkzip(args):
+    """Compares every entry of the zip bundle with the manifest; exits with 1 on a difference."""
+    want: dict[str, tuple[int, str]] = {}
+    with open(args.manifest, encoding="utf-8", errors="surrogateescape", newline="") as f:
+        for line in f.read().split("\n")[1:]:
+            if line:
+                path, size, digest = line.split("\t")
+                want[path] = (int(size), digest)
+    # The two files of the bundle that the manifest does not list, and what each must hold.
+    beside = {os.path.basename(args.manifest): args.manifest, os.path.basename(args.report): args.report}
+    errors: list[str] = []
+    seen: set[str] = set()
+    try:
+        z = zipfile.ZipFile(args.zip)
+    except (zipfile.BadZipFile, OSError) as e:
+        print(f"checkzip: {args.zip}: {e}", file=sys.stderr)
+        sys.exit(1)
+    with z:
+        for info in z.infolist():
+            name = zip_entry_name(info)
+            if name in seen:
+                errors.append(f"{name}: listed twice in the zip")
+                continue
+            seen.add(name)
+            h = hashlib.sha256()
+            n = 0
+            try:
+                # zipfile checks the CRC of the entry when the stream ends.
+                with z.open(info) as f:
+                    while True:
+                        b = f.read(BUF)
+                        if not b:
+                            break
+                        h.update(b)
+                        n += len(b)
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError) as e:
+                errors.append(f"{name}: unreadable ({e})")
+                continue
+            if name in beside:
+                if h.hexdigest() != sha256_file(beside[name]):
+                    errors.append(f"{name}: differs from {beside[name]}")
+            elif name not in want:
+                errors.append(f"{name}: not in the manifest")
+            elif (n, h.hexdigest()) != want[name]:
+                errors.append(f"{name}: differs from the manifest")
+    for name in sorted(set(want) | set(beside)):
+        if name not in seen:
+            errors.append(f"{name}: missing from the zip")
+    if errors:
+        for e in errors[:20]:
+            print(f"checkzip: {e}", file=sys.stderr)
+        print(f"checkzip: {len(errors)} difference(s) between {args.zip} and the manifest", file=sys.stderr)
+        sys.exit(1)
+    print(f"zip: {len(seen)} entries read, {len(want)} files identical to the manifest")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=("plan", "analyze", "merge"))
-    ap.add_argument("--config", required=True)
-    ap.add_argument("--host", required=True)
+    ap.add_argument("step", choices=("plan", "analyze", "merge", "checkzip"))
+    ap.add_argument("--config")
+    ap.add_argument("--host")
     ap.add_argument("--repo", default="/repo")
     ap.add_argument("--out")
     ap.add_argument("--report")
     ap.add_argument("--manifest")
+    ap.add_argument("--zip")
     args = ap.parse_args()
+    if args.step == "checkzip":
+        if not (args.zip and args.manifest and args.report):
+            ap.error("checkzip: --zip, --manifest and --report are required")
+        cmd_checkzip(args)
+        return
+    if not (args.config and args.host):
+        ap.error(f"{args.step}: --config and --host are required")
     if args.step == "plan":
         cmd_plan(args)
     elif args.step == "analyze":
         cmd_merge(args, dry=True)
     else:
         if not (args.out and args.report and args.manifest):
-            ap.error("fusion: --out, --report and --manifest are required")
+            ap.error("merge: --out, --report and --manifest are required")
         cmd_merge(args)
 
 

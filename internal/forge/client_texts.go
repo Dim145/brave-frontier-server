@@ -56,6 +56,9 @@ const (
 	// to a dictionary; "server": texts of our server).
 	kMaxClientAdded = 1000
 	kMaxServerTexts = 5000
+	// kMaxClientEnglish: the optional "english" section (2026-12-06): keys whose English is
+	// replaced.
+	kMaxClientEnglish = 1000
 
 	// colResourcePath is the path of a file in a row of F_RESOURCE_MST.
 	colResourcePath = "ZwstRU92"
@@ -117,6 +120,7 @@ type ClientTextsStatus struct {
 	BuildMs   int64           // duration of the build at startup
 	Added     int             // keys added to the dictionaries ("added" section, batch 104)
 	Server    int             // server texts ("server" section, batch 104)
+	English   int             // lines whose English is replaced ("english" section, 2026-12-06)
 }
 
 // ClientTextsVerdict is the dry-run verdict.
@@ -166,6 +170,8 @@ type clientTexts struct {
 	byEnglish map[string]string
 	// added: keys added to the dictionaries (batch 104).
 	added int
+	// english: lines whose English is replaced ("english" section, 2026-12-06).
+	english int
 	// server, serverPatterns: the texts of our server ("server" section, batch 104): exact
 	// English -> text; and the English texts with values ({x}), tried from the most specific to
 	// the least specific (ServerTextFor).
@@ -253,6 +259,9 @@ type clientTextsFile struct {
 	count    int
 	// added: optional "added" section (batch 104): dictionary -> missing key -> English.
 	added map[string]map[string]string
+	// english: optional "english" section (2026-12-06): dictionary -> existing key -> the
+	// English that replaces its own.
+	english map[string]map[string]string
 	// server: optional "server" section (batch 104): English -> text in the language.
 	server map[string]string
 }
@@ -307,9 +316,9 @@ func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
 		return nil, refuse("The file has text after its JSON object.")
 	}
 	for name := range top {
-		if name != "format" && name != "language" && name != "texts" && name != "added" && name != "server" {
+		if name != "format" && name != "language" && name != "texts" && name != "added" && name != "server" && name != "english" {
 			return nil, refuse("Unknown top-level key \"" + name + "\"; a client_texts.json has format, language and texts " +
-				"(and, optionally, added and server).")
+				"(and, optionally, added, english and server).")
 		}
 	}
 	if string(bytes.TrimSpace(top["format"])) != "1" {
@@ -365,12 +374,76 @@ func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
 			return nil, err
 		}
 	}
+	if raw, ok := top["english"]; ok {
+		if err := parseClientEnglish(raw, f); err != nil {
+			return nil, err
+		}
+	}
 	if raw, ok := top["server"]; ok {
 		if err := parseServerTexts(raw, f); err != nil {
 			return nil, err
 		}
 	}
 	return f, nil
+}
+
+// parseClientEnglish reads the optional "english" section (2026-12-06, extension of X13):
+// keys that a dictionary already has, with the English that replaces theirs in the first six
+// values (every client reads it), and as the language's value unless texts gives one. The
+// need: a few lines of the game's dictionaries hold a placeholder of gumi instead of a text
+// ("NA (Crystal of Reunion)" as the name of a Brave Burst). The rest of the validation (listed
+// dictionary, key present, same placeholders as the English it replaces) is done with the
+// dictionaries.
+func parseClientEnglish(raw json.RawMessage, f *clientTextsFile) error {
+	var dicts map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &dicts); err != nil || dicts == nil || len(dicts) == 0 {
+		return refuse("english must be a non-empty object: {\"sgtext_<name>\": {\"<existing key>\": \"<English text>\"}}.")
+	}
+	f.english = map[string]map[string]string{}
+	n := 0
+	for _, name := range sortedKeys(dicts) {
+		if !sgtextName.MatchString(name) {
+			return refuse("english names \"" + name + "\", which is not a dictionary name (sgtext_<name>, without _<version>.zip).")
+		}
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal(dicts[name], &keys); err != nil || keys == nil || len(keys) == 0 {
+			return refuse("english." + name + " must be a non-empty object: {\"<existing key>\": \"<English text>\"}.")
+		}
+		out := make(map[string]string, len(keys))
+		for _, key := range sortedKeys(keys) {
+			var en string
+			if err := json.Unmarshal(keys[key], &en); err != nil {
+				return refuse("english." + name + "." + key + " must be the English text (a JSON string).")
+			}
+			if key == "" || strings.ContainsAny(key, "^\r\n") {
+				return refuse("english." + name + " has a key \"" + key + "\" that no line of a dictionary can have.")
+			}
+			if _, added := f.added[name][key]; added {
+				return refuse("Key " + key + " of " + name + " is in both added and english; a key is either missing (added) or there (english).")
+			}
+			if why := clientTextProblem(en); why != "" {
+				return refuse("The English given for " + key + " in " + name + " " + why + ".")
+			}
+			out[key] = en
+			n++
+		}
+		f.english[name] = out
+	}
+	if n > kMaxClientEnglish {
+		return refuse("english holds " + strconv.Itoa(n) + " keys; at most " + strconv.Itoa(kMaxClientEnglish) + " are taken.")
+	}
+	return nil
+}
+
+// englishValues returns the values of a line whose English is replaced by en: en in the first
+// six values (the languages of the dump: English, Thai, Indonesian, Vietnamese, Spanish,
+// Portuguese), then the line's values after the sixth, unchanged.
+func englishValues(vals []string, en string) []string {
+	out := []string{en, en, en, en, en, en}
+	if len(vals) > len(out) {
+		out = append(out, vals[len(out):]...)
+	}
+	return out
 }
 
 // parseClientAdded reads the optional "added" section (batch 104, extension of X13): keys
@@ -746,6 +819,11 @@ func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts
 			return nil, refuse("added names " + name + ", which the client's " + clientResourceSpec.ID + " does not list.")
 		}
 	}
+	for _, name := range sortedKeys(f.english) {
+		if _, ok := byName[name]; !ok {
+			return nil, refuse("english names " + name + ", which the client's " + clientResourceSpec.ID + " does not list.")
+		}
+	}
 
 	out := &clientTexts{language: f.language, texts: f.count, touched: len(f.texts), byFile: map[string]int{},
 		flat: flattenClientTexts(f.texts), byEnglish: map[string]string{}}
@@ -766,18 +844,36 @@ func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts
 		batch := f.texts[r.name]
 		// Added keys ("added" section, batch 104): missing from the dictionary.
 		adds := f.added[r.name]
+		// Replaced English ("english" section, 2026-12-06): keys the dictionary has.
+		repl := f.english[r.name]
 		// Each text of the file: its key is in the dictionary, its placeholders are those of
 		// the English of its first line.
 		end := strings.HasSuffix(text, "\n")
 		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-		if len(batch) > 0 || len(adds) > 0 {
+		if len(batch) > 0 || len(adds) > 0 || len(repl) > 0 {
 			english := map[string]string{}
 			bare := map[string]bool{}
+			replacing := map[string]bool{}
 			for _, line := range lines {
 				key, vals, _, ok := splitDictLine(line)
 				if _, add := adds[key]; add {
 					return nil, refuse("added." + r.name + " names key " + key + ", which the client's dictionary " + r.base +
 						" already has; only a key the dictionary lacks is added (give its text in texts instead).")
+				}
+				if en, has := repl[key]; has {
+					// The English given keeps the placeholders of the English it replaces: the
+					// client fills them the same way.
+					if !ok {
+						return nil, refuse("english." + r.name + " names key " + key + ", whose line in " + r.base +
+							" has no value (no ^): there is no English to replace.")
+					}
+					if !replacing[key] {
+						replacing[key] = true
+						if got, want := clientTextTokens(en), clientTextTokens(vals[0]); !slices.Equal(got, want) {
+							return nil, refuse("The English given for " + key + " in " + r.name + " has the placeholders " + tokensText(got) +
+								", but the English it replaces has " + tokensText(want) + " (same placeholders, in the same order, are required).")
+						}
+					}
 				}
 				if _, want := batch[key]; !want {
 					continue
@@ -790,7 +886,16 @@ func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts
 					english[key] = vals[0]
 				}
 			}
+			for _, key := range sortedKeys(repl) {
+				if !replacing[key] {
+					return nil, refuse("english." + r.name + " names key " + key + ", which the client's dictionary " + r.base +
+						" does not have; a missing key goes in added.")
+				}
+			}
 			for key, en := range adds {
+				english[key] = en
+			}
+			for key, en := range repl {
 				english[key] = en
 			}
 			for _, key := range sortedKeys(batch) {
@@ -830,6 +935,12 @@ func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts
 			}
 			lastCR = cr
 			value := vals[0]
+			if en, has := repl[key]; has {
+				// The English replaced ("english" section): in the first six values, and as
+				// the language's value unless the file gives one.
+				vals, value = englishValues(vals, en), en
+				out.english++
+			}
 			if t, has := batch[key]; has {
 				value = t
 				placed++
@@ -995,11 +1106,20 @@ func LoadClientTextsAtBoot(mstRoot string) {
 	status.Applied, status.Language, status.Texts, status.Touched = true, v.language, v.texts, v.touched
 	status.Published, status.Lines, status.Resource = len(v.dicts), v.lines, v.resource
 	status.BuildMs = time.Since(start).Milliseconds()
-	status.Added, status.Server = v.added, len(v.server)
+	status.Added, status.Server, status.English = v.added, len(v.server), v.english
 	extra := ""
 	if v.added > 0 || len(v.server) > 0 {
 		// Batch 104: nothing is added to the previous log line without these sections.
 		extra = "; " + ctPlural(v.added, "key", "keys") + " added, " + ctPlural(len(v.server), "server text", "server texts")
+	}
+	if v.english > 0 {
+		// 2026-12-06: likewise, nothing without the "english" section.
+		if extra == "" {
+			extra = "; "
+		} else {
+			extra += ", "
+		}
+		extra += ctPlural(v.english, "English text", "English texts") + " replaced"
 	}
 	logger().Info("forge: client_texts.json taken: " + ctPlural(v.texts, "text", "texts") + " in " +
 		ctPlural(v.touched, "dictionary", "dictionaries") + ", " + ctPlural(len(v.dicts), "dictionary", "dictionaries") +

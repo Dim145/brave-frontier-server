@@ -396,6 +396,12 @@ func TestClientTextsRegistry(t *testing.T) {
 			"server": map[string]any{}}, true},
 		{map[string]any{"format": 1.0, "language": "fr", "texts": map[string]any{}, "server": map[string]any{},
 			"units": []any{}}, false},
+		// 2026-12-06: the optional "english" section.
+		{map[string]any{"format": 1.0, "language": "fr", "texts": map[string]any{}, "english": map[string]any{}}, true},
+		{map[string]any{"format": 1.0, "language": "fr", "texts": map[string]any{}, "added": map[string]any{},
+			"english": map[string]any{}, "server": map[string]any{}}, true},
+		{map[string]any{"format": 1.0, "language": "fr", "texts": map[string]any{}, "english": map[string]any{},
+			"units": []any{}}, false},
 		{map[string]any{"format": 1.0, "texts": map[string]any{}}, false},
 	} {
 		if p, ok := deducePath(c.v); (ok && p == PathClientTexts) != c.ours {

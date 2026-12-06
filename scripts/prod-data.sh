@@ -24,7 +24,10 @@
 #   data/prod/<YYYYMMDD>/brave-frontier-data-<YYYYMMDD>.zip (+ .sha256)   the tree, the manifest and the report
 # (Bundles built before 2026-12-06 hold MANIFESTE.tsv and CONSTRUCTION.txt instead, with the
 # header "chemin taille sha256": scripts/prod-data-s3.sh reads both.)
-# Space needed on the host: about twice the data (3.3 GiB of tree, 3.2 GiB of zip).
+# The zip is built in the tools container, checked there (unzip -t, then every entry against the
+# manifest) and only then copied to the output, where the copy is read back.
+# Space needed on the host: about twice the data (3.3 GiB of tree, 2.9 GiB of zip); in Docker's
+# virtual machine: the size of the zip, for the time of the build.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -131,10 +134,29 @@ feed | tool -v "$OUT:/out" ${balance[@]+"${balance[@]}"} -- bash -c '
     cd /out
     zip="brave-frontier-data-$date.zip"
     echo "== bundle $zip"
+    # The zip is built and checked in the container, then copied to the output: under load, a large
+    # file written through the mount can come out with blocks of zeros, and a checksum taken after
+    # the write only describes the damaged file.
+    work="$(mktemp -d)"
     # Sorted list: the same tree gives the same zip. Images, sounds and zips stored as they are.
     { printf "%s\n" MANIFEST.tsv BUILD.txt; find brave-frontier-data -type f | LC_ALL=C sort; } |
-        zip -q -X -D -n .png:.jpg:.jpeg:.gif:.mp3:.mp4:.ogg:.zip -@ "$zip"
-    sha256sum "$zip" > "$zip.sha256"
+        zip -q -X -D -n .png:.jpg:.jpeg:.gif:.mp3:.mp4:.ogg:.zip -@ "$work/$zip"
+    echo "== checking the zip (unzip -t, then every entry against the manifest)"
+    unzip -tq "$work/$zip" >/dev/null
+    python3 -I -c "$py" checkzip --zip "$work/$zip" --manifest /out/MANIFEST.tsv --report /out/BUILD.txt
+    sum="$(sha256sum "$work/$zip" | cut -d" " -f1)"
+    # The copy is read back: it is kept only when it has the checksum of the checked zip.
+    copied=""
+    for try in 1 2 3; do
+        cp "$work/$zip" "$zip.part"
+        if [ "$(sha256sum "$zip.part" | cut -d" " -f1)" = "$sum" ]; then copied=yes; break; fi
+        echo "prod-data.sh: copy $try of the zip to the output differs from the checked zip" >&2
+        rm -f "$zip.part"
+    done
+    [ -n "$copied" ] || { echo "prod-data.sh: the zip could not be copied to the output undamaged" >&2; exit 1; }
+    mv "$zip.part" "$zip"
+    rm -rf "$work"
+    printf "%s  %s\n" "$sum" "$zip" > "$zip.sha256"
     cat "$zip.sha256"
 ' _ "$ROOT" "$DATE" "$srcbal" "$PY"
 
