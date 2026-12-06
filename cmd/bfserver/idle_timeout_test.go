@@ -19,36 +19,51 @@ import (
 
 // smallBuffers sets reduced send buffers, so that the write blocks quickly when the
 // client does not read (on the loopback, the kernel buffers absorb MiBs).
-type smallBuffers struct{ net.Listener }
+type smallBuffers struct {
+	net.Listener
+	size int
+}
 
 func (l smallBuffers) Accept() (net.Conn, error) {
 	c, err := l.Listener.Accept()
 	if tcp, ok := c.(*net.TCPConn); ok {
-		_ = tcp.SetWriteBuffer(16 << 10)
+		_ = tcp.SetWriteBuffer(l.size)
 	}
 	return c, err
 }
 
 func startIdleServer(t *testing.T, idle time.Duration, h http.Handler) string {
 	t.Helper()
+	return startIdleServerBuffer(t, idle, 16<<10, h)
+}
+
+// startIdleServerBuffer is startIdleServer with a send buffer of the given size.
+func startIdleServerBuffer(t *testing.T, idle time.Duration, size int, h http.Handler) string {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := newHTTPServer("", h, idle, idle)
-	go func() { _ = srv.Serve(idleListener{Listener: smallBuffers{ln}, idle: idle}) }()
+	go func() { _ = srv.Serve(idleListener{Listener: smallBuffers{ln, size}, idle: idle}) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return ln.Addr().String()
 }
 
 func dialSmall(t *testing.T, addr string) *net.TCPConn {
 	t.Helper()
+	return dialBuffer(t, addr, 16<<10)
+}
+
+// dialBuffer connects with a receive buffer of the given size.
+func dialBuffer(t *testing.T, addr string, size int) *net.TCPConn {
+	t.Helper()
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tcp := c.(*net.TCPConn)
-	_ = tcp.SetReadBuffer(16 << 10)
+	_ = tcp.SetReadBuffer(size)
 	t.Cleanup(func() { _ = tcp.Close() })
 	return tcp
 }
@@ -108,20 +123,15 @@ func TestIdleReadStalledBody(t *testing.T) {
 }
 
 // readSlowly reads the response 16 KiB at a time, with a pause between two reads, and
-// returns the body.
-func readSlowly(t *testing.T, c net.Conn, pause time.Duration) []byte {
-	t.Helper()
+// returns the body (what was read before an error, with the error).
+func readSlowly(c net.Conn, pause time.Duration) ([]byte, error) {
 	r := bufio.NewReaderSize(slowReader{c, pause}, 16<<10)
 	resp, err := http.ReadResponse(r, nil)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("after %d bytes: %v", len(body), err)
-	}
-	return body
+	return io.ReadAll(resp.Body)
 }
 
 type slowReader struct {
@@ -136,51 +146,70 @@ func (s slowReader) Read(p []byte) (int, error) {
 
 // A slow client that advances: the response gets through in full, well beyond the total
 // timeout (the timeout applies to each 64 KiB chunk), through Write and ReadFrom (sendfile).
+// The client takes about 80 ms per chunk (four reads of 16 KiB, 20 ms apart) and the whole
+// response about 3.8 s; the server stays blocked in its write for most of it.
+//
+// The buffers are larger than one loopback segment (64 KiB): with 16 KiB on both sides, the
+// release workflow's runner (GitHub, ubuntu-24.04) stopped the flow after 96 KiB twice, at the
+// same byte, until the server's timeout cut the response; a newer kernel never did. Probable
+// cause: a receive buffer smaller than one segment makes some kernels drop it, and the sender
+// then waits for its retransmission timer (200 ms, then doubled). The timeout keeps more than
+// a second of margin per chunk.
 func TestIdleSlowClientCompletes(t *testing.T) {
-	const idle = 400 * time.Millisecond
-	const size = 2 << 20
+	const idle = 1200 * time.Millisecond
+	const size = 3 << 20
 	payload := bytes.Repeat([]byte("0123456789abcdef"), size/16)
 	file := filepath.Join(t.TempDir(), "table.bin")
 	if err := os.WriteFile(file, payload, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	failed := make(chan error, 2)
-	addr := startIdleServer(t, idle, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	type served struct {
+		err  error
+		took time.Duration
+	}
+	done := make(chan served, 2)
+	addr := startIdleServerBuffer(t, idle, 64<<10, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		if r.URL.Path == "/fichier" {
 			f, err := os.Open(file)
 			if err != nil {
-				failed <- err
+				done <- served{err, time.Since(start)}
 				return
 			}
 			defer f.Close()
 			st, _ := f.Stat()
 			http.ServeContent(w, r, st.Name(), st.ModTime(), f)
+			done <- served{nil, time.Since(start)}
 			return
 		}
 		w.Header().Set("Content-Length", strconv.Itoa(size))
-		if _, err := w.Write(payload); err != nil {
-			failed <- err
-		}
+		_, err := w.Write(payload)
+		done <- served{err, time.Since(start)}
 	}))
 	for _, path := range []string{"/", "/fichier"} {
-		c := dialSmall(t, addr)
+		c := dialBuffer(t, addr, 256<<10)
 		if _, err := io.WriteString(c, "GET "+path+" HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		body := readSlowly(t, c, 5*time.Millisecond)
+		body, err := readSlowly(c, 20*time.Millisecond)
 		elapsed := time.Since(start)
-		if !bytes.Equal(body, payload) {
-			t.Fatalf("%s: %d bytes received out of %d", path, len(body), size)
+		var s served
+		select {
+		case s = <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: the handler never returned", path)
 		}
-		if elapsed < 2*idle {
-			t.Logf("%s: read in only %v (timeout %v): the test no longer slows down enough", path, elapsed, idle)
+		if err != nil || !bytes.Equal(body, payload) {
+			t.Fatalf("%s: %d bytes received out of %d after %v (%v); server: %v after %v",
+				path, len(body), size, elapsed, err, s.err, s.took)
 		}
-	}
-	select {
-	case err := <-failed:
-		t.Fatalf("write interrupted: %v", err)
-	default:
+		if s.err != nil {
+			t.Fatalf("%s: write interrupted after %v: %v", path, s.took, s.err)
+		}
+		if s.took < 2*idle {
+			t.Logf("%s: written in only %v (timeout %v): the test no longer slows the server down enough", path, s.took, idle)
+		}
 	}
 }
 

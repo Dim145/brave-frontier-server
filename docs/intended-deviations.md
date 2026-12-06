@@ -617,7 +617,7 @@ These fixes bring the Go server back to the behaviour of the C++ server or of dr
 - **Fix**:
   - a `ReadTimeout` of 60 s for the headers and the body (the game's bodies are a few KiB);
   - for writing, a timeout of 60 s **per 64 KiB chunk**, sendfile included. A large response (Initialize ~7.6 MB, MST tables up to ~25 MB) gets through to a slow phone as long as it progresses, as with drogon.
-- **Tests**: `TestIdleWriteStalledClient`, `TestIdleReadStalledBody`, `TestIdleSlowClientCompletes`. The last one sends a response 5 times longer than the timeout, through Write and through ServeContent.
+- **Tests**: `TestIdleWriteStalledClient`, `TestIdleReadStalledBody`, `TestIdleSlowClientCompletes`. The last one sends a response about three times longer than the timeout (1.2 s, 3 MiB read 16 KiB every 20 ms), through Write and through ServeContent.
 
 ### P3: a file's path validated in linear time (review 127, 1-01)
 - **Where**: `internal/server/bf_web_controller.go` (`weaklyCanonical`, called by `outsideDocumentRoot` under `/bf/web/`, `/content/` and `/mst/`).
