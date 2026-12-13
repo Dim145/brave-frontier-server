@@ -11,6 +11,8 @@ package overlay
 import (
 	"bytes"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"bfserver/internal/cache"
 	"bfserver/internal/forge"
@@ -33,6 +35,14 @@ func init() { domainEffects = append(domainEffects, hunterEventDomainEffects) }
 type hunterEventFile struct {
 	Format int   `json:"format"`
 	Event  int32 `json:"event"`
+}
+
+// hunterRotationFile is format 2, the events in turn (extension X30).
+type hunterRotationFile struct {
+	Format    int     `json:"format"`
+	Rotation  []int32 `json:"rotation"`
+	Weeks     int64   `json:"weeks"`
+	FirstWeek int64   `json:"first_week"`
 }
 
 // missionArchiveIDs returns the missions that have a fight in the image's mission.json, as
@@ -156,6 +166,9 @@ func (e *env) hunterEventVerdict(data []byte) Verdict {
 	if p.Event == 0 {
 		return refused(p.Error)
 	}
+	if n := len(p.Rotation); n > 0 {
+		return accepted(tr.M("rotation of %d events put in service, %d week(s) each", n, int(p.Weeks)))
+	}
 	return accepted(tr.M("event %d put in service", int(p.Event)))
 }
 
@@ -207,6 +220,11 @@ type HunterEventTable struct {
 	// (otherwise the last row).
 	Next   int32
 	ByFile bool
+	// Rotation, Weeks, FirstWeek: the events in turn that the file names (format 2,
+	// extension X30); empty for a single event.
+	Rotation  []int32
+	Weeks     int64
+	FirstWeek int64
 }
 
 // Row returns the event id of the table.
@@ -263,7 +281,9 @@ func (s *Service) HunterEvents() (HunterEventTable, error) {
 		t.Last = id
 	}
 	if present {
-		t.Present, t.SHA, t.File = true, sha(data), forge.ParseHunterEvent(data).Event
+		p := forge.ParseHunterEvent(data)
+		t.Present, t.SHA, t.File = true, sha(data), p.Event
+		t.Rotation, t.Weeks, t.FirstWeek = p.Rotation, p.Weeks, p.FirstWeek
 	}
 	t.Next, t.ByFile = e.hunterEventNext()
 	return t, nil
@@ -320,6 +340,26 @@ func (s *Service) HunterEventChange(event int32, baseSHA string) (Change, error)
 	return Change{Path: PathHunterEvent, Content: b, BaseSHA: baseSHA}, nil
 }
 
+// HunterRotationChange returns the change that puts events in service in turn (extension X30):
+// week firstWeek runs the first one, each period of weeks the next one.
+func (s *Service) HunterRotationChange(events []int32, weeks, firstWeek int64, baseSHA string) (Change, error) {
+	b, err := encodeJSON(hunterRotationFile{Format: 2, Rotation: events, Weeks: weeks, FirstWeek: firstWeek})
+	if err != nil {
+		return Change{}, err
+	}
+	return Change{Path: PathHunterEvent, Content: b, BaseSHA: baseSHA}, nil
+}
+
+// hunterRotationNext returns the rotation that the next startup will take (empty: none).
+func (e *env) hunterRotationNext() forge.HunterEventParse {
+	if data := e.readOpt(PathHunterEvent); data != nil {
+		if p := forge.ValidateHunterEvent(data, e.hunterSource()); p.Event != 0 && len(p.Rotation) > 0 {
+			return p
+		}
+	}
+	return forge.HunterEventParse{}
+}
+
 // ---- Effects in the preview -------------------------------------------------------------
 
 func hunterEventDomainEffects(s *Service, spec Spec, cur, next *env) []i18n.Msg {
@@ -333,6 +373,13 @@ func hunterEventDomainEffects(s *Service, spec Spec, cur, next *env) []i18n.Msg 
 // after the change. A rejected file requests nothing.
 func hunterEventEffects(cur, next *env) []i18n.Msg {
 	label := func(e *env) i18n.Msg {
+		if p := e.hunterRotationNext(); len(p.Rotation) > 0 {
+			ids := make([]string, len(p.Rotation))
+			for i, id := range p.Rotation {
+				ids[i] = strconv.Itoa(int(id))
+			}
+			return tr.M("events %s in turn, %d week(s) each, the first one in game week %d", strings.Join(ids, ", "), int(p.Weeks), int(p.FirstWeek))
+		}
 		id, byFile := e.hunterEventNext()
 		if id == 0 {
 			return tr.N("none (challenge_mst is empty)")
@@ -355,9 +402,13 @@ func hunterEventEffects(cur, next *env) []i18n.Msg {
 		}
 		return []i18n.Msg{tr.M("The Frontier Hunter event in service does not change: %s.", after)}
 	}
-	return []i18n.Msg{
+	out := []i18n.Msg{
 		tr.M("Frontier Hunter event in service at the next startup: %s → %s.", before, after),
 		tr.N("Its quests, grades, point and rank rewards and MVP boards replace those of the previous event."),
 		tr.N("A week already played and not yet claimed will be settled with its rank rewards; in mid-week, the total ranking would mix the service of both events."),
 	}
+	if len(next.hunterRotationNext().Rotation) > 0 {
+		out = append(out, tr.N("With a rotation, the event changes on Monday at midnight, server time, without a restart; each finished week is settled with its own event's rewards, and a quest begun before the switch and finished after it scores nothing."))
+	}
+	return out
 }

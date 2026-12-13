@@ -25,15 +25,8 @@ import (
 // ValidateLoginCampaignOverlay returns why server/archive/login_campaign.json would be
 // rejected at startup (the image's calendar is then served), "" if it would be taken.
 func ValidateLoginCampaignOverlay(b []byte) string {
-	var days []LoginCampaignDayRow
-	r := forge.NewGlzReader(b, kStrictOpts)
-	if err := r.Read(func(r *forge.GlzReader) { readCalendar(r, &days) }); err != nil {
-		return "The file does not read: " + forge.PlainReadError(err, b)
-	}
-	if problem, bad := forgeCalendarProblem(days); bad {
-		return problem
-	}
-	return ""
+	_, _, why := checkForgeCalendar(b)
+	return why
 }
 
 // EventFiles holds the event files startup would read.
@@ -362,9 +355,8 @@ func OverlayEventSchedule(b []byte, from int64, weeks int) ([]OverlayEventWeek, 
 // LoginCampaignDayCount returns the number of days of a written calendar, false if it
 // cannot be read (strict read of the override).
 func LoginCampaignDayCount(b []byte) (int, bool) {
-	var days []LoginCampaignDayRow
-	r := forge.NewGlzReader(b, kStrictOpts)
-	if err := r.Read(func(r *forge.GlzReader) { readCalendar(r, &days) }); err != nil {
+	days, _, _, err := readForgeCalendar(b)
+	if err != nil {
 		return 0, false
 	}
 	return len(days), true

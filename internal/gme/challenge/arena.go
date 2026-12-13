@@ -584,6 +584,10 @@ func (arenaNS) BotSnapshot(userID string, attackerLevel, attackerPoints int32) *
 	if !Arena.IsBotID(userID) {
 		return nil
 	}
+	if Arena.IsGeneratedBotID(userID) {
+		// Go extension X27: a bot composed from the unit pool (arena_bots.go).
+		return generatedBotSnapshot(userID, attackerLevel, attackerPoints)
+	}
 	npcs := theCache().InitializeResp().Npcs
 	var npc *packets.NpcMst
 	for i := range npcs {

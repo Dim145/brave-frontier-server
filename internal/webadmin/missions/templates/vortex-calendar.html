@@ -1,0 +1,84 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Vortex calendar") "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" "ok" "text" (trs "live") "icon" "check")}}</div>
+</div>
+<p class="lead">{{tr "A year of rules.json at a glance: when its windows and rotations open each Vortex dungeon and each summon gate, week by week, in the server time zone (%s). A dungeon follows its own windows, those of its area, their rotations, and the week its event is featured. Conditions on cleared quests and windows on a single quest are left out. To change a window or a rotation: the Rules tab." .Zone}}</p>
+{{template "ms-tabs" .Tabs}}
+<div class="section">{{template "ms-simulator" (dict "action" "/missions/vortex/calendar" "at" .At "hidden" (dict))}}</div>
+
+<nav class="section cluster" aria-label="{{tr "Period shown"}}">
+  <a class="btn btn-ghost btn-sm" href="{{url .Prev}}">{{icon "chevron-left"}}{{tr "13 weeks earlier"}}</a>
+  <a class="btn btn-ghost btn-sm" href="{{url .Today}}">{{icon "calendar-days"}}{{tr "From this week"}}</a>
+  <a class="btn btn-ghost btn-sm" href="{{url .Next}}">{{tr "13 weeks later"}}{{icon "chevron-right"}}</a>
+  <span class="subtle">{{tr "From the week of %s, 53 weeks." (date lang .From)}}</span>
+</nav>
+<p class="hint"><span class="yeargrid-key full"></span> {{tr "open all week"}} · <span class="yeargrid-key part"></span> {{tr "open part of the week (hover: the hours)"}} · <span class="yeargrid-key"></span> {{tr "closed"}}</p>
+
+<section class="section stack-sm" aria-labelledby="title-dungeons">
+  <h2 id="title-dungeons">{{icon "calendar-days"}} {{tr "Vortex dungeons (%d)" .Dungeons}}</h2>
+  {{- if .Groups}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-dungeons" tabindex="0">
+    <table class="yeargrid" id="table-dungeons">
+      <caption id="legend-dungeons" class="visually-hidden">{{tr "Vortex dungeons that rules.json opens or closes, week by week"}}</caption>
+      {{template "ms-yearhead" (dict "weeks" .Weeks "head" (trs "Dungeon"))}}
+      <tbody>
+        {{- range .Groups}}
+        <tr class="group"><th scope="rowgroup">{{if .Root}}{{tr "At the root of the Vortex"}}{{else if .Href}}<a href="{{url .Href}}">{{.Category}}</a>{{else}}{{.Category}}{{end}} <span class="subtle">({{len .Rows}})</span></th><td class="gap" colspan="{{len $v.Weeks}}"></td></tr>
+        {{- range .Rows}}{{template "ms-yearrow" (dict "row" . "weeks" $v.Weeks)}}{{end}}
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No Vortex dungeon in rules.json") "text" (trs "No window nor rotation of rules.json names a Vortex dungeon or area: they follow their days (Vortex tab)."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-gates">
+  <h2 id="title-gates">{{icon "sparkles"}} {{tr "Summon gates (%d)" (len .Gates)}}</h2>
+  {{- if .Gates}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-gates" tabindex="0">
+    <table class="yeargrid" id="table-gates">
+      <caption id="legend-gates" class="visually-hidden">{{tr "Summon gates that rules.json opens or closes, week by week"}}</caption>
+      {{template "ms-yearhead" (dict "weeks" .Weeks "head" (trs "Gate"))}}
+      <tbody>{{range .Gates}}{{template "ms-yearrow" (dict "row" . "weeks" $v.Weeks)}}{{end}}</tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle">{{tr "No window nor rotation of rules.json names a gate: they follow the weekly rotation of the gates."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-rotations">
+  <h2 id="title-rotations">{{icon "rotate-ccw"}} {{tr "Rotations (%d)" (len .Rotations)}}</h2>
+  {{- range .Rotations}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-rot-{{.ID}}" tabindex="0">
+    <table class="table calendar" id="table-rot-{{.ID}}">
+      <caption id="legend-rot-{{.ID}}"><span class="mono">{{.ID}}</span> · {{tr "every %s, %d open out of %d" .Every .Slots .Pool}}</caption>
+      <thead><tr><th scope="col">{{tr "From"}}</th><th scope="col">{{tr "To"}}</th><th scope="col">{{tr "Open"}}</th></tr></thead>
+      <tbody>
+        {{- range .Periods}}
+        <tr{{if .Current}} class="current" aria-current="date"{{end}}><th scope="row">{{dt lang .From}}</th><td>{{dt lang .To}}</td><td>{{range $i, $n := .Items}}{{if $i}} · {{end}}{{$n}}{{end}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle">{{tr "No rotation in rules.json."}}</p>
+  {{- end}}
+</section>
+{{end}}{{end}}
+
+{{/* Head of a year grid. dict "weeks" []calWeek "head". */}}
+{{define "ms-yearhead"}}<thead><tr><th scope="col">{{.head}}</th>{{range .weeks}}<th scope="col"{{if .Month}} class="month"{{end}}{{if .Current}} aria-current="date"{{end}}>{{if .Month}}{{.Month}}<br>{{end}}{{.Day}}</th>{{end}}</tr></thead>{{end}}
+
+{{/* Row of a year grid. dict "row" calRow "weeks" []calWeek. */}}
+{{define "ms-yearrow"}}{{$weeks := .weeks}}<tr>
+  <th scope="row">{{with .row}}{{if .Href}}<a href="{{url .Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="mono subtle">{{.ID}}</span>{{if .AreaName}} <small class="subtle">· {{if .AreaHref}}<a href="{{url .AreaHref}}">{{.AreaName}}</a>{{else}}{{.AreaName}}{{end}}</small>{{end}}
+    <br><small class="subtle">{{range $i, $k := .Kinds}}{{if $i}}, {{end}}{{tr $k}}{{end}}{{if .Featured}} · {{tr "featured"}}{{end}} · {{if .OpenNow}}{{tr "open"}}{{if .Change}}, {{tr "until"}} {{dt lang .Change}}{{end}}{{else}}{{tr "closed"}}{{if .Change}}, {{tr "opens on"}} {{dt lang .Change}}{{end}}{{end}}</small>{{end}}</th>
+  {{- range $i, $c := .row.Cells}}{{$w := index $weeks $i}}
+  <td class="{{$c.State}}{{if $w.Current}} now{{end}}"{{if eq $c.State "part"}} title="{{tr "%d h open" $c.Hours}}"{{end}}>{{if eq $c.State "full"}}<span class="visually-hidden">{{tr "open"}}</span>{{else if eq $c.State "part"}}<span class="visually-hidden">{{tr "%d h open" $c.Hours}}</span>{{end}}</td>
+  {{- end}}
+</tr>{{end}}

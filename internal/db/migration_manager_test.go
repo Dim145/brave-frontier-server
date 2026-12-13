@@ -367,7 +367,7 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		// Web interface (09112026_AdminWeb).
 		"index admin_accounts_login",
 		"index admin_audit_actor", "index admin_audit_created",
-		"index admin_audit_target", "index admin_gift_campaigns_state", "index admin_mcp_keys_hash", "index admin_overlay_versions_path",
+		"index admin_audit_target", "index admin_gift_campaigns_state", "index admin_mcp_keys_hash", "index admin_overlay_schedule_state", "index admin_overlay_versions_path",
 		"index admin_sessions_account", "index admin_sessions_expiry", "index admin_sessions_token",
 		// Seasonal themes (21112026_Themes, X19).
 		"index admin_theme_switches_reload",
@@ -382,7 +382,10 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		// Shop (14112026_Shop, batch B1).
 		"index shop_purchases_offer", "index shop_purchases_user",
 		"index sqlite_autoindex_admin_gift_deliveries_1",
+		// Game files (12122026_ContentMisses, X24 and X25).
+		"index sqlite_autoindex_admin_reload_repairs_1",
 		"index sqlite_autoindex_admin_theme_files_1",
+		"index sqlite_autoindex_content_misses_1",
 		"index sqlite_autoindex_go_migration_status_1",
 		// Guild raids (21112026_GuildRaidState, 21112026_GuildResearch, X18).
 		"index sqlite_autoindex_guild_member_cp_1",
@@ -407,11 +410,16 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		"index web_bounties_code",
 		"table account_page_tokens", "table admin_accounts",
 		"table admin_audit_log",
-		"table admin_gift_campaigns", "table admin_gift_deliveries", "table admin_mcp_keys", "table admin_overlay_versions",
+		"table admin_gift_campaigns", "table admin_gift_deliveries", "table admin_mcp_keys", "table admin_overlay_schedule", "table admin_overlay_versions",
+		"table admin_reload_repairs",
 		"table admin_sessions",
 		"table admin_theme_files", "table admin_theme_force", "table admin_theme_switches", "table admin_themes",
 		"table admin_totp_recovery",
 		"table admin_workshop_drafts", "table admin_workshop_files", "table admin_workshop_publications",
+		// Backups (12122026_Backups).
+		"table backup_agent", "table backup_requests", "table backup_runs", "table backup_settings",
+		// Game files (12122026_ContentMisses).
+		"table content_misses",
 		"table go_migration_status",
 		"table guild_guardians", "table guild_member_cp", "table guild_raid_battle_log", "table guild_raid_quest_claims",
 		"table guild_raid_room_guardians",

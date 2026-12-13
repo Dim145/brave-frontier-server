@@ -30,6 +30,8 @@ func Initialize(ctx context.Context, session *handlers.Session, json string) (ha
 
 	// The cached response, copied, then completed.
 	resp := util.DeepCopy(*theCache().InitializeResp())
+	// Extension X30: with a Frontier Hunter rotation, the week's event opens in this copy.
+	theCache().OpenChallenge(resp.Challenge, theCache().ChallengeForWeek(gme.GameWeekAt(int64(gme.GameClock.NowSeconds()))))
 
 	// The operator's announcements (NewsPosts.hpp).
 	gmeboot.ApplyNewsNotice(&resp.NoticeInfo)

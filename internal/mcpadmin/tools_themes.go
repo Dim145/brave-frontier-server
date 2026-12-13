@@ -210,7 +210,8 @@ func themeSwitchView(sw *themes.Switch, loc *time.Location) map[string]any {
 func themesStateView(st themes.State, names map[int64]string, loc *time.Location) map[string]any {
 	v := map[string]any{"problem": st.Problem.String(), "wanted_theme": st.Desired, "reason": st.Reason,
 		"last_recheck": themeTime(st.Checked, loc), "time_zone": loc.String(),
-		"table": map[string]any{"id": st.Table.ID, "version": st.Table.Version, "published": st.TableServed}}
+		"table": map[string]any{"id": st.Table.ID, "version": st.Table.Version, "published": st.TableServed,
+			"repair_rows": st.Repairs.Rows, "repair_names": st.Repairs.Names, "last_repair_row": st.Repairs.LastID}}
 	if st.Desired != 0 {
 		v["wanted_theme_name"] = names[st.Desired]
 	}

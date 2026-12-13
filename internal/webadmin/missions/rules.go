@@ -125,10 +125,28 @@ type windowLine struct {
 	Open    string
 	Close   string
 	Weekly  []string
+	// Calendar spans, server time (extension X33).
+	Calendar []i18n.Msg
+	Message  string
+	Dropped  string
+	Known    bool
+	State    catalog.WindowState
+}
+
+// rotationLine is a rotation of rules.json in the list (extension X34).
+type rotationLine struct {
+	ID      string
+	Period  i18n.Msg
+	Items   []rotationItemLine
 	Message string
 	Dropped string
 	Known   bool
-	State   catalog.WindowState
+}
+
+type rotationItemLine struct {
+	Label   string
+	Targets []target
+	Open    bool
 }
 
 type unlockLine struct {
@@ -149,18 +167,19 @@ type squadLine struct {
 }
 
 type rulesView struct {
-	Tabs     []tab
-	CanWrite bool
-	Enabled  bool
-	Files    []overlay.FileState
-	Problem  string
-	Base     string
-	At       instant
-	LoadedAt int64
-	LiveErr  string
-	Windows  []windowLine
-	Unlocks  []unlockLine
-	Squads   []squadLine
+	Tabs      []tab
+	CanWrite  bool
+	Enabled   bool
+	Files     []overlay.FileState
+	Problem   string
+	Base      string
+	At        instant
+	LoadedAt  int64
+	LiveErr   string
+	Windows   []windowLine
+	Unlocks   []unlockLine
+	Squads    []squadLine
+	Rotations []rotationLine
 }
 
 // verdictOf returns the forge's verdict on the file, and the reason for each dropped rule.
@@ -272,6 +291,7 @@ func (m *module) rules(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		for _, sp := range s.Weekly {
 			line.Weekly = append(line.Weekly, dayName(c.Lang, sp.From)+" → "+dayName(c.Lang, sp.To))
 		}
+		line.Calendar = calendarLines(s)
 		var rule *forge.ScheduleRule
 		if parsed.Snapshot != nil {
 			if j := slices.IndexFunc(parsed.Snapshot.Schedules, func(x forge.ScheduleRule) bool { return x.ID == s.ID }); j >= 0 {
@@ -294,6 +314,25 @@ func (m *module) rules(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		v.Squads = append(v.Squads, squadLine{ID: s.ID, Targets: m.allTargets(s.Missions, s.Dungeons, s.Areas, nil),
 			Limits: squadLimits(c.Lang, cat, s), Message: s.Message, Dropped: why(s.ID, "squads", i, ok)})
 	}
+	for i, ro := range f.Rotations {
+		var known *forge.RotationRule
+		if parsed.Snapshot != nil {
+			known = parsed.Snapshot.RotationOf(ro.ID)
+		}
+		line := rotationLine{ID: ro.ID, Period: rotationPeriod(ro), Message: ro.Message, Dropped: why(ro.ID, "rotations", i, known != nil)}
+		line.Known = known != nil && line.Dropped == ""
+		for j, item := range ro.Pool {
+			it := rotationItemLine{Label: item.Label, Targets: m.allTargets(item.Missions, item.Dungeons, item.Areas, item.Gates)}
+			if line.Known {
+				entry := ro.ID + "#" + strconv.Itoa(j+1)
+				if k := slices.IndexFunc(parsed.Snapshot.Schedules, func(x forge.ScheduleRule) bool { return x.ID == entry }); k >= 0 {
+					it.Open = forge.IsOpen(&parsed.Snapshot.Schedules[k], v.At.At)
+				}
+			}
+			line.Items = append(line.Items, it)
+		}
+		v.Rotations = append(v.Rotations, line)
+	}
 	p := m.page(r, c, c.T("Rules"), web.Crumb{Label: c.T("Rules")})
 	p.Data = v
 	m.render(w, r, http.StatusOK, "rules", p)
@@ -302,6 +341,12 @@ func (m *module) rules(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 // ---- Form ----------------------------------------------------------------------------------
 
 type slotForm struct{ FromDay, FromTime, ToDay, ToTime string }
+
+// pairForm is a calendar span as typed (extension X33): "HH:MM", day numbers or "MM-DD HH:MM".
+type pairForm struct{ From, To string }
+
+// nthForm is a monthly span by weekday as typed: nth ("1" to "5", "-1"), weekday code, days.
+type nthForm struct{ Nth, Day, Days string }
 
 type elemOpt struct {
 	N     int
@@ -318,6 +363,8 @@ type ruleForm struct {
 	Missions, Dungeons, Areas, Gates string
 	Open, Close                      string
 	Slots                            []slotForm
+	Daily, MonthDays, Yearly         []pairForm
+	MonthNth                         []nthForm
 	Message                          string
 	Needs, Mode                      string
 	Elements, HelperElements         []int32
@@ -347,6 +394,8 @@ type ruleView struct {
 	Required  []target
 	Preview   *windowPreview
 	Days      []labeled
+	Nths      []labeled
+	Zone      string
 	Helpers   []labeled
 	Elements  []elemOpt
 	HelperEl  []elemOpt
@@ -433,7 +482,97 @@ func formOfSchedule(r overlay.ScheduleRule) ruleForm {
 		s.ToDay, s.ToTime = splitSlot(sp.To)
 		f.Slots = append(f.Slots, s)
 	}
+	for _, sp := range r.Daily {
+		f.Daily = append(f.Daily, pairForm{sp.From, sp.To})
+	}
+	for _, sp := range r.Yearly {
+		f.Yearly = append(f.Yearly, pairForm{sp.From, sp.To})
+	}
+	num := func(p *int32) string {
+		if p == nil {
+			return ""
+		}
+		return strconv.Itoa(int(*p))
+	}
+	for _, sp := range r.Monthly {
+		if sp.Nth != nil || sp.Weekday != "" {
+			f.MonthNth = append(f.MonthNth, nthForm{num(sp.Nth), strings.ToLower(sp.Weekday), num(sp.Days)})
+		} else {
+			f.MonthDays = append(f.MonthDays, pairForm{num(sp.From), num(sp.To)})
+		}
+	}
 	return f
+}
+
+// calendarLines describes the calendar spans of a window for the list.
+func calendarLines(s overlay.ScheduleRule) []i18n.Msg {
+	var out []i18n.Msg
+	for _, sp := range s.Daily {
+		out = append(out, tr.M("every day, %s → %s", sp.From, sp.To))
+	}
+	for _, sp := range s.Monthly {
+		switch {
+		case sp.Nth != nil:
+			days := int32(1)
+			if sp.Days != nil {
+				days = *sp.Days
+			}
+			out = append(out, tr.M("every month, %s %s, %d day(s)", nthLabel(*sp.Nth), weekdayLabel(sp.Weekday), days))
+		case sp.From != nil && sp.To != nil:
+			out = append(out, tr.M("every month, days %d → %d", *sp.From, *sp.To))
+		}
+	}
+	for _, sp := range s.Yearly {
+		out = append(out, tr.M("every year, %s → %s", sp.From, sp.To))
+	}
+	return out
+}
+
+// rotationPeriod describes the period of a rotation: "every 2 weeks from 2026-12-14 00:00,
+// 2 at a time".
+func rotationPeriod(ro overlay.RuleRotation) i18n.Msg {
+	slots := int32(1)
+	if ro.Slots != nil {
+		slots = *ro.Slots
+	}
+	n, unit := 0, byte(0)
+	if len(ro.Every) >= 2 {
+		n, _ = strconv.Atoi(ro.Every[:len(ro.Every)-1])
+		unit = ro.Every[len(ro.Every)-1]
+	}
+	var every i18n.Msg
+	switch unit {
+	case 'd':
+		every = tr.M("every %d day(s)", n)
+	case 'w':
+		every = tr.M("every %d week(s)", n)
+	case 'm':
+		every = tr.M("every %d month(s)", n)
+	default:
+		return tr.M("period %s", ro.Every)
+	}
+	return tr.M("%s from %s (server time), %d at a time", every, ro.Anchor, slots)
+}
+
+// nths are the choices of a monthly span by weekday.
+var nths = []labeled{{"1", tr.N("1st")}, {"2", tr.N("2nd")}, {"3", tr.N("3rd")}, {"4", tr.N("4th")}, {"5", tr.N("5th")}, {"-1", tr.N("last")}}
+
+func nthLabel(n int32) i18n.Msg {
+	for _, l := range nths {
+		if l.Code == strconv.Itoa(int(n)) {
+			return l.Label
+		}
+	}
+	return i18n.Msg{}
+}
+
+func weekdayLabel(code string) i18n.Msg {
+	for _, d := range weekdays {
+		if strings.EqualFold(d.Code, code) {
+			return d.Label
+		}
+	}
+	return i18n.Msg{}
 }
 
 func formOfUnlock(r overlay.UnlockRule) ruleForm {
@@ -500,6 +639,28 @@ func readForm(r *http.Request, kind string) ruleForm {
 		}
 		f.Slots = append(f.Slots, slotForm{fd[i], strings.TrimSpace(ft[i]), td[i], strings.TrimSpace(tt[i])})
 	}
+	pairs := func(from, to string) []pairForm {
+		var out []pairForm
+		a, b := r.PostForm[from], r.PostForm[to]
+		for i := range a {
+			if i >= len(b) {
+				break
+			}
+			p := pairForm{strings.TrimSpace(a[i]), strings.TrimSpace(b[i])}
+			if p.From != "" || p.To != "" {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	f.Daily, f.MonthDays, f.Yearly = pairs("daily_from", "daily_to"), pairs("mday_from", "mday_to"), pairs("yearly_from", "yearly_to")
+	nn, nd, nl := r.PostForm["mnth_nth"], r.PostForm["mnth_day"], r.PostForm["mnth_days"]
+	for i := range nn {
+		if i >= len(nd) || i >= len(nl) || strings.TrimSpace(nn[i]) == "" {
+			continue // "—": no span
+		}
+		f.MonthNth = append(f.MonthNth, nthForm{strings.TrimSpace(nn[i]), nd[i], strings.TrimSpace(nl[i])})
+	}
 	return f
 }
 
@@ -523,6 +684,31 @@ func (f ruleForm) apply(c *webadmin.Ctx, file *overlay.RulesFile) (label string,
 			Open: ruleTime(f.Open), Close: ruleTime(f.Close), Message: f.Message}
 		for _, s := range f.Slots {
 			rule.Weekly = append(rule.Weekly, overlay.RuleWeekly{From: s.FromDay + " " + s.FromTime, To: s.ToDay + " " + s.ToTime})
+		}
+		for _, s := range f.Daily {
+			rule.Daily = append(rule.Daily, overlay.RuleWeekly{From: s.From, To: s.To})
+		}
+		for _, s := range f.Yearly {
+			rule.Yearly = append(rule.Yearly, overlay.RuleWeekly{From: s.From, To: s.To})
+		}
+		number := func(text, field, what string) *int32 {
+			if text == "" {
+				return nil
+			}
+			n, ok := parseInt32(text)
+			if !ok {
+				errs = append(errs, fieldErr{Field: field, Msg: c.T("%s: a whole number.", what)})
+				return nil
+			}
+			return &n
+		}
+		for _, s := range f.MonthDays {
+			rule.Monthly = append(rule.Monthly, overlay.RuleMonthly{
+				From: number(s.From, "rule-monthly", c.T("Days of the month")), To: number(s.To, "rule-monthly", c.T("Days of the month"))})
+		}
+		for _, s := range f.MonthNth {
+			rule.Monthly = append(rule.Monthly, overlay.RuleMonthly{Nth: number(s.Nth, "rule-monthly-nth", c.T("Weekday of the month")),
+				Weekday: s.Day, Days: number(s.Days, "rule-monthly-nth", c.T("Number of days"))})
 		}
 		if !f.New {
 			index = slices.IndexFunc(file.Schedules, func(x overlay.ScheduleRule) bool { return x.ID == f.Origin })
@@ -578,7 +764,8 @@ func (f ruleForm) apply(c *webadmin.Ctx, file *overlay.RulesFile) (label string,
 }
 
 func cloneRules(f *overlay.RulesFile) *overlay.RulesFile {
-	return &overlay.RulesFile{Format: 1, Squads: slices.Clone(f.Squads), Unlocks: slices.Clone(f.Unlocks), Schedules: slices.Clone(f.Schedules)}
+	return &overlay.RulesFile{Format: 1, Squads: slices.Clone(f.Squads), Unlocks: slices.Clone(f.Unlocks), Schedules: slices.Clone(f.Schedules),
+		Rotations: slices.Clone(f.Rotations)}
 }
 
 func elemOpts(on []int32) []elemOpt {
@@ -603,6 +790,11 @@ func (m *module) ruleView(r *http.Request, c *webadmin.Ctx, f ruleForm, base str
 	}
 	// Two more empty lines, to add slots without a script.
 	v.F.Slots = append(slices.Clone(f.Slots), slotForm{FromDay: "mon", ToDay: "mon"}, slotForm{FromDay: "mon", ToDay: "mon"})
+	v.F.Daily = append(slices.Clone(f.Daily), pairForm{}, pairForm{})
+	v.F.MonthDays = append(slices.Clone(f.MonthDays), pairForm{})
+	v.F.MonthNth = append(slices.Clone(f.MonthNth), nthForm{Day: "sat"})
+	v.F.Yearly = append(slices.Clone(f.Yearly), pairForm{}, pairForm{})
+	v.Nths, v.Zone = nths, time.Local.String()
 	ids := func(s string) []int32 { out, _ := splitIDs(s); return out }
 	v.Targets = m.allTargets(ids(f.Missions), ids(f.Dungeons), ids(f.Areas), ids(f.Gates))
 	v.NeedNames = m.targetsOf("mission", ids(f.Needs))

@@ -23,6 +23,14 @@ func TestWindowIntervals(t *testing.T) {
 		"contigus": {Weekly: []forge.WeeklySpan{{From: 0, To: 1440}, {From: 1440, To: 2880}}, Close: ptr(monday + 8*86400 + 30)},
 		"full":     {Weekly: []forge.WeeklySpan{{From: 0, To: 5000}, {From: 5000, To: 0}}, Open: ptr(monday + 86400)},
 		"done":     {Close: ptr(monday - 10)},
+		// Extension X33 (server time: UTC in the tests).
+		"midi":   {Daily: []forge.DailySpan{{From: 720, To: 780}, {From: 1380, To: 60}}},
+		"mois":   {Monthly: []forge.MonthlySpan{{From: 14, To: 20}}},
+		"samedi": {Monthly: []forge.MonthlySpan{{Nth: -1, Weekday: 5, Days: 2}}},
+		"hiver":  {Yearly: []forge.YearlySpan{{From: forge.YearPoint{Month: 12, Day: 1}, To: forge.YearPoint{Month: 1, Day: 20}}}},
+		"soirs":  {Yearly: []forge.YearlySpan{{From: forge.YearPoint{Month: 1, Day: 15}, To: forge.YearPoint{Month: 3, Day: 1}}}, Daily: []forge.DailySpan{{From: 1140, To: 1260}}},
+		// Extension X34: the second of five items, two at a time, every 3 days.
+		"rotation": {Rotation: &forge.RotationSlot{Unit: 'd', Every: 3, Anchor: monday + 3600, Slots: 2, Pool: 5, Index: 1}},
 	}
 	from, to := monday, monday+21*86400
 	for name, rule := range rules {

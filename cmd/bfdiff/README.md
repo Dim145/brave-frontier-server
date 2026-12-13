@@ -15,6 +15,10 @@ Both stacks must exist: `docker/phase0` (oracle on `http://oracle:9960`) and `do
 
 **Likewise, `BF_SCENARIO_REPLAY=false`** (2026-11-27, intended deviation E47, [docs/intended-deviations.md](../../docs/intended-deviations.md#e47-the-gate-of-memoirs-lists-the-scenarios-of-won-missions-empty-screens-in-prod-2026-11-27)). On by default, it adds to `GetScenarioPlayingInfo` the scenarios of the missions won, for Randall's Gate of Memories: the response of `l1-account` (advanced account) would have more of them.
 
+**Likewise, `BF_VORTEX_COUNTDOWN=false`** (2026-12-12, intended deviation E52, [docs/intended-deviations.md](../../docs/intended-deviations.md#e52-the-vortex-banners-show-the-time-left-before-closing-vortex-study-2026-12-12)). On by default, it adds the time left (`qY49LBjw`) to the PermitPlace rows of the Vortex dungeons that will close: on the days when a day-rotation dungeon is open (Cave of Greed on Wednesdays, for instance), every `UserInfo` and `MissionEnd` would differ.
+
+**Likewise, `BF_VORTEX_ORDER=false`** (2026-12-13, intended deviation E54, [docs/intended-deviations.md](../../docs/intended-deviations.md#e54-the-areas-inside-a-vortex-category-in-display-order-vortex-study-2026-12-13)). On by default, it puts the areas inside a Vortex category in display order in the area table of `UserInfo`: every `UserInfo` would differ.
+
 **And `TZ=Etc/GMT+8`** (server time, 2026-11-21, intended deviation E44, [docs/intended-deviations.md](../../docs/intended-deviations.md#e44-the-day-and-the-times-in-the-servers-time-zone-tz-server-time-2026-11-21)). The Go server counts its days at midnight in its time zone (`TZ`, UTC by default; `BF_TZ` in the compose files); the C++ server counts them at 08:00 UTC, that is, midnight at UTC−8. The oracle then also runs with `TZ=Etc/GMT+8` (`docker compose -f docker/phase0/compose.yaml -f scripts/bench/oracle-tz.yaml up -d --no-deps oracle`): its `localtime` calls (login streak, dates of gifts and dungeon keys, Vortex day) follow the same time zone. The [regression bench](#regression-bench) holds the oracle lock for the whole run, restarts the oracle in this time zone and puts it back as it was at the end. The `_value` rule of `getServerTime` stays: the response has not changed. `getServerTimeZone.php` does not exist in the C++ server and is in no scenario.
 
 ```bash
@@ -47,6 +51,8 @@ scripts/bfdiff.sh run -a http://oracle:9960 -b http://bfserver:8080 cmd/bfdiff/s
 | `-rules f`, `-add f`, `-no-rules` | replaces the default rules, adds some (repeatable option), applies none |
 
 **Exit code**: 0 if everything is identical, 1 if there are differences, 2 on error (network, scenario…).
+
+Each step of the JSON report carries `at`, the Unix time it was sent: `bfdiff verdict` judges the time window of each step with it ([regression bench](#regression-bench)).
 
 **Options of `extract`**
 
@@ -101,6 +107,7 @@ The summary lists the differing fields, sorted by number of steps affected.
   - `seq`: client counter `aV6cLn3v` (taken from the corpus, otherwise generated).
 - `login`: guest login (`/accounts/guest/login/`). The device ids (`altvid`, `android_id`) are drawn at random for the run: the first login creates the account, the following ones give a new token. A login is added at the start if a game request comes before it.
 - `http`: plain call. `path` and `body` accept templates; `decode` is `json`, `text`, `dls` (decrypted SREE) or `base64json`.
+- Any kind: `"wait": "1.1s"` waits that long before the step, on both sides (at most one minute). Over a second, the timestamps written by this step fall in another second than those of the steps before it, on both servers: a list sorted by a time to the second then comes out in the same order on both sides (`l5-friends` step 23, `l7-raids` step 73).
 
 **Templates**: `{{nom}}` in a string is replaced by the text of the variable. A string that is exactly `{{json:nom}}` is replaced by the JSON value itself (number…).
 - Variables provided: `gumi_user_id`, `token` (last login), `altvid`, `android_id`.
@@ -151,7 +158,8 @@ A rule designates fields by a pattern and says what to do with them.
   - gift dates (`fAi8Th5s`, `ya7UHG9v`, `0wmDb9vi`, `vo1GT3Rs`);
   - town period (`s8TCo2MS.qA7M9EjP`), Arena (`t6bRQfln`);
   - countdowns (`f0IY4nj8`, `l234vdKs.fE2d6ivS`, `Y73tHKS8.qY49LBjw`);
-  - a friend's last login (`0CAQ6wUe`), `getServerTime`.
+  - a friend's last login (`0CAQ6wUe`), `getServerTime`;
+  - added from the regression bench (2026-12-12), times each server writes with its own clock, 1 s apart when a step crosses a second on one side only: `server_time` of `UpdateInfo` (`AhSmZF07.QxWZoA04`), `clear_date` of a mission won during the scenario (`UT1SVg59.JATWnN57`, 12 steps of `l3-missions` once), `reward_date` of a mystery box (`d0ajLeRi.6HEchexu`).
 - **Draws** (ignore, opaque, drop):
   - unit type (`nBTx56W9`, drawn at each creation), town harvests (`eip3MS5L`, `mDaE3t6A`), wished gifts (`30uygM9m`);
   - friends (`xZH6EIQ7`, `tojMy68W`, seeded by `std::hash(user_id)`);
@@ -190,8 +198,9 @@ The tree under test builds the Go image and starts `docker/dev/compose.yaml`, wh
 
 For each mode, `run.sh`:
 - takes the machine-wide oracle lock `data/diff/.verrou-oracle` (it waits while another run holds it) and restarts the oracle with `TZ=Etc/GMT+8` (`oracle-tz.yaml`);
-- starts a new Go stack, project `bf-bench-<mode>`, image built from the tree under test, with the switches of a regression (`BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_PUSH=false`, `BF_TZ=Etc/GMT+8`) and an empty overlay;
-- runs `regression.sh` (the steps and the `prepare-<batch>.sh` scripts) and `py/summary.py`;
+- starts a new Go stack, project `bf-bench-<mode>`, image built from the tree under test, with the switches of a regression (`BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_PUSH=false`, `BF_TZ=Etc/GMT+8`) and an empty overlay;
+- waits past 00:00 or 08:00 UTC when it is less than seven minutes away (`BENCH_ROLLOVER_MARGIN`, in seconds): a regression that crossed it would see a day roll over between two steps;
+- runs `regression.sh` (the steps and the `prepare-<batch>.sh` scripts), `py/summary.py` and the [verdict](#verdict-of-a-run). Each preparation loads the oracle's database into the Go server and restarts it: the server has `BENCH_GO_WAIT` seconds (default 300) to answer again, otherwise the step fails and its output keeps the last lines of the server's log. In S3 mode the server lists the bucket first: 45 to 55 s on a quiet machine, over 4 minutes on a loaded one ([s3.md](../../docs/s3.md#slow-startup-listing)); the wait goes on, up to 3 times `BENCH_GO_WAIT`, while the server logs the progress of its listing (a line every 30 s);
 - removes the stack with its volumes and its image, puts the oracle back without `TZ` (stopped if it was stopped) and releases the lock, even on failure or interruption.
 
 One run of a mode takes about five minutes; never stop it in the middle of a step (a stopped run can leave the lock held).
@@ -199,15 +208,49 @@ One run of a mode takes about five minutes; never stop it in the middle of a ste
 **Outside git**: the scripts read and write under `data/` of the main checkout (found by walking up from `scripts/bench/`, or `BENCH_ROOT`), never in the tree under test:
 - inputs: `data/diff/corpus.json` (`scripts/bench/make-corpus.sh` rebuilds it from the phase 0 capture), `data/diff/frame-f.json`, `data/diff/l8-events.json`, `data/diff/bench/data/l5-presents.json`, and the tables of `data/game/mst-json` (batch L2);
 - `data/diff/bench/state/`: the accounts of earlier runs, which batches L6 and L7 neutralise on the oracle;
-- `data/diff/bench/runs/`: one log per call (`run-<date>.log`) and one new folder per mode (`<mode>-<date>/`, with `summary.txt` and the bfdiff outputs). Nothing is ever removed there.
+- `data/diff/bench/runs/`: one log per call (`run-<date>.log`) and one new folder per mode (`<mode>-<date>/`, with `summary.txt`, `verdict.txt` and the bfdiff outputs). Nothing is ever removed there.
 
-**Expected totals**: the last line of the log for each mode, for example `sqlite: TOTAL: 21 scenarios, 999 steps, 991 identical, 8 different, 0 in error`.
-- **991 of 999** identical between 08:00 and 24:00 UTC. The 8 differences are intended deviations: E25 seven times (`EventTokenExchangeInfo` and `EventTokenExchangePurchase` of `corpus`, `l8-events` and `l8-corpus`: the Elgif reward carries its skill) and E26 once (`GuildRaidInfo`, step 63 of `l5-guilds`).
-- **968 of 999** between 00:00 and 08:00 UTC: what the C++ server counts in UTC rolls over 8 hours later in the Go server (E44, [docs/intended-deviations.md](../../docs/intended-deviations.md#e44-the-day-and-the-times-in-the-servers-time-zone-tz-server-time-2026-11-21)).
-- Rarely **990**: `FriendApply`, step 23 of `l5-friends`, lists two friends in swapped order (`tojMy68W`, L5 Alpha and L5 Gamma), when one side crosses a second boundary between them and the other does not. Not a defect: run it again.
+### Verdict of a run
+`bfdiff verdict` reads the JSON reports of a run and checks every difference against the list of expected differences, [`scenarios/bench-expected.json`](scenarios/bench-expected.json), kept in the repository with the scenarios. `run.sh` calls it after each mode, on the 21 reports of the mode (`-complete`; without it when `BENCH_SEL` plays only some steps), and writes the result to `<mode folder>/verdict.txt`.
+
+The list holds:
+- `scenarios`: the 21 reports of a complete run (`report-<name>.json`) and their number of steps, 999 in all;
+- `expected`: each intended deviation that shows in the bench, by `deviation` (`E26`), `scenario`, `steps` (indices of the report), `request` (name of these steps, checked: a list that no longer matches its scenario is a failure) and `fields` (generic paths of the report, `a3vSYuq2.c2Sls4DD[*].qBAb07rh`; a path also covers what is below it);
+- `window`: `any` (default), `day` (08:00 to 24:00 UTC) or `night` (00:00 to 08:00 UTC), judged at the time each step was sent (`at` in the report). What the C++ server counts in UTC rolls over 8 hours earlier than in the Go server, which counts in its `TZ` (E44). At night, the guild date (`o94cnA8P`) differs on 23 steps of `l5-guilds` and `crossings`: the C++ server writes the UTC date, one day ahead of the Go server's game day (measured in the three modes on the night of 2026-12-13, a Sunday). A Friday or Monday night also shows the 6★ selector and Frontier Hunter (E44), not listed yet: the verdict then fails, and `-propose` drafts their entries;
+- `optional`: why the difference may not show in a run. E25 shows only in the weeks when a Bazaar read by the scenario sells an Elgif (token 51 of the event rotation): 998/999 on 2026-12-12 (975/999 at night), 991/999 in an Elgif week (968/999 at night).
+
+The verdict, last line of `verdict.txt` and of the log for each mode:
+- `VERDICT: 0 unexpected difference (999 steps, 1 with expected differences, 0 expected differences missing)`: every difference is in the list, for its step, its fields and its window;
+- `VERDICT: FAIL, n unexpected difference(s) …`, then listed under `UNEXPECTED` (step, fields, A and B values) and `PROBLEMS`: a difference or a field outside the list, a step in error, a missing report, a number of steps other than the list's, a step whose name no longer matches the list;
+- `MISSING`: an expected difference, not optional, that did not show in its window (a deviation that vanished). Listed, without failing the verdict.
+
+`run.sh` ends with `== end …: 0 unexpected difference in <modes>` and exit code 0, or `FAIL in <modes>` and 1 (a mode skipped for lack of disk counts as failed).
+
+```bash
+# verdict of reports already written (a JSON report from before 2026-12-12 has no "at": every window accepted)
+BF_GO_COPY=1 scripts/go.sh run ./cmd/bfdiff verdict -complete data/diff/bench/runs/sqlite-<date>/*/report-*.json
+# entries to add for a new intended deviation, to complete by hand (deviation, why)
+BF_GO_COPY=1 scripts/go.sh run ./cmd/bfdiff verdict -propose data/diff/bench/runs/sqlite-<date>/*/report-*.json
+```
+
+| Option | Effect |
+|---|---|
+| `-expected f` | list of expected differences (default `cmd/bfdiff/scenarios/bench-expected.json`) |
+| `-complete` | the reports must be those of the list's scenarios, with their number of steps |
+| `-window day\|night` | judges every step in this window, instead of the time it was sent |
+| `-propose` | prints, as JSON, an entry for each unexpected step (deviation `E0` and why `TODO` to replace) |
+
+**Exit code**: 0 no unexpected difference, 1 unexpected differences, 2 error (unreadable list or report).
+
+**Unstable orderings removed** (2026-12-12). The C++ server sorts some lists by a time to the second, then by id within a second; both servers stamp their own clock. When a step crosses a second on one side only, the two sides list the same rows in another order. The oracle cannot change, so the bench makes the rows fall in distinct seconds on both sides (`wait` of 1.1 s), or compares the time within a tolerance:
+- `l7-raids`, step 73 (`RaidEnter (C)`): members of a raid room, by `joined_at` then `user_id` (`raid_rooms.go`); B (step 71) and C joined in the same second on one side only: steps #073 to #077 differed;
+- `l5-friends`, step 23 (`FriendApply`, Beta): friends most recent first (`created_at` of `user_relations`), then by id; Alpha (step 17) and Gamma swapped (`tojMy68W`, seen once in 28 runs);
+- dates written by each server's clock, compared exactly until then: the three time rules added to `rules.json` (above).
+
+A Go tiebreak would change nothing: the Go server already gives the same order as the C++ server for the same timestamps (SQLite's stable sort; the same order added for PostgreSQL by `internal/db`).
 
 ## Files
-- Code and hand-written scenarios, without game data: `cmd/bfdiff/`, `cmd/bfdiff/scenarios/`.
+- Code and hand-written scenarios, without game data: `cmd/bfdiff/`, `cmd/bfdiff/scenarios/` (with `bench-expected.json`, the expected differences of the bench).
 - Scenarios extracted from the corpus, reports and outputs: `data/diff/` (outside git).
 - Regression bench: `scripts/bench/` (scripts), `data/diff/bench/` (its data and runs, outside git).
 - `go vet` and tests: `scripts/go.sh vet ./cmd/bfdiff/...`, `scripts/go.sh test ./cmd/bfdiff/...`.

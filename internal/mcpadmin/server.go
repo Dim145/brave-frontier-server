@@ -38,6 +38,7 @@ import (
 	"bfserver/internal/audit"
 	"bfserver/internal/bounty"
 	"bfserver/internal/catalog"
+	"bfserver/internal/content"
 	"bfserver/internal/db"
 	"bfserver/internal/forge"
 	"bfserver/internal/mcpkeys"
@@ -75,12 +76,17 @@ type Config struct {
 	// windows of rules.json; nil: those of the game (forge.Rules).
 	Catalog   func() *catalog.Snapshot
 	Schedules func() []forge.ScheduleRule
+	// Rules: the rules of rules.json in service (vortex_calendar); nil: those of the game
+	// (forge.Rules).
+	Rules func() *forge.RulesSnapshot
 	// Workshop: the content creation workshop (batch AT4b; nil: workshop tools absent;
 	// disabled: they say so).
 	Workshop func() *workshop.Service
 	// Themes: the seasonal themes (extension X19; nil: theme tools absent; a service that
 	// returns nil: they say so).
 	Themes func() *themes.Service
+	// ReloadFiles reloads the game files (extension X23); nil: tool rejected.
+	ReloadFiles func(ctx context.Context, by string) content.ReloadReport
 	// Version: the announced commit.
 	Version string
 	Log     *slog.Logger

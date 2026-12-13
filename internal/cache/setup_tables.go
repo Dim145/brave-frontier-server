@@ -271,23 +271,13 @@ func (s *setup) indexMissions() error {
 		permitParents(&c.grandQuestPermits, m)
 	}
 
-	// FRONTIER HUNTER: only the active challenge is collected.
-	for i := range c.initrsp.Challenge {
-		challenge := &c.initrsp.Challenge[i]
-		if int32(challenge.ID) != c.activeChallengeID || challenge.DungeonID == 0 {
-			continue
-		}
-		c.challengePermits.Dungeons.Insert(int32(challenge.DungeonID))
-		ids, ok := c.missionsByDungeon.Get(int32(challenge.DungeonID))
-		if !ok {
-			continue
-		}
-		for _, missionID := range ids {
-			c.challengePermits.Missions.Insert(missionID)
-			if m, ok := missionByID[missionID]; ok {
-				permitParents(&c.challengePermits, m)
-			}
-		}
+	// FRONTIER HUNTER: only the active challenge is collected; with a rotation (extension X30),
+	// each of its events gets its own.
+	c.challengePermitsOf(&c.challengePermits, c.activeChallengeID, missionByID)
+	for _, id := range c.hunter.events {
+		p := &TopologyPermits{}
+		c.challengePermitsOf(p, id, missionByID)
+		c.hunter.permits[id] = p
 	}
 
 	// THE TRIALS, by dungeon id. The prerequisite chain is not applied here (PermitPlace does

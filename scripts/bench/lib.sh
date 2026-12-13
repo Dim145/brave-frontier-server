@@ -16,6 +16,10 @@
 #   BENCH_PROJECT  compose project of the Go stack (default bf-bench-<mode>)
 #   BENCH_TAG      image tag of the Go server, bfserver:<tag> (default: the project name)
 #   BENCH_PASS     output folder of a run (a NEW folder: nothing is ever deleted)
+#   BENCH_GO_WAIT  seconds the Go server may take to answer after a start or a database load
+#                  (default 300; in S3 mode it lists the bucket first: 45 to 55 s on a quiet
+#                  machine, over 4 minutes on a loaded one, so the wait goes on, up to 3 times
+#                  BENCH_GO_WAIT, while the server logs the progress of its listing)
 # The oracle is the C++ server of docker/phase0 in the main checkout (container bf-phase0-oracle-1).
 # The scripts never remove a folder on the host: Docker Desktop may serve stale mounts, so every
 # file goes to a container by "docker cp" or a tar stream, and every run writes a new folder.
@@ -68,17 +72,28 @@ esac
 # zone of the C++ server (E44), empty overlay (a new bfbalance volume per project).
 compose_go() {
     BF_TAG="$BENCH_TAG" BF_TZ=Etc/GMT+8 BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false \
-        BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_PUSH=false \
+        BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_PUSH=false \
         docker compose -p "$BENCH_PROJECT" "${BENCH_FILES[@]}" "$@"
 }
 
-wait_go() { # waits until the Go server answers its healthcheck
-    local _
-    for _ in $(seq 1 120); do
-        docker exec "$BENCH_PROJECT-bfserver-1" /bfserver healthcheck >/dev/null 2>&1 && return 0
+wait_go() { # waits until the Go server answers its healthcheck (BENCH_GO_WAIT seconds at most;
+            # in S3 mode, up to 3 times as long while it logs the progress of its bucket listing)
+    local c="$BENCH_PROJECT-bfserver-1" limit=${BENCH_GO_WAIT:-300} start=$SECONDS
+    while :; do
+        docker exec "$c" /bfserver healthcheck >/dev/null 2>&1 && return 0
+        if [ $((SECONDS - start)) -ge "$limit" ]; then
+            # The listing logs a line every 30 s (docs/s3.md "Slow startup listing").
+            [ "$BENCH_MODE" = s3 ] && [ $((SECONDS - start)) -lt $((3 * limit)) ] &&
+                docker logs --since 45s "$c" 2>&1 | grep -q 'S3 storage: listing the bucket' || break
+        fi
         sleep 1
     done
-    echo "bench: Go server $BENCH_PROJECT-bfserver-1 not ready" >&2
+    limit=$((SECONDS - start))
+    # The stack is removed at the end of the run: keep what explains the failure in the output.
+    local state
+    state=$(docker inspect -f '{{.State.Status}}, exit {{.State.ExitCode}}' "$c" 2>/dev/null) || state="no such container"
+    echo "bench: Go server $c not ready after ${limit}s (${state//$'\n'/}); last lines of its log:" >&2
+    docker logs --tail 30 "$c" 2>&1 | sed 's/^/    /' >&2
     return 1
 }
 

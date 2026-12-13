@@ -500,6 +500,32 @@ func AchievementTrade(ctx context.Context, session *handlers.Session, json strin
 				return nil, err
 			}
 			resp.UnitDictionary = &dictionary
+		case 9: // dungeon key (intended deviation E51)
+			// The C++ server cannot pay a key here, so it left the three key offers of the
+			// original shop out. The key goes to the Present Box, which already pays type 9
+			// (PresentReceipt) and sends the client its new key counts; this response has no
+			// key block for the client to read.
+			keyID, err := util.Stoi(reward.target)
+			if err != nil {
+				_ = tx.Rollback()
+				return refuse(handlers.RefuseToHome("That exchange cannot be completed.", "bad dungeon key id"))
+			}
+			known := false
+			for _, key := range theCache().DungeonKeyMst() {
+				if int32(key.ID) == keyID {
+					known = true
+					break
+				}
+			}
+			if !known {
+				_ = tx.Rollback()
+				return refuse(handlers.RefuseToHome("That exchange cannot be completed.",
+					"dungeon key "+reward.target+" is not in dungeon_key_mst"))
+			}
+			if err := gme.AddUserPresent(ctx, tx, identity, 9, itoa(keyID), int32(grantCount), 0,
+				"Merit Shop: "+offer.Name, 0); err != nil {
+				return nil, err
+			}
 		default:
 			_ = tx.Rollback()
 			handlers.Logger().Warn("AchievementTrade: offer " + node.TradeID + " pays reward type " +

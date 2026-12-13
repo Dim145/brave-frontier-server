@@ -419,10 +419,16 @@ func ApplyWeeklyRail(categories *[]packets.GachaCategory, now int64, wholePool b
 // gates.
 const KFeaturedToken = "{featured_until}"
 
+// KOpenToken is the marker of a gate that rules.json opens for a while (extension X36).
+const KOpenToken = "{open_until}"
+
 // ApplyFeaturedNotes is applyFeaturedNotes(gates, now); it replaces the {featured_until}
 // marker in the text of the pool gates with "Featured until Mon 27 Oct, 08:00 UTC", or with
 // "Weekly featured banner" outside their week. The elements are modified in place.
+// Extension X36: it also replaces {open_until} with "Open until …", the time the windows and
+// rotations of rules.json close the gate, or with nothing when they do not close it.
 func ApplyFeaturedNotes(gates []packets.GachaInfoMst, now int64) {
+	applyOpenNotes(gates, forge.Rules(), now)
 	if !SummonRotationActive() {
 		return
 	}
@@ -441,6 +447,22 @@ func ApplyFeaturedNotes(gates []packets.GachaInfoMst, now int64) {
 		}
 		caption := gates[i].CaptionMsg
 		gates[i].CaptionMsg = caption[:token] + note + caption[token+len(KFeaturedToken):]
+	}
+}
+
+// applyOpenNotes replaces the {open_until} marker (extension X36).
+func applyOpenNotes(gates []packets.GachaInfoMst, rules *forge.RulesSnapshot, now int64) {
+	for i := range gates {
+		caption := gates[i].CaptionMsg
+		token := strings.Index(caption, KOpenToken)
+		if token < 0 {
+			continue
+		}
+		note := ""
+		if ends, ok := rules.GateClosesAt(int32(gates[i].ID), now); ok {
+			note = "Open until " + boundaryText(ends)
+		}
+		gates[i].CaptionMsg = caption[:token] + note + caption[token+len(KOpenToken):]
 	}
 }
 

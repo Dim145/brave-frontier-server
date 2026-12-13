@@ -437,9 +437,49 @@ type LoginDay struct {
 	Rewards []LoginPrize `json:"rewards"`
 }
 
+// loginCalendarObject is the override's form with a repeat mode (Go extension X26).
+type loginCalendarObject struct {
+	Format int        `json:"format"`
+	Repeat string     `json:"repeat"`
+	Days   []LoginDay `json:"days"`
+}
+
+// parseLoginCalendar reads a calendar file: an array of days (the image's form, which
+// stops at the last day) or the object of extension X26.
+func parseLoginCalendar(b []byte) ([]LoginDay, string, error) {
+	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '{' {
+		var o loginCalendarObject
+		if err := strictJSON(b, &o); err != nil {
+			return nil, "", err
+		}
+		return o.Days, o.Repeat, nil
+	}
+	var days []LoginDay
+	if err := strictJSON(b, &days); err != nil {
+		return nil, "", err
+	}
+	return days, events.RepeatStop, nil
+}
+
+// RepeatLabel names a repeat mode of the calendar (extension X26).
+func RepeatLabel(mode string) i18n.Msg {
+	switch mode {
+	case events.RepeatLoop:
+		return tr.N("starts again at day 1 after the last day")
+	case events.RepeatWeekly:
+		return tr.N("starts again at day 1 every Monday")
+	case events.RepeatMonthly:
+		return tr.N("starts again at day 1 on the 1st of each month")
+	}
+	return tr.N("stops at the last day")
+}
+
 // LoginCalendarState is the calendar to modify.
 type LoginCalendarState struct {
-	Days        []LoginDay
+	Days []LoginDay
+	// Repeat: what the calendar does after its last day (events.RepeatStop, the default,
+	// or loop, weekly, monthly: extension X26).
+	Repeat      string
 	FromOverlay bool
 	SHA         string
 	Problem     i18n.Msg
@@ -455,9 +495,8 @@ func (s *Service) LoginCalendar() (LoginCalendarState, error) {
 	}
 	if present {
 		st.SHA = sha(data)
-		var days []LoginDay
-		if strictJSON(data, &days) == nil {
-			st.Days, st.FromOverlay = days, true
+		if days, repeat, err := parseLoginCalendar(data); err == nil {
+			st.Days, st.Repeat, st.FromOverlay = days, repeat, true
 			return st, nil
 		}
 		st.Problem = tr.N("the override of the calendar cannot be read")
@@ -469,11 +508,14 @@ func (s *Service) LoginCalendar() (LoginCalendarState, error) {
 	if err := strictJSON(img, &st.Days); err != nil {
 		return st, fmt.Errorf("the image's login_campaign.json: %w", err)
 	}
+	st.Repeat = events.RepeatStop
 	return st, nil
 }
 
-// LoginCalendarChange returns the overlay's login_campaign.json file that writes days.
-func (s *Service) LoginCalendarChange(days []LoginDay, baseSHA string) (Change, error) {
+// LoginCalendarChange returns the overlay's login_campaign.json file that writes days and
+// what follows the last one: the image's form (an array) when the calendar stops there,
+// otherwise the object of extension X26.
+func (s *Service) LoginCalendarChange(days []LoginDay, repeat, baseSHA string) (Change, error) {
 	days = slices.Clone(days)
 	if days == nil {
 		days = []LoginDay{}
@@ -483,7 +525,11 @@ func (s *Service) LoginCalendarChange(days []LoginDay, baseSHA string) (Change, 
 			days[i].Rewards = []LoginPrize{}
 		}
 	}
-	out, err := encodeJSON(days)
+	var file any = days
+	if repeat != "" && repeat != events.RepeatStop {
+		file = loginCalendarObject{Format: 1, Repeat: repeat, Days: days}
+	}
+	out, err := encodeJSON(file)
 	if err != nil {
 		return Change{}, err
 	}
@@ -854,19 +900,19 @@ func (s *Service) bazaarEffects(cur, next *env) []i18n.Msg {
 }
 
 func (s *Service) loginEffects(cur, next *env) []i18n.Msg {
-	count := func(e *env) (int, bool) {
-		var days []LoginDay
-		if strictJSON(s.rotationText(e, PathLoginCampaign, "login_campaign.json"), &days) != nil {
-			return 0, false
-		}
-		return len(days), true
+	read := func(e *env) (int, string, bool) {
+		days, repeat, err := parseLoginCalendar(s.rotationText(e, PathLoginCampaign, "login_campaign.json"))
+		return len(days), repeat, err == nil
 	}
-	before, ok1 := count(cur)
-	after, ok2 := count(next)
+	before, repeatBefore, ok1 := read(cur)
+	after, repeatAfter, ok2 := read(next)
 	if !ok1 || !ok2 {
 		return nil
 	}
 	out := []i18n.Msg{tr.M("Calendar days: %d → %d.", before, after)}
+	if repeatBefore != repeatAfter {
+		out = append(out, tr.M("Calendar cycle: %s → %s (extension X26).", RepeatLabel(repeatBefore), RepeatLabel(repeatAfter)))
+	}
 	if after < before {
 		out = append(out, tr.N("A player whose box is past the last day stays there: nothing more is paid to them."))
 	}

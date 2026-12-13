@@ -219,7 +219,7 @@ func gameHunter(eventID int32, now time.Time) (webgame.Hunter, bool) {
 		return webgame.Hunter{}, false
 	}
 	init := c.InitializeResp()
-	active := c.ActiveChallengeID()
+	active := c.ChallengeForWeek(gme.GameWeekAt(now.Unix())) // the week's event (rotation, X30)
 	id := active
 	if eventID != 0 {
 		for _, ev := range init.Challenge {

@@ -26,7 +26,7 @@ const raidsTestFile = `{"format": 1, "drops": [{"boss_id": 10000, "parts": [{"mo
 	"guaranteed": [{"item_id": 10717, "count": 1}], "random": [{"item_id": 10600, "rate": 5000, "count": 1}]}]}]}`
 
 func TestRaidsKind(t *testing.T) {
-	if spec, ok := Lookup(PathRaids); !ok || spec.Kind.ID != KindRaids || spec.Kind.Apply != ApplyBoot || !spec.Writable ||
+	if spec, ok := Lookup(PathRaids); !ok || spec.Kind.ID != KindRaids || spec.Kind.Apply != ApplyHot || !spec.Writable ||
 		spec.Domain != DomainChallens || !slices.Contains(FixedPaths(), PathRaids) {
 		t.Fatalf("registry: %+v %v", spec, ok)
 	}
@@ -48,11 +48,11 @@ func TestRaidsKind(t *testing.T) {
 	if _, ok := f.read(PathRaids); ok {
 		t.Fatal("a refusal wrote")
 	}
-	// Written: pending restart (read at startup only).
+	// Written: reloaded within 2 s (extension X23), never pending a restart.
 	if _, _, err := f.s.Write(ctx, f.actor, OriginAdmin, "test", []Change{ch}); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := f.s.State(ctx, PathRaids); err != nil || st.State != StatePending || !st.Present || st.Verdict.Refused() {
+	if st, err := f.s.State(ctx, PathRaids); err != nil || st.State != StateReload || st.Pending || !st.Present || st.Verdict.Refused() {
 		t.Fatalf("state: %+v %v", st, err)
 	}
 	// A single imported file is filed by its shape.

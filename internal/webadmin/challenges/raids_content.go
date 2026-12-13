@@ -1,12 +1,12 @@
 package challenges
 
 // Raids: content (batch AT8a, extension X8: docs/web/challenges.md, docs/intended-deviations.md).
-// server/raids.json, read at startup, is edited here through forms, quest by quest: the
-// route enemy groups, the stats of each boss's parts, the drops of the parts. Each save
-// replaces a single entry of the file (a quest, or a boss's drops) in the current file, has
-// it validated as a dry run by the server's reader (forge.ValidateRaids and the dry run of
-// the battles, through the overlay), shows the differences, then writes it through the
-// overlay (optimistic concurrency, version, audit). A quest the file does not describe
+// server/raids.json, read at startup and again within 2 s of a change (extension X23), is
+// edited here through forms, quest by quest: the route enemy groups, the stats of each boss's
+// parts, the drops of the parts. Each save replaces a single entry of the file (a quest, or a
+// boss's drops) in the current file, has it validated as a dry run by the server's reader
+// (forge.ValidateRaids and the dry run of the battles, through the overlay), shows the
+// differences, then writes it through the overlay (optimistic concurrency, version, audit). A quest the file does not describe
 // starts from the code's values, or from another quest. The raid tables (F_RAID_*) do not
 // change: no new quest here (batch AT8b).
 
@@ -143,7 +143,8 @@ type raidsListRow struct {
 	FileBosses int
 	FileDrops  int
 	InFile     bool
-	// What startup took: route groups, bosses with stats from the file, bosses with drops.
+	// What the last reading took: route groups, bosses with stats from the file, bosses with
+	// drops.
 	ServedGroups int
 	ServedBosses int
 	ServedDrops  int
@@ -184,7 +185,7 @@ type raidsBossRow struct {
 	ID          int32
 	Name        string
 	InFile      bool // stats written in the file
-	Served      bool // stats of the file served since startup
+	Served      bool // stats of the file served (taken at the last reading)
 	Parts       []raidsPartRow
 	DropLines   int
 	HasDrops    bool

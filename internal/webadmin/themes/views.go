@@ -116,6 +116,11 @@ type stateView struct {
 	ForceBy      string
 	TableVersion int32
 	TableServed  bool
+	// Repair rows of the replacement images found again (extension X25).
+	RepairRows   int
+	RepairNames  int
+	RepairLastID int64
+	RepairLastAt time.Time
 }
 
 type themeRow struct {
@@ -269,7 +274,8 @@ func (m *module) listView(ctx context.Context, s *core.Service, c *webadmin.Ctx)
 	// State.
 	sv := stateView{Never: st.Served == nil, Next: st.Next, Checked: st.Checked, ForceMode: st.Force.Mode,
 		ForceUntil: st.Force.Until, ForceAt: st.Force.At, TableVersion: st.Table.Version, TableServed: st.TableServed,
-		DesiredID: st.Desired, DesiredName: name(st.Desired, "")}
+		DesiredID: st.Desired, DesiredName: name(st.Desired, ""),
+		RepairRows: st.Repairs.Rows, RepairNames: st.Repairs.Names, RepairLastID: st.Repairs.LastID, RepairLastAt: st.Repairs.LastAt}
 	if sw := st.Served; sw != nil {
 		sv.ServedID, sv.ServedName, sv.ServedReason, sv.ServedAt, sv.ReloadID = sw.ThemeID, name(sw.ThemeID, sw.ThemeName),
 			reasonLabel(c, sw.Reason), sw.At, sw.ReloadID

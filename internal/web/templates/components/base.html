@@ -2,6 +2,8 @@
 
 {{/* Hidden field of the CSRF token. Argument: the token. */}}
 {{define "c-csrf"}}<input type="hidden" name="csrf" value="{{.}}">{{end}}
+{{/* Link to schedule a change checked as a dry run (extension X31, internal/webadmin/overlayui/schedule.go). Argument: overlay.Report.Token ("": nothing shown). */}}
+{{define "c-schedule"}}{{if .}}<p class="mb-0"><a class="btn btn-ghost btn-sm" href="{{url (print "/overlay/schedule/" .)}}">{{icon "timer"}}{{tr "Schedule this change for later…"}}</a></p>{{end}}{{end}}
 
 {{/* Breadcrumb. Argument: []web.Crumb; the last one, without a link, is the current page. */}}
 {{define "c-breadcrumb"}}{{if .}}<nav class="breadcrumb" aria-label="{{tr "Breadcrumb"}}"><ol>

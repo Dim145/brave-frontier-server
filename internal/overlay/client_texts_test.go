@@ -367,6 +367,29 @@ func TestClientTextsLikeBoot(t *testing.T) {
 			t.Logf("refusal %q: %q", en, got)
 		}
 	}
+
+	// A new batch named by BF_CLIENT_TEXTS_BATCH (its client_texts.json, absolute or from the root
+	// of the repository), checked before it is imported (scripts/content_fr.py build):
+	//   BF_GO_COPY=1 GO_DOCKER_ARGS="-e BF_CLIENT_TEXTS_BATCH=data/game/layers/<batch>/client_texts.json" \
+	//       scripts/go.sh test ./internal/overlay -run TestClientTextsLikeBoot -v
+	if p := os.Getenv("BF_CLIENT_TEXTS_BATCH"); p != "" {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(root, p)
+		}
+		batch, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, st = boot(t, map[string]string{PathClientTexts: string(batch)})
+		if !st.Applied || st.Error != "" || st.Published != 103 {
+			t.Fatalf("batch %s: %+v", p, st)
+		}
+		if got := s.VerdictNow(PathClientTexts); got.Status != VerdictOK {
+			t.Fatalf("batch %s: verdict %+v", p, got)
+		}
+		t.Logf("batch %s: %d texts in %d dictionaries, %d keys added, %d English replaced, %d server texts, "+
+			"F_RESOURCE_MST v%d, %d ms", p, st.Texts, st.Touched, st.Added, st.English, st.Server, st.Resource.Version, st.BuildMs)
+	}
 }
 
 // TestClientTextsRegistry (extension X13) checks the registry kind and the recognition of

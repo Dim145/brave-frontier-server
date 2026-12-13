@@ -311,10 +311,18 @@ The limits of the TLS mode are described in [tls.md](tls.md): a single CA, the t
 
 | What | Where | How |
 |---|---|---|
-| **The database**: players, accounts, admin content, overlay versions | volume `pgdata` | `pg_dump` (below) |
-| **The overlay**: what the admin wrote | `balance/` of the bucket | a copy of the bucket: `rclone copy`, or the provider's replication |
-| **The game files** | the bucket | your bundle or your sources are enough to reload them (§ 5) |
+| **The database**: players, accounts, admin content, overlay versions | volume `pgdata` | the bfbackup agent (below), or `pg_dump` by hand |
+| **The overlay**: what the admin wrote | `balance/` of the bucket | the bfbackup agent, or a copy of the bucket (`rclone copy`) |
+| **The game files** | the bucket | your bundle or your sources are enough to reload them (§ 5); the agent can back them up too |
 | **The secrets**: `docker/prod/.env`, the signing key `data/keys/`, the CA `data/keys/tls/` | the machine where you patch the APK | offline, encrypted |
+
+**Off-machine backups, set in the admin.** The bfbackup agent (overlay `docker/prod/compose.backup.yaml`) backs up the database, the overlay and, if you want, the game files with restic, encrypted, to an S3 bucket elsewhere, a restic REST server or a mounted disk, and tests a restore every week. You choose all of it on the admin's "Backups" page. Deployment, destinations, the recovery sheet and restoring by hand: [operations.md](operations.md#41-off-machine-backups-the-bfbackup-agent).
+
+```bash
+docker compose -f docker/prod/compose.yaml -f docker/prod/compose.backup.yaml up -d --build bfbackup
+```
+
+**By hand**, for a one-off copy:
 
 ```bash
 # Database backup (custom format, compressed), readable by you only (umask 077): it holds
@@ -327,7 +335,7 @@ docker compose -f docker/prod/compose.yaml exec -T postgres \
 docker compose -f docker/prod/compose.yaml start bfserver
 ```
 
-**A scheduled backup, with rotation**: the `pgbackup` service of `docker/dev/compose.backup.yaml`, stacked on the production file. It reads `BF_PG_PASSWORD` from `docker/prod/.env`.
+**Local dumps, with rotation, on the same machine**: the `pgbackup` service of `docker/dev/compose.backup.yaml`, stacked on the production file. They allow a quick rollback, not a recovery after losing the machine. It reads `BF_PG_PASSWORD` from `docker/prod/.env`.
 
 ```bash
 docker compose -f docker/prod/compose.yaml -f docker/dev/compose.backup.yaml up -d
@@ -336,8 +344,7 @@ docker compose -f docker/prod/compose.yaml -f docker/dev/compose.backup.yaml log
 
 - One `pg_dump` every 6 hours (`BF_BACKUP_INTERVAL`), in the `pgbackups` volume; the 14 most recent are kept (`BF_BACKUP_KEEP`). These two variables are set in `.env`.
 - Keep both `-f` for `up` and `down`. Without the second, `down` leaves `pgbackup` running.
-- The rest, including the immediate backup, the copy to the host and the restore into an empty database: [operations.md](operations.md#4-postgresql-backups).
-- Copy the backups **off the machine**.
+- The rest, including the immediate backup, the copy to the host and the restore into an empty database: [operations.md](operations.md#43-local-dumps-pgbackup).
 - A backup contains the two-factor authentication secrets of the admin accounts, in clear text: keep it like the database itself.
 
 ## 11. Updates

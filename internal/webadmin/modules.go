@@ -6,8 +6,10 @@ package webadmin
 // soon" page: a module registered under the same id replaces it.
 
 import (
+	"context"
 	"net/http"
 	"sort"
+	"time"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/i18n"
@@ -48,6 +50,10 @@ type Module struct {
 	// Domain is the i18n domain of the module's texts, also the namespace of its templates
 	// (AddPages): c.T in its handlers looks up this domain, then admin, then web. "": admin.
 	Domain i18n.Domain
+	// Upcoming gives the module's lines of the dashboard's "Coming up" block (improvements
+	// study, 2026-12-12): what stops, starts or needs a look in the next UpcomingDays days.
+	// The context ends after a second; nil: nothing.
+	Upcoming func(ctx context.Context, now time.Time) []Upcoming
 }
 
 // Mux registers a module's routes, all behind the common chain; their Ctx carries the

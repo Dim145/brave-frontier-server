@@ -3,10 +3,12 @@ package storage
 // The S3 engine: paths under the mounted root (Mount, BF_BASE_DIR) designate bucket keys
 // (Prefix + relative path); the others stay on the local disk.
 //
-//   - Reading: the bucket is listed once at startup (index of all objects: sizes, dates,
-//     ETag). Stat, ReadDir and WalkDir read only this index, with no network call. The
-//     "live" directories (Live: the balance overlay) are relisted every Poll, as the disk
-//     is reread by the forge and the announcements.
+//   - Reading: the bucket is listed at startup (index of all objects: sizes, dates, ETag).
+//     Stat, ReadDir and WalkDir read only this index, with no network call. The "live"
+//     directories (Live: the balance overlay) are relisted every Poll, as the disk is reread
+//     by the forge and the announcements; the rest of the bucket by RefreshAll (Go
+//     extension: BF_FILES_RELOAD and the admin's "Reload the game files", so that files
+//     uploaded to the bucket are served without a restart).
 //   - Open returns a file that streams the object (GET, Range from the position), with no
 //     call until something is read: an io.ReadSeeker for http.ServeContent. ReadFile keeps
 //     small files in memory, by ETag.
@@ -28,6 +30,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -99,9 +102,14 @@ type S3 struct {
 	static  *tree
 	live    []*liveTree
 	pending map[string]*pendingObject
-	// recent: the synchronous writes and deletions (WriteFileAtomic, Remove) that a listing
-	// of the live directories started before them may not see yet.
+	// recent: the synchronous writes and deletions (WriteFileAtomic, Remove, Rename, the end
+	// of an upload) that a listing started before them may not see yet: those of the live
+	// directories always, the others while a full relisting runs (fullSince).
 	recent map[string]recentWrite
+	// fullSince: start of the full relisting in progress (RefreshAll); zero: none.
+	fullSince time.Time
+	// fullMu: one full relisting at a time.
+	fullMu sync.Mutex
 
 	cacheMu    sync.Mutex
 	cache      map[string]*cachedFile
@@ -115,6 +123,9 @@ type S3 struct {
 	flushErr map[string]string
 	// listHook: called at the start of each listing of a live directory (tests).
 	listHook func()
+	// fullListHook: called by RefreshAll once the bucket is listed, before the index is
+	// replaced (tests).
+	fullListHook func()
 }
 
 var _ Engine = (*S3)(nil)
@@ -223,6 +234,7 @@ func NewS3(ctx context.Context, opts S3Options) (*S3, error) {
 	}
 
 	start := time.Now()
+	log.Info("S3 storage: listing the bucket", "service", host, "bucket", opts.Bucket, "prefix", prefix)
 	checkCtx, cancel := context.WithTimeout(ctx, s3OpTimeout)
 	exists, err := client.BucketExists(checkCtx, opts.Bucket)
 	cancel()
@@ -757,6 +769,9 @@ func (s *S3) flush(ctx context.Context) error {
 			}
 			if p.writers == 0 && !p.keep {
 				delete(s.pending, j.rel) // read back from the bucket from now on
+				if n := s.treeFor(j.rel).files[j.rel]; n != nil {
+					s.noteLocked(j.rel, n) // a listing started before the upload lacks it
+				}
 			}
 		}
 		s.mu.Unlock()
@@ -872,8 +887,10 @@ func (s *S3) RefreshLive(ctx context.Context) {
 	if failure == nil {
 		s.mu.Lock()
 		for rel, w := range s.recent {
-			if w.at.Before(started) {
-				delete(s.recent, rel) // a listing started afterwards has seen it
+			// A listing started afterwards has seen it; outside the live directories, the full
+			// relisting in progress (RefreshAll) still needs it.
+			if w.at.Before(started) && s.liveFor(rel) != nil {
+				delete(s.recent, rel)
 			}
 		}
 		s.mu.Unlock()
@@ -892,6 +909,115 @@ func (s *S3) RefreshLive(ctx context.Context) {
 	}
 }
 
+// noteLocked records a synchronous change of the index (node nil: deletion) for the listings
+// started before it: always in a live directory, elsewhere while a full relisting runs (lock
+// held).
+func (s *S3) noteLocked(rel string, node *objectNode) {
+	if s.liveFor(rel) != nil || !s.fullSince.IsZero() {
+		s.recent[rel] = recentWrite{node: node, at: time.Now()}
+	}
+}
+
+// RefreshStats says what a full relisting (RefreshAll) found compared to the index it replaces,
+// outside the live directories.
+type RefreshStats struct {
+	Objects  int // objects of the new index
+	Added    int // keys new since the previous index
+	Removed  int // keys gone
+	Changed  int // same key, other content (ETag or size)
+	Duration time.Duration
+}
+
+// RefreshAll relists the whole bucket and replaces the index of everything outside the live
+// directories (those have RefreshLive). What the server wrote meanwhile stays visible: the
+// writes not sent yet, and the writes, deletions and renames done after the start of the
+// listing, which it may not see. The directories of the previous index stay, as on a disk. A
+// failed listing leaves the index as it was. One relisting at a time.
+func (s *S3) RefreshAll(ctx context.Context) (RefreshStats, error) {
+	s.fullMu.Lock()
+	defer s.fullMu.Unlock()
+	started := time.Now()
+	s.mu.Lock()
+	s.fullSince = started
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.fullSince = time.Time{}
+		for rel := range s.recent {
+			if s.liveFor(rel) == nil {
+				delete(s.recent, rel) // only a full relisting needed it
+			}
+		}
+		s.mu.Unlock()
+	}()
+
+	// s.live is set by NewS3 and never changes: liveFor needs no lock.
+	t := newTree()
+	err := s.listAll(ctx, func(rel string, n *objectNode) {
+		if s.liveFor(rel) != nil {
+			return
+		}
+		if n == nil {
+			t.addDir(rel)
+			return
+		}
+		t.addFile(rel, n)
+	})
+	if err != nil {
+		return RefreshStats{}, fmt.Errorf("S3 storage: relisting of bucket %s: %w", s.opts.Bucket, err)
+	}
+	if s.fullListHook != nil {
+		s.fullListHook()
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := s.static
+	for dir := range old.dirs {
+		if dir != "" && s.liveFor(dir) == nil {
+			t.addDir(dir)
+		}
+	}
+	// The server's writes not yet sent: their in-memory size and date.
+	for rel, p := range s.pending {
+		if s.liveFor(rel) != nil {
+			continue
+		}
+		n := old.files[rel]
+		if n == nil {
+			n = &objectNode{size: int64(len(p.data)), mtime: time.Now()}
+		}
+		t.addFile(rel, n)
+	}
+	for rel, w := range s.recent {
+		if s.liveFor(rel) != nil || w.at.Before(started) {
+			continue
+		}
+		if w.node == nil {
+			t.removeFile(rel)
+		} else {
+			t.addFile(rel, w.node)
+		}
+	}
+	st := RefreshStats{Objects: len(t.files), Duration: time.Since(started)}
+	for rel, n := range t.files {
+		o := old.files[rel]
+		switch {
+		case o == nil:
+			st.Added++
+		case o.size != n.size || (o.etag != "" && n.etag != "" && o.etag != n.etag):
+			st.Changed++
+		}
+	}
+	for rel := range old.files {
+		if t.files[rel] == nil {
+			st.Removed++
+		}
+	}
+	s.static = t
+	return st, nil
+}
+
 // list calls add for each object under the relative directory (n nil: directory marker,
 // key ending with "/").
 func (s *S3) list(ctx context.Context, relDir string, add func(rel string, n *objectNode)) error {
@@ -905,7 +1031,8 @@ func (s *S3) list(ctx context.Context, relDir string, add func(rel string, n *ob
 		}
 		s.addListed(obj, add)
 	}
-	return nil
+	// minio-go ends the channel with no error when the context ends between two pages.
+	return ctx.Err()
 }
 
 // addListed passes a listed object to add (n nil: directory marker).
@@ -930,11 +1057,29 @@ const (
 	s3ListMaxDepth = 3  // at this depth, a prefix is listed recursively
 )
 
+// A listing request that gets no answer would hold the startup with no end: minio-go waits one
+// minute for the headers of a response, then sends it again up to 10 times, and waits for its
+// body with no limit (docs/s3.md "Slow startup listing"). So each prefix is watched: no key for
+// s3ListStall, its listing is abandoned and started again; after s3ListAttempts the listing
+// fails, and the startup with it. A slow service is not a stalled one: on a loaded machine,
+// RustFS took up to 23 s for a page of 1,000 keys (2026-12-13). Variables, not constants: the
+// tests shorten them.
+var (
+	s3ListStall    = s3OpTimeout
+	s3ListAttempts = 3
+	// s3ListProgress: delay between two progress lines of a full listing.
+	s3ListProgress = 30 * time.Second
+)
+
+// errListStalled: a listing request brought no key for s3ListStall.
+var errListStalled = errors.New("no answer")
+
 // listAll lists the whole bucket (under the prefix): the first levels directory by
 // directory (delimiter "/"), then each prefix of depth s3ListMaxDepth
 // (game_content/content/<dossier>/) with a single recursive listing, in parallel. A
 // directory is listed with the delimiter only at low depth: on RustFS, such a listing costs
-// as much as a recursive listing.
+// as much as a recursive listing. A prefix whose listing stalls is listed again (s3ListStall,
+// s3ListAttempts); a listing that lasts logs its progress every s3ListProgress.
 func (s *S3) listAll(ctx context.Context, add func(rel string, n *objectNode)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -944,6 +1089,8 @@ func (s *S3) listAll(ctx context.Context, add func(rel string, n *objectNode)) e
 		sem     = make(chan struct{}, s3ListWorkers)
 		errOnce sync.Once
 		failure error
+		listed  atomic.Int64 // keys received
+		pending atomic.Int64 // prefixes not listed yet
 	)
 	fail := func(err error) {
 		errOnce.Do(func() {
@@ -954,6 +1101,7 @@ func (s *S3) listAll(ctx context.Context, add func(rel string, n *objectNode)) e
 	var walk func(prefix string, depth int)
 	walk = func(prefix string, depth int) {
 		defer wg.Done()
+		defer pending.Add(-1)
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
@@ -961,39 +1109,106 @@ func (s *S3) listAll(ctx context.Context, add func(rel string, n *objectNode)) e
 		}
 		recursive := depth >= s3ListMaxDepth
 		var subs []string
-		for obj := range s.client.ListObjects(ctx, s.opts.Bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: recursive}) {
-			if obj.Err != nil {
-				if ctx.Err() == nil {
-					fail(obj.Err)
+		for attempt := 1; ; attempt++ {
+			subs = subs[:0]
+			err := s.listPrefix(ctx, prefix, recursive, func(obj minio.ObjectInfo) {
+				listed.Add(1)
+				// A common prefix (subdirectory) has neither ETag nor date.
+				if !recursive && obj.Key != prefix && strings.HasSuffix(obj.Key, "/") && obj.ETag == "" &&
+					obj.LastModified.IsZero() {
+					subs = append(subs, obj.Key)
+					return
 				}
+				// The keys of an abandoned attempt come again: adding twice changes nothing.
+				mu.Lock()
+				s.addListed(obj, add)
+				mu.Unlock()
+			})
+			if err == nil || ctx.Err() != nil {
 				break
 			}
-			// A common prefix (subdirectory) has neither ETag nor date.
-			if !recursive && obj.Key != prefix && strings.HasSuffix(obj.Key, "/") && obj.ETag == "" &&
-				obj.LastModified.IsZero() {
-				subs = append(subs, obj.Key)
-				continue
+			if !errors.Is(err, errListStalled) {
+				fail(err)
+				break
 			}
-			mu.Lock()
-			s.addListed(obj, add)
-			mu.Unlock()
+			if attempt >= s3ListAttempts {
+				fail(fmt.Errorf("prefix %q: %w for %s, %d times", prefix, err, s3ListStall, attempt))
+				break
+			}
+			s.log.Warn("S3 storage: a listing request got no answer; listing the prefix again",
+				"prefix", prefix, "waited", s3ListStall, "attempt", attempt+1, "of", s3ListAttempts)
 		}
 		<-sem
 		if ctx.Err() != nil {
 			return
 		}
+		pending.Add(int64(len(subs)))
 		for _, sub := range subs {
 			wg.Add(1)
 			go walk(sub, depth+1)
 		}
 	}
+	// Progress: a long listing is not silent.
+	start := time.Now()
+	done, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		t := time.NewTicker(s3ListProgress)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				s.log.Info("S3 storage: listing the bucket", "bucket", s.opts.Bucket, "keys", listed.Load(),
+					"prefixes_left", pending.Load(), "elapsed", time.Since(start).Round(time.Second))
+			}
+		}
+	}()
+	pending.Add(1)
 	wg.Add(1)
 	go walk(s.prefix, 0)
 	wg.Wait()
+	close(done)
+	<-stopped
 	if failure == nil && ctx.Err() != nil {
 		failure = ctx.Err()
 	}
 	return failure
+}
+
+// listPrefix lists a prefix (recursive: whole subtree; otherwise one level, the
+// subdirectories as common prefixes) and calls each for each key. A request that brings no key
+// for s3ListStall is abandoned: errListStalled.
+func (s *S3) listPrefix(ctx context.Context, prefix string, recursive bool, each func(minio.ObjectInfo)) error {
+	lctx, cancel := context.WithCancelCause(ctx)
+	stall := time.AfterFunc(s3ListStall, func() { cancel(errListStalled) })
+	ch := s.client.ListObjects(lctx, s.opts.Bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: recursive})
+	defer func() {
+		stall.Stop()
+		cancel(nil)
+		for range ch { // minio-go's goroutine ends once the channel is drained
+		}
+	}()
+	// minio-go ends the channel with no error when the context is cancelled between two pages:
+	// the cause of the cancellation says whether the listing is complete.
+	ended := func(err error) error {
+		switch {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case errors.Is(context.Cause(lctx), errListStalled):
+			return errListStalled
+		}
+		return err
+	}
+	for obj := range ch {
+		if obj.Err != nil {
+			return ended(obj.Err)
+		}
+		stall.Reset(s3ListStall)
+		each(obj)
+	}
+	return ended(nil)
 }
 
 // Rename does a server-side copy then a deletion (or moves the pending content).
@@ -1029,6 +1244,7 @@ func (s *S3) Rename(oldpath, newpath string) error {
 		p.gen++
 		s.pending[newRel] = p
 		s.treeFor(oldRel).removeFile(oldRel)
+		s.noteLocked(oldRel, nil)
 		s.touchLocked(newRel, p)
 		s.mu.Unlock()
 		err := s.client.RemoveObject(ctx, s.opts.Bucket, s.key(oldRel), minio.RemoveObjectOptions{})
@@ -1053,7 +1269,10 @@ func (s *S3) Rename(oldpath, newpath string) error {
 	if mtime.IsZero() {
 		mtime = time.Now()
 	}
-	s.treeFor(newRel).addFile(newRel, &objectNode{size: info.size, mtime: mtime, etag: up.ETag})
+	node := &objectNode{size: info.size, mtime: mtime, etag: up.ETag}
+	s.treeFor(newRel).addFile(newRel, node)
+	s.noteLocked(oldRel, nil)
+	s.noteLocked(newRel, node)
 	s.mu.Unlock()
 	return nil
 }
@@ -1120,9 +1339,7 @@ func (s *S3) Remove(name string) error {
 		}
 	}
 	s.mu.Lock()
-	if s.liveFor(rel) != nil {
-		s.recent[rel] = recentWrite{at: time.Now()}
-	}
+	s.noteLocked(rel, nil)
 	s.mu.Unlock()
 	return nil
 }
@@ -1163,9 +1380,7 @@ func (s *S3) WriteFileAtomic(name string, data []byte, perm fs.FileMode) error {
 	s.mu.Lock()
 	delete(s.pending, rel)
 	s.treeFor(rel).addFile(rel, node)
-	if s.liveFor(rel) != nil {
-		s.recent[rel] = recentWrite{node: node, at: time.Now()}
-	}
+	s.noteLocked(rel, node)
 	s.mu.Unlock()
 	s.remember(rel, up.ETag, data)
 	return nil

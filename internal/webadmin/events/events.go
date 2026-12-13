@@ -85,7 +85,8 @@ func Modules(cfg Config) (eventsModule, loginModule webadmin.Module) {
 	eventsModule = webadmin.Module{ID: "events", Group: webadmin.GroupGame, Label: tr.N("Events"), Icon: "party-popper",
 		Path: "/events", Order: 40, Perm: adminauth.PermView, Mount: m.mountEvents, Domain: tr}
 	loginModule = webadmin.Module{ID: "login-calendar", Group: webadmin.GroupGame, Label: tr.N("Login"), Icon: "calendar-check",
-		Path: "/login-calendar", Order: 50, Perm: adminauth.PermView, Mount: m.mountLogin, Domain: tr}
+		Path: "/login-calendar", Order: 50, Perm: adminauth.PermView, Mount: m.mountLogin, Domain: tr,
+		Upcoming: m.upcomingLogin} // dashboard block "Coming up", upcoming.go
 	return eventsModule, loginModule
 }
 

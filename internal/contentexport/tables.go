@@ -35,10 +35,14 @@ var Tables = map[string]string{
 	"admin_sessions":      ClassUser,
 	"admin_totp_recovery": ClassUser,
 	"admin_mcp_keys":      ClassUser, // MCP server keys (batch 131): linked to the accounts, never exported with the contents
+	// Backup settings (docs/web/backups.md): the destination and its secrets (secret key,
+	// repository password) belong to this server, never exported with the contents.
+	"backup_settings": ClassUser,
 
 	// ---- Logs and histories ----
 	"admin_audit_log":        ClassLog,
 	"admin_overlay_versions": ClassLog, // versions of the overlay files; the files travel with the data
+	"admin_overlay_schedule": ClassLog, // scheduled changes (X31): checked against this server's files, written for its accounts
 	// Creation workshop (batches AT1 and AT2): what is published lives in the overlay and in
 	// <balance_root>/atelier/, which travel with the data; drafts and publications remain
 	// this server's history.
@@ -52,9 +56,17 @@ var Tables = map[string]string{
 	"admin_theme_files":    ClassLog,
 	"admin_theme_switches": ClassLog,
 	"admin_theme_force":    ClassLog,
+	// Game files (extensions X24 and X25): the record of the missing files and the repair rows
+	// of F_RELOAD_FILE_MST, this server's history.
+	"content_misses":       ClassLog,
+	"admin_reload_repairs": ClassLog,
 	// Guild raids (X18): the schedule of the seasons and their rounds, specific to this server.
 	"guild_raid_seasons": ClassLog,
 	"guild_raid_rounds":  ClassLog,
+	// Backups: the requests of the admin and the runs of the bfbackup agent, this server's
+	// history.
+	"backup_requests": ClassLog,
+	"backup_runs":     ClassLog,
 
 	// ---- Execution states ----
 	"migration_status":    ClassState,
@@ -63,6 +75,7 @@ var Tables = map[string]string{
 	"guild_raid_state":    ClassState, // guild raids: key of the real-time hub (X18)
 	"unit_stat_basis":     ClassState, // derived from unit_mst at each startup
 	"sqlite_sequence":     ClassState, // SQLite AUTOINCREMENT counters
+	"backup_agent":        ClassState, // heartbeat of the bfbackup agent, rewritten every 30 s
 
 	// ---- Player data ----
 	// Extensions of the Go server.

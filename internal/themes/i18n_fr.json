@@ -42,6 +42,7 @@
   "No theme, by hand until %s": "Aucun thème, à la main jusqu'au %s",
   "November": "novembre",
   "October": "octobre",
+  "Repair row %d: the phones delete %d replacement image(s) at their next login": "Ligne de réparation %d : les téléphones effacent %d image(s) de remplacement à leur prochaine connexion",
   "September": "septembre",
   "Sprite sheet of the footer buttons, cut by footer/footer_btn.plist: keep the same layout, PNG of 512 × 872.": "Planche des boutons du pied de page, découpée par footer/footer_btn.plist : garder la même disposition, PNG de 512 × 872.",
   "Squad frame (home)": "Cadre de l'escouade (accueil)",

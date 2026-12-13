@@ -224,7 +224,7 @@ func TestHunterEventChange(t *testing.T) {
 }
 
 // The kinds of the Go extensions follow the order of docs/web/overlay.md (X6, X7, X8, X9,
-// X13, X17, X20, X21 then X18), and the last one stays the fallback of KindByID: the order
+// X13, X17, X20, X21 then X18 and X27), and the last one stays the fallback of KindByID: the order
 // does not depend on the file names.
 func TestExtensionKindsOrder(t *testing.T) {
 	var ids []string
@@ -236,9 +236,11 @@ func TestExtensionKindsOrder(t *testing.T) {
 	workshop, places := slices.Index(ids, KindClientUnitsWorkshop), slices.Index(ids, KindClientPlaces)
 	clientRaids := slices.Index(ids, KindClientRaids) // X21, batch AT8b
 	guildRaid := slices.Index(ids, KindGuildRaid)     // X18, batch R3
+	arenaBots := slices.Index(ids, KindArenaBots)     // X27
+	comeback := slices.Index(ids, KindComebackGift)   // X29
 	if vortex < 0 || hunter != vortex+1 || raids != hunter+1 || units != raids+1 || texts != units+1 || workshop != texts+1 ||
-		places != workshop+1 || clientRaids != places+1 || guildRaid != clientRaids+1 ||
-		ids[len(ids)-1] != KindUnread || guildRaid != len(ids)-2 {
+		places != workshop+1 || clientRaids != places+1 || guildRaid != clientRaids+1 || arenaBots != guildRaid+1 ||
+		comeback != arenaBots+1 || ids[len(ids)-1] != KindUnread || comeback != len(ids)-2 {
 		t.Fatalf("order of the kinds: %v", ids)
 	}
 	if k := KindByID("unknown"); k.ID != KindUnread {

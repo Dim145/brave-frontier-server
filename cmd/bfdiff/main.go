@@ -3,6 +3,7 @@
 //
 //	bfdiff extract [-o scenario.json] corpus.jsonl…      scenario taken from a captured corpus
 //	bfdiff run -a URL -b URL [options] scenario.json     plays the scenario on both sides, compares
+//	bfdiff verdict [-complete] report.json…               checks a run against the expected differences
 //	bfdiff rules                                         prints the default normalization rules
 //
 // Each side plays with its own guest account, created for the run (unique device
@@ -11,6 +12,7 @@
 // number), missing keys, key order, array length.
 //
 // Exit code of run: 0 identical, 1 differences, 2 errors (network, scenario…).
+// Exit code of verdict: 0 no unexpected difference, 1 unexpected differences, 2 errors.
 // See cmd/bfdiff/README.md.
 package main
 
@@ -30,6 +32,8 @@ func main() {
 		code = cmdExtract(os.Args[2:])
 	case "run":
 		code = cmdRun(os.Args[2:])
+	case "verdict":
+		code = cmdVerdict(os.Args[2:])
 	case "rules":
 		_, err := os.Stdout.Write(defaultRulesJSON)
 		if err == nil {
@@ -54,6 +58,7 @@ func usage() {
   bfdiff extract [-o scenario.json] [-game-only] [-skip Request,…] [-ids key=prefix,…] corpus.jsonl…
   bfdiff run -a URL -b URL [-json report.json] [-out dir] [-no-rules] [-rules rules.json]
              [-add rules.json] [-v] [-q] [-seq] [-stagger 2s] [-until N] scenario.json
+  bfdiff verdict [-expected bench-expected.json] [-complete] [-window day|night] [-propose] report.json…
   bfdiff rules
 `)
 }

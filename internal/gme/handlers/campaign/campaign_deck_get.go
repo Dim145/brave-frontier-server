@@ -3,6 +3,11 @@ package campaign
 // Port of gme/handlers/CampaignDeckGet.cpp: CampaignDeckGet (C3a0VnQK), the Grand
 // Quest squads for the squad screen (w5vHLT0q). With no campaign squad configured,
 // the ordinary squads.
+//
+// Intended deviation (E53): the same squads also go under hT95cq8K, the list that the
+// "Edit Squad" screen draws (see packets.CampaignDeckGetRunResp). The C++ server sent
+// w5vHLT0q only: on the first mission chosen since the game started, squads 2 and 3
+// came back empty.
 
 import (
 	"context"
@@ -33,7 +38,7 @@ func CampaignDeckGet(ctx context.Context, session *handlers.Session, json string
 		return handlers.HandleResult{}, err
 	}
 
-	var resp packets.CampaignDeckGetResp
+	var resp packets.CampaignDeckGetRunResp
 
 	caught, err := tryDb(func() error {
 		rows, err := theDb().Exec(ctx,
@@ -62,6 +67,14 @@ func CampaignDeckGet(ctx context.Context, session *handlers.Session, json string
 				MemberType: packets.I32Str(r.Int32("member_type")),
 				Disporder:  packets.I32Str(r.Int32("disporder")),
 				// HP and gauges at 0: the client fills them from its unit cache.
+			})
+			// Intended deviation (E53): the same member for the "Edit Squad" screen, in
+			// the layout of the squads of CampaignStart.
+			resp.PartyDecks = append(resp.PartyDecks, packets.CampaignStartDeckEntry{
+				DeckNum:    packets.I32Str(r.Int32("deck_num")),
+				MemberType: packets.I32Str(r.Int32("member_type")),
+				UserUnitID: r.String("user_unit_id"),
+				DispOrder:  packets.I32Str(r.Int32("disporder")),
 			})
 		}
 		return nil

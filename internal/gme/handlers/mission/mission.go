@@ -1734,6 +1734,13 @@ func MissionStart(ctx context.Context, session *handlers.Session, json string) (
 			}
 		}
 
+		// Intended deviation (E55): a quest of the Vortex day rotation starts on its days only
+		// (the C++ let a Vortex screen left open past midnight start it).
+		if refused := gmemission.VortexDayRefusal(theCache(), missionIDReq, gme.UnixNow(), sandboxed); refused != "" {
+			return handlers.RefuseToHome(refused,
+				"Vortex quest "+itoa(missionIDReq)+" started off its day; start refused"), nil
+		}
+
 		// A "MY UNIT" HELPER ALREADY IN THE SQUAD (ticket #98). A trial checks
 		// its whole group of trial squads.
 		ownUnit, isOwn := gme.OwnHelperUnitID(req.StartInfo.ReinforceUserID)

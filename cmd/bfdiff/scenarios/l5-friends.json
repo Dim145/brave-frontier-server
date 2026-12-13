@@ -601,6 +601,7 @@
   },
   {
    "request": "FriendApply",
+   "wait": "1.1s",
    "body": {
     "IKqx1Cn9": [
      {
@@ -624,7 +625,7 @@
      }
     ]
    },
-   "note": "Beta: Gamma had asked: friends right away"
+   "note": "Beta: Gamma had asked: friends right away; wait 1.1 s: the friendship with Gamma is dated one second after the one with Alpha (step 17) on both sides, so both list Gamma first (most recent first, then by the friend's id within a second: a second crossed on one side only swapped them)"
   },
   {
    "request": "FriendFavorite",

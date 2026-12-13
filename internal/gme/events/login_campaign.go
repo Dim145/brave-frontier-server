@@ -8,6 +8,8 @@ package events
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"bfserver/internal/db"
 	"bfserver/internal/forge"
@@ -44,6 +46,20 @@ type LoginCampaignState struct {
 const KLoginCampaignID int32 = 1
 
 var gDays []LoginCampaignDayRow
+
+// What the calendar does after its last cell (Go extension X26). The image's calendar,
+// and an override written as a plain array of days, stop there.
+const (
+	RepeatStop    = "stop"    // the grid stays lit and nothing more is paid
+	RepeatLoop    = "loop"    // the next login day after the last cell pays day 1 again
+	RepeatWeekly  = "weekly"  // the first login of a new game week starts again at day 1
+	RepeatMonthly = "monthly" // the first login of a new month starts again at day 1
+)
+
+// LoginCampaignRepeats lists the repeat modes, the default first.
+var LoginCampaignRepeats = []string{RepeatStop, RepeatLoop, RepeatWeekly, RepeatMonthly}
+
+var gRepeat = RepeatStop
 
 func (d *LoginCampaignDayRow) read(r *forge.GlzReader) {
 	r.Object([]forge.GlzField{
@@ -136,6 +152,46 @@ func sortDays(days []LoginCampaignDayRow) {
 	util.Sort(days, func(a, b LoginCampaignDayRow) bool { return a.Day < b.Day })
 }
 
+// readForgeCalendar reads the override: the image's form (an array of days) or, extension
+// X26, {"format": 1, "repeat": "<mode>", "days": [...]}. err: the text does not read;
+// problem: it reads but would be rejected.
+func readForgeCalendar(b []byte) (days []LoginCampaignDayRow, repeat string, problem string, err error) {
+	repeat = RepeatStop
+	r := forge.NewGlzReader(b, kStrictOpts)
+	if !startsWithObject(b) {
+		err = r.Read(func(r *forge.GlzReader) { readCalendar(r, &days) })
+		return days, repeat, "", err
+	}
+	var format int32
+	err = r.Read(func(r *forge.GlzReader) {
+		r.Object([]forge.GlzField{
+			{Key: "format", Required: true, Read: func(r *forge.GlzReader) { r.Int32(&format) }},
+			{Key: "repeat", Required: true, Read: func(r *forge.GlzReader) { r.String(&repeat) }},
+			{Key: "days", Required: true, Read: func(r *forge.GlzReader) { readCalendar(r, &days) }},
+		})
+	})
+	switch {
+	case err != nil:
+	case format != 1:
+		problem = "\"format\" must be 1."
+	case !slices.Contains(LoginCampaignRepeats, repeat):
+		problem = "\"repeat\" is \"" + repeat + "\"; it is stop, loop, weekly or monthly."
+	}
+	return days, repeat, problem, err
+}
+
+// startsWithObject: the first character after any white space is "{".
+func startsWithObject(b []byte) bool {
+	for _, c := range b {
+		switch c {
+		case ' ', '\t', '\n', '\r':
+			continue
+		}
+		return c == '{'
+	}
+	return false
+}
+
 // loadForgeCalendar loads <balance_root>/server/archive/login_campaign.json, the
 // override that replaces the whole file; false, with the reason in forgeStatus.php,
 // when there is none or it does not pass.
@@ -144,21 +200,14 @@ func loadForgeCalendar() bool {
 	if !ok {
 		return false
 	}
-	var days []LoginCampaignDayRow
-	why := ""
-	r := forge.NewGlzReader(overlay.Bytes, kStrictOpts)
-	if err := r.Read(func(r *forge.GlzReader) { readCalendar(r, &days) }); err != nil {
-		why = "The file does not read: " + forge.PlainReadError(err, overlay.Bytes)
-	} else if problem, bad := forgeCalendarProblem(days); bad {
-		why = problem
-	}
+	days, repeat, why := checkForgeCalendar(overlay.Bytes)
 	forge.RecordFileOverlay("login_campaign.json", overlay.Sha256, why == "", why)
 	if why != "" {
 		return false
 	}
 	sortDays(days)
-	gDays = days
-	logInfo("LoginCampaign: " + itoa(len(gDays)) + " calendar day(s) loaded (overlay)")
+	gDays, gRepeat = days, repeat
+	logInfo("LoginCampaign: " + itoa(len(gDays)) + " calendar day(s) loaded (overlay, after the last day: " + repeat + ")")
 	return true
 }
 
@@ -166,7 +215,7 @@ func loadForgeCalendar() bool {
 // (forge override, otherwise archive/login_campaign.json). A read error is logged: the
 // calendar stays empty and pays nothing.
 func LoadLoginCampaignArchive(archiveRoot string) {
-	gDays = nil
+	gDays, gRepeat = nil, RepeatStop
 	if loadForgeCalendar() {
 		return
 	}
@@ -201,6 +250,56 @@ func LoadLoginCampaignArchive(archiveRoot string) {
 // LoginCampaignDays is loginCampaignDays(), the written calendar, empty before the
 // archive is loaded.
 func LoginCampaignDays() []LoginCampaignDayRow { return gDays }
+
+// LoginCampaignRepeat is what the calendar in service does after its last cell (X26).
+func LoginCampaignRepeat() string { return gRepeat }
+
+// checkForgeCalendar returns the override's calendar, or why it is rejected.
+func checkForgeCalendar(b []byte) ([]LoginCampaignDayRow, string, string) {
+	days, repeat, problem, err := readForgeCalendar(b)
+	if err != nil {
+		return nil, RepeatStop, "The file does not read: " + forge.PlainReadError(err, b)
+	}
+	if problem != "" {
+		return nil, RepeatStop, problem
+	}
+	if problem, bad := forgeCalendarProblem(days); bad {
+		return nil, RepeatStop, problem
+	}
+	return days, repeat, ""
+}
+
+// calendarPeriod is the game week (weekly) or the month (monthly) of a day key
+// ("YYYY-MM-DD", gme.GiftToday); false if the key does not read.
+func calendarPeriod(repeat, key string) (int64, bool) {
+	t, err := time.Parse("2006-01-02", key)
+	if err != nil {
+		return 0, false
+	}
+	if repeat == RepeatWeekly {
+		// Weeks open on Monday; day 4 since the epoch is Monday 1970-01-05.
+		return gme.FloorDiv(t.Unix()/gme.KSecondsPerDay-4, 7), true
+	}
+	return int64(t.Year())*12 + int64(t.Month()) - 1, true
+}
+
+// startsAgain says whether this new login day starts the calendar again at day 1
+// (extension X26): loop, after the last cell; weekly and monthly, on the first login
+// of a new period, wherever the player stands.
+func startsAgain(currentDay, finalCell int32, lastDay, today string) bool {
+	switch gRepeat {
+	case RepeatLoop:
+		return currentDay >= finalCell
+	case RepeatWeekly, RepeatMonthly:
+		if lastDay == "" || currentDay == 0 {
+			return false
+		}
+		before, ok1 := calendarPeriod(gRepeat, lastDay)
+		now, ok2 := calendarPeriod(gRepeat, today)
+		return ok1 && ok2 && before != now
+	}
+	return false
+}
 
 // grantLoginCampaignDay pays a day's prizes, all through the PRESENTS BOX, except
 // Honor (the box cannot carry it), credited directly like the Honor of MissionEnd
@@ -281,7 +380,7 @@ func grantLoginCampaignDay(ctx context.Context, database db.Database, identity g
 // forward if it is a new day (giftToday: 08:00 UTC) and pays that day's prizes.
 // Idempotent within the day: later calls return the same slot, FirstForTheDay false,
 // paying nothing; a day recorded later than today is held the same way, never rewound.
-// THE CALENDAR STOPS AT THE LAST SLOT.
+// THE CALENDAR STOPS AT THE LAST SLOT, unless the override says it starts again (X26).
 func AdvanceLoginCampaign(ctx context.Context, database db.Database, identity gme.UserIdentity) (LoginCampaignState, error) {
 	var state LoginCampaignState
 	state.TotalDays = int32(len(gDays))
@@ -322,7 +421,9 @@ func AdvanceLoginCampaign(ctx context.Context, database db.Database, identity gm
 		return state, nil
 	}
 
-	if currentDay >= finalCell {
+	restart := startsAgain(currentDay, finalCell, lastDay, today)
+
+	if currentDay >= finalCell && !restart {
 		// The run is over: the grid stays lit, nothing more is paid, and the
 		// day is still recorded so this point is reached only once.
 		if _, err := database.Exec(ctx,
@@ -338,6 +439,10 @@ func AdvanceLoginCampaign(ctx context.Context, database db.Database, identity gm
 	}
 
 	nextDay := currentDay + 1
+	if restart {
+		nextDay = 1
+		logInfo("LoginCampaign: " + identity.UserID + " starts the calendar again at day 1 (" + gRepeat + ")")
+	}
 
 	// Write BEFORE paying, and only on the row read: only the call that really
 	// moved the calendar forward pays.

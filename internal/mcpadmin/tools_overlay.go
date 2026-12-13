@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"bfserver/internal/content"
 	"bfserver/internal/mcpkeys"
 	"bfserver/internal/overlay"
 )
@@ -84,7 +85,49 @@ func (h *Handler) serverTools() []tool {
 				}
 				return map[string]any{"status": "done", "result": "restart requested: the server shuts down cleanly and Docker restarts it"}, nil
 			}),
+		add(h, spec{Name: "server_reload_files", Title: "Reload the game files", Scope: mcpkeys.ScopeOverlayWrite, Idempotent: true,
+			Desc: "Go extension X23, without a restart: lists the game folder again (the S3 bucket) and the file names under content/, " +
+				"looks for the missing files found again (a missing image found again is announced to the phones, X25), then reads " +
+				"server/archive/ai.json and server/raids.json again if they changed. The client tables published at startup are not reread. " +
+				"The server also does it every BF_FILES_RELOAD (10 min by default)."},
+			func(ctx context.Context, c *call, _ noInput) (any, error) {
+				if h.cfg.ReloadFiles == nil {
+					return nil, refusal{"reloading the game files is unavailable on this server"}
+				}
+				c.target = "game files"
+				return reloadOutput(h.cfg.ReloadFiles(ctx, c.key.ActorName())), nil
+			}),
 	}
+}
+
+// kReloadFoundShown caps the paths found again in the output of server_reload_files.
+const kReloadFoundShown = 100
+
+// reloadOutput is the report of server_reload_files.
+func reloadOutput(r content.ReloadReport) map[string]any {
+	found := r.Found
+	if len(found) > kReloadFoundShown {
+		found = found[:kReloadFoundShown]
+	}
+	out := map[string]any{
+		"status":      "done",
+		"at":          r.At.UTC().Format("2006-01-02T15:04:05Z"),
+		"duration_ms": r.Duration.Milliseconds(),
+		"content_names": map[string]any{"files": r.Files, "names": r.Names, "added": r.NamesAdded,
+			"removed": r.NamesRemoved},
+		"found_again":       len(r.Found),
+		"found_again_paths": found,
+		"ai_reloaded":       r.AIs,
+		"raids_reloaded":    r.Raids,
+	}
+	if r.Listed {
+		out["bucket"] = map[string]any{"objects": r.Objects, "added": r.Added, "removed": r.Removed, "changed": r.Changed}
+	}
+	if len(r.Errors) > 0 {
+		out["status"] = "done with errors"
+		out["errors"] = r.Errors
+	}
+	return out
 }
 
 // ---- Overlay --------------------------------------------------------------------------------

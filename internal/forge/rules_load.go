@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,12 @@ import (
 // typo never removes a restriction.
 
 type rawWeekly struct{ from, to string }
+
+// rawMonthly is a monthly span: days from/to, or nth/weekday/days (X33).
+type rawMonthly struct {
+	from, to, nth, days *int32
+	weekday             *string
+}
 
 type rawSquad struct {
 	id             string
@@ -58,7 +65,25 @@ type rawSchedule struct {
 	open     *string
 	close    *string
 	weekly   []rawWeekly
+	daily    []rawWeekly // "HH:MM" (X33)
+	monthly  []rawMonthly
+	yearly   []rawWeekly // "MM-DD HH:MM"
 	message  string
+}
+
+// rawRotationItem is an item of a rotation's pool (X34).
+type rawRotationItem struct {
+	label                            string
+	missions, dungeons, areas, gates []int32
+}
+
+type rawRotation struct {
+	id      string
+	every   string
+	anchor  string
+	slots   *int32
+	pool    []rawRotationItem
+	message string
 }
 
 type rawRules struct {
@@ -66,6 +91,7 @@ type rawRules struct {
 	squads    []rawSquad
 	unlocks   []rawUnlock
 	schedules []rawSchedule
+	rotations []rawRotation
 }
 
 // kRulesOpts: unknown key = error, text after the value = error.
@@ -80,6 +106,39 @@ func (w *rawWeekly) read(r *GlzReader) {
 	r.Object([]GlzField{
 		{"from", true, func(r *GlzReader) { r.String(&w.from) }},
 		{"to", true, func(r *GlzReader) { r.String(&w.to) }},
+	})
+}
+
+func (m *rawMonthly) read(r *GlzReader) {
+	r.Object([]GlzField{
+		{"from", false, func(r *GlzReader) { r.OptInt32(&m.from) }},
+		{"to", false, func(r *GlzReader) { r.OptInt32(&m.to) }},
+		{"nth", false, func(r *GlzReader) { r.OptInt32(&m.nth) }},
+		{"weekday", false, func(r *GlzReader) { r.OptString(&m.weekday) }},
+		{"days", false, func(r *GlzReader) { r.OptInt32(&m.days) }},
+	})
+}
+
+func (it *rawRotationItem) read(r *GlzReader) {
+	r.Object([]GlzField{
+		{"label", false, func(r *GlzReader) { r.String(&it.label) }},
+		{"missions", false, func(r *GlzReader) { r.Int32s(&it.missions) }},
+		{"dungeons", false, func(r *GlzReader) { r.Int32s(&it.dungeons) }},
+		{"areas", false, func(r *GlzReader) { r.Int32s(&it.areas) }},
+		{"gates", false, func(r *GlzReader) { r.Int32s(&it.gates) }},
+	})
+}
+
+func (ro *rawRotation) read(r *GlzReader) {
+	r.Object([]GlzField{
+		{"id", true, func(r *GlzReader) { r.String(&ro.id) }},
+		{"every", true, func(r *GlzReader) { r.String(&ro.every) }},
+		{"anchor", true, func(r *GlzReader) { r.String(&ro.anchor) }},
+		{"slots", false, func(r *GlzReader) { r.OptInt32(&ro.slots) }},
+		{"pool", true, func(r *GlzReader) {
+			readVector(r, &ro.pool, func() rawRotationItem { return rawRotationItem{} }, (*rawRotationItem).read)
+		}},
+		{"message", false, func(r *GlzReader) { r.String(&ro.message) }},
 	})
 }
 
@@ -135,6 +194,15 @@ func (s *rawSchedule) read(r *GlzReader) {
 			})
 			s.weekly = out
 		}},
+		{"daily", false, func(r *GlzReader) {
+			readVector(r, &s.daily, func() rawWeekly { return rawWeekly{} }, (*rawWeekly).read)
+		}},
+		{"monthly", false, func(r *GlzReader) {
+			readVector(r, &s.monthly, func() rawMonthly { return rawMonthly{} }, (*rawMonthly).read)
+		}},
+		{"yearly", false, func(r *GlzReader) {
+			readVector(r, &s.yearly, func() rawWeekly { return rawWeekly{} }, (*rawWeekly).read)
+		}},
 		{"message", true, func(r *GlzReader) { r.String(&s.message) }},
 	})
 }
@@ -166,6 +234,9 @@ func (raw *rawRules) read(r *GlzReader) {
 		}},
 		{"schedules", true, func(r *GlzReader) {
 			readVector(r, &raw.schedules, func() rawSchedule { return rawSchedule{} }, (*rawSchedule).read)
+		}},
+		{"rotations", false, func(r *GlzReader) {
+			readVector(r, &raw.rotations, func() rawRotation { return rawRotation{} }, (*rawRotation).read)
 		}},
 	})
 }
@@ -508,8 +579,192 @@ func validateSchedule(r *rawSchedule) (ScheduleRule, string) {
 		}
 		out.Weekly = append(out.Weekly, WeeklySpan{From: from, To: to})
 	}
+	if why := readCalendar(r, &out); why != "" {
+		return ScheduleRule{}, why
+	}
 	out.Message = r.message
 	return out, ""
+}
+
+// readCalendar checks the calendar spans of a window (X33) into out.
+func readCalendar(r *rawSchedule, out *ScheduleRule) string {
+	for _, span := range r.daily {
+		from, ok1 := parseDayTime(span.from)
+		to, ok2 := parseDayTime(span.to)
+		if !ok1 || !ok2 {
+			return "Daily span from \"" + span.from + "\" to \"" + span.to + "\" is not \"HH:MM\" to \"HH:MM\" (server time)."
+		}
+		if from == to {
+			return "Daily span from " + span.from + " to " + span.to + " is empty."
+		}
+		out.Daily = append(out.Daily, DailySpan{From: from, To: to})
+	}
+	for _, span := range r.monthly {
+		m, why := monthlySpan(&span)
+		if why != "" {
+			return why
+		}
+		out.Monthly = append(out.Monthly, m)
+	}
+	for _, span := range r.yearly {
+		from, ok1 := parseYearPoint(span.from)
+		to, ok2 := parseYearPoint(span.to)
+		if !ok1 || !ok2 {
+			return "Yearly span from \"" + span.from + "\" to \"" + span.to + "\" is not \"MM-DD HH:MM\" to \"MM-DD HH:MM\" (server time)."
+		}
+		if from.key() == to.key() {
+			return "Yearly span from " + span.from + " to " + span.to + " is empty."
+		}
+		out.Yearly = append(out.Yearly, YearlySpan{From: from, To: to})
+	}
+	return ""
+}
+
+// monthlySpan checks a monthly span: days from/to (1 to 31), or the nth (1 to 5, -1 the
+// last) weekday of the month for days days (1 to 14).
+func monthlySpan(m *rawMonthly) (MonthlySpan, string) {
+	byDays := m.from != nil || m.to != nil
+	byNth := m.nth != nil || m.weekday != nil || m.days != nil
+	switch {
+	case byDays && byNth:
+		return MonthlySpan{}, "A monthly span has either from and to (days of the month), or nth, weekday and days."
+	case byDays:
+		if m.from == nil || m.to == nil || *m.from < 1 || *m.from > 31 || *m.to < 1 || *m.to > 31 {
+			return MonthlySpan{}, "A monthly span needs from and to, days of the month from 1 to 31."
+		}
+		return MonthlySpan{From: *m.from, To: *m.to}, ""
+	case byNth:
+		if m.nth == nil || m.weekday == nil || (*m.nth < 1 || *m.nth > 5) && *m.nth != -1 {
+			return MonthlySpan{}, "A monthly span by weekday needs nth (1 to 5, or -1 for the last) and weekday."
+		}
+		day := -1
+		for i, name := range kWeekdays {
+			if strings.ToLower(*m.weekday) == name {
+				day = i
+			}
+		}
+		if day < 0 {
+			return MonthlySpan{}, "Monthly weekday \"" + *m.weekday + "\" is not mon, tue, wed, thu, fri, sat or sun."
+		}
+		days := int32(1)
+		if m.days != nil {
+			days = *m.days
+		}
+		if days < 1 || days > 14 {
+			return MonthlySpan{}, "A monthly span by weekday lasts 1 to 14 days."
+		}
+		return MonthlySpan{Nth: *m.nth, Weekday: int32(day), Days: days}, ""
+	}
+	return MonthlySpan{}, "A monthly span is empty."
+}
+
+// Rotation limits (X34).
+const (
+	kMaxRotationPool  = 100
+	kMaxRotationLabel = 64
+)
+
+// validateRotation checks a rotation (X34).
+func validateRotation(r *rawRotation) (RotationRule, string) {
+	if why := commonProblem(r.id, r.message); why != "" {
+		return RotationRule{}, why
+	}
+	out := RotationRule{ID: r.id, Message: r.message}
+	unit, every, ok := parseEvery(r.every)
+	if !ok {
+		return RotationRule{}, "every \"" + r.every + "\" is not 1 to 99 followed by d (days), w (weeks) or m (months), like 2w."
+	}
+	out.Unit, out.Every = unit, every
+	anchor, err := time.ParseInLocation("2006-01-02 15:04", r.anchor, time.Local)
+	if err != nil || len(r.anchor) != 16 {
+		return RotationRule{}, "anchor \"" + r.anchor + "\" is not a server time like 2026-12-14 00:00."
+	}
+	if unit == 'm' && anchor.Day() > 28 {
+		return RotationRule{}, "A monthly rotation needs an anchor on day 1 to 28."
+	}
+	out.Anchor = anchor.Unix()
+	if len(r.pool) < 2 || len(r.pool) > kMaxRotationPool {
+		return RotationRule{}, "A rotation pool holds 2 to 100 items."
+	}
+	out.Slots = 1
+	if r.slots != nil {
+		out.Slots = *r.slots
+	}
+	if out.Slots < 1 || int(out.Slots) >= len(r.pool) {
+		return RotationRule{}, "slots must be 1 to " + strconv.Itoa(len(r.pool)-1) + " (the pool holds " + strconv.Itoa(len(r.pool)) + " items)."
+	}
+	seen := map[string]int{}
+	for i, item := range r.pool {
+		at := "Pool item " + strconv.Itoa(i+1) + ": "
+		if codePoints(item.label) > kMaxRotationLabel {
+			return RotationRule{}, at + "the label is longer than 64 characters."
+		}
+		t := Targets{Missions: item.missions, Dungeons: item.dungeons, Areas: item.areas, Gates: item.gates}
+		if why := targetProblem(t, true); why != "" {
+			return RotationRule{}, at + why
+		}
+		for _, kind := range []struct {
+			name string
+			ids  []int32
+		}{{"quest", t.Missions}, {"dungeon", t.Dungeons}, {"area", t.Areas}, {"banner", t.Gates}} {
+			for _, id := range kind.ids {
+				key := kind.name + " " + strconv.Itoa(int(id))
+				if j, dup := seen[key]; dup {
+					return RotationRule{}, at + key + " is already in item " + strconv.Itoa(j) + "."
+				}
+				seen[key] = i + 1
+			}
+		}
+		out.Pool = append(out.Pool, RotationItem{Label: item.label, Targets: t})
+	}
+	return out, ""
+}
+
+// parseEvery reads a rotation period: 1 to 99 then d, w or m.
+func parseEvery(s string) (byte, int32, bool) {
+	if len(s) < 2 || len(s) > 3 {
+		return 0, 0, false
+	}
+	unit := s[len(s)-1]
+	if unit != 'd' && unit != 'w' && unit != 'm' {
+		return 0, 0, false
+	}
+	n, ok := digitsAt(s, 0, len(s)-1)
+	if !ok || n < 1 {
+		return 0, 0, false
+	}
+	return unit, int32(n), true
+}
+
+// parseDayTime reads "HH:MM" into minutes since midnight.
+func parseDayTime(s string) (int32, bool) {
+	if len(s) != 5 || s[2] != ':' {
+		return 0, false
+	}
+	h, ok1 := digitsAt(s, 0, 2)
+	m, ok2 := digitsAt(s, 3, 2)
+	if !ok1 || !ok2 || h > 23 || m > 59 {
+		return 0, false
+	}
+	return int32(h*60 + m), true
+}
+
+// parseYearPoint reads "MM-DD HH:MM" (February 29 allowed).
+func parseYearPoint(s string) (YearPoint, bool) {
+	if len(s) != 11 || s[2] != '-' || s[5] != ' ' || s[8] != ':' {
+		return YearPoint{}, false
+	}
+	mo, ok1 := digitsAt(s, 0, 2)
+	d, ok2 := digitsAt(s, 3, 2)
+	h, ok3 := digitsAt(s, 6, 2)
+	mi, ok4 := digitsAt(s, 9, 2)
+	if !ok1 || !ok2 || !ok3 || !ok4 || mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 {
+		return YearPoint{}, false
+	}
+	if d > [...]int{31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}[mo-1] {
+		return YearPoint{}, false
+	}
+	return YearPoint{Month: int32(mo), Day: int32(d), Hour: int32(h), Minute: int32(mi)}, true
 }
 
 // ruleLabel: "squads #2" for a rule whose id cannot be used as a name.
@@ -572,6 +827,13 @@ func ParseRules(text string) RulesParse {
 		rule, why := validateSchedule(&raw.schedules[i])
 		if take(raw.schedules[i].id, "schedules", i, why) {
 			snapshot.Schedules = append(snapshot.Schedules, rule)
+		}
+	}
+	for i := range raw.rotations {
+		rule, why := validateRotation(&raw.rotations[i])
+		if take(raw.rotations[i].id, "rotations", i, why) {
+			snapshot.Rotations = append(snapshot.Rotations, rule)
+			snapshot.Schedules = append(snapshot.Schedules, rule.entries()...)
 		}
 	}
 	snapshot.index()
@@ -667,7 +929,7 @@ func (l *rulesLive) refresh() {
 	}
 	status := RulesStatus{Engine: true, Sha256: Sha256Hex(b), LoadedAt: unixNow(),
 		Squads: int32(len(parsed.Snapshot.Squads)), Unlocks: int32(len(parsed.Snapshot.Unlocks)),
-		Schedules: int32(len(parsed.Snapshot.Schedules))}
+		Schedules: int32(len(parsed.Snapshot.Schedules) - rotationEntries(parsed.Snapshot))}
 	for _, e := range parsed.RuleErrors {
 		logger().Warn("forge: rules.json rule " + e.Rule + " dropped: " + e.Message)
 		status.Errors = append(status.Errors, e)

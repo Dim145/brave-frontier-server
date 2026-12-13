@@ -92,7 +92,12 @@ docker compose -p bf-integ -f docker/dev/compose.yaml down -v
 The batches' scenarios are played with their rules (`cmd/bfdiff/scenarios/*.rules.json`) and their preparation: accounts created on the oracle, the oracle's database copied into the Go server's volume (`data/diff/<batch>/prepare.sh`, `bf-integ` copies in `data/diff/integ/`).
 
 ## Testing on the Android emulator
-The test runs without the phone: one installs the APK, launches the game, takes screenshots, taps the screen and reads the logs.
+The test runs without the phone: one installs the APK, launches the game, reads the screen, taps it and reads the logs.
+
+The screen is read as text rather than as pictures:
+- **OCR**: the game draws everything in OpenGL (cocos2d-x), so Android's view tree (uiautomator) holds a single SurfaceView and no text. `scripts/emu.sh read` takes a screenshot and reads its texts with macOS's Vision framework (`scripts/emu/ocr.swift`, built on first use into `data/emu/bin/`): one `X,Y  text` line per text, X,Y being its centre in screen pixels. `tap-text` and `wait-text` navigate by text on top of it.
+- **Server log**: `scripts/emu.sh requests` lists the game requests the server answered (the `timing:` line of each), with its warnings and errors.
+- **Pictures** only to judge a rendering: `shot` reduces the screenshot to a third (~400 tokens), `zoom` cuts out one region at full resolution.
 
 - **The emulator runs on the host**, the only exception to the "everything in Docker" rule: Docker Desktop has neither KVM nor binder, so Android does not boot there. It reuses the Android SDK already present (`~/Library/Android/sdk`, or `ANDROID_HOME`).
 - **AVD `bf-test`**:
@@ -109,11 +114,19 @@ scripts/emu.sh create            # once only: creates the AVD
 scripts/emu.sh start             # cold boot (~20 s, ~45 s the 1st time), without a window; --window to see it
 scripts/emu.sh install           # most recent APK from data/out, permissions granted up front
 scripts/emu.sh launch
-scripts/emu.sh screen accueil    # screenshot in data/emu/screens/accueil.png
-scripts/emu.sh tap 540 1800      # screen coordinates in pixels
-scripts/emu.sh logcat -d         # log of the game process
+scripts/emu.sh read              # texts on screen with their centres: "540,1704  QUEST"
+scripts/emu.sh tap-text QUEST    # taps the centre of the text read
+scripts/emu.sh wait-text "Select a Quest" 90   # waits until the text shows (--gone: until it disappears)
+scripts/emu.sh requests 5m       # game requests answered by the server (BF_STACK=bf-<lot>, default bf-dev)
+scripts/emu.sh state             # game running? window in focus (ANR, system dialog)
+scripts/emu.sh logs              # log of the game process since the previous call; crashes if it stopped
+scripts/emu.sh shot home         # screenshot reduced to 1/3 in data/emu/screens/home.png
+scripts/emu.sh zoom 0 690 1080 780 header   # one region at full resolution
+scripts/emu.sh tap 540 1800      # screen coordinates in pixels (1080x2400)
 scripts/emu.sh stop
 ```
+
+Several sessions test at the same time, each on its own AVD, serial and stack: `BF_EMU_AVD=bf-<lot> BF_EMU_SERIAL=emulator-55NN BF_STACK=bf-<lot> scripts/emu.sh …`. Temporary files go to `data/emu/tmp/<serial>/`.
 
 **First launch** (new account), with the tap coordinates:
 1. Fresh install only:

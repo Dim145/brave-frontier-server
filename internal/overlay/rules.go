@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 
 	"bfserver/internal/forge"
 	"bfserver/internal/i18n"
@@ -23,6 +24,16 @@ const PathRules = "server/rules.json"
 type RuleWeekly struct {
 	From string `json:"from"`
 	To   string `json:"to"`
+}
+
+// RuleMonthly is a monthly span as written (extension X33, server time): days from/to of
+// the month, or the nth weekday of the month for days days.
+type RuleMonthly struct {
+	From    *int32 `json:"from,omitempty"`
+	To      *int32 `json:"to,omitempty"`
+	Nth     *int32 `json:"nth,omitempty"`
+	Weekday string `json:"weekday,omitempty"`
+	Days    *int32 `json:"days,omitempty"`
 }
 
 // SquadRule is a squad rule as written.
@@ -64,7 +75,31 @@ type ScheduleRule struct {
 	Open     *string      `json:"open,omitempty"`
 	Close    *string      `json:"close,omitempty"`
 	Weekly   []RuleWeekly `json:"weekly,omitempty"`
-	Message  string       `json:"message,omitempty"`
+	// Calendar spans, server time (extension X33): daily "HH:MM", yearly "MM-DD HH:MM".
+	Daily   []RuleWeekly  `json:"daily,omitempty"`
+	Monthly []RuleMonthly `json:"monthly,omitempty"`
+	Yearly  []RuleWeekly  `json:"yearly,omitempty"`
+	Message string        `json:"message,omitempty"`
+}
+
+// RuleRotationItem is an item of a rotation's pool as written (extension X34).
+type RuleRotationItem struct {
+	Label    string  `json:"label,omitempty"`
+	Missions []int32 `json:"missions,omitempty"`
+	Dungeons []int32 `json:"dungeons,omitempty"`
+	Areas    []int32 `json:"areas,omitempty"`
+	Gates    []int32 `json:"gates,omitempty"`
+}
+
+// RuleRotation is a rotation of rules.json as written (extension X34): every "2w", anchor "2026-12-14 00:00"
+// (server time), slots items of the pool open at a time.
+type RuleRotation struct {
+	ID      string             `json:"id"`
+	Every   string             `json:"every"`
+	Anchor  string             `json:"anchor"`
+	Slots   *int32             `json:"slots,omitempty"`
+	Pool    []RuleRotationItem `json:"pool"`
+	Message string             `json:"message,omitempty"`
 }
 
 // RulesFile is rules.json.
@@ -73,6 +108,7 @@ type RulesFile struct {
 	Squads    []SquadRule    `json:"squads,omitempty"`
 	Unlocks   []UnlockRule   `json:"unlocks,omitempty"`
 	Schedules []ScheduleRule `json:"schedules,omitempty"`
+	Rotations []RuleRotation `json:"rotations,omitempty"`
 }
 
 func strictInto(b []byte, v any) error {
@@ -120,7 +156,7 @@ func ParseRulesFile(b []byte) (*RulesFile, error) {
 
 // Empty reports whether there is no rule.
 func (f *RulesFile) Empty() bool {
-	return len(f.Squads) == 0 && len(f.Unlocks) == 0 && len(f.Schedules) == 0
+	return len(f.Squads) == 0 && len(f.Unlocks) == 0 && len(f.Schedules) == 0 && len(f.Rotations) == 0
 }
 
 // Marshal returns the written file (two spaces, final LF).
@@ -160,7 +196,7 @@ func (s *Service) RulesChange(f *RulesFile, baseSHA string) (Change, error) {
 }
 
 // RuleLabel returns the name of a rule in the forge's report (its id, or "schedules #2" when
-// the id is not usable). list: squads, unlocks or schedules.
+// the id is not usable). list: squads, unlocks, schedules or rotations.
 func RuleLabel(id, list string, index int) string {
 	ok := id != "" && len(id) <= 64
 	for i := 0; ok && i < len(id); i++ {
@@ -220,6 +256,9 @@ func rulesEffects(now int64, before, after []byte) []i18n.Msg {
 		for _, r := range f.Squads {
 			add("squad", r.ID, tr.M("Squad rule \"%s\"", r.ID), r)
 		}
+		for _, r := range f.Rotations {
+			add("rotation", r.ID, tr.M("Rotation \"%s\"", r.ID), r)
+		}
 		return out, order, forge.ValidateRules(b).Snapshot
 	}
 	old, oldOrder, _ := index(before)
@@ -227,6 +266,9 @@ func rulesEffects(now int64, before, after []byte) []i18n.Msg {
 	// state returns the state of a window now, as a continuation of the sentence (zero Msg:
 	// not a window).
 	state := func(e entry) i18n.Msg {
+		if snap != nil && e.kind == "rotation" {
+			return rotationState(snap, e.id, now)
+		}
 		if snap == nil || e.kind != "schedule" {
 			return i18n.Msg{}
 		}
@@ -267,4 +309,26 @@ func rulesEffects(now int64, before, after []byte) []i18n.Msg {
 		}
 	}
 	return out
+}
+
+// rotationState says which items of a rotation are open now, as a continuation of the
+// sentence (extension X34).
+func rotationState(snap *forge.RulesSnapshot, id string, now int64) i18n.Msg {
+	rot := snap.RotationOf(id)
+	if rot == nil {
+		return tr.N(" (set aside by the server)")
+	}
+	var open []string
+	for i := range snap.Schedules {
+		r := &snap.Schedules[i]
+		if r.Rotation == nil || r.Rotation.Rotation != id || !forge.IsOpen(r, now) {
+			continue
+		}
+		label := r.Rotation.Label
+		if label == "" {
+			label = "#" + strconv.Itoa(int(r.Rotation.Index)+1)
+		}
+		open = append(open, label)
+	}
+	return tr.M(": open now: %s", strings.Join(open, ", "))
 }

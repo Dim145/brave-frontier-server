@@ -109,7 +109,9 @@ func TestDailyPages(t *testing.T) {
 	r := b.get("/challenges/tasks")
 	checkPage(t, "daily tasks", r, 200, "Daily tasks and challenges", "Task "+rotation[0], "Task "+rotation[2], "Do "+rotation[1]+" twice",
 		"All finished: 5 more Brave Point(s)", "Out of the rotation today", "Daily challenge", "Clear 3 Quests.", "not offered",
-		"Potion prize", "2 × Potion (item 21000)", "tier at 100 BP earned", "1 gems", "data-countdown")
+		"Potion prize", "2 × Potion (item 21000)", "tier at 100 BP earned", "1 gems", "data-countdown", "3 at most", "no limit",
+		"Summon Tickets", "2 summon ticket")
+	absent(t, "daily tasks", r, "&lt;br&gt;", "4294967295", "SUMMON_TICKET")
 
 	alice := gme.UserIdentity{UserID: "P1"}
 	if err := events.AdvanceDailyTask(ctx, e.db, alice, rotation[0], 2, nil); err != nil {
@@ -124,11 +126,12 @@ func TestDailyPages(t *testing.T) {
 	if err := events.AdvanceDailyChallenges(ctx, e.db, alice, &events.ChallengeProgress{QuestClears: 2}); err != nil {
 		t.Fatal(err)
 	}
-	e.exec("INSERT INTO user_daily_task_claims (user_id, prize_id, claim_count) VALUES ('P1', 1, 2);")
+	e.exec("INSERT INTO user_daily_task_claims (user_id, prize_id, claim_count) VALUES ('P1', 1, 2), ('P1', 3, 7), ('P1', 4, 1);")
 
 	r = b.get("/challenges/players/P1/tasks")
 	checkPage(t, "Alice's tasks", r, 200, "Brave Points", "done · 10 BP", "2 / 2", "1 / 2", "0 / 2", "in progress", "2 / 3", "not started", "not offered",
-		"Bundles already claimed (1)", "2 time(s) out of 3", "2 × Potion (item 21000)")
+		"Bundles already claimed (3)", "2 time(s) out of 3", "2 × Potion (item 21000)", "7 time(s), no limit", "Summon Tickets", "1 time(s) out of 1")
+	absent(t, "Alice's tasks", r, "&lt;br&gt;", "4294967295", "SUMMON_TICKET")
 	checkPage(t, "Bob's tasks", b.get("/challenges/players/P2/tasks"), 200, "0 / 2", "not started")
 	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/tasks"`, "3 tasks offered", "1 player on a challenge")
 	checkPage(t, "figures of the day", b.get("/challenges/tasks"), 200, "player(s) today")

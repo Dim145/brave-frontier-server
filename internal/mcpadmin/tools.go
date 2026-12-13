@@ -251,6 +251,8 @@ func (h *Handler) tools() []tool {
 	out = append(out, h.guildRaidTools()...)
 	// Push notifications (docs/push-notifications.md).
 	out = append(out, h.pushTools()...)
+	// Vortex calendar (batch V5).
+	out = append(out, h.vortexTools()...)
 	return out
 }
 

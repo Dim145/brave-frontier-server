@@ -179,6 +179,7 @@ func CacheHooks() cache.ForgeHooks {
 		NoteRepeatRewards: NoteRepeatRewards,
 		VortexOverride:    vortexOverrideHook,
 		HunterEvent:       hunterEventHook,
+		HunterRotation:    hunterRotationHook, // extension X30, frontier_hunter_rotation.go
 	}
 }
 
@@ -191,6 +192,7 @@ func ArchiveHooks() archive.ForgeHooks {
 		SetArchiveStatus: func(file string, status archive.ArchiveStatus) {
 			SetArchiveStatus(file, fromArchiveStatus(status))
 		},
+		ClearArchiveStatus: ClearArchiveStatus,
 		ReadFileOverlay: func(file string) (archive.FileOverlay, bool) {
 			o, ok := ReadFileOverlay(file)
 			return archive.FileOverlay{Bytes: o.Bytes, Sha256: o.Sha256}, ok

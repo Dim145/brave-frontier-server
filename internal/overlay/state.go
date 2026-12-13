@@ -284,17 +284,6 @@ func (s *Service) bootState(f *FileState) {
 			}
 			return
 		}
-	case KindRaids:
-		if st := forge.GetRaidsStatus(); st.Present {
-			if st.Applied {
-				f.State = StateApplied
-				f.Detail = tr.M("Applied at startup: %d raid quest(s) (%d route group(s), %d bosses), drops of %d bosses.",
-					st.Quests, st.RouteGroups, st.Bosses, st.DropBosses)
-			} else {
-				f.State, f.Detail = StateRefused, tr.M("Rejected at startup: %s The raids are those of the server's code.", st.Error)
-			}
-			return
-		}
 	case KindClientUnits, KindClientUnitsWorkshop:
 		if st := forge.GetClientUnitsStatus(); st.Present {
 			if st.Applied {
@@ -384,6 +373,14 @@ func (s *Service) hotState(f *FileState) {
 			f.Detail = tr.N("The archive's battle is served.")
 		case KindNews:
 			f.Detail = tr.N("No news.")
+		case KindRaids:
+			f.Detail = tr.N("The raids are those of the server's code.")
+		case KindArenaBots:
+			f.Detail = tr.N("The Arena keeps the two npc_mst bots.")
+		case KindComebackGift:
+			f.Detail = tr.N("No comeback gift.")
+		case KindRecords:
+			f.Detail = tr.N("The archive's records are served.")
 		default:
 			f.Detail = tr.N("No file.")
 		}
@@ -422,6 +419,69 @@ func (s *Service) hotState(f *FileState) {
 			// Batch AT6: the mission comes from server/mst/mission_mst.json, which the loader
 			// will only know at the next startup.
 			f.State, f.Detail = StatePending, tr.M("Mission added by %s: served after the next restart.", PathMissionMst)
+		default:
+			f.State, f.Detail = StateReload, tr.N("Written, reloaded by the server within 2 s.")
+		}
+	case KindRaids:
+		// Go extension X23: forge.CheckRaids reads the file again within 2 s.
+		st := forge.GetRaidsStatus()
+		switch {
+		case st.Present && st.Sha256 == f.SHA && st.Applied:
+			f.State = StateApplied
+			f.Detail = tr.M("Applied (reloaded within 2 s): %d raid quest(s) (%d route group(s), %d bosses), drops of %d bosses.",
+				st.Quests, st.RouteGroups, st.Bosses, st.DropBosses)
+		case st.Present && st.Sha256 == f.SHA && st.Kept:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The raids taken before stay in service.", st.Error)
+		case st.Present && st.Sha256 == f.SHA:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The raids are those of the server's code.", st.Error)
+		case f.Verdict.Refused():
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The raids in service do not change.", f.Verdict.Error)
+		default:
+			f.State, f.Detail = StateReload, tr.N("Written, reloaded by the server within 2 s.")
+		}
+	case KindArenaBots:
+		// Go extension X27: forge.GetArenaBots reads the file again at the next Arena search.
+		st := forge.GetArenaBotsStatus()
+		switch {
+		case st.Present && st.Sha256 == f.SHA && st.Applied:
+			s.fromVerdict(f, tr.N("Applied (read again when it changes)."))
+		case st.Present && st.Sha256 == f.SHA && st.Kept:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The settings taken before stay in force.", st.Error)
+		case st.Present && st.Sha256 == f.SHA:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The Arena keeps the npc_mst bots.", st.Error)
+		case f.Verdict.Refused():
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The Arena bots in service do not change.", f.Verdict.Error)
+		default:
+			f.State, f.Detail = StateReload, tr.N("Written, taken at the next Arena search.")
+		}
+	case KindComebackGift:
+		// Go extension X29: forge.GetComebackGift reads the file again at the next login.
+		st := forge.GetComebackGiftStatus()
+		switch {
+		case st.Present && st.Sha256 == f.SHA && st.Applied:
+			s.fromVerdict(f, tr.N("Applied (read again when it changes)."))
+		case st.Present && st.Sha256 == f.SHA && st.Kept:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The settings taken before stay in force.", st.Error)
+		case st.Present && st.Sha256 == f.SHA:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s No comeback gift.", st.Error)
+		case f.Verdict.Refused():
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The comeback gift in service does not change.", f.Verdict.Error)
+		default:
+			f.State, f.Detail = StateReload, tr.N("Written, taken at the next login.")
+		}
+	case KindRecords:
+		// server/archive/ai.json (Go extension X23): archive.CheckAIs merges it again within 2 s.
+		st, ok := forge.GetArchiveStatus(spec.Archive)
+		switch {
+		case ok && st.Sha256 == f.SHA && !st.Applied:
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The AIs in service do not change.", st.Error)
+		case ok && st.Sha256 == f.SHA && len(st.Rejected) > 0:
+			f.State = StatePartial
+			f.Detail = tr.M("Applied (reloaded within 2 s); %d record(s) set aside.", len(st.Rejected))
+		case ok && st.Sha256 == f.SHA:
+			f.State, f.Detail = StateApplied, tr.N("Applied (reloaded within 2 s).")
+		case f.Verdict.Refused():
+			f.State, f.Detail = StateRefused, tr.M("Rejected: %s The AIs in service do not change.", f.Verdict.Error)
 		default:
 			f.State, f.Detail = StateReload, tr.N("Written, reloaded by the server within 2 s.")
 		}

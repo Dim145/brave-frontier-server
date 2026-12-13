@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"bfserver/internal/cache"
 	"bfserver/internal/config"
@@ -83,7 +84,15 @@ type MissionArchiver struct {
 	bossLines    map[uint32]bossLine
 	missionCache map[MissionID]packets.MissionRecord
 	variants     map[MissionID][]SlotVariant
-	aiCache      map[uint32]packets.AiRecord
+	// ais: the AIs in service (the archive's ai.json merged with the overlay's), replaced as a
+	// whole by CheckAIs (Go extension X23); read without lock.
+	ais atomic.Pointer[map[uint32]packets.AiRecord]
+	// For CheckAIs, under aiMu: the archive's ai.json (baseAIs), the overlay's file (aiFile,
+	// "" without balance_root) and its identity at the last merge (aiKey, nil: absent).
+	aiMu    sync.Mutex
+	baseAIs []packets.AiRecord
+	aiFile  string
+	aiKey   *fileKey
 
 	skillOnce  sync.Once
 	skillIndex map[int32]*packets.SkillMst
@@ -105,6 +114,9 @@ type MissionArchiver struct {
 	seen          map[string]fileKey
 	misnamed      map[string]bool
 	lastScanError string
+	// recheck: the passes reread every file after the AIs changed (CheckAIs); a file then
+	// rejected leaves the served overlay, as at a restart.
+	recheck bool
 }
 
 var missionArchiver = &MissionArchiver{}
@@ -599,22 +611,27 @@ func (a *MissionArchiver) Setup(ctx context.Context, serverObj config.Value, c *
 	}
 
 	// The overlay's ai.json records, before the hand-built battles are checked against the
-	// cache.
-	ais = MergeRecords(&a.forge, a.log, "ai.json", ais,
-		func(r *packets.AiRecord) string { return strconv.FormatUint(uint64(r.ID), 10) },
-		func(text string, out *packets.AiRecord) *string { return readStrict(&a.forge, text, out) },
-		forgeAiProblem, false)
-
-	a.aiCache = make(map[uint32]packets.AiRecord, len(ais))
-	for _, ai := range ais {
-		a.aiCache[uint32(ai.ID)] = ai
+	// cache. Go extension X23: CheckAIs merges again when the file changes.
+	a.aiMu.Lock()
+	a.baseAIs = ais
+	a.aiFile = ""
+	if root := c.ServerConfig().BalanceRoot; root != "" {
+		a.aiFile = opts.resolve(root + "/server/archive/ai.json")
 	}
+	a.aiKey = nil
+	if a.aiFile != "" {
+		a.aiKey = statKey(a.aiFile)
+	}
+	a.aiMu.Unlock()
+	ais = MergeRecords(&a.forge, a.log, "ai.json", ais, aiID, a.parseAi, forgeAiProblem, false)
+	a.setAIs(ais)
+
 	a.missionCache = make(map[MissionID]packets.MissionRecord, len(missions))
 	for _, m := range missions {
 		a.missionCache[MissionID(m.ID)] = m
 	}
 	a.log.Info(fmt.Sprintf("Loaded %d mission archive records and %d AI archive records from %s",
-		len(a.missionCache), len(a.aiCache), archiveRoot))
+		len(a.missionCache), len(a.aiMap()), archiveRoot))
 
 	a.loadVariants(archiveDir)
 	a.loadBossDrops(archiveDir)
@@ -1180,8 +1197,9 @@ func (a *MissionArchiver) PopulatePacketAIMst(record *packets.MissionRecord, mst
 		return false
 	}
 	*msts = (*msts)[:0]
+	cache := a.aiMap()
 	for _, id := range ids.Values() {
-		ai, ok := a.aiCache[id]
+		ai, ok := cache[id]
 		if !ok {
 			a.logger().Error(fmt.Sprintf("Unable to populate AI MST rows: missing AI archive record %d", id))
 			return false
@@ -1205,8 +1223,9 @@ func (a *MissionArchiver) UnitAiRows() []packets.AIMst {
 		}
 	}
 	var msts []packets.AIMst
+	cache := a.aiMap()
 	for _, id := range ids.Values() {
-		ai, ok := a.aiCache[id]
+		ai, ok := cache[id]
 		if !ok || len(ai.Actions) == 0 {
 			a.logger().Warn(fmt.Sprintf("Unit AI %d has no AI archive record: units with it never cast a BB", id))
 			continue

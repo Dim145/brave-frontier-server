@@ -41,15 +41,24 @@ var (
 // same password typed on two systems can arrive composed or decomposed).
 func NormalizePassword(p string) string { return norm.NFC.String(p) }
 
+// The common passwords (common-passwords.NOTICE): commonGz holds those of 12 characters or
+// more, the admin minimum; common10k (SecLists' 10k-most-common.txt, the entries that pass
+// the player rule of playeraccount.CheckNewPassword: 8 to 32 printable ASCII characters,
+// lowercased) adds the short ones a player password may be ("password", "iloveyou"…).
+// Both lists are one set: the players' rule and the admins' rule check it all.
+
 //go:embed common-passwords.txt.gz
 var commonGz []byte
+
+//go:embed common-passwords-10k.txt
+var common10k string
 
 var (
 	commonOnce sync.Once
 	commonSet  map[string]struct{}
 )
 
-// extraCommon lists obvious passwords for this server, in addition to the list.
+// extraCommon lists obvious passwords for this server, in addition to the lists.
 var extraCommon = []string{"bravefrontier", "brave frontier", "bravefrontier1", "bravefrontier123",
 	"administrator", "administrateur", "motdepasse123", "passwordpassword", "summoner1234",
 	"changeme1234", "changemenow!"}
@@ -66,6 +75,11 @@ func commonPasswords() map[string]struct{} {
 				}
 			}
 		}
+		for _, line := range strings.Split(common10k, "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				commonSet[line] = struct{}{}
+			}
+		}
 		for _, p := range extraCommon {
 			commonSet[p] = struct{}{}
 		}
@@ -73,7 +87,7 @@ func commonPasswords() map[string]struct{} {
 	return commonSet
 }
 
-// IsCommonPassword reports whether the password (NFC) is in the embedded list,
+// IsCommonPassword reports whether the password (NFC) is in the embedded lists,
 // case-insensitively.
 func IsCommonPassword(p string) bool {
 	_, ok := commonPasswords()[strings.ToLower(NormalizePassword(p))]

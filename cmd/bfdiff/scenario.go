@@ -23,6 +23,8 @@ package main
 // that is exactly "{{json:name}}" is replaced by the JSON value itself (number…).
 // Variables provided by bfdiff: gumi_user_id and token (last guest login), altvid
 // and android_id (device of the run). The others come from the captures.
+//
+// "wait": "1.1s" on a step waits that long before playing it, on both sides.
 
 import (
 	"bytes"
@@ -31,9 +33,13 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"bfserver/internal/protocol"
 )
+
+// maxStepWait bounds the wait of a step.
+const maxStepWait = time.Minute
 
 // Scenario is a sequence of steps played on both sides.
 type Scenario struct {
@@ -59,8 +65,14 @@ type Step struct {
 	Capture   map[string]string `json:"capture,omitempty"` // variable -> path in the response
 	Normalize []*Rule           `json:"normalize,omitempty"`
 	Note      string            `json:"note,omitempty"`
+	// Wait is a duration ("1.1s") waited before the step, on both sides. More than a second
+	// puts the step's timestamps and those of the steps before it in distinct seconds on both
+	// servers, whatever their clocks: lists sorted by a time to the second then come out in
+	// the same order on both sides.
+	Wait string `json:"wait,omitempty"`
 
 	// prepared at load time
+	wait     time.Duration
 	id       string // request id (game)
 	info     protocol.RequestInfo
 	body     *Value    // body template (game)
@@ -178,6 +190,11 @@ func loadScenario(path, keysTSV string) (*Scenario, error) {
 			}
 		default:
 			return nil, fmt.Errorf("%s: unknown step kind %q (game, login, http)", where, st.Kind)
+		}
+		if st.Wait != "" {
+			if st.wait, err = time.ParseDuration(st.Wait); err != nil || st.wait <= 0 || st.wait > maxStepWait {
+				return nil, fmt.Errorf("%s: wait %q: a positive duration of at most %s", where, st.Wait, maxStepWait)
+			}
 		}
 		for name, p := range st.Capture {
 			pp, err := parsePath(p)

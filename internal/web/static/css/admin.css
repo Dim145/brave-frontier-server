@@ -259,6 +259,10 @@ html.art-base2 body.bare {
 .login-foot { margin-top: var(--space-4); text-align: center; font-size: var(--text-xs); color: var(--color-text-subtle); }
 .password-field .input-group .btn { min-width: 6.5em; justify-content: center; }
 
+/* QR code of the two-factor key (inline SVG; its white square keeps the quiet zone on every theme). */
+.qr-code { margin: var(--space-3) 0; }
+.qr-code svg { display: block; width: min(15rem, 100%); height: auto; border-radius: var(--radius-field); }
+
 /* ---- Component gallery ---- */
 .styleguide-grid {
   display: grid;

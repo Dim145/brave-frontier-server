@@ -203,6 +203,10 @@ func (e *env) verdict(spec Spec) Verdict {
 		return e.vortexVerdict(data)
 	case KindHunterEvent:
 		return e.hunterEventVerdict(data)
+	case KindArenaBots:
+		return arenaBotsVerdict(data)
+	case KindComebackGift:
+		return comebackVerdict(data)
 	case KindRaids:
 		// Batch AT8b: on the raid tables of the next startup when the state carries an
 		// override of them.
@@ -520,6 +524,8 @@ type Report struct {
 	// Blocked: a file blocks the write; Conflict: a file has changed since.
 	Blocked  bool
 	Conflict bool
+	// Token: the dry run kept to be scheduled (extension X31, schedule.go); "": it cannot be.
+	Token string `json:"-"`
 }
 
 // Changed returns the files that will be written (neither identical nor only dependents).
@@ -533,12 +539,35 @@ func (r *Report) Changed() []FileReport {
 	return out
 }
 
+// Hot reports whether every file the change writes is reloaded live (ApplyHot): the server
+// then takes it without a restart, and the preview says so.
+func (r *Report) Hot() bool {
+	changed := r.Changed()
+	for _, f := range changed {
+		if f.Spec.Kind.Apply != ApplyHot {
+			return false
+		}
+	}
+	return len(changed) > 0
+}
+
 // ErrDisabled: the overlay is disabled (BF_BALANCE_ROOT empty).
 var ErrDisabled = localized(tr.N("the overlay is disabled (BF_BALANCE_ROOT empty)"))
 
 // Validate returns the preview of the changes: verdict before and after of each touched
-// file and of those depending on it, differences, effects, conflicts.
+// file and of those depending on it, differences, effects, conflicts. A change that can be
+// written is also kept two hours as a dry run, for the page that schedules it (Report.Token,
+// extension X31, schedule.go).
 func (s *Service) Validate(ctx context.Context, changes []Change) (*Report, error) {
+	rep, err := s.validate(ctx, changes)
+	if err == nil {
+		rep.Token = s.rememberDraft(changes, rep)
+	}
+	return rep, err
+}
+
+// validate is Validate without keeping the dry run (Write, Schedule).
+func (s *Service) validate(ctx context.Context, changes []Change) (*Report, error) {
 	if !s.Enabled() {
 		return nil, ErrDisabled
 	}

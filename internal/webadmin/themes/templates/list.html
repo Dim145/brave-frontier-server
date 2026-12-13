@@ -19,7 +19,7 @@
   <div class="panel">
     <dl class="kv">
       <dt>{{tr "Served theme"}}</dt>
-      <dd>{{if .Never}}{{template "c-pill" (dict "kind" "off" "text" (trs "original files") "icon" "circle-dot")}} <span class="subtle">{{tr "no switch has ever happened: responses of the C++ server"}}</span>
+      <dd>{{if .Never}}{{template "c-pill" (dict "kind" "off" "text" (trs "original files") "icon" "circle-dot")}} <span class="subtle">{{if .RepairRows}}{{tr "no switch has ever happened"}}{{else}}{{tr "no switch has ever happened: responses of the C++ server"}}{{end}}</span>
         {{- else if .ServedID}}{{template "c-pill" (dict "kind" "ok" "text" (trs "served") "icon" "circle-check")}} <a href="{{url (print "/themes/" .ServedID)}}">{{.ServedName}}</a>
         {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "original files") "icon" "circle-dot")}} <span class="subtle">{{tr "no theme"}}</span>{{end}}</dd>
       {{- if not .Never}}
@@ -31,6 +31,11 @@
       <dd>{{range $i, $f := .ServedFiles}}{{if $i}}, {{end}}{{$f}}{{else}}<span class="subtle">{{tr "none: the game's"}}</span>{{end}}</dd>
       <dt>{{tr "Title screen background"}}</dt>
       <dd>{{with .Wallpaper}}<span class="mono">content/{{.}}</span>{{else}}<span class="subtle">{{tr "the server's (BF_WALLPAPER)"}}</span>{{end}}</dd>
+      {{- end}}
+      {{- if .RepairRows}}
+      <dt>{{tr "Repair rows"}}</dt>
+      <dd>{{tr "%d row(s) naming %d image(s), the last one %d on %s" .RepairRows .RepairNames .RepairLastID (dt lang .RepairLastAt)}}{{if and .Never .TableServed}} <span class="subtle">{{tr "announced to the phones (version %d)" .TableVersion}}</span>{{end}}
+        <span class="subtle">{{tr ": replacement images found again, that the phones delete at their next login (extension X25)."}}</span> <a href="{{url "/operations/missing-files"}}">{{tr "Missing files"}}</a></dd>
       {{- end}}
       <dt>{{tr "Wanted by the rules"}}</dt>
       <dd>{{if .DesiredID}}<a href="{{url (print "/themes/" .DesiredID)}}">{{.DesiredName}}</a>{{else}}{{tr "no theme"}}{{end}}

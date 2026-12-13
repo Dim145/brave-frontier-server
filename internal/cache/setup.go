@@ -42,8 +42,9 @@ const kQuestSpecialIDFloor = 100000
 // kSpecialIdFloor.
 var kTrialDungeonIDs = []int32{800051, 2000000, 2100000}
 
-// Parade Garden, and the display_order that moves it to the top of the Vortex list (sorted in
-// DESCENDING order on the client side).
+// Parade Garden, and the display_order meant to move it to the top of the Vortex list (sorted in
+// DESCENDING order on the client side). The client draws its tile last all the same (emulator,
+// 2026-12-12).
 const (
 	kParadeGardenAreaID    = 100600
 	kParadeGardenDispOrder = 99999
@@ -420,6 +421,7 @@ func (s *setup) loadInitialize() error {
 		// in service; without a file, or with a rejected file, the last one, like the C++ server.
 		if chosen := s.hunterEventOverride(r.Challenge); chosen != nil {
 			active = chosen
+			s.takeHunterRotation(r.Challenge) // extension X30: before the first one opens
 		}
 		const opened = packets.Datetime(1420070400 * 1000) // 2015-01-01
 		const closes = packets.Datetime(2145916800 * 1000) // 2038-01-01

@@ -1,9 +1,9 @@
 package webadmin
 
 // Two-factor authentication of the signed-in account (batch W14, docs/web/security.md): state,
-// enrollment (secret shown in Base32 and as an otpauth:// address, confirmed by a code),
-// recovery codes (shown once, regenerable), disabling. Every write is in sensitive mode: a
-// stolen session can neither enroll its own device nor remove the holder's. With
+// enrollment (secret shown as a QR code, in Base32 and as an otpauth:// address, confirmed by a
+// code), recovery codes (shown once, regenerable), disabling. Every write is in sensitive mode:
+// a stolen session can neither enroll its own device nor remove the holder's. With
 // BF_WEB_ADMIN_REQUIRE_TOTP, these pages are the only ones served as long as the account has no
 // two-factor authentication.
 
@@ -26,6 +26,7 @@ type twoFactorView struct {
 	Pending   bool     // an enrollment has started
 	Secret    string   // enrollment in progress: the proposed secret, in groups of four
 	URI       string   // enrollment in progress: the otpauth:// address
+	QR        *qrCode  // enrollment in progress: the QR code of URI (nil: key and address only)
 	CodesLeft int64    // recovery codes still usable
 	Codes     []string // recovery codes, shown only once
 	Error     string
@@ -49,6 +50,7 @@ func (s *Server) twoFactorView(r *http.Request, c *Ctx) (twoFactorView, error) {
 		if c.Session.Fresh(s.auth.Now()) {
 			v.Secret = adminauth.GroupSecret(secret)
 			v.URI = adminauth.TOTPURI(totpIssuer, c.Account.Login, secret)
+			v.QR, _ = newQRCode(v.URI)
 		}
 	}
 	return v, nil

@@ -4,17 +4,23 @@ package challenges
 // process registry and summarised here: game requests by handler, errors, durations, HTTP
 // by route, sessions, Go runtime) and the "Missing files" page (the game files requested and
 // missing, recorded by internal/content: the equivalent of dlc_404.log, with the number of
-// requests). Everything lives in memory since the process started.
+// requests). The metrics live in memory since the process started; the missing files are kept in
+// the database (extension X24), with the reload of the game files (extension X23).
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/url"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"bfserver/internal/adminauth"
+	"bfserver/internal/admincore"
+	"bfserver/internal/content"
 	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
@@ -369,23 +375,51 @@ type missRow struct {
 	Count int
 	// Served is what the client received instead (internal/content): a code of missServed.
 	Served string
+	// The record (extension X24); zero without it. Found: when the server found the file
+	// again; Announced: the F_RELOAD_FILE_MST row that told the phones (X25).
+	FirstSeen, LastSeen, Found time.Time
+	Announced                  int64
 }
 
 // Label is what the client received instead, as a text.
 func (r missRow) Label() i18n.Msg { return missServedLabel(r.Served) }
 
+// Missing reports whether the file is still missing.
+func (r missRow) Missing() bool { return r.Found.IsZero() }
+
 type missingView struct {
 	Tabs     []tab
 	Known    bool
+	Recorded bool // the record in the database (X24): history across restarts
 	Rows     []missRow
-	Files    int // distinct files
+	Files    int // distinct files still missing
 	Requests int // requests in all
-	Images   int // files that received a replacement image
-	NotFound int // files that received a 404
+	Images   int // files still missing that received a replacement image
+	NotFound int // files still missing that received a 404
+	Found    int // files found again
 	Shown    int
+	Total    int // rows, found again included
 	Filter   string
 	Pager    pager
+	// Repair: a missing image found again is announced to the phones (X25).
+	Repair bool
+	Reload reloadView
 }
+
+// reloadView is the state of the reload of the game files (extension X23).
+type reloadView struct {
+	Available bool // the server reloads (Config.Reload)
+	CanReload bool // the account may ask for it
+	HasLast   bool
+	Last      content.ReloadReport
+	Next      time.Time // zero: no periodic reload
+}
+
+// Who returns who asked for the last reload, empty for the periodic one.
+func (v reloadView) Who() string { return v.Last.By }
+
+// FoundCount returns the number of missing files found again by the last reload.
+func (v reloadView) FoundCount() int { return len(v.Last.Found) }
 
 // Codes of what internal/content answers for a missing file.
 const (
@@ -398,8 +432,7 @@ const (
 // for .png and .jpg, an empty response for .DS_Store and Thumbs.db, otherwise a 404.
 func missServedCode(p string) string {
 	base := path.Base(p)
-	switch strings.ToLower(path.Ext(base)) {
-	case ".png", ".jpg", ".jpeg":
+	if content.Placeholder(p) {
 		return servedImage
 	}
 	if base == ".DS_Store" || base == "Thumbs.db" {
@@ -419,38 +452,68 @@ func missServedLabel(code string) i18n.Msg {
 	return same(code)
 }
 
-// missRows returns the misses, the most requested first (then by path).
-func (m *module) missRows() ([]missRow, bool) {
-	if m.cfg.Misses == nil {
-		return nil, false
+// missRows returns the misses: those still missing, the most requested first (then by path),
+// then those found again, the latest first. recorded: from the record in the database.
+func (m *module) missRows(ctx context.Context) (rows []missRow, known, recorded bool) {
+	if m.cfg.Record != nil {
+		rec, ok, err := m.cfg.Record(ctx)
+		if err != nil {
+			m.log.Warn("missing-files record unreadable: the list in memory is shown", "error", err)
+		}
+		if ok && err == nil {
+			rows = make([]missRow, 0, len(rec))
+			for _, r := range rec {
+				rows = append(rows, missRow{Path: r.Path, Count: int(r.Requests), Served: missServedCode(r.Path),
+					FirstSeen: r.FirstSeen, LastSeen: r.LastSeen, Found: r.Found, Announced: r.Announced})
+			}
+			known, recorded = true, true
+		}
 	}
-	misses := m.cfg.Misses()
-	rows := make([]missRow, 0, len(misses))
-	for p, n := range misses {
-		rows = append(rows, missRow{Path: p, Count: n, Served: missServedCode(p)})
+	if !recorded {
+		if m.cfg.Misses == nil {
+			return nil, false, false
+		}
+		misses := m.cfg.Misses()
+		rows = make([]missRow, 0, len(misses))
+		for p, n := range misses {
+			rows = append(rows, missRow{Path: p, Count: n, Served: missServedCode(p)})
+		}
+		known = true
 	}
 	sort.Slice(rows, func(i, j int) bool {
-		if rows[i].Count != rows[j].Count {
-			return rows[i].Count > rows[j].Count
+		a, b := rows[i], rows[j]
+		if a.Missing() != b.Missing() {
+			return a.Missing()
 		}
-		return rows[i].Path < rows[j].Path
+		if !a.Missing() && !a.Found.Equal(b.Found) {
+			return a.Found.After(b.Found)
+		}
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.Path < b.Path
 	})
-	return rows, true
+	return rows, known, recorded
 }
 
 func (m *module) missing(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	rows, known := m.missRows()
-	v := missingView{Tabs: tabs(sectionOps, "/operations/missing-files"), Known: known, Files: len(rows),
-		Filter: strings.TrimSpace(r.URL.Query().Get("filter"))}
+	rows, known, recorded := m.missRows(r.Context())
+	v := missingView{Tabs: tabs(sectionOps, "/operations/missing-files"), Known: known, Recorded: recorded, Total: len(rows),
+		Filter: strings.TrimSpace(r.URL.Query().Get("filter")), Repair: m.cfg.Repair, Reload: m.reloadState(c)}
 	needle := strings.ToLower(v.Filter)
 	var shown []missRow
 	for _, row := range rows {
 		v.Requests += row.Count
-		switch row.Served {
-		case servedImage:
-			v.Images++
-		case served404:
-			v.NotFound++
+		if row.Missing() {
+			v.Files++
+			switch row.Served {
+			case servedImage:
+				v.Images++
+			case served404:
+				v.NotFound++
+			}
+		} else {
+			v.Found++
 		}
 		if needle == "" || strings.Contains(strings.ToLower(row.Path), needle) {
 			shown = append(shown, row)
@@ -472,13 +535,52 @@ func (m *module) missing(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 	m.render(w, r, http.StatusOK, "missing-files", p)
 }
 
-// missingText writes the list as text, one line per file ("demandes<TAB>chemin", by path):
-// the inventory to give to whoever looks for the files.
+// reloadState returns the state of the reload for the page.
+func (m *module) reloadState(c *webadmin.Ctx) reloadView {
+	v := reloadView{Available: m.cfg.Reload != nil}
+	v.CanReload = v.Available && c.Account.Can(adminauth.PermContentWrite)
+	if m.cfg.LastReload != nil {
+		v.Last, v.HasLast = m.cfg.LastReload()
+	}
+	if m.cfg.NextReload != nil {
+		v.Next = m.cfg.NextReload()
+	}
+	return v
+}
+
+// kReloadTimeout bounds a reload asked from the page; it goes on if the browser leaves.
+const kReloadTimeout = 2 * time.Minute
+
+// reloadFiles reloads the game files (extension X23): the relisting of the storage and of the
+// content names, the missing files found again, ai.json and raids.json. Nothing is written:
+// the server log says who asked.
+func (m *module) reloadFiles(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+	if m.cfg.Reload == nil {
+		m.message(w, r, c, sectionOps, http.StatusNotFound, messageView{Icon: "refresh-cw", Title: c.T("Reload unavailable"),
+			Text: c.T("This server does not reload its game files from the web admin."),
+			Href: "/operations/missing-files", Link: c.T("Missing files")})
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), kReloadTimeout)
+	defer cancel()
+	rep := m.cfg.Reload(ctx, admincore.AdminActor(c.Account.ID, c.Account.Login, c.IP))
+	code := "reload"
+	if len(rep.Errors) > 0 {
+		code = "reload-errors"
+	}
+	seeOther(w, r, "/operations/missing-files?done="+code)
+}
+
+// missingText writes the files still missing as text, one line per file
+// ("requests<TAB>path", by path): the inventory to give to whoever looks for the files.
 func (m *module) missingText(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	rows, _ := m.missRows()
+	rows, _, _ := m.missRows(r.Context())
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Path < rows[j].Path })
 	var b bytes.Buffer
 	for _, row := range rows {
+		if !row.Missing() {
+			continue
+		}
 		b.WriteString(strconv.Itoa(row.Count))
 		b.WriteByte('\t')
 		b.WriteString(strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(row.Path))

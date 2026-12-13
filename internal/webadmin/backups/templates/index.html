@@ -1,0 +1,118 @@
+{{template "layout/admin" .}}
+{{/* Backups: state, agent, last backup and restore test, requests, history. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Backups") "level" 1)}}
+  <div class="page-head-actions">
+    {{- if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "backups enabled") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "ended" "text" (trs "backups disabled") "icon" "power")}}{{end}}
+    {{- if .SettingsLink}}<a class="btn btn-ghost btn-sm" href="{{url "/backups/settings"}}">{{icon "settings"}}{{tr "Settings"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{tr "Off-machine backups of the game database and of the overlay, made by the bfbackup agent (a separate container: pg_dump and restic). This page sets them and shows what the agent did; the agent reads the settings from the database."}}</p>
+{{- range .Warnings}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+
+<section class="section stack-sm" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "server"}} {{tr "Destination"}}</h2>
+  <div class="panel">
+    {{- if .Destination}}
+    <dl class="kv">
+      {{- range .Destination}}<dt>{{.Label}}</dt><dd{{if .Mono}} class="mono"{{end}}>{{.Value}}</dd>{{end}}
+      <dt>{{tr "Items"}}</dt><dd>{{if .Items}}{{join .Items ", "}}{{else}}{{tr "none"}}{{end}}</dd>
+      {{- range .Schedule}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}
+      {{- if .UpdatedAt}}<dt>{{tr "Last saved"}}</dt><dd>{{dt lang .UpdatedAt}}</dd>{{end}}
+    </dl>
+    {{- else}}
+    {{- if .SettingsLink}}
+    {{template "c-empty" (dict "icon" "server" "title" (trs "No destination") "text" (trs "Backups are not configured: choose a destination (an S3 bucket, a restic REST server or a folder of the agent) in the settings.") "href" "/backups/settings" "link" (trs "Settings"))}}
+    {{- else}}
+    {{template "c-empty" (dict "icon" "server" "title" (trs "No destination") "text" (trs "Backups are not configured: an owner chooses their destination."))}}
+    {{- end}}
+    {{- end}}
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-agent">
+  <h2 id="title-agent">{{icon "activity"}} {{tr "Agent"}}</h2>
+  <div class="panel">
+    {{- with .Agent}}{{if .Seen}}
+    <dl class="kv">
+      <dt>{{tr "Last seen"}}</dt><dd>{{if .Fresh}}{{template "c-pill" (dict "kind" "ok" "text" (ago lang .LastSeen))}}{{else}}{{template "c-pill" (dict "kind" "warn" "text" (ago lang .LastSeen) "icon" "triangle-alert")}}{{end}}</dd>
+      {{- if .Version}}<dt>{{tr "Version"}}</dt><dd class="mono">{{.Version}}</dd>{{end}}
+      {{- if .Tools}}<dt>{{tr "Tools"}}</dt><dd class="mono">{{.Tools}}</dd>{{end}}
+      {{- if .Sources}}<dt>{{tr "Sources"}}</dt><dd class="mono">{{.Sources}}</dd>{{end}}
+      <dt>{{tr "Settings applied"}}</dt><dd>{{if .Applied}}{{tr "yes (revision %d)" .Revision}}{{else}}{{tr "not yet: the agent has revision %d" .Revision}}{{end}}</dd>
+      <dt>{{tr "Repository"}}</dt><dd>{{template "c-pill" (dict "kind" .RepoPill "text" .RepoStatus)}}{{if .RepoCheckedAt}} <span class="subtle">{{tr "checked %s" (ago lang .RepoCheckedAt)}}</span>{{end}}{{if .RepoError}}<pre class="mono pre-wrap">{{.RepoError}}</pre>{{end}}</dd>
+    </dl>
+    {{- else}}
+    {{template "c-empty" (dict "icon" "activity" "title" (trs "No agent connected") "text" (trs "Deploy the bfbackup service (docs/operations.md): it reports here every 30 seconds."))}}
+    {{- end}}{{end}}
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-last">
+  <h2 id="title-last">{{icon "circle-check"}} {{tr "Last successes"}}</h2>
+  <div class="grid-2">
+    <div class="panel stack-sm">
+      <h3>{{tr "Backup"}}</h3>
+      {{- with .LastBackup}}
+      <p>{{dt lang .FinishedAt}} · {{.Duration}} · {{.Cause}}</p>
+      {{- if .Facts}}<ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{else if .Summary}}<p>{{.Summary}}</p>{{end}}
+      {{- else}}<p class="subtle">{{tr "No successful backup yet."}}</p>{{end}}
+    </div>
+    <div class="panel stack-sm">
+      <h3>{{tr "Restore test"}}</h3>
+      {{- with .LastRestore}}
+      <p>{{dt lang .FinishedAt}} · {{.Duration}} · {{.Cause}}</p>
+      {{- if .Facts}}<ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{else if .Summary}}<p>{{.Summary}}</p>{{end}}
+      {{- else}}<p class="subtle">{{tr "No successful restore test yet."}}</p>{{end}}
+    </div>
+  </div>
+</section>
+
+{{- if or .CanCheck .Pending}}
+<section class="section stack-sm" aria-labelledby="title-requests">
+  <h2 id="title-requests">{{icon "hourglass"}} {{tr "Requests"}}</h2>
+  {{- if .CanCheck}}
+  <div class="cluster">
+    {{- if .CanBackup}}
+    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="backup"><button type="submit" class="btn btn-gold">{{icon "upload"}}{{tr "Back up now"}}</button></form>
+    {{- end}}
+    {{- if .CanRestore}}
+    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="restore_test"><button type="submit" class="btn btn-blue">{{icon "rotate-ccw"}}{{tr "Test restore now"}}</button></form>
+    {{- end}}
+    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="repo_check"><button type="submit" class="btn btn-ghost">{{icon "shield-check"}}{{tr "Check destination"}}</button></form>
+  </div>
+  <p class="hint">{{tr "A request waits in the database until the agent takes it. A restore test restores the latest snapshots into a scratch database and folder of the agent, compares them with what they should hold, and reads back part of the repository."}}</p>
+  {{- end}}
+  {{- if .Pending}}
+  <ul>{{range .Pending}}<li>{{.Kind}} · {{tr "requested %s, waiting for the agent" (ago lang .RequestedAt)}}</li>{{end}}</ul>
+  {{- end}}
+</section>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-history">
+  <h2 id="title-history">{{icon "history"}} {{tr "History"}}</h2>
+  {{- if .Runs}}
+  <div class="table-wrap" role="region" aria-labelledby="title-history" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Kind"}}</th><th scope="col">{{tr "Cause"}}</th><th scope="col">{{tr "Start"}}</th><th scope="col">{{tr "Duration"}}</th><th scope="col">{{tr "Status"}}</th><th scope="col">{{tr "Summary"}}</th></tr></thead>
+      <tbody>
+      {{- range .Runs}}
+        <tr>
+          <th scope="row" data-label="{{tr "Kind"}}">{{.Kind}}</th>
+          <td data-label="{{tr "Cause"}}">{{.Cause}}</td>
+          <td data-label="{{tr "Start"}}">{{dt lang .StartedAt}}</td>
+          <td data-label="{{tr "Duration"}}">{{if .Duration}}{{.Duration}}{{else}}—{{end}}</td>
+          <td data-label="{{tr "Status"}}">{{template "c-pill" (dict "kind" .Pill "text" .Status)}}</td>
+          <td data-label="{{tr "Summary"}}">{{.Summary}}{{if .Facts}}<details><summary>{{tr "Details"}}</summary><ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul></details>{{end}}{{if .Error}}<details><summary>{{tr "Error"}}</summary><pre class="mono pre-wrap">{{.Error}}</pre></details>{{end}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "history" "title" (trs "No runs yet") "text" (trs "The runs of the agent (backups, restore tests, destination checks) show here."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}

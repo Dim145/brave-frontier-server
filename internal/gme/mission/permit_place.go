@@ -280,10 +280,11 @@ type permitBase struct {
 }
 
 var (
-	permitBaseMu    sync.Mutex
-	permitBaseOwner *cache.ServerCache
-	permitBaseFixes bool // gme.LockFixes() when the base was built (E27)
-	permitBaseVal   *permitBase
+	permitBaseMu     sync.Mutex
+	permitBaseOwner  *cache.ServerCache
+	permitBaseFixes  bool  // gme.LockFixes() when the base was built (E27)
+	permitBaseHunter int32 // the Frontier Hunter event of the base (rotation, extension X30)
+	permitBaseVal    *permitBase
 )
 
 // gatedGate is a gate of the 1..100 loop that gate_mst makes wait for a mission.
@@ -335,11 +336,11 @@ func missionsServable(c *cache.ServerCache) func(int32) bool {
 // getPermitBase is the C++ static kPermitBase (built once, rebuilt only if the installed
 // cache changes, or BF_LOCK_FIXES: tests). fixes: intended deviation (E27), the gates
 // with a required mission leave the base (BuildPermitPlace adds them).
-func getPermitBase(fixes bool) *permitBase {
+func getPermitBase(fixes bool, hunter int32) *permitBase {
 	c := theCache()
 	permitBaseMu.Lock()
 	defer permitBaseMu.Unlock()
-	if permitBaseVal != nil && permitBaseOwner == c && permitBaseFixes == fixes {
+	if permitBaseVal != nil && permitBaseOwner == c && permitBaseFixes == fixes && permitBaseHunter == hunter {
 		return permitBaseVal
 	}
 
@@ -380,7 +381,7 @@ func getPermitBase(fixes bool) *permitBase {
 	add("j28VNcUW", gq.Missions.Values()...)
 
 	// Frontier Hunter: its DUNGEON row is built per request (countdown).
-	fh := c.ChallengePermits()
+	fh := c.ChallengePermitsFor(hunter) // the week's event with a rotation (extension X30)
 	add("9C64Qwe0", fh.Lands.Values()...)
 	add("VjCY7rX4", fh.Areas.Values()...)
 	add("j28VNcUW", fh.Missions.Values()...)
@@ -443,6 +444,7 @@ func getPermitBase(fixes bool) *permitBase {
 	permitBaseVal = &permitBase{normal: s.normal.String(), special: s.special.String(), ml: s.ml.String()}
 	permitBaseOwner = c
 	permitBaseFixes = fixes
+	permitBaseHunter = hunter
 	return permitBaseVal
 }
 
@@ -468,7 +470,9 @@ func BuildPermitPlace(ctx context.Context, database db.Database, identity gme.Us
 
 	c := theCache()
 	fixes := gme.LockFixes() // BF_LOCK_FIXES, read once for the whole response
-	base := getPermitBase(fixes)
+	// The Frontier Hunter event of the week: the one in service, or the rotation's (X30).
+	hunter := c.ChallengeForWeek(gme.GameWeekAt(int64(gme.GameClock.NowSeconds())))
+	base := getPermitBase(fixes, hunter)
 
 	now := gme.UnixNow()
 	local := time.Unix(now, 0).In(gme.LocalZone())
@@ -677,7 +681,7 @@ func BuildPermitPlace(ctx context.Context, database db.Database, identity gme.Us
 	{
 		const kAdvertisedChallengeEnd int64 = 2145916800 // 2038-01-01
 		left := kAdvertisedChallengeEnd - now
-		for _, id := range c.ChallengePermits().Dungeons.Values() {
+		for _, id := range c.ChallengePermitsFor(hunter).Dungeons.Values() {
 			row := `{"MHx05sXt":"` + itoa(id) + `","C1vG0iKh":"1"`
 			if left > 0 {
 				row += `,"qY49LBjw":"` + itoa(left) + `"`
@@ -739,7 +743,8 @@ func BuildPermitPlace(ctx context.Context, database db.Database, identity gme.Us
 
 	// FORGE RULES (rules.json): what a calendar closes or an unlock still holds
 	// leaves the map, after every addition.
-	if forgeRules := forge.Rules(); forgeRules.HidesTiles() {
+	forgeRules := forge.Rules()
+	if forgeRules.HidesTiles() {
 		hidden := forgeRules.HiddenFor(cleared, gme.UnixNow())
 		if !hidden.Empty() {
 			for _, rows := range []*string{&normal, &special, &ml} {
@@ -748,6 +753,17 @@ func BuildPermitPlace(ctx context.Context, database db.Database, identity gme.Us
 			logInfo("PermitPlace: Forge rules hide " + itoa(hidden.Areas.Len()) + " area(s), " +
 				itoa(hidden.Dungeons.Len()) + " dungeon(s), " + itoa(hidden.Missions.Len()) + " mission(s)")
 		}
+	}
+
+	// Intended deviation (E52): the Vortex dungeons that will close show their time left
+	// (permit_countdown.go). BF_VORTEX_COUNTDOWN=false: the C++ rows.
+	if gme.VortexCountdown() {
+		closes := vortexCloses(c, forgeRules, now, local, weekdayIndex, sandboxed)
+		counted := 0
+		for _, rows := range []*string{&normal, &special, &ml} {
+			counted += addCountdowns(rows, closes, now)
+		}
+		logInfo("PermitPlace: Vortex countdown on " + itoa(counted) + " dungeon row(s)")
 	}
 
 	logInfo("PermitPlace: channels — " + itoa(strings.Count(normal, "{")) +

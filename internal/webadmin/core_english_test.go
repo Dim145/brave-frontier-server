@@ -72,7 +72,7 @@ func TestCoreEnglish(t *testing.T) {
 	if r := b.post("/two-factor", "/two-factor/activate", nil); r.code != http.StatusSeeOther {
 		t.Fatalf("two-factor activation: %d", r.code)
 	}
-	check("two-factor enrolment", b.get("/two-factor"), "Enter this key:", "Confirm and enable")
+	check("two-factor enrolment", b.get("/two-factor"), "by scanning this QR code:", "Cannot scan it?", "Confirm and enable")
 	check("two-factor code", b.post("/two-factor", "/two-factor/confirm", url.Values{"code": {"000000"}}),
 		"Wrong or already used code.")
 	check("purge rejected", b.post("/audit-log", "/audit-log/purge", url.Values{"jours": {"1"}}), "Purge rejected")

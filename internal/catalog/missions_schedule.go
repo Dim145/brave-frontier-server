@@ -36,6 +36,10 @@ func (i Interval) Contains(t int64) bool { return t >= i.From && t < i.To }
 
 const weekSeconds = 7 * 86400
 
+// calendarMargin: a window with yearly spans can stay open for months; 400 days around the
+// range find the real bounds of its periods.
+const calendarMargin = 400 * 86400
+
 // mondayOf returns the Monday 00:00 UTC that opens the calendar week of t (the clock of the
 // weekly slots of rules.json; 1970-01-01 was a Thursday).
 func mondayOf(t int64) int64 {
@@ -48,13 +52,18 @@ func mondayOf(t int64) int64 {
 
 // WindowIntervals returns the opening periods of window rule that touch [from, to), in
 // order, limit at most (0: all). Each period carries its real bounds, even outside
-// [from, to): a window open since a whole week before from, or still open a whole week
-// after to, is bounded by its dates alone (open, close).
+// [from, to): a window open since a whole margin before from, or still open a whole margin
+// after to, is bounded by its dates alone (open, close). The margin is a week for weekly
+// slots, calendarMargin for the daily, monthly and yearly spans (extension X33).
 func WindowIntervals(rule *forge.ScheduleRule, from, to int64, limit int) []Interval {
 	if rule == nil || to <= from {
 		return nil
 	}
-	lo, hi := from-weekSeconds, to+weekSeconds
+	margin := int64(weekSeconds)
+	if forge.Walked(rule) {
+		margin = calendarMargin
+	}
+	lo, hi := from-margin, to+margin
 	cuts := []int64{lo, hi}
 	add := func(t int64) {
 		if t > lo && t < hi {
@@ -67,7 +76,11 @@ func WindowIntervals(rule *forge.ScheduleRule, from, to int64, limit int) []Inte
 	if rule.Close != nil {
 		add(*rule.Close)
 	}
-	if len(rule.Weekly) > 0 {
+	if forge.Walked(rule) {
+		for _, t := range forge.Boundaries(rule, lo, hi) {
+			add(t)
+		}
+	} else if len(rule.Weekly) > 0 {
 		for ws := mondayOf(lo); ws < hi; ws += weekSeconds {
 			for _, span := range rule.Weekly {
 				add(ws + int64(span.From)*60)

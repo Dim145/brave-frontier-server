@@ -1,0 +1,47 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Schedule a change") "level" 1)}}</div>
+<p class="lead">{{tr "The server writes this change at the date you give, on your behalf: version, line in the log and verdict, as for a write by hand. If a file changed in the meantime, or if the server would then reject the change, nothing is written and the change shows as failed in \"Coming up\" on the dashboard."}}</p>
+{{template "ov-tabs" .Tabs}}
+{{- if .Gone}}
+<p><a class="btn btn-ghost" href="{{url "/overlay/scheduled"}}">{{icon "timer"}}{{tr "Scheduled changes"}}</a></p>
+{{- else}}
+<section class="section stack-sm" aria-labelledby="title-files">
+  <h2 id="title-files">{{tr "Files"}}</h2>
+  <ul class="stack-sm">{{range .Files}}<li><a class="mono" href="{{url (print "/overlay/file/" .Path)}}">{{.Path}}</a>{{if .Delete}} · {{tr "deleted"}}{{end}}{{if .Boot}} · {{template "c-pill" (dict "kind" "info" "text" (trs "at startup") "icon" "clock")}}{{end}}</li>{{end}}</ul>
+  {{- if .Others}}
+  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<div><p>{{tr "Other changes of these files are already waiting. They run in the order of their dates: a change prepared on the file as it is now is also accepted on what an earlier scheduled change leaves, but not on a file changed by hand."}}</p>
+    <ul>{{range .Others}}<li>{{dt lang .At}} · {{.Title}}{{if .UndoOf}} ({{tr "return to the previous content"}}){{end}}</li>{{end}}</ul></div></div>
+  {{- end}}
+</section>
+
+<form method="post" action="{{url (print "/overlay/schedule/" .Token)}}" class="section stack" novalidate>
+  {{template "c-csrf" $csrf}}
+  <div class="field">
+    <label for="at">{{tr "Write it on"}}</label>
+    <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="at" name="at" value="{{.At}}" required aria-describedby="at-tz at-help"><span class="addon" id="at-tz">{{zone}}</span></div></div>
+    <p class="hint" id="at-help">{{tr "In server time (%s). The server looks every 30 seconds." zone}}</p>
+  </div>
+  <div class="field">
+    <label for="until">{{tr "Back to the current content on (optional)"}}</label>
+    <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="until" name="until" value="{{.Until}}" aria-describedby="until-tz until-help"><span class="addon" id="until-tz">{{zone}}</span></div></div>
+    <p class="hint" id="until-help">{{tr "Empty: the change stays. With a date, the files go back then to their content of today (a file absent today is deleted again), only if the change was written and nobody changed them since."}}</p>
+  </div>
+  <div class="field">
+    <label for="label">{{tr "Label (optional)"}}</label>
+    <input class="input" type="text" id="label" name="label" value="{{.Label}}" maxlength="120" aria-describedby="label-help">
+    <p class="hint" id="label-help">{{tr "Shown in the list and in \"Coming up\", for example \"Christmas event\"."}}</p>
+  </div>
+  {{- if .Boot}}
+  {{- if .CanRestart}}
+  <div class="field"><label class="check"><input type="checkbox" name="restart" value="1"{{if .Restart}} checked{{end}}> {{tr "Restart the server just after each write (controlled restart)"}}</label>
+    <p class="hint">{{tr "A file read at startup only applies at the next startup. The players online see a network error for a few seconds."}}</p></div>
+  {{- else}}
+  <p class="hint">{{icon "info"}} {{tr "A file read at startup only applies at the next startup: the restart after the write can be asked by an owner, when BF_WEB_RESTART=true."}}</p>
+  {{- end}}
+  {{- end}}
+  <div class="actions"><button type="submit" class="btn btn-gold">{{icon "timer"}}{{tr "Schedule"}}</button>
+    <a class="btn btn-ghost" href="{{url "/overlay/scheduled"}}">{{tr "Cancel"}}</a></div>
+</form>
+{{- end}}
+{{end}}{{end}}

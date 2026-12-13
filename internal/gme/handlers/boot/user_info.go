@@ -8,6 +8,7 @@ package boot
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"bfserver/internal/archive"
 	"bfserver/internal/db"
@@ -300,14 +301,41 @@ func UserInfo(ctx context.Context, session *handlers.Session, json string) (hand
 		&resp.GachaCategories, &resp.GachaInfo, &resp.UnitSelectorGacha); err != nil {
 		return handlers.HandleResult{}, err
 	}
-	// The rail as GachaList filters it (forge rules).
-	if forgeRules := forge.Rules(); forgeRules.HidesGates() {
+	// The rail as GachaList filters it, and the area table as PermitPlace (forge rules).
+	forgeRules := forge.Rules()
+	var hiddenDungeons *util.SortedSet[int32]
+	if forgeRules.HidesGates() || forgeRules.HidesTiles() {
 		var cleared util.SortedSet[int32] // read above for UT1SVg59
 		for _, done := range resp.ClearMissionInfo {
 			cleared.Insert(int32(done.MissionID))
 		}
-		hidden := forgeRules.HiddenGates(gme.Sandbox.ForGates(&cleared, sandboxed), gme.UnixNow())
-		forge.FilterRail(&resp.GachaCategories, &hidden)
+		gates, at := gme.Sandbox.ForGates(&cleared, sandboxed), gme.UnixNow()
+		if forgeRules.HidesGates() {
+			hidden := forgeRules.HiddenGates(gates, at)
+			forge.FilterRail(&resp.GachaCategories, &hidden)
+		}
+		if forgeRules.HidesTiles() {
+			// Under a category the client draws every sub-area of this table, permitted or
+			// not: a closed area leaves the table as it leaves PermitPlace.
+			hidden := forgeRules.HiddenFor(gates, at)
+			resp.AreaMst = forge.DropHiddenAreas(resp.AreaMst, &hidden)
+			hiddenDungeons = &hidden.Dungeons
+		}
+	}
+	// Intended deviation (E52): below the root the client shows no countdown on an area's
+	// tile; a Vortex area that will close comes up to the root while it is open.
+	if gme.VortexCountdown() {
+		var lifted int
+		resp.AreaMst, lifted = gmemission.LiftClosingVortexAreas(theCache(), resp.AreaMst, forgeRules,
+			hiddenDungeons, gme.UnixNow(), sandboxed)
+		if lifted > 0 {
+			logInfo("UserInfo: " + strconv.Itoa(lifted) + " Vortex area(s) that will close moved to the root")
+		}
+	}
+	// Intended deviation (E54): the client lists the areas of a category in table order;
+	// they go in display order.
+	if gme.VortexOrder() {
+		resp.AreaMst = gmemission.SortVortexSubAreas(resp.AreaMst)
 	}
 
 	// The starter selector due at rank 50, then the tickets.

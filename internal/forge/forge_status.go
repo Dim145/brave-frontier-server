@@ -129,6 +129,14 @@ func SetArchiveStatus(file string, status ArchiveStatus) {
 	registry.archive[file] = status
 }
 
+// ClearArchiveStatus forgets the status of file (Go extension X23: server/archive/ai.json removed
+// while the server runs, as a restart without it would report nothing).
+func ClearArchiveStatus(file string) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	delete(registry.archive, file)
+}
+
 // GetArchiveStatus is forge::archiveStatus: false if there is none.
 func GetArchiveStatus(file string) (ArchiveStatus, bool) {
 	registry.mu.Lock()

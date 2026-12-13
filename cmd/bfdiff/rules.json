@@ -25,6 +25,9 @@
     {"path": "Y73tHKS8.qY49LBjw", "mode": "time", "why": "special spots: seconds before the end"},
     {"path": "0CAQ6wUe", "mode": "time", "why": "last login of a friend"},
     {"path": "_value", "mode": "time", "requests": ["/bf/gme/action/getServerTime.php"], "why": "server time"},
+    {"path": "AhSmZF07.QxWZoA04", "mode": "time", "tolerance": 30, "why": "server_time of UpdateInfo: clock of each server (regression bench, 2026-12-12: 1 s apart when one side only crosses a second)"},
+    {"path": "UT1SVg59.JATWnN57", "mode": "time", "tolerance": 30, "why": "clear_date of a mission, written by the MissionEnd of each side (regression bench: l3, 12 steps 1 s apart after a MissionEnd that crossed a second on one side only)"},
+    {"path": "d0ajLeRi.6HEchexu", "mode": "time", "tolerance": 30, "why": "reward_date of a mystery box, written when it is granted on each side (regression bench, 2026-12-12: same risk as clear_date)"},
 
     {"path": "$.SREE.game", "mode": "ignore", "requests": ["/dls"], "why": "configuration, not calibration: advertised address (public_host of the oracle, Host header on the Go side)"},
     {"path": "$.SREE.resource", "mode": "ignore", "requests": ["/dls"], "why": "same"},

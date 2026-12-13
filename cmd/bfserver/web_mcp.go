@@ -63,6 +63,8 @@ func newMCPHandler(d WebModuleDeps, dashboard func(ctx context.Context) webadmin
 	}
 	// The seasonal themes (X19): the service set at startup (themes.go), read on each call.
 	cfg.Themes = themes.Current
+	// The reload of the game files (X23, reload.go).
+	cfg.ReloadFiles = reloadFilesFor
 	if k := giftsKick.Load(); k != nil && *k != nil {
 		cfg.Kick = *k
 	}

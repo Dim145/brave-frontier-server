@@ -68,9 +68,10 @@ Third-party resources included
   Icons of the web interface (internal/web/static/icons/)
     Lucide ................................ ISC License (LICENSE.txt next to them)
 
-  Rejected common passwords (internal/adminauth/common-passwords.txt.gz)
-    Extract of SecLists (Daniel Miessler) .. MIT License
-                                            (common-passwords.NOTICE next to it)
+  Rejected common passwords (internal/adminauth/common-passwords.txt.gz,
+  internal/adminauth/common-passwords-10k.txt)
+    Extracts of SecLists (Daniel Miessler) . MIT License
+                                            (common-passwords.NOTICE next to them)
 
 
 Go libraries
@@ -83,6 +84,7 @@ and each keeps its own license. The main ones:
   github.com/jackc/pgx/v5 .................. MIT License
   github.com/minio/minio-go/v7 ............. Apache License 2.0
   golang.org/x/text ........................ BSD-3-Clause
+  github.com/boombuler/barcode ............. MIT License (QR code of the admin's TOTP)
 
 
 Community data

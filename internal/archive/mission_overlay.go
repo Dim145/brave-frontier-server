@@ -711,7 +711,17 @@ func (a *MissionArchiver) parseChanged(l listing, next map[MissionID]*packets.Mi
 		if record == nil {
 			result.rejected++
 			fallback := "the mission has no record"
-			if _, ok := next[id]; ok {
+			if _, ok := next[id]; ok && a.recheck {
+				// The AIs changed (CheckAIs): the previous version no longer passes either, as at
+				// a restart.
+				delete(next, id)
+				changed = true
+				if inArchive {
+					fallback = "AIs changed; serving the archive record"
+				} else {
+					fallback = "AIs changed; the mission has no record"
+				}
+			} else if ok {
 				fallback = "keeping the previous version"
 			} else if inArchive {
 				fallback = "serving the archive record"

@@ -57,6 +57,57 @@ const (
 	CampaignWithdrawing = "withdrawing"
 )
 
+// Repetitions of a campaign (repeat_every column, extension X28): when an occurrence is done,
+// the next one is scheduled, a campaign of its own (its own deliveries: a player is served
+// once per occurrence).
+const (
+	CampaignOnce    = ""        // sent once
+	CampaignWeekly  = "weekly"  // again 7 days later, at the same time
+	CampaignMonthly = "monthly" // again the next month, the same day (1 to 28) at the same time
+)
+
+// CampaignRepeats lists the repetitions, in form order.
+var CampaignRepeats = []string{CampaignOnce, CampaignWeekly, CampaignMonthly}
+
+// CampaignRepeatLabel is the name of a repetition.
+func CampaignRepeatLabel(repeat string) i18n.Msg {
+	switch repeat {
+	case CampaignWeekly:
+		return tr.N("every week")
+	case CampaignMonthly:
+		return tr.N("every month")
+	}
+	return tr.N("once")
+}
+
+// NextOccurrence is the start time of the occurrence after the one that started at at
+// (Unix seconds, server time zone), the first one after now; 0 for a campaign sent once.
+// A monthly campaign keeps its day (1 to 28, CheckCampaign) and its time.
+func NextOccurrence(at int64, repeat string, now int64) int64 {
+	if at <= 0 {
+		return 0
+	}
+	t := time.Unix(at, 0).In(gme.LocalZone())
+	next := func() {
+		switch repeat {
+		case CampaignWeekly:
+			t = t.AddDate(0, 0, 7)
+		case CampaignMonthly:
+			t = t.AddDate(0, 1, 0)
+		}
+	}
+	switch repeat {
+	case CampaignWeekly, CampaignMonthly:
+	default:
+		return 0
+	}
+	next()
+	for t.Unix() <= now {
+		next() // the server was off for a while: no catching up, the next date to come
+	}
+	return t.Unix()
+}
+
 // campaignPause is the respite between two batches, so that game requests get through.
 var campaignPause = 10 * time.Millisecond
 
@@ -128,7 +179,8 @@ type CampaignInput struct {
 	Description string // text shown in the Presents box; empty: DefaultGiftText
 	Rewards     []CampaignReward
 	Target      CampaignTarget
-	ScheduledAt int64 // Unix seconds; 0: no time (sent by hand)
+	ScheduledAt int64  // Unix seconds; 0: no time (sent by hand)
+	Repeat      string // CampaignOnce, CampaignWeekly, CampaignMonthly (extension X28)
 }
 
 // Campaign is a campaign as read.
@@ -166,6 +218,9 @@ func (c Campaign) Started() bool { return c.StartedAt > 0 }
 
 // StateLabel returns the state.
 func (c Campaign) StateLabel() i18n.Msg { return CampaignStateLabel(c.State) }
+
+// RepeatLabel is the name of the campaign's repetition (extension X28).
+func (c Campaign) RepeatLabel() i18n.Msg { return CampaignRepeatLabel(c.Repeat) }
 
 // CampaignStateLabel returns a state.
 func CampaignStateLabel(state string) i18n.Msg {
@@ -292,19 +347,33 @@ func CheckCampaign(in CampaignInput) (CampaignInput, []FieldProblem) {
 	if in.ScheduledAt < 0 {
 		bad("scheduled_at", tr.N("Invalid start time."))
 	}
+	out.Repeat = strings.TrimSpace(in.Repeat)
+	switch out.Repeat {
+	case CampaignOnce:
+	case CampaignWeekly, CampaignMonthly:
+		switch {
+		case in.ScheduledAt <= 0:
+			bad("repeat", tr.N("A recurring campaign needs a start time."))
+		case out.Repeat == CampaignMonthly && time.Unix(in.ScheduledAt, 0).In(gme.LocalZone()).Day() > 28:
+			bad("repeat", tr.N("A monthly campaign starts on day 1 to 28, a day every month has."))
+		}
+	default:
+		bad("repeat", tr.M("Unknown repetition: %s.", truncate(out.Repeat, 16)))
+	}
 	return out, problems
 }
 
 // ---- Reading -------------------------------------------------------------------------------
 
 const campaignColumns = "id, title, description, rewards_json, target_json, scheduled_at, state, delivered," +
-	" created_by, created_at, started_at, finished_at, error"
+	" created_by, created_at, started_at, finished_at, error, repeat_every"
 
 func readCampaign(row db.Row) Campaign {
 	c := Campaign{ID: row.Int64("id"), State: row.String("state"), Delivered: row.Int64("delivered"),
 		CreatedBy: row.Int64("created_by"), CreatedAt: row.Int64("created_at"), StartedAt: row.Int64("started_at"),
 		FinishedAt: row.Int64("finished_at"), Error: row.String("error")}
 	c.Title, c.Description, c.ScheduledAt = row.String("title"), row.String("description"), row.Int64("scheduled_at")
+	c.Repeat = row.String("repeat_every")
 	_ = json.Unmarshal([]byte(row.String("rewards_json")), &c.Rewards)
 	_ = json.Unmarshal([]byte(row.String("target_json")), &c.Target)
 	return c
@@ -479,8 +548,12 @@ func (s *Service) CampaignProgress(ctx context.Context, c Campaign) (served, rem
 // ---- Writes --------------------------------------------------------------------------------
 
 func campaignAfter(in CampaignInput) map[string]any {
-	return map[string]any{"title": in.Title, "description": in.Description, "rewards": in.Rewards,
+	m := map[string]any{"title": in.Title, "description": in.Description, "rewards": in.Rewards,
 		"target": in.Target, "scheduled_at": in.ScheduledAt}
+	if in.Repeat != CampaignOnce {
+		m["repeat"] = in.Repeat
+	}
+	return m
 }
 
 func campaignChange(actor Actor, action string, id int64) *change {
@@ -509,8 +582,9 @@ func (s *Service) SaveCampaign(ctx context.Context, actor Actor, id int64, in Ca
 		if id == 0 {
 			if _, err := tx.Exec(ctx,
 				"INSERT INTO admin_gift_campaigns (title, description, rewards_json, target_json, scheduled_at,"+
-					" state, delivered, created_by, created_at) VALUES ($1, $2, $3, $4, $5, 'draft', 0, $6, $7);",
-				in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, createdBy, s.now().Unix()); err != nil {
+					" state, delivered, created_by, created_at, repeat_every) VALUES ($1, $2, $3, $4, $5, 'draft', 0, $6, $7, $8);",
+				in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, createdBy, s.now().Unix(),
+				in.Repeat); err != nil {
 				return err
 			}
 			last, err := tx.Exec(ctx, "SELECT MAX(id) AS id FROM admin_gift_campaigns;")
@@ -535,8 +609,8 @@ func (s *Service) SaveCampaign(ctx context.Context, actor Actor, id int64, in Ca
 		c.before = campaignAfter(old.CampaignInput)
 		_, err = tx.Exec(ctx,
 			"UPDATE admin_gift_campaigns SET title = $1, description = $2, rewards_json = $3, target_json = $4,"+
-				" scheduled_at = $5 WHERE id = $6 AND state = 'draft';",
-			in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, id)
+				" scheduled_at = $5, repeat_every = $6 WHERE id = $7 AND state = 'draft';",
+			in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, in.Repeat, id)
 		return err
 	})
 	if err != nil {
@@ -874,15 +948,41 @@ func (s *Service) deliverNext(ctx context.Context, id int64, queue []CampaignPla
 	return served, !stopped, rest, nil
 }
 
-// finishCampaign: nobody left to serve, the campaign is done (gifts.campaign.finish).
+// finishCampaign: nobody left to serve, the campaign is done (gifts.campaign.finish). A
+// recurring campaign (extension X28) schedules its next occurrence in the same transaction:
+// a copy in the scheduled state, at NextOccurrence.
 func (s *Service) finishCampaign(ctx context.Context, camp Campaign) error {
 	c := campaignChange(SystemActor(), "gifts.campaign.finish", camp.ID)
 	c.summary = tr.M("campaign \"%s\" done: %d player(s) served", camp.Title, camp.Delivered)
 	c.after = map[string]any{"state": CampaignDone, "delivered": camp.Delivered}
+	now := s.now().Unix()
 	err := s.write(ctx, c, func(tx *db.Tx) error {
-		_, err := tx.Exec(ctx, "UPDATE admin_gift_campaigns SET state = 'done', finished_at = $1, error = ''"+
-			" WHERE id = $2 AND state = 'running';", s.now().Unix(), camp.ID)
-		return err
+		done, err := tx.Exec(ctx, "UPDATE admin_gift_campaigns SET state = 'done', finished_at = $1, error = ''"+
+			" WHERE id = $2 AND state = 'running';", now, camp.ID)
+		if err != nil || done.AffectedRows() == 0 {
+			return err
+		}
+		at := NextOccurrence(camp.ScheduledAt, camp.Repeat, now)
+		if at == 0 {
+			return nil
+		}
+		rewards, _ := json.Marshal(camp.Rewards)
+		target, _ := json.Marshal(camp.Target)
+		if _, err := tx.Exec(ctx,
+			"INSERT INTO admin_gift_campaigns (title, description, rewards_json, target_json, scheduled_at,"+
+				" state, delivered, created_by, created_at, repeat_every) VALUES ($1, $2, $3, $4, $5, 'scheduled', 0, $6, $7, $8);",
+			camp.Title, camp.Description, string(rewards), string(target), at, camp.CreatedBy, now, camp.Repeat); err != nil {
+			return err
+		}
+		last, err := tx.Exec(ctx, "SELECT MAX(id) AS id FROM admin_gift_campaigns;")
+		if err != nil {
+			return err
+		}
+		next := last.At(0).Int64("id")
+		c.summary = tr.M("campaign \"%s\" done: %d player(s) served; next occurrence: campaign %d", camp.Title,
+			camp.Delivered, next)
+		c.after = map[string]any{"state": CampaignDone, "delivered": camp.Delivered, "next": next, "next_at": at}
+		return nil
 	})
 	if err == nil {
 		// Go extension (push notifications, BF_PUSH): the players served are notified.

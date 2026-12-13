@@ -11,6 +11,7 @@
 package storage
 
 import (
+	"context"
 	"io"
 	"io/fs"
 	"os"
@@ -128,6 +129,23 @@ func WriteFileAtomic(name string, data []byte, perm fs.FileMode) error {
 
 // Close closes the engine in service (pending writes sent).
 func Close() error { return Current().Close() }
+
+// Refresher is an engine whose index of the files can be rebuilt (S3: the listing of the
+// bucket). The disk has no index: what Stat and ReadDir return is always current.
+type Refresher interface {
+	RefreshAll(ctx context.Context) (RefreshStats, error)
+}
+
+// Refresh rebuilds the index of the engine in service, if it has one (Go extension: files
+// added to the bucket after startup). indexed false: nothing to do (disk).
+func Refresh(ctx context.Context) (st RefreshStats, indexed bool, err error) {
+	r, ok := Current().(Refresher)
+	if !ok {
+		return RefreshStats{}, false, nil
+	}
+	st, err = r.RefreshAll(ctx)
+	return st, true, err
+}
 
 // ETag returns the ETag of an S3 object described by fi, "" for a local file: it serves as
 // the content identity where the disk gives the inode.

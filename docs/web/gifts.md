@@ -13,12 +13,12 @@ The "Gifts and bonuses" module of the web admin ([../web.md](../web.md)): gift c
 | Route | Permission | Role |
 |---|---|---|
 | `GET /gifts` | view | campaigns (state, gifts, target, players served), templates |
-| `GET /gifts/new[?template=outage\|event]`, `POST` | `content.write` | draft: title, gift text, gifts, target, start time; "Count the players" shows the preview without writing anything |
+| `GET /gifts/new[?template=outage\|event]`, `POST` | `content.write` | draft: title, gift text, gifts, target, start time, repetition (extension X28); "Count the players" shows the preview without writing anything |
 | `GET /gifts/campaigns/{id}` | view | page: gifts, target, dates, preview of the targeted players (draft, scheduled), progress and summary (launched) |
 | `GET /gifts/campaigns/{id}/edit`, `POST` | `content.write` | edit a draft |
 | `POST /gifts/campaigns/{id}/{launch,schedule,draft,resume}` | `content.write`; **sensitive mode** for a start (`lancer`, `programmer`, `reprendre`) to all players or to filters | actions; sending confirmed by a dialog |
 | `POST /gifts/campaigns/{id}/cancel` | `content.write`, **sensitive mode** | cancellation, confirmed by a dialog |
-| `GET /gifts/settings`, `/gifts/capture`, `/gifts/starter`, `/gifts/boss`, `POST` | view; `content.write` | settings editors: "Validate as a dry run", "Write", "Reset to defaults" |
+| `GET /gifts/settings`, `/gifts/capture`, `/gifts/starter`, `/gifts/comeback`, `/gifts/boss`, `POST` | view; `content.write` | settings editors: "Validate as a dry run", "Write", "Reset to defaults"; `/gifts/comeback`: the comeback gift (extension X29) |
 
 The pages work without scripts. During a send or a withdrawal, the page reloads every 3 seconds (`Refresh` header). On a phone, the optional parts of the form are collapsed (`<details>`): units, items, other gifts, filters, player list, empty settings rows.
 
@@ -79,6 +79,17 @@ A campaign limited to named players (list of ids or Friend IDs) starts without r
 
 With no campaign in one of these states, a pass is a read that returns nothing: nothing is written. With the web admin disabled, it does not run: a scheduled campaign waits for the next startup with the admin.
 
+### Recurring campaigns (extension X28)
+
+The "Repeat" field of the draft: once (the default), every week or every month ([../intended-deviations.md](../intended-deviations.md#x28-recurring-gift-campaigns-improvements-study-2026-12-12)). A recurring campaign needs a start time; a monthly one starts on day 1 to 28, a day every month has.
+
+- When an occurrence is done, the same transaction writes the next one: a new campaign, a copy (title, text, gifts, target, repetition, author) in the "scheduled" state, at the same time 7 days or a month later. Each occurrence has its own deliveries: a player is served once per occurrence. The audit line `gifts.campaign.finish` names it (`next`, `next_at`).
+- A server stopped past one or more dates: the occurrence due goes out at the startup, once, and the next one is the first date to come; the dates missed are not caught up.
+- The series stops with its scheduled occurrence: "Back to draft" or cancellation. An occurrence that fails stops it too until it is resumed; once served, it schedules the next one.
+- The start of a series to all players or to filters asks for the password once, at the first scheduling (sensitive mode); the next occurrences are started by the server, as a scheduled campaign.
+- The list and the page of a campaign show the repetition ("every week"). A content export carries a draft or a scheduled occurrence with its repetition; it leaves out the past occurrences of a series (its next occurrence is carried).
+- MCP: `campaign_save` takes `repeat` (`weekly`, `monthly`).
+
 ### Audit
 
 Target `campaign` and its id. By the account: `gifts.campaign.create`, `.update`, `.schedule`, `.unschedule` (back to draft), `.start`, `.resume`, `.cancel`. By the server (`system`): `.start` (scheduled campaign), `.deliver` (one per transaction: players, gifts, remaining), `.finish`, `.fail`, `.resume` (after a restart), `.withdraw`. A rejection (validation, state, no player) is recorded with `refused`.
@@ -101,7 +112,14 @@ Each form bounds its input and explains it; the verdict is the server's (`forge.
 | Settings | `server/tuning.json` | live | SP chance on fusion and bonus per star (0 to 100), evolution by duplicate (allowed or not, zel and karma as % of the recipe), capture floor (integer from 0 to 100), boss captures by evolution line rarity 1 to 8 and value of a copy (integers from 0 to 100; empty: `boss_drops.json`). An empty field keeps the server default; an unknown key in the file is kept; with no value at all, the file is deleted |
 | Capture | `server/capture.json` | live | rules per unit, or per unit in a mission: capture allowed or forbidden, integer rate from 0 to 100; one rule per pair; with no rule, the file is deleted |
 | Starter pack | `server/starter.json` | live (at the next tutorial end) | gems (9,999), zel and karma (99,999,999), **at most 10 item rows** (1 to 999, each item only once), **at most 10 units**; a pack that gives nothing is rejected |
+| Comeback gift | `server/comeback_gift.json` (extension X29) | live (at the next login) | on or off, absence from 2 to 365 days (14 by default), gift text (200 characters), **1 to 12 gifts** checked as a gift to a player (type, id the game knows, count within the type's bounds). See below |
 | Boss | `server/archive/boss_drops.json` | at startup | chance by evolution line rarity 1 to 8 and value of a copy (integers from 0 to 100), note; the file replaces the one in the image; "pending restart" until the server has restarted |
+
+### Comeback gift (extension X29)
+
+A player who logs in again after an absence finds the gifts of `server/comeback_gift.json` in their Presents box ([../intended-deviations.md](../intended-deviations.md#x29-comeback-gift-after-an-absence-improvements-study-2026-12-12)). The server gives them at the first login of a day (the login that counts the day for the login trophies) whose day comes at least "Absence" days after the player's last login day: with 7, a player of Monday who comes back the next Monday. Once per return: the next logins of that day give nothing, and two logins at the same moment give the gift once. A new player, whose first login has never been counted, gets nothing: that is the role of the starter pack.
+
+The file is read again when it changes, at the next login, without a restart. "Off" keeps the file and gives nothing; "Reset to defaults" deletes it.
 
 ## `general_event_mst`: actual effect
 
@@ -121,6 +139,8 @@ Study by reading the server code only (plan § 9.2), without a test on the emula
   - `internal/admincore/campaigns_test.go`: input and bounds, targets (each filter, Sandbox, unknown ones), lifecycle and audit, **1,000 players** (five batches of 200 while a "game" writes continuously), **restart in the middle of a batch** (whole batch rolled back, resumed by a new scheduler, each player served once, player created after the start not served), error in the middle of a batch and resume, **cancellation** (450 players, 203 claimed gifts kept, 697 withdrawn, gift from another origin untouched, cancellation during sending), scheduler (nothing without a campaign, on-time start on behalf of the server, wake-up, invalid scheduled campaign).
   - `internal/webadmin/gifts`: pages, templates, preview, field-related rejections, draft, sending, cancellation, scheduling, roles, reload; the four editors (bounds, write read back by the server loader, identical, unknown key kept, conflict, defaults, expert mode, overlay disabled).
   - `internal/overlay/tuning_test.go`: the four written files are read by the server loaders.
+  - Recurring campaigns (X28): `TestNextOccurrence`, `TestCheckCampaignRepeat`, `TestCampaignRepeatSeries` (`internal/admincore`: next date, server off for weeks, checks, a weekly series served one occurrence after another, stopped by "Back to draft"); `TestCampaignRepeatForm` (`internal/webadmin/gifts`).
+  - Comeback gift (X29): `TestParseComebackGift`, `TestComebackGiftReload` (`internal/forge`); `TestComebackGiftAtLogin` (`internal/gme`: no file, absence too short, the gift, the same day again, two logins at once, disabled; login streak unchanged); `TestComebackGiftKinds` (`internal/admincore`: the gift types of the reader are those of the admin); `TestComebackGiftChange` (`internal/overlay`); `TestComebackEditor` (`internal/webadmin/gifts`).
 - Measurement (one run, SQLite): 1,000 players and 2,000 gifts in 5 batches, 97 ms in total; longest batch 6 ms; 39 game requests served during the sending, longest wait 6 ms. PostgreSQL: 757 ms, longest batch 107 ms, longest wait 139 ms.
 - PostgreSQL: `-tags bfpgtest` on `internal/admincore`, `internal/webadmin/gifts`, `internal/overlay`; `TestPostgresInventory` (1,201 queries).
 - Browser: fresh stack, three test players in the database, then `docker/e2e/w10.py`:

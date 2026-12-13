@@ -4,6 +4,8 @@ package challenge
 // indexed once (local static of eventData()).
 
 import (
+	"sync"
+
 	"bfserver/internal/cache"
 	"bfserver/internal/util"
 )
@@ -11,10 +13,10 @@ import (
 // kScoreCounterMax: the battle score counter has seven digits.
 const kScoreCounterMax int64 = 9_999_999
 
-func buildEventData(c *cache.ServerCache) *frohunEventData {
+func buildEventData(c *cache.ServerCache, eventID int32) *frohunEventData {
 	data := &frohunEventData{maxHr: FrohunBaseHunterRank}
 	init := c.InitializeResp()
-	data.eventID = c.ActiveChallengeID()
+	data.eventID = eventID
 
 	for _, event := range init.Challenge {
 		if int32(event.ID) == data.eventID {
@@ -125,7 +127,31 @@ func buildEventData(c *cache.ServerCache) *frohunEventData {
 	return data
 }
 
-var eventDataMemo cacheMemo[*frohunEventData]
+// eventDataSet holds the data of each event built so far: one, or each event of a rotation
+// (extension X30).
+type eventDataSet struct {
+	mu   sync.Mutex
+	byID map[int32]*frohunEventData
+}
 
-// eventData is detail::eventData(), the data of the current event, built on the first call.
-func eventData() *frohunEventData { return eventDataMemo.get(buildEventData) }
+var eventDataMemo cacheMemo[*eventDataSet]
+
+// eventDataOf returns the data of an event, built on its first call.
+func eventDataOf(eventID int32) *frohunEventData {
+	c := theCache()
+	set := eventDataMemo.get(func(*cache.ServerCache) *eventDataSet {
+		return &eventDataSet{byID: map[int32]*frohunEventData{}}
+	})
+	set.mu.Lock()
+	defer set.mu.Unlock()
+	if d, ok := set.byID[eventID]; ok {
+		return d
+	}
+	d := buildEventData(c, eventID)
+	set.byID[eventID] = d
+	return d
+}
+
+// eventData is detail::eventData(), the data of the current event: the one in service, or the
+// one the rotation runs this week (extension X30).
+func eventData() *frohunEventData { return eventDataOf(Frohun.EventAt(Frohun.CycleNow())) }

@@ -1,0 +1,120 @@
+{{template "layout/admin" .}}
+{{/* Backup settings (owner, sensitive mode). The secrets are write-only: never in a value attribute. */}}
+{{define "bk-input"}}<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input{{if .mono}} mono{{end}}" id="{{.id}}" name="{{.id}}" type="{{if .type}}{{.type}}{{else}}text{{end}}" value="{{.value}}"{{with .min}} min="{{.}}"{{end}}{{with .max}} max="{{.}}"{{end}} autocomplete="off" spellcheck="false" autocapitalize="off"{{if or .hint .error}} aria-describedby="{{if .hint}}{{.id}}-hint{{end}}{{if and .hint .error}} {{end}}{{if .error}}{{.id}}-err{{end}}"{{end}}{{if .error}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{- with .hint}}<p class="hint" id="{{$.id}}-hint">{{.}}</p>{{end}}
+  {{- template "c-field-error" (dict "id" (printf "%s-err" .id) "text" .error)}}
+</div>{{end}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$f := .F}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Backup settings") "level" 1)}}</div>
+<section class="panel measure" aria-labelledby="title-settings">
+  <h2 id="title-settings" class="visually-hidden">{{tr "Backup settings"}}</h2>
+  <p class="lead">{{tr "The bfbackup agent reads these settings from the database and applies them at its next check. Secret fields are never shown again: leave them empty to keep the stored value."}}</p>
+  {{- if .SQLite}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The game database is SQLite: the bfbackup agent supports PostgreSQL only for now."}}</p></div>{{end}}
+  {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "The settings were not saved"}}</h2>
+    <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
+    <p>{{tr "Secrets typed in this form are not shown again: type them again."}}</p>
+  </div>{{end}}
+  <form class="form stack" method="post" action="{{url "/backups/settings"}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="revision" value="{{.Revision}}">
+
+    <div class="field">
+      <label class="switch"><input type="checkbox" role="switch" id="enabled" name="enabled" value="1"{{if $f.Enabled}} checked{{end}}> {{tr "Back up automatically"}}</label>
+      <p class="hint">{{tr "Off: the agent makes no scheduled backup and refuses \"Back up now\"; \"Check destination\" still works."}}</p>
+    </div>
+
+    <fieldset class="stack-sm">
+      <legend>{{tr "Destination"}}</legend>
+      <div class="field">
+        <label for="dest_kind">{{tr "Kind"}}</label>
+        <select class="select" id="dest_kind" name="dest_kind"{{if index .Errors "dest_kind"}} aria-invalid="true" aria-describedby="dest_kind-err"{{end}}>
+          {{- range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        {{template "c-field-error" (dict "id" "dest_kind-err" "text" (index .Errors "dest_kind"))}}
+      </div>
+      {{template "bk-input" (dict "id" "dest_url" "label" (trs "Address") "value" $f.DestURL "mono" true "error" (index .Errors "dest_url")
+        "hint" (trs "S3: the endpoint, https://host[:port], without bucket. REST server: https://host[:port][/path], without user name or password. Folder: unused."))}}
+      {{template "bk-input" (dict "id" "dest_bucket" "label" (trs "Bucket") "value" $f.DestBucket "mono" true "error" (index .Errors "dest_bucket")
+        "hint" (trs "S3 only: 3 to 63 lower-case letters, digits, dots and hyphens."))}}
+      {{template "bk-input" (dict "id" "dest_path" "label" (trs "Path") "value" $f.DestPath "mono" true "error" (index .Errors "dest_path")
+        "hint" (trs "S3: folder inside the bucket (optional). Folder: sub-folder of the agent's /backup folder (required). REST server: unused."))}}
+      <div class="grid-2">
+        {{template "bk-input" (dict "id" "dest_region" "label" (trs "Region") "value" $f.DestRegion "mono" true "error" (index .Errors "dest_region")
+          "hint" (trs "S3 only (us-east-1 by default)."))}}
+        <div class="field">
+          <label for="dest_bucket_lookup">{{tr "Bucket lookup"}}</label>
+          <select class="select" id="dest_bucket_lookup" name="dest_bucket_lookup" aria-describedby="dest_bucket_lookup-hint">
+            {{- range .Lookups}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          <p class="hint" id="dest_bucket_lookup-hint">{{tr "S3 only: path for MinIO and most self-hosted servers, dns for virtual-hosted buckets, auto otherwise."}}</p>
+          {{template "c-field-error" (dict "id" "dest_bucket_lookup-err" "text" (index .Errors "dest_bucket_lookup"))}}
+        </div>
+      </div>
+      {{template "bk-input" (dict "id" "dest_user" "label" (trs "User") "value" $f.DestUser "mono" true "error" (index .Errors "dest_user")
+        "hint" (trs "S3: access key ID. REST server: user name (optional)."))}}
+      {{template "c-password" (dict "id" "dest_secret" "name" "dest_secret" "label" (trs "Secret") "autocomplete" "new-password" "error" (index .Errors "dest_secret")
+        "hint" .SecretHint)}}
+      {{- if .HasDestSecret}}
+      <label class="check"><input type="checkbox" name="clear_dest_secret" value="1"> {{tr "Remove the stored secret"}}</label>
+      {{- end}}
+    </fieldset>
+
+    <fieldset class="stack-sm">
+      <legend>{{tr "Repository password"}}</legend>
+      <p class="hint">{{if .HasRepoPassword}}{{tr "Set. It is shown only once, on the recovery sheet that follows the save that created it."}}{{else}}{{tr "Not set: the server generates one when you choose a destination, and shows it once on the recovery sheet."}}{{end}}</p>
+      {{template "c-password" (dict "id" "repo_password" "name" "repo_password" "label" (trs "Password of an existing repository") "autocomplete" "new-password" "error" (index .Errors "repo_password")
+        "hint" (trs "Optional: leave empty to generate one (or keep the current one). Type it only to use a repository that already exists; it does not change the password of the repository."))}}
+      {{- if .HasRepoPassword}}
+      <label class="check"><input type="checkbox" name="new_repo_password" value="1"> {{tr "Generate a new password (only for a new, empty repository)"}}</label>
+      {{- end}}
+    </fieldset>
+
+    <fieldset id="items" class="stack-sm">
+      <legend>{{tr "Items"}}</legend>
+      <label class="check"><input type="checkbox" name="item_database" value="1"{{if $f.ItemDatabase}} checked{{end}}> {{tr "Game database (pg_dump)"}}</label>
+      <label class="check"><input type="checkbox" name="item_overlay" value="1"{{if $f.ItemOverlay}} checked{{end}}> {{tr "Balance overlay (BF_BALANCE_ROOT)"}}</label>
+      <label class="check"><input type="checkbox" name="item_files" value="1"{{if $f.ItemFiles}} checked{{end}}> {{tr "All other game files (content, MST, archive, layers: can be several GB)"}}</label>
+      {{template "c-field-error" (dict "id" "items-err" "text" (index .Errors "items"))}}
+    </fieldset>
+
+    <fieldset class="stack-sm">
+      <legend>{{tr "Schedule"}}</legend>
+      <div class="grid-2">
+        <div class="field">
+          <label for="interval_s">{{tr "Backups"}}</label>
+          <select class="select" id="interval_s" name="interval_s">
+            {{- range .Intervals}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          {{template "c-field-error" (dict "id" "interval_s-err" "text" (index .Errors "interval_s"))}}
+        </div>
+        <div class="field">
+          <label for="restore_interval_s">{{tr "Restore test every (days)"}}</label>
+          <input class="input" id="restore_interval_s" name="restore_days" type="number" min="1" max="{{.MaxRestoreDays}}" value="{{.RestoreDays}}"{{if index .Errors "restore_interval_s"}} aria-invalid="true" aria-describedby="restore_interval_s-err"{{end}}>
+          {{template "c-field-error" (dict "id" "restore_interval_s-err" "text" (index .Errors "restore_interval_s"))}}
+        </div>
+      </div>
+      {{template "bk-input" (dict "id" "check_percent" "label" (trs "Data read back at each restore test (%)") "type" "number" "min" "0" "max" "100" "value" $f.CheckPercent "error" (index .Errors "check_percent")
+        "hint" (trs "Share of the repository read back by restic check --read-data-subset: 0 checks the structure only."))}}
+    </fieldset>
+
+    <fieldset class="stack-sm">
+      <legend>{{tr "Snapshots kept"}}</legend>
+      {{template "bk-input" (dict "id" "keep_last" "label" (trs "Last snapshots") "type" "number" "min" "0" "max" "100" "value" $f.KeepLast "error" (index .Errors "keep_last")
+        "hint" (trs "0: keep everything, for an append-only destination (the agent never deletes a snapshot; the values below are then ignored)."))}}
+      <div class="grid-2">
+        {{template "bk-input" (dict "id" "keep_daily" "label" (trs "Daily") "type" "number" "min" "0" "max" "365" "value" $f.KeepDaily "error" (index .Errors "keep_daily"))}}
+        {{template "bk-input" (dict "id" "keep_weekly" "label" (trs "Weekly") "type" "number" "min" "0" "max" "520" "value" $f.KeepWeekly "error" (index .Errors "keep_weekly"))}}
+        {{template "bk-input" (dict "id" "keep_monthly" "label" (trs "Monthly") "type" "number" "min" "0" "max" "240" "value" $f.KeepMonthly "error" (index .Errors "keep_monthly"))}}
+      </div>
+    </fieldset>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+      <a class="btn btn-ghost" href="{{url "/backups"}}">{{tr "Cancel"}}</a>
+    </div>
+  </form>
+</section>
+{{end}}{{end}}

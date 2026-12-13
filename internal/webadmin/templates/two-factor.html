@@ -29,10 +29,22 @@
 {{- else if .Secret}}
 <section class="panel measure" aria-labelledby="title-activation">
   <h2 id="title-activation">{{tr "Enable the two-factor authentication"}}</h2>
+  {{- with .QR}}
+  <p>{{tr "In your authenticator app (Aegis, FreeOTP, Google Authenticator…), add an account by scanning this QR code:"}}</p>
+  <figure class="qr-code">
+    <svg xmlns="http://www.w3.org/2000/svg" id="qr-totp" viewBox="0 0 {{.Side}} {{.Side}}" role="img" aria-labelledby="qr-totp-title" shape-rendering="crispEdges">
+      <title id="qr-totp-title">{{tr "QR code for your authenticator app. It holds the key written below."}}</title>
+      <rect width="{{.Side}}" height="{{.Side}}" fill="#fff"/>
+      <path fill="#000" d="{{.Path}}"/>
+    </svg>
+  </figure>
+  <p>{{tr "Cannot scan it? Enter this key instead, \"time-based\" type:"}}</p>
+  {{- else}}
   <ol class="stack stack-sm">
     <li>{{tr "In your authenticator app (Aegis, FreeOTP, Google Authenticator…), add an account by entering the key, \"time-based\" type."}}</li>
     <li>{{tr "Enter this key:"}}</li>
   </ol>
+  {{- end}}
   <div class="secret">
     <code id="key-totp">{{.Secret}}</code>
     <button type="button" class="btn btn-gold btn-sm" data-copy="#key-totp" hidden>{{icon "copy"}}{{tr "Copy"}}</button>

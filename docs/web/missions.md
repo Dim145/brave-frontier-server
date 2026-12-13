@@ -30,6 +30,7 @@ The **Missions and Vortex** (`/missions`) and **Calendar** (`/calendar`) section
 | `GET /missions/rewards/{id}`, `POST` | view; contents | a mission's rewards: served, at next startup, from the image; "Validate as a dry run", "Write", "Restore the image's rewards" |
 | `GET /missions/vortex` | view | state of `server/vortex.json` (written, taken at startup), weekend effect, matrix of day-bound dungeons (`?day=0…6` or `tous`; by default the displayed day), dungeons open every day and key dungeons (collapsed beyond 8), number of fights per dungeon; `?at=`: the displayed day |
 | `GET /missions/vortex/edit`, `POST` | view; contents | the days of a dungeon (`?dungeon=`) or the weekend effect: "Validate as a dry run", "Write" |
+| `GET /missions/vortex/calendar` | view | the Vortex calendar (lot V5): 53 weeks of `rules.json` for each Vortex dungeon and gate it reaches, and the next periods of each rotation; `?from=YYYY-MM-DD` (the grid starts on that week's Monday), `?at=` |
 | `GET /missions/search/{dungeons,zones}?q=` | view | JSON for the entity pickers (`data-picker`); missions, gates and units: `/search/…` from batch W2 |
 | `GET /calendar` | view | "view the game on …" (`?at=`) and 13 game weeks (W−2 to W+10); with the themes service, a "Themes" column and the theme served or planned ([themes.md](themes.md), batch T4) |
 
@@ -38,8 +39,9 @@ The **Missions and Vortex** (`/missions`) and **Calendar** (`/calendar`) section
 ## The rules editor
 
 - **Targets**: missions, dungeons, areas, gates (no gate for a squad rule). A dungeon covers its missions, an area its dungeons. Lists of ids; the "Add by name" field (entity picker) adds the chosen entity at the next check. Without scripts, type the id.
-- **Window**: opening and closing in UTC (the opening is included, the closing excluded), weekly slots (start and end day and hour; a slot can wrap past Sunday), message of at most 300 characters. The seconds of an existing date are kept; to enter some, use expert mode.
+- **Window**: opening and closing in UTC (the opening is included, the closing excluded), weekly slots (start and end day and hour; a slot can wrap past Sunday), a calendar in the server's time zone (extension X33: hours of every day, days of the month or the nth weekday of the month, dates of every year; the kinds combine, the ranges of one kind add up), message of at most 300 characters. The seconds of an existing date are kept; to enter some, use expert mode.
 - **Condition**: 1 to 20 missions to clear, all of them or a single one.
+- **Rotations** (extension X34): listed after the squad rules, with their period, their pool in order and the items open now (or at the simulated date); they are written in expert mode, and the Vortex calendar page shows them period by period. A form save keeps them.
 - **Squad rule**: allowed elements, single element, cost, number of units, banned or required units (at most 5, the whole evolution line counts), helper and its elements.
 - **Window preview**: "open, closes on …", "closed, next opening on …" or "ended", now or at the simulated date, and the next opening periods.
 - **Effects** in the preview (`internal/overlay/rules.go`, so also in the JSON editor and the overlay import): rules added, modified, removed; for each affected window, its state now; number of rules the server would discard.
@@ -80,6 +82,16 @@ The **Missions and Vortex** (`/missions`) and **Calendar** (`/calendar`) section
 - **Writing**: the mission's whole row (the image's row, with the two columns changed); a row that is back to the image's leaves the override, an empty override is deleted. The file's other rows, written elsewhere, are kept.
 - **Pending restart**: the page and the detail view show what the game pays now (the cache), what it will pay at the next startup, and the image; the banner stays as long as the digest at startup differs.
 
+## Vortex calendar (lot V5)
+
+`/missions/vortex/calendar` (tab "Vortex calendar") shows a year of `rules.json` at a glance, read only; windows and rotations are written on the Rules tab.
+
+- **Grid**: one row per Vortex dungeon and per summon gate that a window or a rotation reaches (a dungeon also through its area), grouped by area under its category, one column per week from the Monday of the displayed week (53 weeks; "13 weeks earlier / later"). A cell is filled when the row is open the whole week, half-filled when it is open part of it (the hours on hover), empty when it is closed. Under the name: the kinds of windows (dates, days of the week, hours of the day, days of the month, season, rotation), "featured" when its event is featured during the period (X35), and the state at the displayed instant with the next change.
+- **Same verdict as the game**: `forge.RulesSnapshot.Plan` walks from one boundary of the windows to the next (`forge.Boundaries`, rotation periods, ends of featured weeks) and asks at each one the same levels the game asks (`DungeonOpenAt`: the windows of the dungeon and of its area, their rotations, the featured week; `GateOpenAt`); a test compares the plan with `HiddenFor` every six hours over six weeks.
+- **Left out**: the conditions on cleared quests (they depend on the player), the windows on a single quest (they close the quest, not the tile), and the dungeons' days of the week (the Vortex tab).
+- **Rotations**: for each rotation, its period, how many items are open at a time, and its next 8 periods with the items open in each; the current period is highlighted.
+- **MCP**: `vortex_calendar` returns the same plan as JSON ([mcp.md](mcp.md)).
+
 ## Vortex days (extension X6)
 
 `server/vortex.json`, read once at startup, when the cache builds the Vortex permits:
@@ -99,7 +111,9 @@ Strict reading: unknown key rejected, 64 KiB at most, known days without duplica
 
 From the matrix: "Edit" on a dungeon (its original days, the checked days, every day) or on the weekend effect. The matrix shows the permits in service; a request written and not yet applied appears as a "requested: Tue. Thu." pill, and the file is "pending restart". After the restart: "Taken at startup: applied", the rows carry "days from vortex.json".
 
-To close a dungeon between two dates or at certain hours, without a restart: a `rules.json` window on that dungeon. The Vortex day switches at midnight in the server's time zone (`TZ`, UTC by default), like the game day.
+To close a dungeon between two dates or at certain hours, without a restart: a `rules.json` window on that dungeon. The Vortex day switches at midnight in the server's time zone (`TZ`, UTC by default), like the game day. A quest of the day rotation started off its day (a screen left open past midnight) is refused with "This quest is not open today. It opens again on Monday." ([intended deviation E55](../intended-deviations.md#e55-a-quest-of-the-vortex-day-rotation-starts-on-its-days-only-vortex-study-2026-12-13)).
+
+A Vortex dungeon that will close shows the time left on its banner ("Remaining: 5hr"), as in the original game: until midnight for a dungeon of the day rotation whose next day does not have it, until the end of the window for a `rules.json` window on the dungeon or on its area; the earlier of the two ([intended deviation E52](../intended-deviations.md#e52-the-vortex-banners-show-the-time-left-before-closing-vortex-study-2026-12-12), switch `BF_VORTEX_COUNTDOWN`). At zero, the client hides the dungeon by itself. The time shows on the dungeon banners, and on the tile of an area with a single dungeon at the root of the Vortex only: under a category, such an area opens straight on its quests. So, while it is open, an area under a category whose every open dungeon will close moves to the top of the root of the Vortex (the area table of `UserInfo`, at each login), with its time on its tile; it goes back to its category once closed, and a category left empty leaves the list. Inside a category, the areas come in display order, largest first, as at the root ([E54](../intended-deviations.md#e54-the-areas-inside-a-vortex-category-in-display-order-vortex-study-2026-12-13), switch `BF_VORTEX_ORDER`): for the events, from the newest to the oldest. A closed area leaves the area table of `UserInfo` as well as PermitPlace (below the root the client draws every area of that table), at the next login; a category whose every area a window closes leaves the Vortex with them.
 
 ## State of a mission
 
@@ -110,7 +124,8 @@ From most blocking to least blocking: **without a fight** (neither archived nor 
 | Change | Effect |
 |---|---|
 | `rules.json` written | the game reloads the file at most every 2 seconds, at the first request that consults the rules (PermitPlace, MissionStart, GachaList, pull) |
-| window closed or condition not met | the tile leaves the map (PermitPlace) and the start is rejected with the message; a gate leaves the rail |
+| window closed or condition not met | the tile leaves the map (PermitPlace, and the area table of `UserInfo` for an area), and the category of a Vortex area when all of its areas leave; the start is rejected with the message; a gate leaves the rail |
+| window that will close (Vortex area under a category) | the area moves to the top of the root of the Vortex while it is open, with its countdown, at the next login (`BF_VORTEX_COUNTDOWN`) |
 | squad rule | checked at MissionStart |
 | handmade fight written or removed | served at MissionStart within 2 seconds |
 | rewards, Vortex days | at the next server startup |
@@ -131,7 +146,7 @@ At 375 px, land 99 is 6,088 px, an area 2,955 px, the Vortex 2,357 px (up to 61,
 
 ## For the other batches
 
-- `internal/overlay/rules.go`: `PathRules`, `RulesFile` (`ScheduleRule`, `UnlockRule`, `SquadRule`, `RuleWeekly`), `ParseRulesFile`, `Service.Rules`, `Service.RulesChange`, `RuleLabel`.
+- `internal/overlay/rules.go`: `PathRules`, `RulesFile` (`ScheduleRule`, `UnlockRule`, `SquadRule`, `RuleWeekly`, `RuleMonthly`, `RuleRotation`), `ParseRulesFile`, `Service.Rules`, `Service.RulesChange`, `RuleLabel`.
 - `internal/overlay/missions.go`: `MissionPath`, `Service.MissionFiles`, `ParseFight` (`FightShape`), `Service.MissionExport`; `PathMissionMst`, `Service.MissionRewards`, `Service.MissionRewardsChange`.
 - `internal/overlay/vortex.go`: `PathVortex`, `KindVortex`, `VortexFile` (`SetDays`, `SetAlways`, `Clear`), `ParseVortexFile`, `Service.Vortex`, `Service.VortexChange`, `VortexDungeonKind`.
 - `internal/forge/vortex.go`: `ParseVortex`, `ValidateVortex`, `LoadVortexAtBoot`, `GetVortexStatus`, `VortexApplied`, `VortexDayTokens`.

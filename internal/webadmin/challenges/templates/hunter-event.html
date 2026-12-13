@@ -74,6 +74,34 @@
     <a class="btn btn-ghost" href="{{url "/challenges/frontier-hunter/event"}}">{{tr "Cancel"}}</a>
   </div>
 </form>
+{{- with .Rotation}}
+<form id="rotation-form" class="panel form stack" method="post" action="{{url "/challenges/frontier-hunter/event"}}" data-focus-first-error aria-labelledby="title-rotation">
+  <div class="panel-header"><h2 id="title-rotation">{{icon "refresh-cw"}} {{tr "Events in turn"}}</h2></div>
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{$v.Base}}">
+  <input type="hidden" name="mode" value="rotation">
+  {{- if .InService}}
+  <p class="alert alert-info">{{icon "refresh-cw"}}<span>{{tr "In service: events %s in turn, %d week(s) each. This week: event %d; from next Monday: event %d." .InService .Weeks .ThisWeek .NextWeek}}</span></p>
+  {{- end}}
+  <div class="field">
+    <label for="rotation">{{tr "Events, in the order they run (ids)"}}</label>
+    <input class="input mono" id="rotation" name="rotation" type="text" required value="{{.Form}}" aria-describedby="rotation-help{{if $v.Errors.For "rotation"}} rotation-err{{end}}"{{if $v.Errors.For "rotation"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <p class="hint" id="rotation-help">{{tr "2 to 52 ids separated by commas, each checked as a single event is. After the next restart, the first one runs this week, the next one from the following Monday, and so on; then the list starts again. The server changes event on Monday at midnight by itself."}}</p>
+    {{template "c-field-error" (dict "id" "rotation-err" "text" ($v.Errors.For "rotation"))}}
+  </div>
+  <div class="field">
+    <label for="weeks">{{tr "Weeks per event"}}</label>
+    {{- $weeks := .WeeksForm}}
+    <select class="select" id="weeks" name="weeks" aria-describedby="weeks-help{{if $v.Errors.For "weeks"}} weeks-err{{end}}">{{range .WeekChoices}}<option value="{{.}}"{{if eq . $weeks}} selected{{end}}>{{.}}</option>{{end}}</select>
+    <p class="hint" id="weeks-help">{{tr "Each event stays this many weeks; the rankings and rank rewards stay weekly."}}</p>
+    {{template "c-field-error" (dict "id" "weeks-err" "text" ($v.Errors.For "weeks"))}}
+  </div>
+  <div class="form-actions cluster">
+    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+  </div>
+</form>
+{{- end}}
 {{- if .Present}}
 <form class="section cluster cluster-sm" method="post" action="{{url "/challenges/frontier-hunter/event"}}" data-confirm="{{tr "Delete server/frontier_hunter.json? At the next startup, the server will serve event %d again, the last row of challenge_mst." .Origin}}" data-confirm-title="{{tr "Back to the original event"}}" data-confirm-ok="{{tr "Delete the file"}}" aria-label="{{tr "Back to the original event"}}">
   {{template "c-csrf" $csrf}}

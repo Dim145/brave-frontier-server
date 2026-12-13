@@ -124,7 +124,7 @@ func (s *Service) Write(ctx context.Context, actor Actor, origin, summary string
 	// The List cache (listcache.go) is cleared after each write, even a failed one.
 	defer s.list.reset()
 
-	rep, err := s.Validate(ctx, changes)
+	rep, err := s.validate(ctx, changes)
 	if err != nil {
 		return nil, nil, err
 	}

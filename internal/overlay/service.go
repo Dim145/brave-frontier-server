@@ -65,6 +65,9 @@ type Service struct {
 	sections   map[string]RecordSection
 
 	restarting sync.Once
+
+	// drafts: the dry runs that can still be scheduled (extension X31, schedule.go).
+	drafts draftStore
 }
 
 // New prepares the overlay and takes the hashes of the files read at startup.

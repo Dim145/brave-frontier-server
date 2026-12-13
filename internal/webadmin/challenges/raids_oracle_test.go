@@ -216,7 +216,7 @@ func TestRaidFormLikeBoot(t *testing.T) {
 	// 3. A guaranteed drop for its first part.
 	item := int32(c.ItemMst()[0].ID)
 	post(dropsPath, url.Values{"op": {"save"}, "p1-lines-g": {"2"}, "p1-g1-item": {strconv.Itoa(int(item))}, "p1-g1-qty": {"2"}})
-	checkPage(t, "pending", b.get(quest), 200, "Pending restart")
+	checkPage(t, "reload imminent", b.get(quest), 200, "reload imminent")
 
 	// 4. The next startup takes the file: the written route, boss and drop.
 	bootRaids(t, dir, f)
@@ -256,7 +256,7 @@ func TestRaidFormLikeBoot(t *testing.T) {
 	if len(paid) != 1 || paid[0] != (forge.RaidDropLine{ItemID: item, Count: 2}) {
 		t.Fatalf("drop of part %d: %+v", parts[0].ID, paid)
 	}
-	checkPage(t, "after the startup", b.get(quest), 200, "Served since the last startup: the file's figures; the file's drops",
+	checkPage(t, "after the startup", b.get(quest), 200, "Served now: the file's figures; the file's drops",
 		strconv.Itoa(len(code))+" group(s) of the file")
 	absent(t, "after the startup", b.get(quest), "Pending restart")
 }

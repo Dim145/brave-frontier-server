@@ -71,7 +71,11 @@ func (meritShopNS) WeeklyOfferIDs() *util.SortedSet[int32] {
 				continue
 			}
 			var evo bool
-			if typ == 6 {
+			if typ == 9 {
+				// Intended deviation E51: a dungeon key offer restocks every week, as in
+				// the original shop (its rows were weekly). The C++ data has none.
+				evo = true
+			} else if typ == 6 {
 				evo = evoUnits[target]
 			} else {
 				evo = (typ == 4 || typ == 5 || typ == 7) && evoItems[target]

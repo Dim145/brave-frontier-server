@@ -9,7 +9,7 @@
 <p class="lead">{{tr "What each destroyed part of boss %s pays" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>){{tr ": a won run gives it to each member who collects it, in their Presents box. The guaranteed drop always drops; each random drop drops when a draw from 1 to 10 000 does not exceed its rate, independently of the others. The same item from several parts makes one line, 99 at most. These drops apply to all the quests of this boss."}}</p>
 {{template "df-tabs" .Tabs}}
 {{template "df-raid-files" .}}
-<p class="hint">{{if .Served}}{{tr "Served since the last startup: the file's drops."}}{{else}}{{tr "Served since the last startup: no drop."}}{{end}}{{if not .InFile}} {{tr "The file has no drop for this boss yet."}}{{end}}</p>
+<p class="hint">{{if .Served}}{{tr "Served now: the file's drops."}}{{else}}{{tr "Served now: no drop."}}{{end}}{{if not .InFile}} {{tr "The file has no drop for this boss yet."}}{{end}}</p>
 {{- if not .CanWrite}}
 <div class="alert alert-info" role="status">{{icon "eye"}}<p>{{if .Enabled}}{{tr "Read-only: your role does not edit the content."}}{{else}}{{tr "Read-only: the overlay is disabled."}}{{end}}</p></div>
 {{- end}}
@@ -42,7 +42,7 @@
   {{- end}}
 </form>
 {{- if and .CanWrite .InFile}}
-<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove all the drops of %s from server/raids.json? At the next startup, its parts will pay nothing any more." .Boss.Name}}" data-confirm-title="{{tr "Remove the drops"}}" data-confirm-ok="{{tr "Remove"}}" aria-label="{{tr "Remove the boss's drops"}}">
+<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove all the drops of %s from server/raids.json? Within 2 seconds, its parts will pay nothing any more." .Boss.Name}}" data-confirm-title="{{tr "Remove the drops"}}" data-confirm-ok="{{tr "Remove"}}" aria-label="{{tr "Remove the boss's drops"}}">
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="base" value="{{.Base}}">
   <input type="hidden" name="op" value="remove">

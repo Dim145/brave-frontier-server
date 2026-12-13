@@ -15,6 +15,7 @@
     {"path": "$.a3vSYuq2.27tgwCUN", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the flags, no longer returned by CampaignStart"},
     {"path": "$.a3vSYuq2.0sT4d2zV", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the run ends, no longer returned by CampaignStart"},
     {"path": "$.a3vSYuq2.x3kCNR4Y", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the events, no longer returned by CampaignStart"},
-    {"path": "$.a3vSYuq2.Q83eyrJM", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the rewards, no longer returned by CampaignStart"}
+    {"path": "$.a3vSYuq2.Q83eyrJM", "mode": "drop", "requests": ["CampaignStart"], "why": "intended deviation E46: table of the rewards, no longer returned by CampaignStart"},
+    {"path": "$.a3vSYuq2.hT95cq8K", "mode": "drop", "requests": ["CampaignDeckGet"], "why": "intended deviation E53 (Grand Quest): CampaignDeckGet also returns the squads under hT95cq8K, the list the Edit Squad screen draws; without it, squads 2 and 3 came back empty"}
   ]
 }

@@ -16,6 +16,7 @@
 //	POST /import/{token}/apply           import, all or nothing (re-authentication, single-use token)
 //	GET  /export, GET /export/download    export by file, by domain, full (audited)
 //	GET  /restart, POST /restart       controlled restart (owner, BF_WEB_RESTART)
+//	GET  /overlay/schedule/{token}, /overlay/scheduled…   scheduled changes (extension X31, schedule.go)
 package overlayui
 
 import (
@@ -76,7 +77,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "overlay", Group: webadmin.GroupSystem, Label: tr.N("Overlay"), Icon: "layers",
-		Path: "/overlay", Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/overlay", Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Upcoming: m.upcoming} // the scheduled changes in the dashboard's "Coming up" block (schedule.go)
 }
 
 // maxUpload is the limit of the editor and the import (16 MiB of JSON, plus the form
@@ -102,6 +104,7 @@ func (m *module) mount(mux *webadmin.Mux) {
 	mux.Page("/export/download", adminauth.PermView, m.exportDownload)
 	mux.Page("/restart", adminauth.PermView, m.restartPage)
 	mux.Sensitive("/restart", adminauth.PermRestart, m.restart)
+	m.mountSchedule(mux) // extension X31
 }
 
 // ---- Shared pages --------------------------------------------------------------------
@@ -113,6 +116,8 @@ var done = map[string]i18n.Msg{
 	"reverted":  tr.N("Version restored. The replaced content stays in the history."),
 	"import":    tr.N("Import applied: each file has its version and its line in the log."),
 	"unchanged": tr.N("Nothing to write: the content is identical to the current one."),
+	"scheduled": tr.N("Change scheduled: the server writes it at its date, on your behalf, with its version and its line in the log."),
+	"cancelled": tr.N("Scheduled change cancelled, with its return to the previous content if it had one."),
 }
 
 // tab describes the tabs of the section.
@@ -122,7 +127,8 @@ type tab struct {
 }
 
 func (m *module) tabs(c *webadmin.Ctx, current string) []tab {
-	all := []tab{{"/overlay", c.T("Files"), "layers", false}, {"/overlay/versions", c.T("Versions"), "history", false}}
+	all := []tab{{"/overlay", c.T("Files"), "layers", false}, {"/overlay/versions", c.T("Versions"), "history", false},
+		{"/overlay/scheduled", c.T("Scheduled"), "timer", false}}
 	if c.Account.Can(adminauth.PermImport) {
 		all = append(all, tab{"/import", c.T("Import##noun"), "upload", false})
 	}

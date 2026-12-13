@@ -76,7 +76,7 @@ func TestNormalizeUsername(t *testing.T) {
 }
 
 func TestValidPassword(t *testing.T) {
-	for _, p := range []string{"password", "Pa$$w0rd!", strings.Repeat("x", 32), "~!@$%^&()_+{}|:?"} {
+	for _, p := range []string{"lunarmoth", "Pa$$w0rd!", strings.Repeat("x", 32), "~!@$%^&()_+{}|:?"} {
 		if !ValidPassword(p) {
 			t.Errorf("%q refused", p)
 		}
@@ -84,6 +84,27 @@ func TestValidPassword(t *testing.T) {
 	for _, p := range []string{"", "short1!", strings.Repeat("x", 33), "with space", "tab\tinside", "accentué1", "\x7fdelete1", "~!@#$%^&*()_+{}|:\"<>?"} {
 		if ValidPassword(p) {
 			t.Errorf("%q accepted", p)
+		}
+	}
+}
+
+// Common passwords of 8 to 32 characters (SecLists' 10k-most-common.txt, through
+// adminauth.IsCommonPassword) are refused with ErrPasswordCommon, whatever their case; a
+// password outside the rule keeps ErrPasswordRule.
+func TestCheckNewPasswordCommon(t *testing.T) {
+	for _, p := range []string{"password", "PassWord", "ILOVEYOU", "12345678", "trustno1", "password1234"} {
+		if err := CheckNewPassword(p); !errors.Is(err, ErrPasswordCommon) {
+			t.Errorf("CheckNewPassword(%q) = %v, want ErrPasswordCommon", p, err)
+		}
+	}
+	for _, p := range []string{"Kx7-quartz-Moon", "lunarmoth", "zebra-kite"} {
+		if err := CheckNewPassword(p); err != nil {
+			t.Errorf("CheckNewPassword(%q) = %v, want accepted", p, err)
+		}
+	}
+	for _, p := range []string{"pass word", "pass#word", "passwor"} {
+		if err := CheckNewPassword(p); !errors.Is(err, ErrPasswordRule) {
+			t.Errorf("CheckNewPassword(%q) = %v, want ErrPasswordRule", p, err)
 		}
 	}
 }

@@ -109,12 +109,16 @@ Optional per account. RFC 6238: HMAC-SHA-1, 30-second step, 6 digits, written in
 ### Activation
 
 **Two-factor authentication** page (shield, top right; `/two-factor`), in sensitive mode:
-1. "Start activation" draws a 160-bit key, shown in Base32 (groups of four) and as an `otpauth://` address;
-2. the holder enters it into their app (Aegis, FreeOTP, Google Authenticator…);
+1. "Start activation" draws a 160-bit key, shown as a QR code, in Base32 (groups of four) and as an `otpauth://` address;
+2. the holder scans the QR code with their app (Aegis, FreeOTP, Google Authenticator…), or enters the key by hand;
 3. a code from the app confirms the key; it is stored in the database only at that point;
 4. ten **recovery codes** are shown only once.
 
-No QR code: the key is entered by hand or through the `otpauth://` address.
+The QR code holds the `otpauth://` address printed under it (`internal/webadmin/totp_qr.go`):
+- encoded on the server by `github.com/boombuler/barcode/qr` (v1.1.1, MIT, maintained, no dependency of its own), error correction level M, mask chosen by the standard's penalty rules, with a quiet zone of four modules: 57 modules a side for the `admin` login, 61 for a login of 32 characters (quiet zone included);
+- drawn as inline SVG in the page: a white square and one path of the dark modules, `shape-rendering="crispEdges"`. No script, no `style` attribute, no image fetched: the admin's Content-Security-Policy is unchanged. Its size comes from the stylesheet (`.qr-code`, `admin.css`);
+- text alternative: `role="img"` and a `<title>` ("QR code for your authenticator app. It holds the key written below."); the key stays written under it, with its "Copy" button, for whoever cannot scan;
+- shown under the same conditions as the key: during the activation, in sensitive mode, never again once confirmed.
 
 ### Login
 
@@ -165,13 +169,12 @@ Migration `11112026_AdminTotp`: `admin_accounts.totp_last_step`, table `admin_to
 ## What remains open
 
 - **Native TLS** for the admin (`BF_WEB_ADMIN_TLS_CERT`, `BF_WEB_ADMIN_TLS_KEY`): not done.
-- **QR code** for activation: not done.
 - `code-review` findings on extension X7 (outside security): reported separately, not fixed.
 
 ## Tests
 
 - `internal/adminauth`: `totp_test.go` (RFC 6238 vectors, tolerance, replay, two-step login, lock by wrong codes, re-authentication, recovery codes, removals, recovery, findings S1 to S4).
-- `internal/webadmin`: `twofactor_test.go` (activation, two-step login, replay, recovery code, sensitive mode, removal, `BF_WEB_ADMIN_REQUIRE_TOTP`, removal by an owner, anonymous rejections, dashboard warning).
+- `internal/webadmin`: `twofactor_test.go` (activation, two-step login, replay, recovery code, sensitive mode, removal, `BF_WEB_ADMIN_REQUIRE_TOTP`, removal by an owner, anonymous rejections, dashboard warning); `totp_qr_test.go` (QR code: the drawn modules are those of the encoder for the address printed on the page, finder and timing patterns in place, well-formed SVG with its text alternative, hidden outside the sensitive mode). On 2026-12-12 an independent decoder (ZXing's Go port, outside the repository) read the drawn codes back to the exact address.
 - `internal/webadmin/gifts` (`TestCampaignSensitive`), `internal/webadmin/summon` (`TestPendingStoreBounded`), `internal/webpublic` (`TestRateLimitIPv6Prefix`), `internal/web` (`TestRateKey`), `internal/overlay` (`TestSafeFileName`), `cmd/bfserver` (`TestGameTextsCached`).
 - PostgreSQL: `TestPostgresMigrate`, `TestPostgresSchemaMatchesSQLite`, `TestPostgresInventory` (1,263 queries); `-tags bfpgtest` on `internal/adminauth`, `internal/audit`, `internal/webadmin`, `internal/webadmin/gifts`, `internal/webadmin/summon`.
 - Browser: `BF_E2E_SCRIPT=docker/e2e/w14_security.py scripts/web-e2e.sh <network>` on a fresh stack; `BF_E2E_SENSITIVE_WAIT=610` waits for the sensitive mode to end before the send to everyone. Screenshots `data/web/screens/w14-*`, axe-core with no violations.

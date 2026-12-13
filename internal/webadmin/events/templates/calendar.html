@@ -4,12 +4,13 @@
   {{template "c-plate" (dict "text" (trs "Login calendar") "level" 1)}}
   <div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=login">{{icon "download"}}{{tr "Export the domain"}}</a></div>
 </div>
-<p class="lead">{{range trParts "login_campaign.json · each distinct game day on which a player logs in (switch at midnight, server time) lights the next cell and pays its prizes into the Presents box, at each player's pace. The calendar stops at the last cell. The days are %s and each prize must exist in the game." (trs "continuous from 1 to n")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+<p class="lead">{{range trParts "login_campaign.json · each distinct game day on which a player logs in (switch at midnight, server time) lights the next cell and pays its prizes into the Presents box, at each player's pace. At the last cell, the calendar stops or starts again, as its cycle says. The days are %s and each prize must exist in the game." (trs "continuous from 1 to n")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
 {{template "ev-tabs" .Tabs}}
 <section class="section stack-sm" aria-labelledby="title-service">
   <h2 id="title-service">{{icon "calendar-check"}} {{tr "In service"}}</h2>
   <dl class="kv">
     <dt>{{tr "Days served"}}</dt><dd>{{.InService}}</dd>
+    <dt>{{tr "Cycle served"}}</dt><dd>{{tr .ServedCycle}}</dd>
     <dt>{{tr "Displayed window"}}</dt><dd>{{with .Window}}{{tr "from %s to %s" (dt lang .Starts) (dt lang .Ends)}} <span class="subtle">{{tr "(\"CAMPAIGN ENDS IN\", computed at startup)"}}</span>{{else}}<span class="subtle">{{tr "none##window"}}</span>{{end}}</dd>
   </dl>
   {{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}
@@ -23,6 +24,13 @@
   <input type="hidden" name="days" value="{{len .Days}}">
   {{- if .Unfold}}<input type="hidden" name="expand" value="1">{{end}}
   {{template "ev-errors" .Errors}}
+  <fieldset class="stack-sm" id="repeat">
+    <legend>{{icon "refresh-cw"}} {{tr "Calendar cycle (extension X26)"}}</legend>
+    <label class="choice-card"><input type="radio" name="repeat" value="stop"{{if eq .Repeat "stop"}} checked{{end}}{{if $ro}} disabled{{end}}><span><strong>{{tr "Stops at the last day"}}</strong><span>{{tr "As in the original game: the grid stays lit and nothing more is paid."}}</span></span></label>
+    <label class="choice-card"><input type="radio" name="repeat" value="loop"{{if eq .Repeat "loop"}} checked{{end}}{{if $ro}} disabled{{end}}><span><strong>{{tr "Starts again after the last day"}}</strong><span>{{tr "The next login day after the last cell pays day 1 again, then day 2, and so on."}}</span></span></label>
+    <label class="choice-card"><input type="radio" name="repeat" value="weekly"{{if eq .Repeat "weekly"}} checked{{end}}{{if $ro}} disabled{{end}}><span><strong>{{tr "Starts again every Monday"}}</strong><span>{{tr "The first login of each game week pays day 1 again, wherever the player stands. Days beyond the 7th are never reached."}}</span></span></label>
+    <label class="choice-card"><input type="radio" name="repeat" value="monthly"{{if eq .Repeat "monthly"}} checked{{end}}{{if $ro}} disabled{{end}}><span><strong>{{tr "Starts again every month"}}</strong><span>{{tr "The first login of each month pays day 1 again, wherever the player stands. Days beyond the 28th are only reached in longer months."}}</span></span></label>
+  </fieldset>
   <div class="cluster cluster-between">
     <h2 class="mb-0">{{icon "list-ordered"}} {{tr "Days (%d)" (len .Days)}}</h2>
     <div class="cluster cluster-sm">

@@ -16,6 +16,7 @@ import (
 	"bfserver/internal/catalog"
 	"bfserver/internal/gme"
 	"bfserver/internal/gme/events"
+	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
@@ -63,11 +64,14 @@ type calendarView struct {
 	OpenDay        int32
 	Unfold, Folded bool
 	InService      int
-	Window         *catalog.Cycle
-	Base           string
-	Dirty          bool
-	Report         *overlay.Report
-	Errors         errList
+	// Repeat: the cycle of the draft (extension X26); ServedCycle: the one in service.
+	Repeat      string
+	ServedCycle i18n.Msg
+	Window      *catalog.Cycle
+	Base        string
+	Dirty       bool
+	Report      *overlay.Report
+	Errors      errList
 }
 
 // defaultPrizeName returns the name written when the field is empty (the unit's, item's or
@@ -159,6 +163,10 @@ func (m *module) calendarPage(r *http.Request, c *webadmin.Ctx, st overlay.Login
 	v.Files, v.Pending = m.fileStates(r, overlay.PathLoginCampaign)
 	v.FromOverlay, v.Problem, v.Base = st.FromOverlay, c.Text(st.Problem), st.SHA
 	v.InService = len(events.LoginCampaignDays())
+	v.ServedCycle = overlay.RepeatLabel(events.LoginCampaignRepeat())
+	if v.Repeat == "" {
+		v.Repeat = st.Repeat
+	}
 	cat := m.catalog()
 	v.Window = cat.At(m.now()).Login
 	row := 0
@@ -191,7 +199,8 @@ func (m *module) calendarPage(r *http.Request, c *webadmin.Ctx, st overlay.Login
 		v.Folded = v.Folded || !wk.Open
 		v.Weeks = append(v.Weeks, wk)
 	}
-	v.Dirty = !slices.EqualFunc(days, st.Days, func(a, b overlay.LoginDay) bool { return a.Day == b.Day && slices.Equal(a.Rewards, b.Rewards) })
+	v.Dirty = v.Repeat != st.Repeat ||
+		!slices.EqualFunc(days, st.Days, func(a, b overlay.LoginDay) bool { return a.Day == b.Day && slices.Equal(a.Rewards, b.Rewards) })
 	return v
 }
 
@@ -243,7 +252,7 @@ func (m *module) saveCalendar(w http.ResponseWriter, r *http.Request, c *webadmi
 	}
 	// The folds: "expand" and "collapse" redraw the draft without losing any of it; the day
 	// an action touches keeps its week open.
-	v := calendarView{Unfold: r.PostFormValue("expand") != ""}
+	v := calendarView{Unfold: r.PostFormValue("expand") != "", Repeat: r.PostFormValue("repeat")}
 	moved := true
 	switch verb {
 	case "expand":
@@ -311,11 +320,19 @@ func (m *module) saveCalendar(w http.ResponseWriter, r *http.Request, c *webadmi
 			}
 		}
 	}
-	if v.Errors = m.checkCalendar(c, days); len(v.Errors) > 0 {
+	v.Errors = m.checkCalendar(c, days)
+	if v.Repeat == "" {
+		v.Repeat = st.Repeat
+	}
+	if !slices.Contains(events.LoginCampaignRepeats, v.Repeat) {
+		v.Errors.add("repeat", c.T("Choose a calendar cycle."))
+		v.Repeat = st.Repeat
+	}
+	if len(v.Errors) > 0 {
 		m.renderCalendar(w, r, c, http.StatusUnprocessableEntity, m.calendarPage(r, c, st, days, v), "")
 		return
 	}
-	change, err := m.s.LoginCalendarChange(days, st.SHA)
+	change, err := m.s.LoginCalendarChange(days, v.Repeat, st.SHA)
 	if err != nil {
 		m.fail(w, r, c, sectionLogin, err)
 		return

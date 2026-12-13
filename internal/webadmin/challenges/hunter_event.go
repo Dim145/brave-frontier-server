@@ -85,6 +85,8 @@ type hunterEventView struct {
 	Pending bool
 	Errors  errList
 	Report  *overlay.Report
+	// Rotation: the events in turn (extension X30, hunter_rotation.go).
+	Rotation rotationView
 }
 
 // dryRunRefused is the problem of a write that the dry-run validation rejected.
@@ -138,7 +140,8 @@ func (m *module) hunterEventView(r *http.Request, c *webadmin.Ctx) (hunterEventV
 	}
 	served := int32(admincore.HunterEventNow().ID)
 	boot := forge.GetHunterEventStatus()
-	v.ByFile = boot.Applied && boot.Event == served
+	v.ByFile = boot.Applied && (boot.Event == served || boot.Rotation)
+	v.Rotation = hunterRotationView(table) // extension X30
 	v.Origin, v.Present, v.File, v.Next, v.Base, v.FileError = table.Last, table.Present, table.File, table.Next, table.SHA, table.FileError
 	if row, ok := overlay.HunterEventServed(served); ok {
 		v.Served = m.hunterEventRow(row)
@@ -220,6 +223,10 @@ func (m *module) saveHunterEvent(w http.ResponseWriter, r *http.Request, c *weba
 		m.message(w, r, c, sectionChallenges, http.StatusConflict, messageView{Icon: "layers", Title: c.T("Overlay disabled"),
 			Text: c.T("BF_BALANCE_ROOT is empty: the balance overlay is disabled, the admin writes no file. The server serves the last row of challenge_mst."),
 			Href: hunterEventPath, Link: c.T("The event in service")})
+		return
+	}
+	if r.PostFormValue("mode") == "rotation" {
+		m.saveHunterRotation(w, r, c, s) // extension X30, hunter_rotation.go
 		return
 	}
 	op := r.PostFormValue("op")

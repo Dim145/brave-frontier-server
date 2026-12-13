@@ -4,6 +4,12 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# Alert rules (docs/operations.md, § "Alert rules"). Without an Alertmanager, the alerts are seen
+# at /alerts of Prometheus; to be notified, add an "alerting" section or import the rules into
+# Grafana.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   - job_name: bfserver
     metrics_path: /metrics

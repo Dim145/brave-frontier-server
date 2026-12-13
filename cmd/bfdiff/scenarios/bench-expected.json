@@ -1,0 +1,153 @@
+{
+  "doc": "Expected differences of the regression bench (scripts/bench/run.sh), read by `bfdiff verdict` (cmd/bfdiff/README.md, \"Regression bench\"). scenarios: the 21 reports of a complete run (report-<name>.json) and their number of steps, 999 in all. expected: each intended deviation that shows in the bench, by scenario, steps (indices of the report) and fields (generic paths of the report; a path also covers what is below it). window: any (default), day (08:00-24:00 UTC) or night (00:00-08:00 UTC), judged at the time each step was sent. optional: the reason why it may not show in a run; otherwise an entry that does not show is reported as missing. Any other difference, any step in error, a missing report or a different number of steps fails the verdict.",
+  "scenarios": [
+    {"name": "corpus", "steps": 128},
+    {"name": "new-account", "steps": 12},
+    {"name": "frame", "steps": 31},
+    {"name": "l1-home", "steps": 47},
+    {"name": "l1-transfer", "steps": 31},
+    {"name": "l1-account-a", "steps": 12},
+    {"name": "l1-account-b", "steps": 12},
+    {"name": "l2-units", "steps": 60},
+    {"name": "l2-rejections", "steps": 35},
+    {"name": "l3-missions", "steps": 99},
+    {"name": "l4-summons", "steps": 46},
+    {"name": "l4-tutorial", "steps": 6},
+    {"name": "l5-friends", "steps": 45},
+    {"name": "l5-guilds", "steps": 98},
+    {"name": "l5-presents", "steps": 22},
+    {"name": "l6-challenges", "steps": 65},
+    {"name": "l7-raids", "steps": 116},
+    {"name": "l8-reads", "steps": 32},
+    {"name": "l8-events", "steps": 60},
+    {"name": "l8-corpus", "steps": 33},
+    {"name": "crossings", "steps": 9}
+  ],
+  "expected": [
+    {
+      "deviation": "E26",
+      "scenario": "l5-guilds",
+      "steps": [63],
+      "request": "GuildRaidInfo",
+      "fields": ["a3vSYuq2", "b5PH6mZa"],
+      "why": "GuildRaidInfo rejects (\"No events currently being held.\", error group b5PH6mZa) instead of answering the empty body {} that crashes the client"
+    },
+    {
+      "deviation": "E25",
+      "scenario": "corpus",
+      "steps": [88, 90, 92, 94, 96],
+      "request": "EventTokenExchangeInfo",
+      "fields": ["a3vSYuq2.c2Sls4DD[*].qBAb07rh"],
+      "optional": "only in the weeks when a Bazaar read here sells an Elgif (token 51 of the event rotation)",
+      "why": "the reward of an Elgif offer carries its skill as a sixth field (6:50792:1:0:0:8850008); the C++ server writes five"
+    },
+    {
+      "deviation": "E25",
+      "scenario": "l8-events",
+      "steps": [3, 6, 7, 21],
+      "request": "EventTokenExchangeInfo",
+      "fields": ["a3vSYuq2.c2Sls4DD[*].qBAb07rh"],
+      "optional": "only in the weeks when a Bazaar read here sells an Elgif (token 51 of the event rotation)",
+      "why": "the reward of an Elgif offer carries its skill as a sixth field; the C++ server writes five"
+    },
+    {
+      "deviation": "E25",
+      "scenario": "l8-events",
+      "steps": [8, 9, 10],
+      "request": "EventTokenExchangePurchase",
+      "fields": ["a3vSYuq2.c2Sls4DD[*].qBAb07rh"],
+      "optional": "only in the weeks when the Bazaar bought from sells an Elgif (token 51 of the event rotation)",
+      "why": "the offers returned after a purchase: the reward of an Elgif offer carries its skill as a sixth field; the C++ server writes five"
+    },
+    {
+      "deviation": "E25",
+      "scenario": "l8-corpus",
+      "steps": [18, 20, 22, 24, 26],
+      "request": "EventTokenExchangeInfo",
+      "fields": ["a3vSYuq2.c2Sls4DD[*].qBAb07rh"],
+      "optional": "only in the weeks when a Bazaar read here sells an Elgif (token 51 of the event rotation)",
+      "why": "the reward of an Elgif offer carries its skill as a sixth field; the C++ server writes five"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "crossings",
+      "steps": [4],
+      "request": "GuildCreate",
+      "fields": ["a3vSYuq2.IkdSufj5[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P) is the UTC date in the C++ server and the date of the game day in the Go server (UtcDateToday): between 00:00 and 08:00 UTC the C++ date is one day ahead (measured on the night of 2026-12-13, a Sunday; a Friday or Monday night also shows the selector and Frontier Hunter, not listed yet)"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [5, 6, 96],
+      "request": "GuildCreate",
+      "fields": ["a3vSYuq2.IkdSufj5[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [8, 9, 10, 85],
+      "request": "GuildJoin",
+      "fields": ["a3vSYuq2.IkdSufj5[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [11, 95, 98],
+      "request": "GuildInfo",
+      "fields": ["a3vSYuq2.csI7dh30[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [12, 13],
+      "request": "GuildSearch",
+      "fields": ["a3vSYuq2.kj1d80ai[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [18, 19, 86],
+      "request": "InboxMessageManage",
+      "fields": ["a3vSYuq2.D9dkXSPY[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [23],
+      "request": "GuildInviteManage",
+      "fields": ["a3vSYuq2.IkdSufj5[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [25, 37, 39, 91, 94],
+      "request": "GuildInfo",
+      "fields": ["a3vSYuq2.IkdSufj5[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    },
+    {
+      "deviation": "E44",
+      "scenario": "l5-guilds",
+      "steps": [47],
+      "request": "GuildMemberGuildInfo",
+      "fields": ["a3vSYuq2.8bD18LPe[*].o94cnA8P"],
+      "window": "night",
+      "why": "the guild date (o94cnA8P): UTC date in the C++ server, date of the game day in the Go server"
+    }
+  ]
+}

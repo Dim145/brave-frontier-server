@@ -23,6 +23,8 @@ const (
 	// OriginWorkshop is a publication from the creation workshop (batches AT1 and AT2,
 	// docs/web/workshop.md); "atelier" before 06122026_StoredValuesEnglish.
 	OriginWorkshop = "workshop"
+	// OriginSchedule is a change written at its date by the scheduler (extension X31).
+	OriginSchedule = "schedule"
 )
 
 // Retention.
@@ -65,6 +67,8 @@ func (v Version) OriginLabel() i18n.Msg {
 		return tr.N("outside the admin")
 	case OriginWorkshop:
 		return tr.N("creation workshop")
+	case OriginSchedule:
+		return tr.N("scheduled change")
 	}
 	return Raw(v.Origin)
 }

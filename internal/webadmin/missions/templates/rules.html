@@ -49,7 +49,8 @@
             {{- if .Open}}{{tr "from##date"}} <span class="mono">{{.Open}}</span><br>{{end}}
             {{- if .Close}}{{tr "to##date"}} <span class="mono">{{.Close}}</span><br>{{end}}
             {{- range .Weekly}}<span>{{.}}</span><br>{{end}}
-            {{- if and (not .Open) (not .Close) (not .Weekly)}}<span class="subtle">{{tr "always"}}</span>{{end}}
+            {{- range .Calendar}}<span>{{tr .}}</span><br>{{end}}
+            {{- if and (not .Open) (not .Close) (not .Weekly) (not .Calendar)}}<span class="subtle">{{tr "always"}}</span>{{end}}
           </td>
           <td data-label="{{tr "State"}}">{{if .Dropped}}{{template "ms-dropped" .Dropped}}{{else if .Known}}{{template "ms-window-state" .State}}{{else}}<span class="subtle">{{tr "unknown##masc"}}</span>{{end}}</td>
           <td data-label="{{tr "Message"}}">{{if .Message}}<span lang="en">{{.Message}}</span>{{else}}<span class="subtle">{{tr "game's message"}}</span>{{end}}</td>
@@ -135,6 +136,29 @@
   </div>
   {{- else}}
   {{template "c-empty" (dict "icon" "users" "title" (trs "No squad rule") "text" (trs "Allowed elements, cost, number of units, banned or required units, helper: checked when the mission starts."))}}
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-rotations">
+  <h2 id="title-rotations">{{icon "refresh-cw"}} {{tr "Rotations (%d)" (len .Rotations)}}</h2>
+  <p class="hint">{{tr "A rotation opens a few items of its pool at a time, changed every period, in the order of the pool; its targets are open during their periods and when their windows allow it. Edit them in expert mode."}} <a href="{{url "/overlay/edit/server/rules.json"}}">{{tr "Open expert mode"}}</a></p>
+  {{- if .Rotations}}
+  <div class="table-wrap" role="region" aria-labelledby="legend-rotations" tabindex="0">
+    <table class="table table-stack">
+      <caption id="legend-rotations" class="visually-hidden">{{tr "Rotations"}}</caption>
+      <thead><tr><th scope="col">{{tr "Rotation"}}</th><th scope="col">{{tr "Period"}}</th><th scope="col">{{tr "Pool, in order"}}</th><th scope="col">{{tr "Message to the player"}}</th></tr></thead>
+      <tbody>
+        {{- range .Rotations}}
+        <tr>
+          <th scope="row" data-label="{{tr "Rotation"}}"><span class="mono">{{.ID}}</span>{{template "ms-dropped" .Dropped}}</th>
+          <td data-label="{{tr "Period"}}">{{tr .Period}}</td>
+          <td data-label="{{tr "Pool, in order"}}"><ol>{{range .Items}}<li>{{if .Open}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open") "icon" "circle-check")}} {{end}}{{with .Label}}<strong>{{.}}</strong>: {{end}}{{template "ms-targets" .Targets}}</li>{{end}}</ol></td>
+          <td data-label="{{tr "Message"}}">{{if .Message}}<span lang="en">{{.Message}}</span>{{else}}<span class="subtle">{{tr "game's message"}}</span>{{end}}</td>
+        </tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
   {{- end}}
 </section>
 {{end}}{{end}}

@@ -19,6 +19,8 @@ func TestSetAccountPasswordCurrent(t *testing.T) {
 	}{
 		{"password1234", "common_password"}, // in the list, case-insensitive
 		{"PassWord1234", "common_password"},
+		{"iloveyou", "common_password"}, // SecLists' 10k-most-common.txt (8 to 32 characters)
+		{"Password", "common_password"},
 		{"bravefrontier", "common_password"}, // extraCommon
 		{"short", "bad_password"},            // outside the rule: the rule's message
 		{"pass word123", "bad_password"},     // space

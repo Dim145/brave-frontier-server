@@ -1,10 +1,11 @@
 package gifts
 
-// Server settings: bounded and explained editors for four overlay files.
+// Server settings: bounded and explained editors for five overlay files.
 //
 //	/gifts/settings  server/tuning.json   fusion, duplicate evolution, capture floor, boss (hot)
 //	/gifts/capture   server/capture.json  capture per unit and per mission (hot)
 //	/gifts/starter    server/starter.json  end-of-tutorial pack (hot, 10 items, 10 units at most)
+//	/gifts/comeback  server/comeback_gift.json  gifts of a return after an absence (hot, X29)
 //	/gifts/boss      server/archive/boss_drops.json  policy for capturable bosses (at startup)
 //
 // Each form bounds its input and explains it; the verdict remains the server's: dry-run
@@ -133,6 +134,7 @@ var editors = []editor{
 			return starterOf(f), base, present, nil
 		},
 		parse: parseStarter},
+	comebackEditor, // extension X29, comeback.go
 	{Href: "/gifts/boss", Tab: tr.N("Bosses"), Icon: "crown", Path: overlay.PathBossDrops,
 		Title:   tr.N("Boss captures"),
 		Lead:    tr.N("server/archive/boss_drops.json: the chance that a boss drops the base form of its evolution line, by the highest rarity of that line. The file replaces the image's one entirely and is read at startup: the game serves it after a server restart."),

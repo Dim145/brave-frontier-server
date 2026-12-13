@@ -1,0 +1,5 @@
+{{template "layout/admin" .}}
+{{/* Server error of the module: the message is the page's Problem (c-flash). */}}
+{{define "content"}}
+<p><a class="btn btn-ghost" href="{{url "/backups"}}">{{icon "history"}}{{tr "Back to the backups"}}</a></p>
+{{end}}

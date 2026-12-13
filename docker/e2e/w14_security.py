@@ -196,6 +196,9 @@ def main():
         secret = page.inner_text("#key-totp").replace(" ", "")
         check(len(secret) == 32, f"key of {len(secret)} characters")
         check(page.inner_text("#uri-totp").startswith("otpauth://totp/"), "otpauth address missing")
+        qr_box = page.locator("svg#qr-totp").bounding_box()
+        check(qr_box is not None and qr_box["width"] >= 150 and abs(qr_box["width"] - qr_box["height"]) < 1,
+              f"QR code missing or not square: {qr_box}")
         shot(page, "df-activation-1280")
         axe(page, "two-factor enabling")
         page.fill("#code", wrong_code(secret))

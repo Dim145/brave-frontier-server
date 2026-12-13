@@ -75,6 +75,7 @@
   <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing will be written."}}</p></div>
   {{- else}}
   <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take this change at the next startup. Read the effects and the differences again, then write."}}</p></div>
+  {{template "c-schedule" .Token}}
   {{- end}}
   <div class="stack">
   {{- range $i, $f := .Files}}{{with $f}}

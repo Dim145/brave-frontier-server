@@ -365,6 +365,19 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	// Go extension X24: the record of the missing files, in the database (written every 30 s,
+	// and once more at the end, before the database closes).
+	if err := cs.SetInventory(ctx, a.db); err != nil {
+		log.Warn("missing-files record unavailable: the list stays in memory", "error", err)
+	}
+	registerContentMetrics(cs)
+	defer func() {
+		end, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := cs.FlushMisses(end); err != nil {
+			log.Warn("missing-files record: last write failed", "error", err)
+		}
+	}()
 	// Web interface (Go extension, docs/web.md): nil if everything is disabled.
 	info := &webInfo{db: a.db, startedAt: time.Now()}
 	ws, err := newWebStack(cfg, cs, info, log)
@@ -402,9 +415,18 @@ func serve() error {
 	// its placeholder.
 	summon.SetPreloadTiles(cfg.GachaPreload)
 	summon.SetPreloadImageCheck(cs.HasName)
+	// Go extension X23: ai.json and raids.json checked every 2 s, the storage and the names
+	// relisted every BF_FILES_RELOAD (and on demand), the missing files found again.
+	startFilesReload(ctx, cs, cfg.FilesReload, log)
 	// Gate of memories (intended deviation E47): the scenarios of won missions are declared
 	// seen; BF_SCENARIO_REPLAY=false: the C++ response.
 	gme.SetScenarioReplay(cfg.ScenarioReplay)
+	// Vortex countdown (intended deviation E52): the dungeons that will close show their
+	// time left; BF_VORTEX_COUNTDOWN=false: the C++ PermitPlace.
+	gme.SetVortexCountdown(cfg.VortexCountdown)
+	// Vortex order (intended deviation E54): the areas inside a category in display order;
+	// BF_VORTEX_ORDER=false: the C++ area table.
+	gme.SetVortexOrder(cfg.VortexOrder)
 	// Guild raids (Go extension, BF_GUILD_RAID): disabled by default, no hub and no Pusher key.
 	guildraid.SetEnabled(cfg.GuildRaid)
 	var realtimeHub server.WebPages
@@ -452,6 +474,9 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	// Backups (docs/web/backups.md, web_backups.go): the bf_backup_* metrics and the dashboard
+	// read the backup tables of the bfbackup agent every 30 s.
+	startBackups(ctx, a.db, log)
 	// Languages of the patched client (X12): a language with no text column in the client is
 	// greyed out by the patch, whatever the server says; we report it. French (X13) is
 	// offered only if its column is served (server/client_texts.json taken).
@@ -554,7 +579,7 @@ func serve() error {
 		_ = srv.Shutdown(shutdown)
 	}()
 	log.Info("server started", "listen", cfg.Listen, "http_idle_timeout", cfg.HTTPIdleTimeout, "database", databaseLabel(cfg), "storage", cfg.Storage,
-		"public_host", cfg.Dls.PublicHost, "web_url", cfg.WebBaseURL, "account_reminder", cfg.AccountReminder, "lock_fixes", cfg.LockFixes, "gacha_preload", cfg.GachaPreload, "scenario_replay", cfg.ScenarioReplay, "guild_raids", cfg.GuildRaid, "push", cfg.Push != nil, "langs", strings.Join(cfg.Languages, ","),
+		"public_host", cfg.Dls.PublicHost, "web_url", cfg.WebBaseURL, "account_reminder", cfg.AccountReminder, "lock_fixes", cfg.LockFixes, "gacha_preload", cfg.GachaPreload, "scenario_replay", cfg.ScenarioReplay, "vortex_countdown", cfg.VortexCountdown, "vortex_order", cfg.VortexOrder, "files_reload", filesReloadView(cfg.FilesReload), "guild_raids", cfg.GuildRaid, "push", cfg.Push != nil, "langs", strings.Join(cfg.Languages, ","),
 		"shop", cfg.Shop)
 	if err := srv.Serve(idleListener{Listener: ln, idle: kIdleTimeout}); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

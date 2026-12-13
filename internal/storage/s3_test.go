@@ -464,3 +464,204 @@ func TestS3ParallelListing(t *testing.T) {
 		t.Fatalf("listing in %d requests: no parallelism per directory?", f2.Count("LIST"))
 	}
 }
+
+// TestS3ListingStalls checks the listing requests that get no answer (S3 startup that hung on
+// the bench of 2026-12-13, docs/s3.md): a prefix whose listing stalls, before or after the
+// headers of the response, is listed again and the index is complete; a long listing logs its
+// progress; a prefix that keeps stalling stops the startup with an error that names it,
+// instead of hanging; the full relisting is watched the same way.
+func TestS3ListingStalls(t *testing.T) {
+	defer func(stall time.Duration, attempts int, progress time.Duration) {
+		s3ListStall, s3ListAttempts, s3ListProgress = stall, attempts, progress
+	}(s3ListStall, s3ListAttempts, s3ListProgress)
+	s3ListStall, s3ListAttempts, s3ListProgress = 300*time.Millisecond, 3, 100*time.Millisecond
+
+	files := map[string]string{"root.txt": "r", "mst/Ver1.dat": "mst"}
+	for i := 0; i < 40; i++ {
+		files[fmt.Sprintf("game_content/content/sam/d%02d/a.png", i)] = "a"
+		files[fmt.Sprintf("game_content/content/unit/u%02d.png", i)] = "u"
+	}
+	disk := t.TempDir()
+	writeTree(t, disk, files)
+	newFake := func() *storagetest.FakeS3 {
+		f := storagetest.NewFakeS3(t, "bf-test")
+		f.SetPage(7)
+		for rel, data := range files {
+			f.Put(rel, []byte(data))
+		}
+		return f
+	}
+	open := func(f *storagetest.FakeS3, log io.Writer) (*S3, error) {
+		e, err := NewS3(context.Background(), S3Options{Endpoint: f.Endpoint(), Bucket: "bf-test",
+			Mount: "/srv/bf", Poll: -1, Flush: time.Hour, Log: slog.New(slog.NewTextHandler(log, nil))})
+		if err == nil {
+			t.Cleanup(func() { _ = e.Close() })
+		}
+		return e, err
+	}
+
+	// No answer at all at depth 1 (listing with a delimiter); headers then nothing, twice, at
+	// depth 3 (recursive listing): each prefix is listed again.
+	f := newFake()
+	f.StallList("game_content/", 1, false)
+	f.StallList("game_content/content/sam/", 2, true)
+	var log bytes.Buffer
+	e, err := open(f, &log)
+	if err != nil {
+		t.Fatalf("startup with stalled listings: %v", err)
+	}
+	if got, want := walkSteps(t, e, "/srv/bf"), walkSteps(t, Local{}, disk); !slices.Equal(got, want) {
+		t.Fatalf("walk after stalled listings: %d steps, %d expected", len(got), len(want))
+	}
+	if n := f.Count("STALL"); n != 3 {
+		t.Fatalf("%d stalled requests, 3 expected", n)
+	}
+	if n := strings.Count(log.String(), "listing the prefix again"); n != 3 {
+		t.Fatalf("%d warnings for 3 stalled requests:\n%s", n, log.String())
+	}
+	if !strings.Contains(log.String(), `msg="S3 storage: listing the bucket"`) {
+		t.Fatalf("no progress line in a listing of over %s:\n%s", s3ListProgress, log.String())
+	}
+
+	// The full relisting.
+	f.StallList("mst/", 1, true)
+	f.Put("mst/new.dat", []byte("n"))
+	st, err := e.RefreshAll(context.Background())
+	if err != nil || st.Added != 1 {
+		t.Fatalf("RefreshAll with a stalled listing: %+v, %v", st, err)
+	}
+
+	// A prefix that never answers: the startup fails, in s3ListAttempts × s3ListStall.
+	f2 := newFake()
+	f2.StallList("mst/", 100, false)
+	start := time.Now()
+	_, err = open(f2, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), `prefix "mst/": no answer`) {
+		t.Fatalf("startup with a listing that never answers: %v", err)
+	}
+	if n := f2.Count("STALL"); n != s3ListAttempts {
+		t.Fatalf("%d attempts, %d expected", n, s3ListAttempts)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("failure after %s", d)
+	}
+}
+
+// TestS3RefreshAll checks the full relisting (Go extension, BF_FILES_RELOAD): objects added,
+// changed and removed in the bucket by someone else are seen; what the server wrote and did
+// not send yet stays; a write, a deletion and a rename done during the listing, which it may
+// not see, win over it; the directories of the previous index stay; the live directories are
+// left to RefreshLive; a failed listing leaves the index as it was.
+func TestS3RefreshAll(t *testing.T) {
+	fake, e, mount := newTestS3(t, treeFiles, "pfx/", "balance")
+	at := func(rel string) string { return filepath.Join(mount, filepath.FromSlash(rel)) }
+	exists := func(rel string) bool {
+		_, err := e.Stat(at(rel))
+		return err == nil
+	}
+	// The server writes a log it has not sent yet, and an object it sent.
+	f, err := e.OpenFile(at("logs/clears.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(f, "line\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	if err := e.MkdirAll(at("content/empty-dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Someone else changes the bucket.
+	fake.Put("pfx/content/new/portrait.png", []byte("new png"))
+	fake.Put("pfx/content/b.txt", []byte("text b, longer now"))
+	fake.Delete("pfx/content/empty.dat")
+	fake.Put("pfx/balance/server/tuning.json", []byte(`{"a":1}`))
+	if exists("content/new/portrait.png") {
+		t.Fatal("seen before the relisting")
+	}
+	// During the listing: a synchronous write, a deletion and a rename by the server.
+	e.fullListHook = func() {
+		e.fullListHook = nil
+		if err := e.WriteFileAtomic(at("content/during.png"), []byte("during"), 0o644); err != nil {
+			t.Error(err)
+		}
+		if err := e.Remove(at("content/a/x.png")); err != nil {
+			t.Error(err)
+		}
+		if err := e.Rename(at("system/brave_slots.json"), at("system/brave_slots.old")); err != nil {
+			t.Error(err)
+		}
+	}
+	st, err := e.RefreshAll(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"content/new/portrait.png", "content/during.png", "logs/clears.jsonl",
+		"system/brave_slots.old", "content/b/x.png"} {
+		if !exists(rel) {
+			t.Errorf("%s missing after the relisting", rel)
+		}
+	}
+	for _, rel := range []string{"content/empty.dat", "content/a/x.png", "system/brave_slots.json"} {
+		if exists(rel) {
+			t.Errorf("%s still there after the relisting", rel)
+		}
+	}
+	if info, err := e.Stat(at("content/empty-dir")); err != nil || !info.IsDir() {
+		t.Errorf("directory of the previous index: %v, %v", info, err)
+	}
+	if b, err := e.ReadFile(at("content/b.txt")); err != nil || string(b) != "text b, longer now" {
+		t.Errorf("changed object: %q, %v", b, err)
+	}
+	if b, err := e.ReadFile(at("logs/clears.jsonl")); err != nil || string(b) != "line\n" {
+		t.Errorf("write not sent: %q, %v", b, err)
+	}
+	if exists("balance/server/tuning.json") {
+		t.Error("the live directory is RefreshLive's")
+	}
+	if st.Added < 1 || st.Changed != 1 || st.Removed < 1 || st.Objects == 0 {
+		t.Errorf("stats %+v", st)
+	}
+	e.mu.RLock()
+	left := len(e.recent)
+	e.mu.RUnlock()
+	if left != 0 {
+		t.Errorf("%d recent writes kept outside the live directories", left)
+	}
+
+	// Outside a relisting, a write outside the live directories is not recorded.
+	if err := e.WriteFileAtomic(at("content/after.png"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.mu.RLock()
+	left = len(e.recent)
+	e.mu.RUnlock()
+	if left != 0 {
+		t.Errorf("write outside a relisting recorded: %d", left)
+	}
+
+	// A failed listing leaves the index as it was.
+	fake.Put("pfx/content/never.png", []byte("x"))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := e.RefreshAll(ctx); err == nil {
+		t.Fatal("cancelled relisting: no error")
+	}
+	if !exists("content/new/portrait.png") || exists("content/never.png") {
+		t.Fatal("index changed by a failed relisting")
+	}
+
+	// Through the package: the engine in service.
+	prev := Use(e)
+	defer Use(prev)
+	if _, indexed, err := Refresh(context.Background()); !indexed || err != nil {
+		t.Fatalf("Refresh: %v, %v", indexed, err)
+	}
+	if !exists("content/never.png") {
+		t.Fatal("Refresh did not relist")
+	}
+	Use(Local{})
+	if _, indexed, err := Refresh(context.Background()); indexed || err != nil {
+		t.Fatalf("Refresh on the disk: %v, %v", indexed, err)
+	}
+}

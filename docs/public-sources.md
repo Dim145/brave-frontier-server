@@ -31,6 +31,7 @@ It also says what, in the data of our own server, does not come from a public so
 | Global APK 2.19.6.0 | by hand | arm64 `libgame.so` checked | game client (gumi) | the patched client, interface texts |
 | EU APK 1.6.9 (archive.org) | by hand | 2018-09-18 | game client (gumi Europe) | the French interface, five French images |
 | Official EU forum (Wayback Machine) | **no script in the repository** | snapshots 2014-2019 | gumi Europe texts; no published condition | official French texts of the content |
+| French fan wikis (Wayback Machine) | `scripts/frwiki.py` | snapshots 2014-2020 | CC BY-SA (Fandom); EU texts copied by fans | the EU client's French of unit names, skills and lore |
 
 ### 1.1 The Global CDN dump
 
@@ -115,6 +116,19 @@ All cloned by `fetch-data.sh clone` into `data/sources/`, read as data:
 - **What we take from it**: `data/sources/eu-forum/textes_fr.tsv`, official French texts tied to a key of the Global client (1,025 keys: unit names, skills, SP enhancements, a few items and dungeons). `scripts/language_fr.py` places them after checking the numbers and the templates.
 - **Missing script**: the pipeline that goes from the Wayback Machine index to the `textes_fr.tsv` file is not in the repository. It includes the CDX index of the threads, the first pages, the matching to the keys and the alignment with the English threads. See § 3.3.
 
+### 1.9 The French fan wikis
+
+- **Where**: two French wikis written by players and archived by the Wayback Machine:
+  - `bravefrontierrpg.wikia.com` (2014-2018), whose unit pages copied the EU client's French: names, lore ("Histoire"), leader skill, BB, SBB, UBB and extra skill;
+  - its successor `bravefrontierrpg.fandom.com/fr` (2019-2020).
+- **Condition**: Fandom content under CC BY-SA, which quotes texts of gumi Europe. Kept under `data/sources/frwiki/`, never redistributed. To spare the Wayback Machine: one request at a time, a pause of two seconds, a generic `User-Agent`, and a backoff on 429 and 5xx answers.
+- **Fetching**: the Wayback Machine's CDX index lists the captures (the query is at the top of `scripts/frwiki.py`). `frwiki.py fetch` takes one capture per title and skips the namespaces that are not articles (categories, users, templates, files). The old wiki gives 1,135 pages (about 130 MB), the newer one 340 (about 100 MB), which mostly repeat the old one's texts and add about 120 later units.
+- **What we take from it**: candidate translations, never placed as they are (§ 3.2, step 8):
+  - the fans added their own notes (gauge cost, odds); `frwiki.py parse` leaves out the block that holds them;
+  - some texts are older than the game's last English (another number of hits), and a few are the fans' own words. The tool marks them as a doubt.
+  - Against the 117 keys that the official forum texts also give, the wikis' text is the same for 58 of 60 names and within 10 % for 43 of 57 descriptions. The forum's announcements often add figures in brackets.
+  - Together they give 3,677 unit texts still in English in the game (about 71,000 English words, two thirds of them lore); 189 are marked as a doubt.
+
 ## 2. What the public sources lack
 
 The data of our own server also contains files and data taken from **BF Revive**, another private server. It is not a public source in the sense of this page. This data is neither in this repository nor in its images, and this page does not say how to obtain it. Whoever rebuilds from the public sources will not have it: here is what they will lack.
@@ -137,7 +151,7 @@ Our overlay batches (units, "New Heroes" gate, Bazaar of the EU units and of the
 
 ### 2.2 What the server does when a file is missing
 
-- **A missing image**: the server returns an empty replacement image (transparent PNG of 2 × 2 pixels, 200). The client caches it under that name and no longer requests it. A file added later will only be seen under a new name, or after clearing the game's cache.
+- **A missing image**: the server returns an empty replacement image (transparent PNG of 2 × 2 pixels, 200). The client caches it under that name and no longer requests it. Since extension X25, once the file is added, the next reload of the game files finds it again (every 10 minutes, or at once with "Reload the game files now"), and 5 minutes later a row of `F_RELOAD_FILE_MST` tells the phones to delete their copy: the real image arrives at the next launch of the game (two launches without the rebuilt client). With `BF_PLACEHOLDER_REPAIR=false`, a file added later is only seen under a new name, or after clearing the game's cache.
 - **Another missing file** (frame layout or animation CSV, layout): the server returns 404.
   - Outside the full download, the client shows "Error occurred during download". "OK" retries the request, endlessly.
   - In the full download (Settings › Downloadable content), the percentage freezes.
@@ -272,12 +286,38 @@ The script requires `data/sources/eu-forum/textes_fr.tsv` (§ 1.8), which the re
 - `client_texts.json`, to import;
 - `apk/text_local.csv` and `apk/fr_*.png`, for the APK patch (`BF_LANGUAGE_FR=/data/game/layers/language-fr-YYYY-MM-DD/apk`; without it, `patch-apk.sh` takes the newest `language-fr-*` layer of `data/game/layers/`, or `langue-fr-*` of `data/game/couches/`, that holds `apk/text_local.csv`).
 
+**8. The translated content** (optional): units, skills, items, quests, story and monsters in French, on top of a French batch in service. `scripts/content_fr.py` never replaces a French text of that batch; a text that only repeats the English, such as a skill name the forum left in English, counts as untranslated:
+
+```bash
+W=/data/translation/fr; B=/data/game/layers/language-fr-YYYY-MM-DD
+scripts/tools.sh python3 -I scripts/content_fr.py segments --base $B --work $W     # what is still in English, with context
+scripts/tools.sh python3 -I scripts/content_fr.py candidates --base $B --work $W   # glossary and skill-formula candidates
+scripts/tools.sh python3 -I scripts/content_fr.py check --base $B --work $W <translations.tsv>...
+scripts/tools.sh python3 -I scripts/content_fr.py build --base $B --work $W --out /data/game/layers/language-fr-YYYY-MM-DD2 \
+    --typography <translations.tsv>...
+```
+
+- `segments` writes one line per content key still in English: its kind, its group (the evolution line of a unit), the Global's Spanish and Portuguese, the Japanese original of the datamine (`bravefrontier_data`, § 1.4) and the width of the English in the game's font.
+- The translations (`file`, `key`, `english`, `french`, `state`, …), the glossary and the skill formulas (`<work>/rules/`) are working files, kept with the data, not in the repository.
+- `check` and `build` check each text: the game's English, the same placeholders, numbers and edges, the font's characters, the approved glossary terms. `build` stops on an error and writes a new batch (`client_texts.json`, `REPORT.md`, `MANIFEST`).
+- `--added <tsv>` (columns `file`, `key`, `english`) gives keys no dictionary has, such as the comments of a unit the client knows only in Japanese: `build` adds their English to the batch's `added` section, and their French is checked against it.
+- The French fan wikis (§ 1.9) give a first translation file for the unit texts:
+
+  ```bash
+  scripts/tools.sh python3 -I scripts/frwiki.py fetch --cdx /data/sources/frwiki/cdx-wikia.txt --out /data/sources/frwiki/wikia
+  scripts/tools.sh python3 -I scripts/frwiki.py parse --out /data/sources/frwiki/wikia
+  scripts/tools.sh python3 -I scripts/frwiki.py match --base $B --site /data/sources/frwiki/wikia [--site …/fandom]
+  ```
+
+  `match` writes `<work>/wiki/units.tsv` (origin `wiki`, state `to_review`), the comparison with the batch and with the forum texts, and a report. The texts are fitted to the game's English: edge spaces, the lore's `<br>` placed at the nearest sentence end, and a doubt when the numbers differ.
+- Before importing a batch, a real startup can try it: `BF_GO_COPY=1 GO_DOCKER_ARGS="-e BF_CLIENT_TEXTS_BATCH=<path from the root>/client_texts.json" scripts/go.sh test ./internal/overlay -run TestClientTextsLikeBoot -v`.
+
 ### 3.3 What is missing to chain the steps
 
 | Step | What is missing | Proposal |
 |---|---|---|
 | French texts from the forum (§ 1.8) | the Wayback Machine chain → `textes_fr.tsv`: the research scripts were not kept in the repository | **(a)** a `--sans-forum` option of `language_fr.py`: the EU APK's interface alone, the forum rules skipped (small change); **(b)** a script `eu_forum.py`: CDX index of the French sections, first pages of the team's threads, matching to the Global keys, with trust rules (only threads of the gumi Europe team; same figures and same templates as the English) (large: to be written separately) |
-| French column like ours | our proofreading decisions and the translation of the interface are working files, kept with our data | without them, `language_fr.py` only places the official French; the rest stays in English |
+| French column like ours | our proofreading decisions, the translation of the interface and that of the content (glossary, skill formulas, translations) are working files, kept with our data | without them, `language_fr.py` only places the official French and `content_fr.py` has nothing to place; the rest stays in English |
 | English texts of the Japanese skills, extra skills | `--texts` and `--es` of `units_archive.py` take files made by hand for our batch, kept with our data | without them, these texts stay in Japanese, and these skills at zero |
 | Artwork frames | the recomputation of the frames of the artworks coming from the layers was done by working scripts, kept outside the repository | to be taken up in a script `scripts/cadres.py` (what the server does with the frames: [intended-deviations.md](intended-deviations.md), X9); without it, some EU artworks are badly framed (character cut off, too small) |
 | EU sphere rows | the script that writes the 49 `item_mst` rows from `bfmt-data/eu` is also a working file | to be taken up in `scripts/`; public source, no difficulty |

@@ -87,6 +87,7 @@ func headerJSON(ctx context.Context, database db.Database, identity gme.UserIden
 func (frohunNS) ClaimRankRewards(ctx context.Context, identity gme.UserIdentity) (reply string, err error) {
 	data := eventData()
 	var cards []card
+	var cardEvents []int32 // extension X30: the event of each card's week
 	transaction, err := gme.NewTransaction(ctx, gme.TheDb())
 	if err != nil {
 		return "", err
@@ -117,6 +118,11 @@ func (frohunNS) ClaimRankRewards(ctx context.Context, identity gme.UserIdentity)
 	for _, week := range weeks.Rows() {
 		cycle := week.Int64("cycle")
 		eventID := week.Int32("event_id")
+		// Extension X30: with a rotation, each week is settled with its own event's tables.
+		wdata := data
+		if rotation, _, _ := theCache().HunterRotation(); len(rotation) > 0 && eventID > 0 {
+			wdata = eventDataOf(eventID)
+		}
 		hrBefore, err := Frohun.LoadHunterRank(ctx, transaction, identity.UserID)
 		if err != nil {
 			return "", err
@@ -131,7 +137,7 @@ func (frohunNS) ClaimRankRewards(ctx context.Context, identity gme.UserIdentity)
 		}
 		mvpPlaces := map[int32]placingResult{}
 		mvpMission := map[int32]string{}
-		for _, mvp := range data.mvpBoards {
+		for _, mvp := range wdata.mvpBoards {
 			mvpMission[mvp.rankType] = mvp.missionID
 			place, err := placing(ctx, transaction, identity.UserID, cycle, boardExpression(mvp.rankType, mvp.missionID))
 			if err != nil {
@@ -142,7 +148,7 @@ func (frohunNS) ClaimRankRewards(ctx context.Context, identity gme.UserIdentity)
 
 		var hrGain int32
 		var rewards []card
-		for _, row := range data.rankRows {
+		for _, row := range wdata.rankRows {
 			if row.rankMin <= 0 {
 				continue // row 0-0 is Randall's line for the unranked
 			}
@@ -189,6 +195,9 @@ func (frohunNS) ClaimRankRewards(ctx context.Context, identity gme.UserIdentity)
 		}
 		cards = append(cards, steps...)
 		cards = append(cards, rewards...)
+		for range len(steps) + len(rewards) {
+			cardEvents = append(cardEvents, wdata.eventID)
+		}
 		hrAfter, err := Frohun.LoadHunterRank(ctx, transaction, identity.UserID)
 		if err != nil {
 			return "", err
@@ -220,7 +229,7 @@ func (frohunNS) ClaimRankRewards(ctx context.Context, identity gme.UserIdentity)
 			if i > 0 {
 				out += ","
 			}
-			out += cardJSON(c, data.eventID)
+			out += cardJSON(c, cardEvents[i])
 		}
 		out += "],"
 	}

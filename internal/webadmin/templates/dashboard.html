@@ -131,6 +131,31 @@
   </div>
 </div>
 
+<section class="section" aria-labelledby="title-upcoming">
+  <div class="cluster cluster-between">
+    <h2 id="title-upcoming" class="mb-0">{{tr "Coming up"}}</h2>
+    <a class="btn btn-ghost btn-sm" href="{{url "/calendar"}}">{{icon "calendar-days"}}{{tr "Calendar"}}</a>
+  </div>
+  {{- if .Upcoming}}
+  <div class="table-wrap" role="region" aria-labelledby="title-upcoming" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "When"}}</th><th scope="col">{{tr "What"}}</th></tr></thead>
+      <tbody>
+      {{- range .Upcoming}}
+        <tr>
+          <td data-label="{{tr "When"}}">{{if .At}}{{dt lang .At}}{{else}}{{tr "now"}}{{end}}</td>
+          <td data-label="{{tr "What"}}">{{if .Warn}}{{template "c-pill" (dict "kind" "warn" "text" (trs "to look at") "icon" "triangle-alert")}} {{else if .Icon}}{{icon .Icon}} {{end}}{{if .Href}}<a href="{{.Href}}">{{trs .Text}}</a>{{else}}{{trs .Text}}{{end}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if .MoreUpcoming}}<p class="subtle">{{tr "And %d more line(s): see the calendar and the pages of each module." .MoreUpcoming}}</p>{{end}}
+  {{- else}}
+  <p class="subtle">{{tr "Nothing stops, starts or needs a look in the next 14 days."}}</p>
+  {{- end}}
+</section>
+
 {{- if .CanAudit}}
 <section class="section" aria-labelledby="title-actions">
   <div class="cluster cluster-between">

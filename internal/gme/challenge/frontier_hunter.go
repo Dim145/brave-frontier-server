@@ -108,6 +108,10 @@ func (frohunNS) CycleNow() int64 { return Frohun.CycleAt(int64(gme.GameClock.Now
 // CycleStartsAt is cycleStartsAt(cycle), the Unix instant at which the week starts.
 func (frohunNS) CycleStartsAt(cycle int64) int64 { return gme.GameWeekStart(cycle) }
 
+// EventAt is the event in service in a week: the one startup put in service, or the one the
+// rotation runs that week (extension X30).
+func (frohunNS) EventAt(cycle int64) int32 { return theCache().ChallengeForWeek(cycle) }
+
 // MaxHunterRank is maxHunterRank(), the highest HR of challenge_hr_mst (240).
 func (frohunNS) MaxHunterRank() int32 { return eventData().maxHr }
 

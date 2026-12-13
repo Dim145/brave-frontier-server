@@ -28,6 +28,7 @@ Completed on 2026-11-21 (§ "The game and what goes with it"): the timeline show
   - theme served, or "original files";
   - last switch: reason and date;
   - id of the switch, version of `F_RELOAD_FILE_MST` announced;
+  - repair rows, if any (extension X25): their number, the images they name, the last one; the table then carries them with the switch's row, and is published even without any switch;
   - slots served, title screen background;
   - theme wanted by the rules, with "not served yet" if it differs: the next re-examination, within 30 seconds at most, records the switch;
   - next planned change, with a countdown: start or end of a window, of a predicted occurrence of an event condition, or end of the manual switch;
@@ -139,6 +140,10 @@ Any file: 4 MiB at most, 2,048 pixels per side at most.
 
 When two enabled themes are active together, the one with the highest priority is served, then the one whose window started latest. The manual switch takes precedence over the calendar.
 
+## Repair rows (extension X25)
+
+The same table repairs the replacement images the phones kept. When an image that the server answered with its replacement is found again ([challenges.md](challenges.md#missing-files)), the re-examination that follows the end of the replacement's cache lifetime (5 minutes) writes a row naming the file (900 names per row at most), audited (`files.repair`), with the next id of the switches' sequence. The published table carries the dump's rows, the last switch's row and every repair row; its version is the largest id. `BF_PLACEHOLDER_REPAIR=false` writes no new row; those written stay published. Table `admin_reload_repairs`; details in [../intended-deviations.md](../intended-deviations.md).
+
 ## The game and what goes with it (batches T2 and T4)
 
 The kinds of event conditions (`themes.RegisterCondition`, registered by `cmd/bfserver/themes.go`) serve three purposes: the "during an event" rule, a theme's links, and the game in the timeline. Each kind gives, in addition to what is active now (`Active`), its predicted occurrences (`Timeline`) and the page of what it designates (`Href`):
@@ -196,6 +201,7 @@ Creating, modifying and setting a file take one step, as on the page. When the w
 - **Service** (`internal/themes/links_test.go`): `TestPredictedOccurrences` (joined occurrences, "predicted" calendar, next change, service following the condition), `TestLinks` (cleaned links, rejections, replacement, description, export and import, unknown kind on import), `TestMergeIntervals`.
 - **Calendar** (`internal/webadmin/calendar`, `TestCalendar`): "Themes" column, theme of the rules now, predicted theme at a viewed date, disabled theme shown as such.
 - **MCP** (`TestThemesTools`): links set, kept when `links` is absent, removed by `[]`, unknown kind rejected.
+- **Repair rows** (X25): `TestRepairRows`, `TestRepairRowsSplit` (`internal/themes/repairs_test.go`, with the real `content.Store`), `TestRepairRowsShown` (`internal/webadmin/themes`: the home page says which rows the table carries, without a switch).
 - The admin crawl (`cmd/bfserver`, `TestAdminCrawl`, `TestAdminPrefixCrawl`, without the themes service) goes through the module's home page, with and without a prefix.
 - **Browser**: `docker/e2e/themes.py`, through `scripts/web-e2e.sh` on a fresh stack:
 

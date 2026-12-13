@@ -224,6 +224,8 @@ func startWebAdmin(ctx context.Context, a *app, st *webStack, cs *content.Store,
 		for _, w := range proxyWarnings(cfg) {
 			d.Warnings = append(d.Warnings, w.Msg)
 		}
+		// Backups (web_backups.go): agent silent, last backup too old.
+		d.Warnings = append(d.Warnings, backupWarnings()...)
 		d.Overlay, d.OverlayLate = overlayDashboard(ctx) // batches W3 and 129 (web_overlay.go)
 		// The token JSON API (internal/admin): served by the operations listener, with a token.
 		d.OpsListen, d.TokenAPI = cfg.AdminListen, cfg.AdminListen != "" && cfg.AdminToken != ""
@@ -284,6 +286,8 @@ func webSettingsView(cfg settings) []webadmin.Setting {
 		{Group: tr.N("Game data"), Name: "BF_ARCHIVE_ROOT", Value: cfg.ArchiveRoot, Help: tr.N("archives")},
 		{Group: tr.N("Game data"), Name: "BF_SYSTEM_ROOT", Value: cfg.SystemRoot, Help: tr.N("brave_slots.json")},
 		{Group: tr.N("Game data"), Name: "BF_BALANCE_ROOT", Value: cfg.BalanceRoot, Help: tr.N("overlay, reloaded hot (empty: disabled)")},
+		{Group: tr.N("Game data"), Name: "BF_FILES_RELOAD", Value: filesReloadView(cfg.FilesReload), Help: tr.N("relisting of the game files and check of the missing files found again (X23; 0: by hand only)")},
+		{Group: tr.N("Game data"), Name: "BF_PLACEHOLDER_REPAIR", Value: strconv.FormatBool(cfg.PlaceholderRepair), Help: tr.N("a missing image found again is announced to the client, which deletes the replacement image it kept (X25)")},
 		{Group: tr.N("Game data"), Name: "BF_S3_ENDPOINT", Value: cfg.S3.Endpoint, Help: tr.N("S3 service")},
 		{Group: tr.N("Game data"), Name: "BF_S3_BUCKET", Value: cfg.S3.Bucket, Help: tr.N("bucket")},
 		{Group: tr.N("Game data"), Name: "BF_S3_ACCESS_KEY", ValueText: mask(cfg.S3.AccessKey), Secret: cfg.S3.AccessKey != "", Help: tr.N("access key")},
@@ -300,6 +304,8 @@ func webSettingsView(cfg settings) []webadmin.Setting {
 		{Group: tr.N("Game rules"), Name: "BF_LOCK_FIXES", Value: strconv.FormatBool(cfg.LockFixes), Help: tr.N("Ishgria after its required mission, text of the Colosseum lock (E27, E28; false: the C++ responses)")},
 		{Group: tr.N("Game rules"), Name: "BF_GACHA_PRELOAD", Value: strconv.FormatBool(cfg.GachaPreload), Help: tr.N("GachaList announces the featured tiles of the next week, closed until Monday: their image is downloaded in advance (E43; false: the C++ response)")},
 		{Group: tr.N("Game rules"), Name: "BF_SCENARIO_REPLAY", Value: strconv.FormatBool(cfg.ScenarioReplay), Help: tr.N("GetScenarioPlayingInfo declares as seen the scenarios of the won missions and of their dungeons: Randall's Gate of memories lists them (E47; false: the C++ response)")},
+		{Group: tr.N("Game rules"), Name: "BF_VORTEX_COUNTDOWN", Value: strconv.FormatBool(cfg.VortexCountdown), Help: tr.N("The Vortex dungeons that will close (day rotation, rules.json windows) show their time left on their banner (E52; false: the C++ response)")},
+		{Group: tr.N("Game rules"), Name: "BF_VORTEX_ORDER", Value: strconv.FormatBool(cfg.VortexOrder), Help: tr.N("The areas inside a Vortex category are listed in display order, as at the root (E54; false: the C++ table order)")},
 		{Group: tr.N("Game rules"), Name: "BF_GUILD_RAID", Value: strconv.FormatBool(cfg.GuildRaid), Help: tr.N("guild raids (\"Guild Events\") for the fixed client, real-time hub compatible with Pusher on the game port (false: the E26 rejection)")},
 		{Group: tr.N("Game rules"), Name: "BF_GUILD_RAID_KEY", ValueText: mask(cfg.GuildRaidKey), Secret: cfg.GuildRaidKey != "", Help: tr.N("secret of the channels and signatures of the guild raid hub (empty: random, changes at each restart)")},
 		{Group: tr.N("Web interface"), Name: "BF_WEB_ADMIN_LISTEN", Value: cfg.Web.AdminListen, Help: tr.N("listener of this admin")},

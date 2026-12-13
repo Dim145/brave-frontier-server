@@ -11,7 +11,9 @@ package admincore
 
 import (
 	"context"
+	"regexp"
 	"sort"
+	"strings"
 
 	"bfserver/internal/cache"
 	"bfserver/internal/db"
@@ -46,6 +48,14 @@ type DailyPrize struct {
 	MaxClaims   int64
 	Claimed     int64 // for a player
 }
+
+// noClaimLimit is the max_claim_count of the bundles a player can claim without limit
+// (4294967295, the largest unsigned 32-bit number, in the client's table).
+const noClaimLimit = 1<<32 - 1
+
+// Unlimited reports whether the bundle can be claimed without limit: the admin then shows
+// "no limit" rather than the number.
+func (p DailyPrize) Unlimited() bool { return p.MaxClaims >= noClaimLimit }
 
 // DailyChallenge is a daily challenge (achievement_subject_mst, category 2).
 type DailyChallenge struct {
@@ -113,11 +123,20 @@ func dailyChallenge(id int64) *DailyChallenge {
 	table := c.AchievementSubjectMst()
 	for i := range table {
 		if int64(table[i].ID) == id && int32(table[i].Category) == events.ChallengeCategory {
-			return &DailyChallenge{ID: id, Name: table[i].Name, Desc: table[i].Description,
+			return &DailyChallenge{ID: id, Name: oneLine(table[i].Name), Desc: oneLine(table[i].Description),
 				Target: events.Challenge.ConditionOf(&table[i]).Target}
 		}
 	}
 	return nil
+}
+
+// brTag is the line break of the client's texts ("<br>", sometimes "<br/>" or "<br />").
+var brTag = regexp.MustCompile(`(?i)<br\s*/?>`)
+
+// oneLine returns a client text on one line: its line breaks become spaces. The admin escapes
+// what it shows, so a "<br>" would otherwise appear as is.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(brTag.ReplaceAllString(s, " ")), " ")
 }
 
 // nextGameDay returns the next game day switch (midnight in the server's time zone).

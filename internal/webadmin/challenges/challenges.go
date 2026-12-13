@@ -27,12 +27,15 @@
 //	GET  /challenges/frontier-hunter/rewards, POST rank rewards (overlay, at startup)
 //	GET  /challenges/frontier-hunter/event, POST   event in service (extension X7, overlay, at startup)
 //	GET  /challenges/colosseum, /challenges/arena, /challenges/tasks
+//	POST /challenges/arena                        generated bots (extension X27, overlay, live)
 //	GET  /operations                           metrics summary
-//	GET  /operations/missing-files[.txt]  game files requested and missing
+//	GET  /operations/missing-files[.txt]  game files requested and missing (record X24)
+//	POST /operations/missing-files/reload  reload the game files (extension X23)
 package challenges
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"errors"
 	"io/fs"
@@ -45,6 +48,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/content"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -69,6 +73,17 @@ type Config struct {
 	// Misses are the game files requested and missing, with their number of requests
 	// (content.Store.Misses); nil: unknown.
 	Misses func() map[string]int
+	// Record is the record of the missing files in the database (extension X24,
+	// content.Store.Record); nil, or known false: Misses alone.
+	Record func(ctx context.Context) ([]content.MissRecord, bool, error)
+	// Reload reloads the game files (extension X23) for actor, and audits it; nil: no button.
+	// LastReload and NextReload: the last reload and the next periodic one (zero: none).
+	Reload     func(ctx context.Context, actor admincore.Actor) content.ReloadReport
+	LastReload func() (content.ReloadReport, bool)
+	NextReload func() time.Time
+	// Repair: a missing image found again is announced to the phones (extension X25,
+	// BF_PLACEHOLDER_REPAIR).
+	Repair bool
 	// Metrics writes the metrics in the Prometheus text format (metrics.Default.Write);
 	// nil: unknown.
 	Metrics func(b *bytes.Buffer)
@@ -105,7 +120,8 @@ func Modules(cfg Config) (challengesModule, opsModule webadmin.Module) {
 		}
 	}
 	challengesModule = webadmin.Module{ID: "challenges", Group: webadmin.GroupGame, Label: tr.N("Challenges"), Icon: "trophy",
-		Path: sectionChallenges, Order: 80, Perm: adminauth.PermView, Mount: m.mountChallenges, Domain: tr}
+		Path: sectionChallenges, Order: 80, Perm: adminauth.PermView, Mount: m.mountChallenges, Domain: tr,
+		Upcoming: upcomingHunter} // dashboard block "Coming up", hunter_rotation.go
 	opsModule = webadmin.Module{ID: "operations", Group: webadmin.GroupSystem, Label: tr.N("Operations"), Icon: "activity",
 		Path: sectionOps, Order: 45, Perm: adminauth.PermView, Mount: m.mountOps, Domain: tr}
 	return challengesModule, opsModule
@@ -145,6 +161,7 @@ func (m *module) mountChallenges(mux *webadmin.Mux) {
 	mux.Action(hunterEventPath, adminauth.PermContentWrite, m.saveHunterEvent)
 	mux.Page("/challenges/colosseum", adminauth.PermView, m.colosseum)
 	mux.Page("/challenges/arena", adminauth.PermView, m.arena)
+	mux.Action(arenaPath, adminauth.PermContentWrite, m.saveArenaBots)
 	mux.Page("/challenges/tasks", adminauth.PermView, m.daily)
 }
 
@@ -153,22 +170,28 @@ func (m *module) mountOps(mux *webadmin.Mux) {
 	mux.Page("/operations", adminauth.PermView, m.metrics)
 	mux.Page("/operations/missing-files", adminauth.PermView, m.missing)
 	mux.Page("/operations/missing-files.txt", adminauth.PermView, m.missingText)
+	mux.Action("/operations/missing-files/reload", adminauth.PermContentWrite, m.reloadFiles)
 }
 
 // ---- Common pages ----------------------------------------------------------------------------
 
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
-	"room":      tr.N("The room is closed: its members have left it and will see the list of worlds again. The closing is logged."),
-	"raid":      tr.N("The player's raid state is fixed and logged. The game reads it the next time they enter the raids."),
-	"gate":      tr.N("The Frontier Gate progress is reset and logged. The game reloads it the next time the Frontier Gate opens."),
-	"run":       tr.N("The Frontier Gate run is closed without paying anything more; the closing is logged."),
-	"saved":     tr.N("Saved in the overlay: a version is kept and the write is logged. The game will serve these rewards after the next restart of the server."),
-	"unchanged": tr.N("Nothing to write: the content is identical to the current one."),
-	"image":     tr.N("The row has left the override: the game will take the image's row again at the next startup."),
-	"event":     tr.N("Saved in the overlay: a version is kept and the write is logged. The game will serve this event after the next restart of the server."),
-	"raids":     tr.N("Saved in server/raids.json: a version is kept and the write is logged. The game will serve these battles and these drops after the next restart of the server."),
-	"origin":    tr.N("The file is deleted, a version is kept and the deletion is logged. After the next restart, the game will serve the last row of challenge_mst again."),
+	"room":          tr.N("The room is closed: its members have left it and will see the list of worlds again. The closing is logged."),
+	"raid":          tr.N("The player's raid state is fixed and logged. The game reads it the next time they enter the raids."),
+	"gate":          tr.N("The Frontier Gate progress is reset and logged. The game reloads it the next time the Frontier Gate opens."),
+	"run":           tr.N("The Frontier Gate run is closed without paying anything more; the closing is logged."),
+	"saved":         tr.N("Saved in the overlay: a version is kept and the write is logged. The game will serve these rewards after the next restart of the server."),
+	"unchanged":     tr.N("Nothing to write: the content is identical to the current one."),
+	"image":         tr.N("The row has left the override: the game will take the image's row again at the next startup."),
+	"event":         tr.N("Saved in the overlay: a version is kept and the write is logged. The game will serve this event after the next restart of the server."),
+	"raids":         tr.N("Saved in server/raids.json: a version is kept and the write is logged. The server reads the file again within 2 seconds: the state at the top of the raids content page says whether it took it."),
+	"reload":        tr.N("The game files are reloaded: the report is below."),
+	"reload-errors": tr.N("The game files are reloaded with errors: the report is below. What failed kept its previous state."),
+	"rotation":      tr.N("Saved in the overlay: a version is kept and the write is logged. After the next restart of the server, the first event of the list runs this week, then the server changes event on Monday by itself."),
+	"origin":        tr.N("The file is deleted, a version is kept and the deletion is logged. After the next restart, the game will serve the last row of challenge_mst again."),
+	"bots":          tr.N("Saved in server/arena_bots.json: a version is kept and the write is logged. The server takes it at the next Arena search, without a restart."),
+	"bots-off":      tr.N("The file is deleted, a version is kept and the deletion is logged. From the next Arena search, the Arena keeps the npc_mst bots again."),
 }
 
 type tab struct {

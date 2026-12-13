@@ -351,3 +351,38 @@ func TestCheckSquadAndStrength(t *testing.T) {
 		t.Error("kStats")
 	}
 }
+
+// TestHiddenForCategory: a category whose every area is closed leaves the map with them, in
+// PermitPlace and in the area table of UserInfo, even with a dungeon of its own (1000): the
+// client lists the areas of a category or its dungeons, never both.
+func TestHiddenForCategory(t *testing.T) {
+	c := resetForge(t, "")
+	c.dungeons = append(c.dungeons, packets.DungeonMst{DungeonID: 1000, AreaID: 100, DungeonType: 1})
+	p := ParseRules(`{"format": 1, "schedules": [
+	 {"id": "forest", "areas": [110], "close": "2026-11-20 00:00:00"}]}`)
+	if p.Snapshot == nil {
+		t.Fatalf("rejected: %s", p.Error)
+	}
+	h := p.Snapshot.HiddenFor(nil, utc(2026, 11, 2, 0))
+	if !h.Areas.Empty() {
+		t.Errorf("open: %v", h.Areas.Values())
+	}
+	h = p.Snapshot.HiddenFor(nil, utc(2026, 11, 21, 0))
+	if !slicesEqual(h.Areas.Values(), []int32{100, 110}) || !slicesEqual(h.Dungeons.Values(), []int32{1100, 1101}) {
+		t.Errorf("closed: %v %v", h.Areas.Values(), h.Dungeons.Values())
+	}
+	rows := `{"VjCY7rX4":"100"},{"VjCY7rX4":"110"},{"VjCY7rX4":"120"},{"MHx05sXt":"1100"}`
+	DropHiddenPermitRows(&rows, &h)
+	if rows != `{"VjCY7rX4":"120"}` {
+		t.Errorf("rows: %s", rows)
+	}
+	table := []packets.AreaMst{{AreaID: 100}, {AreaID: 110}, {AreaID: 120}, {AreaID: 130}}
+	kept := DropHiddenAreas(table, &h)
+	if len(kept) != 2 || kept[0].AreaID != 120 || kept[1].AreaID != 130 || len(table) != 4 {
+		t.Errorf("area table: %v (source %v)", kept, table)
+	}
+	var none Hidden
+	if same := DropHiddenAreas(table, &none); len(same) != 4 {
+		t.Errorf("nothing hidden: %v", same)
+	}
+}

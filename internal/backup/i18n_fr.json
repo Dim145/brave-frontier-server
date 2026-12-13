@@ -1,0 +1,23 @@
+{
+  "%d to %d characters.": "%d à %d caractères.",
+  "3 to 63 characters: lower-case letters, digits, dots and hyphens.": "3 à 63 caractères : lettres minuscules, chiffres, points et tirets.",
+  "An address that starts with https:// (or http://) and names a host.": "Une adresse qui commence par https:// (ou http://) et nomme un hôte.",
+  "Backups are enabled, but no bfbackup agent has ever connected: deploy the bfbackup service (docs/operations.md).": "Les sauvegardes sont activées, mais aucun agent bfbackup ne s'est jamais connecté : déployez le service bfbackup (docs/operations.md).",
+  "Backups: no successful backup yet, %d hours after they were enabled.": "Sauvegardes : aucune sauvegarde réussie, %d heures après leur activation.",
+  "Backups: the bfbackup agent has not been seen for %d minutes.": "Sauvegardes : l'agent bfbackup n'a pas donné signe de vie depuis %d minutes.",
+  "Backups: the last successful backup is %d hours old (interval: %d hours).": "Sauvegardes : la dernière sauvegarde réussie date de %d heures (intervalle : %d heures).",
+  "Between %d and %d.": "Entre %d et %d.",
+  "Choose a destination to enable backups.": "Choisissez une destination pour activer les sauvegardes.",
+  "Choose at least one item to back up.": "Choisissez au moins un élément à sauvegarder.",
+  "Choose one of the offered intervals.": "Choisissez l'un des intervalles proposés.",
+  "Every 1 to %d days.": "Tous les 1 à %d jours.",
+  "Folders of letters, digits, dots, hyphens and underscores separated by \"/\", without \"..\".": "Des dossiers de lettres, chiffres, points, tirets et soulignés séparés par « / », sans « .. ».",
+  "Letters, digits, hyphens and underscores (64 at most).": "Lettres, chiffres, tirets et soulignés (64 au plus).",
+  "No query (?) or fragment (#) in the address.": "Ni requête (?) ni fragment (#) dans l'adresse.",
+  "No user name or password in the address: use the fields below.": "Ni nom d'utilisateur ni mot de passe dans l'adresse : utilisez les champs ci-dessous.",
+  "Printable ASCII characters only, without spaces.": "Caractères ASCII imprimables seulement, sans espace.",
+  "Required to enable backups with this destination.": "Obligatoire pour activer les sauvegardes avec cette destination.",
+  "The S3 endpoint is a host only: put the folder in \"Path\".": "Le point d'accès S3 est un hôte seul : mettez le dossier dans « Chemin ».",
+  "Unknown destination.": "Destination inconnue.",
+  "auto, path or dns.": "auto, path ou dns."
+}

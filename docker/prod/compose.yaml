@@ -99,6 +99,10 @@ services:
     logging: *journal
     environment:
       BF_LOG_LEVEL: ${BF_LOG_LEVEL:-info}
+      # Soft memory limit of the Go runtime (docs/operations.md § 3): measured on 2026-11-17, about
+      # 490 MB resident without it, 370 MB with 350MiB, for a live heap of about 220 MB. Raise it
+      # if the live heap grows near it; "off": none.
+      GOMEMLIMIT: ${BF_GOMEMLIMIT:-350MiB}
       # Server time zone (docs/operations.md § 6): game day at midnight in this time zone, times of the
       # game and of the pages. Empty: UTC.
       TZ: ${BF_TZ:-}

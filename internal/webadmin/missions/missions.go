@@ -110,6 +110,7 @@ func (m *module) mount(mux *webadmin.Mux) {
 	mux.Page("/missions/rewards/{id}", adminauth.PermView, m.rewards)
 	mux.Action("/missions/rewards/{id}", adminauth.PermContentWrite, m.saveRewards)
 	mux.Page("/missions/vortex", adminauth.PermView, m.vortex)
+	mux.Page("/missions/vortex/calendar", adminauth.PermView, m.vortexCalendar)
 	mux.Page("/missions/vortex/edit", adminauth.PermView, m.vortexEdit)
 	mux.Action("/missions/vortex/edit", adminauth.PermContentWrite, m.saveVortex)
 	mux.Page("/missions/search/{kind}", adminauth.PermView, m.search)
@@ -137,7 +138,8 @@ type tab struct {
 
 func (m *module) tabs(current string) []tab {
 	all := []tab{{"/missions", tr.N("Mission tree"), "swords", false}, {"/missions/rules", tr.N("Rules"), "calendar-check", false},
-		{"/missions/battles", tr.N("Handmade battles"), "pencil", false}, {"/missions/vortex", tr.N("Vortex"), "calendar-days", false}}
+		{"/missions/battles", tr.N("Handmade battles"), "pencil", false}, {"/missions/vortex", tr.N("Vortex"), "calendar-days", false},
+		{"/missions/vortex/calendar", tr.N("Vortex calendar"), "calendar-days", false}}
 	for i := range all {
 		all[i].Current = all[i].Href == current
 	}

@@ -24,9 +24,15 @@ import (
 // startThemes starts the seasonal themes (Go extension X19, docs/web/themes.md). The service
 // reads the game's F_RELOAD_FILE_MST table, resumes the last recorded switch, serves the
 // theme files at the canonical /content paths and re-examines its rules every 30 seconds
-// until ctx is cancelled. Without a theme or a switch: nothing changes (C++ responses).
+// until ctx is cancelled. Without a theme or a switch: nothing changes (C++ responses). It also
+// publishes the repair rows of the replacement images found again (extension X25), unless
+// BF_PLACEHOLDER_REPAIR=false.
 func startThemes(ctx context.Context, a *app, cs *content.Store, balanceRoot string, log *slog.Logger) {
 	registerThemeConditions()
+	var repairs themes.RepairSource
+	if a.cfg.PlaceholderRepair {
+		repairs = cs
+	}
 	svc, err := themes.New(ctx, themes.Config{
 		DB:          a.db,
 		BalanceRoot: balanceRoot,
@@ -35,6 +41,7 @@ func startThemes(ctx context.Context, a *app, cs *content.Store, balanceRoot str
 		TableKey:    a.cfg.ClientMstKeys[themes.ReloadTableID],
 		Find:        cs.Find,
 		Log:         log,
+		Repairs:     repairs,
 	})
 	if err != nil {
 		log.Error("themes: not started", "error", err)

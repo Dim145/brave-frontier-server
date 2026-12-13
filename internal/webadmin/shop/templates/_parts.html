@@ -62,6 +62,7 @@
   <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing changes: nothing would be written."}}</p></div>
   {{- else}}
   <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "The server would take these prices at the next startup. Write them, then restart the server."}}</p></div>
+  {{template "c-schedule" .Token}}
   {{- end}}
   {{- range .Files}}
   <dl class="kv">

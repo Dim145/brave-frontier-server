@@ -63,6 +63,9 @@ const (
 	PermAccounts      Permission = "accounts"       // admin accounts and other people's sessions
 	// PermMCPKeys covers the keys of the admin MCP server (batch 131, docs/web/mcp.md).
 	PermMCPKeys Permission = "mcp.keys"
+	// PermBackups covers the backup settings and the requests to the bfbackup agent
+	// (docs/web/backups.md): the destination and its secrets.
+	PermBackups Permission = "backups"
 )
 
 // matrix holds the permissions of each role.
@@ -71,7 +74,7 @@ var matrix = map[Role]map[Permission]bool{
 		PermView: true, PermConfig: true, PermAudit: true, PermAuditPurge: true,
 		PermPlayersWrite: true, PermPlayersExport: true, PermPlayersDelete: true,
 		PermContentWrite: true, PermImport: true, PermRestart: true, PermAccounts: true,
-		PermMCPKeys: true,
+		PermMCPKeys: true, PermBackups: true,
 	},
 	RoleEditor: {
 		PermView: true, PermConfig: true, PermAudit: true,

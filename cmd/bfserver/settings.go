@@ -65,6 +65,16 @@ package main
 //	                     or seconds; 0: never)
 //	BF_S3_FLUSH          sending of writes (forge-clears.jsonl, dumps)     5s
 //
+// Game files without a restart (Go extensions X23 and X25, docs/web/challenges.md)
+//	BF_FILES_RELOAD      relisting of the bucket (s3) and of the index of  10m
+//	                     the content names, then check of the missing
+//	                     files found again (Go duration or seconds; 0:
+//	                     by hand only: admin Operations > Missing files,
+//	                     MCP server_reload_files)
+//	BF_PLACEHOLDER_REPAIR a missing image found again is announced in      true
+//	                     F_RELOAD_FILE_MST: the client deletes the
+//	                     replacement image it kept (X25); false: never
+//
 // /dls
 //	BF_PUBLIC_HOST       host[:port] announced by /dls (server.public_host) (empty: the host
 //	                                                                       requested by each client,
@@ -120,6 +130,18 @@ package main
 //	                     dungeons: Randall's Portal of Memories lists
 //	                     them; false: the C++ response (bfdiff against
 //	                     the oracle)
+//
+// Vortex countdown (intended deviation E52, docs/intended-deviations.md)
+//	BF_VORTEX_COUNTDOWN  a Vortex dungeon that will close (day rotation,   true
+//	                     rules.json windows) shows its time left on its
+//	                     banner; false: the C++ PermitPlace (bfdiff
+//	                     against the oracle)
+//
+// Vortex order (intended deviation E54, docs/intended-deviations.md)
+//	BF_VORTEX_ORDER      the areas inside a Vortex category in display      true
+//	                     order (the client lists them in table order);
+//	                     false: the C++ area table (bfdiff against the
+//	                     oracle)
 //
 // Guild raids (Go extension, docs/guild-raids.md)
 //	BF_GUILD_RAID        "Guild Events" for the fixed client (_bfrt1       false
@@ -272,10 +294,16 @@ type settings struct {
 	AccountReminder bool   // BF_ACCOUNT_REMINDER, true by default (playeraccount.SetReminder)
 	LockFixes       bool   // BF_LOCK_FIXES, true by default (gme.SetLockFixes; E27, E28)
 	GachaPreload    bool   // BF_GACHA_PRELOAD, true by default (summon.SetPreloadTiles; E43)
-	ScenarioReplay  bool   // BF_SCENARIO_REPLAY, true by default (gme.SetScenarioReplay; E47)
-	GuildRaid       bool   // BF_GUILD_RAID, false by default (guildraid.SetEnabled, real-time hub)
-	GuildRaidKey    string // BF_GUILD_RAID_KEY: secret of the hub and of the channels; empty: kept in the database
-	Shop            bool   // BF_SHOP, true by default: the shop page (batch B3, X15)
+	// FilesReload is BF_FILES_RELOAD (X23), 10 min by default; 0: by hand only.
+	FilesReload time.Duration
+	// PlaceholderRepair is BF_PLACEHOLDER_REPAIR (X25), true by default.
+	PlaceholderRepair bool
+	ScenarioReplay    bool   // BF_SCENARIO_REPLAY, true by default (gme.SetScenarioReplay; E47)
+	VortexCountdown   bool   // BF_VORTEX_COUNTDOWN, true by default (gme.SetVortexCountdown; E52)
+	VortexOrder       bool   // BF_VORTEX_ORDER, true by default (gme.SetVortexOrder; E54)
+	GuildRaid         bool   // BF_GUILD_RAID, false by default (guildraid.SetEnabled, real-time hub)
+	GuildRaidKey      string // BF_GUILD_RAID_KEY: secret of the hub and of the channels; empty: kept in the database
+	Shop              bool   // BF_SHOP, true by default: the shop page (batch B3, X15)
 	// Push is BF_PUSH and its settings (docs/push-notifications.md); nil: module disabled.
 	Push *push.Config
 	// Languages is BF_LANGUAGES, the languages of languageCheck.php (extension X12); default
@@ -622,11 +650,32 @@ func loadSettings() (settings, error) {
 		return c, err
 	}
 	c.GachaPreload = gachaPreload == nil || *gachaPreload
+	if c.FilesReload, err = envDuration("BF_FILES_RELOAD", "10m"); err != nil {
+		return c, err
+	}
+	if c.FilesReload > 0 && c.FilesReload < time.Minute {
+		return c, fmt.Errorf("BF_FILES_RELOAD: at least 1m (or 0: by hand only), not %s", c.FilesReload)
+	}
+	repair, err := envBool("BF_PLACEHOLDER_REPAIR")
+	if err != nil {
+		return c, err
+	}
+	c.PlaceholderRepair = repair == nil || *repair
 	scenarioReplay, err := envBool("BF_SCENARIO_REPLAY")
 	if err != nil {
 		return c, err
 	}
 	c.ScenarioReplay = scenarioReplay == nil || *scenarioReplay
+	vortexCountdown, err := envBool("BF_VORTEX_COUNTDOWN")
+	if err != nil {
+		return c, err
+	}
+	c.VortexCountdown = vortexCountdown == nil || *vortexCountdown
+	vortexOrder, err := envBool("BF_VORTEX_ORDER")
+	if err != nil {
+		return c, err
+	}
+	c.VortexOrder = vortexOrder == nil || *vortexOrder
 	guildRaid, err := envBool("BF_GUILD_RAID")
 	if err != nil {
 		return c, err

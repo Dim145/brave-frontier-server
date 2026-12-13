@@ -58,6 +58,7 @@
     <dt>{{tr "Created"}}</dt><dd>{{dt lang .C.CreatedAt}}</dd>
     {{- if and .C.ScheduledAt (not .C.Started)}}<dt>{{tr "Scheduled start"}}</dt><dd>{{dt lang .C.ScheduledAt}}{{if eq .C.State "scheduled"}} · {{template "c-countdown" (dict "until" .C.ScheduledAt "lang" lang)}}{{end}}</dd>{{end}}
     {{- if .C.Started}}<dt>{{tr "Start"}}</dt><dd>{{dt lang .C.StartedAt}}</dd>{{end}}
+    {{- if .C.Repeat}}<dt>{{tr "Repeat"}}</dt><dd>{{trs .C.RepeatLabel}}</dd>{{end}}
     {{- if .C.FinishedAt}}<dt>{{if eq .C.State "cancelled"}}{{tr "Stop"}}{{else}}{{tr "End"}}{{end}}</dt><dd>{{dt lang .C.FinishedAt}}</dd>{{end}}
   </dl>
 </section>

@@ -53,6 +53,12 @@ services:
       # Randall's memories gate (intended deviation E47): GetScenarioPlayingInfo marks as seen the
       # scenarios of the won missions. Empty, active; "false" for a bfdiff regression.
       BF_SCENARIO_REPLAY: ${BF_SCENARIO_REPLAY:-}
+      # Vortex countdown (intended deviation E52): the dungeons that will close show their time
+      # left. Empty, active; "false" for a bfdiff regression.
+      BF_VORTEX_COUNTDOWN: ${BF_VORTEX_COUNTDOWN:-}
+      # Vortex order (intended deviation E54): the areas inside a category in display order.
+      # Empty, active; "false" for a bfdiff regression.
+      BF_VORTEX_ORDER: ${BF_VORTEX_ORDER:-}
       BF_GUILD_RAID: ${BF_GUILD_RAID:-}
       # Languages of the language screen of the client patched with --language (languageCheck.php, extension X12,
       # docs/accounts-client.md § 8): empty, es,pt,th,id,vi; "none": English only.

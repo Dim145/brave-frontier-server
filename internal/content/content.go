@@ -8,6 +8,9 @@
 //  3. generated placeholder image for .png/.jpg (a 404 can crash a scene);
 //  4. empty 200 for .DS_Store and Thumbs.db (otherwise the "Full Download" gets stuck);
 //  5. 404, logged and counted for the inventory of missing files.
+//
+// Go extensions: the index of the names is rebuilt by Reindex (X23: files added without a
+// restart); the inventory is kept in the database (X24, inventory.go).
 package content
 
 import (
@@ -23,28 +26,37 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"bfserver/internal/db"
 	"bfserver/internal/storage"
 )
 
 // Store serves the files of one or more roots containing content/ and mst/.
 type Store struct {
-	roots  []string
-	byName map[string]string // file name (lowercase) -> absolute path (under content/)
-	// byDir: directory relative to content/ ("": content/ itself) -> names of its files,
-	// sorted, each once (all roots; batch 135, image picker of the admin).
-	byDir map[string][]string
-	log   *slog.Logger
+	roots []string
+	// idx: the index of the names, built at startup and again by Reindex (Go extension:
+	// files added since are then found by their name); read without lock.
+	idx atomic.Pointer[index]
+	// reindexMu: one Reindex at a time.
+	reindexMu sync.Mutex
+	log       *slog.Logger
 
 	mu         sync.Mutex
 	misses     map[string]int
 	missesFull bool // kMaxMisses reached (logged once)
-	pngPH      []byte
-	jpgPH      []byte
+	// missRequests: requests for a missing game file since startup (bf_content_missing_requests_total).
+	missRequests atomic.Uint64
+	// inv: the database of the record (X24, inventory.go); nil: memory only. deltas: the
+	// requests counted since its last write.
+	inv    db.Database
+	deltas map[string]*missDelta
+	pngPH  []byte
+	jpgPH  []byte
 
 	// override: Go extension X19 (internal/themes, set by SetOverride); nil: nothing.
 	override atomic.Pointer[Override]
@@ -72,10 +84,32 @@ const (
 	cacheRevalidate = "no-cache, no-transform"
 )
 
+// index is what the roots held when they were walked.
+type index struct {
+	byName map[string]string // file name (lowercase) -> absolute path (under content/)
+	// byDir: directory relative to content/ ("": content/ itself) -> names of its files,
+	// sorted, each once (all roots; batch 135, image picker of the admin).
+	byDir map[string][]string
+	files int // paths relative to content/, each once
+}
+
 // New indexes the roots. Each root must contain content/ (and usually mst/).
 func New(roots []string, log *slog.Logger) (*Store, error) {
-	s := &Store{roots: roots, byName: map[string]string{}, byDir: map[string][]string{}, misses: map[string]int{}, log: log}
+	s := &Store{roots: roots, misses: map[string]int{}, log: log}
 	start := time.Now()
+	idx, err := buildIndex(roots)
+	if err != nil {
+		return nil, err
+	}
+	s.idx.Store(idx)
+	s.pngPH, s.jpgPH = placeholders()
+	log.Info("content indexed", "roots", roots, "files", len(idx.byName), "duration", time.Since(start).Round(time.Millisecond))
+	return s, nil
+}
+
+// buildIndex walks the content/ directory of each root.
+func buildIndex(roots []string) (*index, error) {
+	idx := &index{byName: map[string]string{}, byDir: map[string][]string{}}
 	listed := map[string]bool{} // paths relative to content/ already stored in byDir
 	for _, root := range roots {
 		dir := filepath.Join(root, "content")
@@ -84,8 +118,8 @@ func New(roots []string, log *slog.Logger) (*Store, error) {
 				return err
 			}
 			name := strings.ToLower(d.Name())
-			if _, seen := s.byName[name]; !seen { // the first root wins
-				s.byName[name] = p
+			if _, seen := idx.byName[name]; !seen { // the first root wins
+				idx.byName[name] = p
 			}
 			if rel, err := filepath.Rel(dir, p); err == nil && !listed[filepath.ToSlash(rel)] {
 				listed[filepath.ToSlash(rel)] = true
@@ -93,7 +127,7 @@ func New(roots []string, log *slog.Logger) (*Store, error) {
 				if sub == "." {
 					sub = ""
 				}
-				s.byDir[sub] = append(s.byDir[sub], d.Name())
+				idx.byDir[sub] = append(idx.byDir[sub], d.Name())
 			}
 			return nil
 		})
@@ -101,12 +135,49 @@ func New(roots []string, log *slog.Logger) (*Store, error) {
 			return nil, err
 		}
 	}
-	for _, names := range s.byDir {
+	for _, names := range idx.byDir {
 		sort.Strings(names)
 	}
-	s.pngPH, s.jpgPH = placeholders()
-	log.Info("content indexed", "roots", roots, "files", len(s.byName), "duration", time.Since(start).Round(time.Millisecond))
-	return s, nil
+	idx.files = len(listed)
+	return idx, nil
+}
+
+// ReindexStats says what a Reindex changed.
+type ReindexStats struct {
+	Files    int // paths under content/ (each once), all roots
+	Names    int // distinct file names
+	Added    int // names new since the previous index
+	Removed  int // names gone
+	Duration time.Duration
+}
+
+// Reindex walks the roots again and replaces the index of the names and directories (Go
+// extension): a file added since startup, or since the previous Reindex, is then found by its
+// name, by HasName and by Dir. On S3, the walk reads the storage index: relist the bucket first
+// (storage.Refresh). A failed walk leaves the index as it was.
+func (s *Store) Reindex() (ReindexStats, error) {
+	s.reindexMu.Lock()
+	defer s.reindexMu.Unlock()
+	start := time.Now()
+	idx, err := buildIndex(s.roots)
+	if err != nil {
+		return ReindexStats{}, err
+	}
+	old := s.idx.Load()
+	st := ReindexStats{Files: idx.files, Names: len(idx.byName)}
+	for name := range idx.byName {
+		if _, ok := old.byName[name]; !ok {
+			st.Added++
+		}
+	}
+	for name := range old.byName {
+		if _, ok := idx.byName[name]; !ok {
+			st.Removed++
+		}
+	}
+	s.idx.Store(idx)
+	st.Duration = time.Since(start)
+	return st, nil
 }
 
 // ServeHTTP serves /content/... and /mst/... (the path is already cleaned by the caller).
@@ -136,7 +207,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	base := path.Base(rel)
 	// 2. by name (only under /content)
 	if strings.HasPrefix(rel, "/content/") {
-		if p, ok := s.byName[strings.ToLower(base)]; ok && s.serveFile(w, r, p) {
+		if p, ok := s.idx.Load().byName[strings.ToLower(base)]; ok && s.serveFile(w, r, p) {
 			return
 		}
 	}
@@ -175,18 +246,19 @@ func (s *Store) Find(rel string) (string, bool) {
 }
 
 // HasName reports whether a file of this name exists anywhere under content/. The answer comes
-// from the index built at startup: no read, but a file added since is not in it (automatic
-// section of the bounties on the public site).
+// from the index built at startup and rebuilt by Reindex: no read, but a file added since the
+// last one is not in it (automatic section of the bounties on the public site).
 func (s *Store) HasName(name string) bool {
-	_, ok := s.byName[strings.ToLower(name)]
+	_, ok := s.idx.Load().byName[strings.ToLower(name)]
 	return ok
 }
 
 // Dir returns the names of the files of the directory content/<dir> (not those of its
 // subdirectories), sorted, as the game serves them: all the content roots, each path once (the
 // served file is the one of the first root that has it; the root published by the workshop
-// included when it existed at startup). The list comes from the index built at startup,
-// without reading the disk or the bucket: a file added since is not in it.
+// included when it existed at startup). The list comes from the index built at startup and
+// rebuilt by Reindex, without reading the disk or the bucket: a file added since the last one
+// is not in it.
 // A copy; nil for an unknown or invalid directory (batch 135, image picker).
 func (s *Store) Dir(dir string) []string {
 	dir = strings.Trim(dir, "/")
@@ -196,7 +268,7 @@ func (s *Store) Dir(dir string) []string {
 			return nil
 		}
 	}
-	return slices.Clone(s.byDir[dir])
+	return slices.Clone(s.idx.Load().byDir[dir])
 }
 
 // Has reports whether the file content/<rel> exists (Find).
@@ -229,7 +301,7 @@ func (s *Store) serveFileWith(w http.ResponseWriter, r *http.Request, p, cache s
 
 func (s *Store) servePlaceholder(w http.ResponseWriter, ctype string, body []byte) {
 	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("Cache-Control", "public, max-age=300, no-transform")
+	w.Header().Set("Cache-Control", "public, max-age="+strconv.Itoa(PlaceholderMaxAge)+", no-transform")
 	_, _ = w.Write(body)
 }
 
@@ -246,11 +318,14 @@ func (s *Store) miss(rel string) {
 	if len(rel) > kMaxMissPath {
 		return // not a game file; the "http" line of the request is enough
 	}
+	s.missRequests.Add(1)
+	now := time.Now().Unix()
 	s.mu.Lock()
 	n, known := s.misses[rel]
 	full := !known && len(s.misses) >= kMaxMisses
 	if !full {
 		s.misses[rel] = n + 1
+		s.noteMissLocked(rel, now)
 	}
 	warnFull := full && !s.missesFull
 	s.missesFull = s.missesFull || full
@@ -263,7 +338,9 @@ func (s *Store) miss(rel string) {
 	}
 }
 
-// Misses returns the paths not found and their number of requests (inventory).
+// Misses returns the paths not found and their number of requests (inventory): those requested
+// since startup and, with a record in the database (X24), those still missing before it, until
+// CheckFound sees them served again.
 func (s *Store) Misses() map[string]int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -272,6 +349,16 @@ func (s *Store) Misses() map[string]int {
 		out[k] = v
 	}
 	return out
+}
+
+// MissStats returns, for the metrics, the number of paths still missing (those of Misses) and
+// the requests for a missing game file since startup (paths over kMaxMissPath not counted).
+// Cheap: one lock, no copy.
+func (s *Store) MissStats() (paths int, requests uint64) {
+	s.mu.Lock()
+	paths = len(s.misses)
+	s.mu.Unlock()
+	return paths, s.missRequests.Load()
 }
 
 // SortedMisses returns the missing paths sorted (for /admin and the logs).

@@ -2096,6 +2096,7 @@
   {
    "name": "RaidEnter (C)",
    "request": "RaidEnter",
+   "wait": "1.1s",
    "body": {
     "IKqx1Cn9": [
      {
@@ -2113,7 +2114,8 @@
       "8VYd6xSX": "{{room2}}"
      }
     ]
-   }
+   },
+   "note": "wait 1.1 s: B (step 71) and C join in distinct seconds on both sides, so both list the members in join order (the C++ server lists two members who joined in the same second in user_id order: a second crossed on one side only swapped them)"
   },
   {
    "name": "RaidUpDataUserReady (B)",

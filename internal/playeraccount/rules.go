@@ -66,10 +66,11 @@ var (
 // The game keyboard does not type other characters reliably, and a space at the edge of
 // the field is easily lost.
 //
-// Review 127 (2-04): a password from the admin's list of most common passwords
-// (adminauth.IsCommonPassword, case-insensitive) is rejected too (ErrPasswordCommon).
-// The list only validates new passwords: a player whose current password is on it can
-// still log in.
+// Review 127 (2-04): a password from the admin's lists of most common passwords
+// (adminauth.IsCommonPassword, case-insensitive) is rejected too (ErrPasswordCommon). They
+// include SecLists' 10k-most-common.txt cut to this rule (8 to 32 characters), so that the
+// short ones ("password", "iloveyou"…) are refused as well. The lists only validate new
+// passwords: a player whose current password is on them can still log in.
 func CheckNewPassword(password string) error {
 	if len(password) < PasswordMinLen || len(password) > PasswordMaxLen {
 		return ErrPasswordRule

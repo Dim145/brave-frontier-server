@@ -72,6 +72,10 @@ func init() {
 				}
 				d.Log.Info("overlay: state prepared", "duration", time.Since(start).Round(time.Millisecond))
 			}()
+			if d.Ctx != nil {
+				// The scheduled changes (extension X31): written at their date.
+				go s.RunScheduler(d.Ctx, overlay.ScheduleInterval)
+			}
 		}
 		return overlayui.Module(overlayui.Config{Engine: d.Engine, Service: s, Log: d.Log})
 	})

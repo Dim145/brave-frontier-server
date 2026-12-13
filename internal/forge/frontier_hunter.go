@@ -40,6 +40,11 @@ const kMaxHunterEventBytes = 4 << 10
 type HunterEventParse struct {
 	Event int32
 	Error string
+	// Rotation, Weeks, FirstWeek: format 2, the events in turn (extension X30,
+	// frontier_hunter_rotation.go); Event is then the first one.
+	Rotation  []int32
+	Weeks     int64
+	FirstWeek int64
 }
 
 // HunterEventSource holds the tables where the reader looks for the requested event, as
@@ -66,11 +71,17 @@ type HunterEventStatus struct {
 	Sha256  string
 	Error   string
 	Event   int32 // the event the file put in service (0: rejected)
+	// Rotation: the file put a rotation in service (format 2, extension X30;
+	// GetHunterRotation).
+	Rotation bool
 }
 
 var hunterEventState struct {
 	sync.Mutex
 	status HunterEventStatus
+	// rotation, weeks, firstWeek: the rotation in service (extension X30).
+	rotation         []int32
+	weeks, firstWeek int64
 }
 
 // GetHunterEventStatus returns the outcome of frontier_hunter.json at the last startup.
@@ -80,12 +91,18 @@ func GetHunterEventStatus() HunterEventStatus {
 	return hunterEventState.status
 }
 
+// hunterFormatWanted: format 1 names one event, format 2 a rotation (extension X30).
+const hunterFormatWanted = "format must be 1 (one event) or 2 (a rotation)."
+
 const hunterEventIDWanted = "event must be the id of a Frontier Hunter event (a whole number above 0)."
 
 // ParseHunterEvent reads a frontier_hunter.json strictly, without looking at the tables: a
 // single object, "format" at 1 and "event", a positive integer id. Unknown field or field
 // given twice, unknown format, missing value or value of another type: rejected.
 func ParseHunterEvent(text []byte) HunterEventParse {
+	if hunterFormat2(text) {
+		return parseHunterRotation(text) // extension X30
+	}
 	fail := func(msg string) HunterEventParse { return HunterEventParse{Error: msg} }
 	unread := func(err error) HunterEventParse {
 		return fail("frontier_hunter.json does not read: " + err.Error() + ".")
@@ -121,7 +138,7 @@ func ParseHunterEvent(text []byte) HunterEventParse {
 		case isNumber:
 			fields[key] = n
 		case key == "format":
-			return fail("format must be 1.")
+			return fail(hunterFormatWanted)
 		default:
 			return fail(hunterEventIDWanted)
 		}
@@ -133,7 +150,7 @@ func ParseHunterEvent(text []byte) HunterEventParse {
 		return fail("frontier_hunter.json must be a single JSON object.")
 	}
 	if n, ok := fields["format"]; !ok || n.String() != "1" {
-		return fail("format must be 1.")
+		return fail(hunterFormatWanted)
 	}
 	n, ok := fields["event"]
 	if !ok {
@@ -255,8 +272,14 @@ func ValidateHunterEvent(b []byte, src HunterEventSource) HunterEventParse {
 	if p.Event == 0 {
 		return p
 	}
-	if why := HunterEventRefusal(src, p.Event); why != "" {
-		return HunterEventParse{Error: why}
+	ids := []int32{p.Event}
+	if len(p.Rotation) > 0 {
+		ids = p.Rotation
+	}
+	for _, id := range ids {
+		if why := HunterEventRefusal(src, id); why != "" {
+			return HunterEventParse{Error: why}
+		}
 	}
 	return p
 }
@@ -299,9 +322,12 @@ func MissionArchiveIDs(archiveDir string) (map[uint32]bool, error) {
 // the last row of challenge_mst then stays in service. Without a file, nothing is logged.
 func LoadHunterEventAtBoot(src HunterEventSource) (int32, bool) {
 	var status HunterEventStatus
+	var rotation []int32
+	var weeks, firstWeek int64
 	defer func() {
 		hunterEventState.Lock()
 		hunterEventState.status = status
+		hunterEventState.rotation, hunterEventState.weeks, hunterEventState.firstWeek = rotation, weeks, firstWeek
 		hunterEventState.Unlock()
 	}()
 	root := BalanceRoot()
@@ -331,6 +357,14 @@ func LoadHunterEventAtBoot(src HunterEventSource) (int32, bool) {
 		return 0, false
 	}
 	status.Applied, status.Event = true, p.Event
+	if len(p.Rotation) > 0 {
+		status.Rotation = true
+		rotation, weeks, firstWeek = p.Rotation, p.Weeks, p.FirstWeek
+		logger().Info("forge: frontier_hunter.json taken: Frontier Hunter rotation of " + strconv.Itoa(len(p.Rotation)) +
+			" events, " + strconv.FormatInt(p.Weeks, 10) + " week(s) each, event " + strconv.Itoa(int(p.Event)) +
+			" in game week " + strconv.FormatInt(p.FirstWeek, 10))
+		return p.Event, true
+	}
 	logger().Info("forge: frontier_hunter.json taken: Frontier Hunter event " + strconv.Itoa(int(p.Event)) + " is the running event")
 	return p.Event, true
 }

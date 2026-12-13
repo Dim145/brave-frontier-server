@@ -61,14 +61,14 @@ func TestParseHunterEvent(t *testing.T) {
 		{`{"format": 1, "event": 60} {}`, "must be a single JSON object"},
 		{`{"format": 1, "event": 60} x`, "must be a single JSON object"},
 		// Unknown or missing format.
-		{`{}`, "format must be 1."},
-		{`{"event": 60}`, "format must be 1."},
-		{`{"format": 2, "event": 60}`, "format must be 1."},
-		{`{"format": 0, "event": 60}`, "format must be 1."},
-		{`{"format": 1.0, "event": 60}`, "format must be 1."},
-		{`{"format": "1", "event": 60}`, "format must be 1."},
-		{`{"format": null, "event": 60}`, "format must be 1."},
-		{`{"format": true, "event": 60}`, "format must be 1."},
+		{`{}`, hunterFormatWanted},
+		{`{"event": 60}`, hunterFormatWanted},
+		{`{"format": 2, "event": 60}`, "unknown field \"event\"; the fields read are format, rotation, weeks, first_week."},
+		{`{"format": 0, "event": 60}`, hunterFormatWanted},
+		{`{"format": 1.0, "event": 60}`, hunterFormatWanted},
+		{`{"format": "1", "event": 60}`, hunterFormatWanted},
+		{`{"format": null, "event": 60}`, hunterFormatWanted},
+		{`{"format": true, "event": 60}`, hunterFormatWanted},
 		// Unknown field, or field given twice.
 		{`{"format": 1, "event": 60, "nope": 1}`, `unknown field "nope"`},
 		{`{"format": 1, "events": 60}`, `unknown field "events"`},
@@ -124,7 +124,7 @@ func TestValidateHunterEvent(t *testing.T) {
 		}
 	}
 	// The shape comes before the tables; a file that is too big is not read.
-	if p := ValidateHunterEvent([]byte(`{"format": 2, "event": 59}`), src); p.Error != "format must be 1." {
+	if p := ValidateHunterEvent([]byte(`{"format": 3, "event": 59}`), src); p.Error != hunterFormatWanted {
 		t.Errorf("format: %q", p.Error)
 	}
 	big := `{"format": 1, "event": 60` + strings.Repeat(" ", 5000) + `}`

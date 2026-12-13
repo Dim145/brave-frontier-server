@@ -72,6 +72,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 |---|---|---|
 | `server_state` | server.read | dashboard (`webadmin.Dashboard`, the same function) |
 | `server_restart` ² | server.restart | `overlay.Service.Restart` |
+| `server_reload_files` | overlay.write | the reload of the game files (extension X23), like the "Reload the game files now" button of Operations › Missing files: bucket listed again, names under `content/` indexed again, missing files found again, `ai.json` and `raids.json` checked; returns the report |
 | `players_search` | players.read | `SearchPlayers` |
 | `player_sheet`, `player_units`, `player_items`, `player_gifts`, `player_account` | players.read | `GetPlayerSheet`, `PlayerUnitList`, `PlayerInventory`, `ListGifts`, `PlayerAccount` (without the password nor its digest) |
 | `player_currencies`, `player_item` | players.write | `ChangeCurrency`, `ChangeItem` |
@@ -130,6 +131,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `push_state` | server.read | push notifications ([push-notifications.md](../push-notifications.md)): module active, ntfy reachable, subscribers, queue, counters since startup |
 | `player_push` | players.read | a player's push subscription: categories, dates, last successful send, failures; the send address only by its fingerprint |
 | `push_send` ² | players.write | a notification to one player (forced test, without the "in game" and "per hour" filters) or to all subscribers; the text goes out as is to the phones |
+| `vortex_calendar` | game.read | the Vortex calendar (lot V5, [missions.md](missions.md) § "Vortex calendar"): `forge.RulesSnapshot.Plan` (open stretches of each Vortex dungeon and gate that `rules.json` reaches, in server time, over `days` from `from`) and `RotationPeriods` (the next `periods` of each rotation) |
 
 ² in two steps.
 
@@ -200,6 +202,7 @@ What is left to the operator:
   - `TestKeyStore`: `mcp.keys` right, rejected inputs, scopes beyond the rights, secret kept hashed, audit of creation, edit and revocation.
   - `TestToolsEndToEnd`: each tool listed; annotations; strict schema; reads; writes audited in the key's name; a player's text returned as data; campaign; overlay (validate, write, read, history, revert, unknown file rejected); player deletion; restart.
   - `TestTwoStepTokens`: token wrong, reused, expired, from another operation, from another key.
+  - `TestReloadFilesTool` (X23): absent from a key without `overlay.write`, listed with it; the reload runs in the key's name and returns the report (names, files found again, bucket only when listed, errors).
   - `TestLimitsAndOrigin`: foreign origin 403, same origin allowed, per-key limit, block after ten wrong keys, body too large.
   - `TestNoAdminAccountTools`: no scope on the rights over accounts, the log, the configuration or the keys; no account tool.
   - `TestMoreTools` (batch 131b): each added tool listed; level, energy (rejection `no_level_table` without the game data), counters, login calendar slot, a player's challenges; unknown unit rejected from the preview; calendar and unreadable date; templates; gift setting in two steps; category, offer (version required), duplication, purchase then refund in two steps; bounties (write, duplicate rejected, order, export, deletion and import in two steps); overlay export and import in two steps; Frontier Gate (preview, rejection with nothing to reset). Each two-step operation is also given the token of another operation and a reused token.

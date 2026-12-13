@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -109,22 +110,32 @@ type publishedTable struct {
 	data []byte
 }
 
-// buildTable returns the published table for switch reloadID, whose row names files.
-func (d *dumpTable) build(reloadID int64, files []string) (*publishedTable, error) {
-	row, err := json.Marshal(map[string]string{reloadColID: strconv.FormatInt(reloadID, 10), reloadColFiles: strings.Join(files, ",")})
-	if err != nil {
-		return nil, err
+// build returns the published table: the dump rows, then the server's rows (the last switch,
+// the repair rows of extension X25), by id. Its version is the largest id: each new row gets an
+// id larger than all those served, so a version always names the same content.
+func (d *dumpTable) build(extra []reloadRow) (*publishedTable, error) {
+	if len(extra) == 0 {
+		return nil, fmt.Errorf("no row to publish")
 	}
-	rows := make([]json.RawMessage, 0, len(d.rows)+1)
+	extra = append([]reloadRow(nil), extra...)
+	sort.SliceStable(extra, func(i, j int) bool { return extra[i].id < extra[j].id })
+	rows := make([]json.RawMessage, 0, len(d.rows)+len(extra))
 	rows = append(rows, d.rows...)
-	rows = append(rows, row)
-	if reloadID <= 0 || reloadID > 1<<31-1 {
-		return nil, fmt.Errorf("switch id out of bounds: %d", reloadID)
+	var version int64
+	for _, r := range extra {
+		if r.id <= 0 || r.id > 1<<31-1 {
+			return nil, fmt.Errorf("row id out of bounds: %d", r.id)
+		}
+		row, err := json.Marshal(map[string]string{reloadColID: strconv.FormatInt(r.id, 10), reloadColFiles: strings.Join(r.names, ",")})
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, row)
+		version = max(version, r.id)
 	}
-	v := int32(reloadID)
 	return &publishedTable{
-		info: TableInfo{ID: ReloadTableID, Version: v, FileCount: 1, RecordNum: int32(len(rows)), FileKey: reloadFileKey},
-		name: "Ver" + strconv.FormatInt(reloadID, 10) + "_" + reloadFileKey + ".dat",
+		info: TableInfo{ID: ReloadTableID, Version: int32(version), FileCount: 1, RecordNum: int32(len(rows)), FileKey: reloadFileKey},
+		name: "Ver" + strconv.FormatInt(version, 10) + "_" + reloadFileKey + ".dat",
 		data: forge.EncodeClientPart(rows, d.key),
 	}, nil
 }

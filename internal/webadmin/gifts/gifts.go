@@ -80,7 +80,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "gifts", Group: webadmin.GroupGame, Label: tr.N("Gifts and bonuses"), Icon: "gift",
-		Path: section, Order: 70, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: section, Order: 70, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Upcoming: m.upcoming} // dashboard block "Coming up", upcoming.go
 }
 
 const section = "/gifts"

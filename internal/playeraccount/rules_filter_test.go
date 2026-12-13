@@ -10,7 +10,7 @@ func TestValidPasswordGameFilter(t *testing.T) {
 			t.Errorf("password with %q accepted, the game cannot type it", c)
 		}
 	}
-	for _, ok := range []string{"abcdefgh", "Abc_123-x", "p@ss!word$%", "a.b:c;d=e?f[g]", "~^&()+{}|/`"} {
+	for _, ok := range []string{"abcdefgz", "Abc_123-x", "p@ss!word$%", "a.b:c;d=e?f[g]", "~^&()+{}|/`"} {
 		if !ValidPassword(ok) {
 			t.Errorf("password %q wrongly refused", ok)
 		}

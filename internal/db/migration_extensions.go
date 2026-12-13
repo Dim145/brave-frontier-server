@@ -56,7 +56,14 @@ var extensionTables = []string{ExtensionStatusTable, "player_accounts", "account
 	"admin_themes", "admin_theme_files", "admin_theme_switches", "admin_theme_force",
 	// Push notifications (28112026_Push, docs/push-notifications.md; push_milestones was
 	// push_jalons before 06122026_TablesEnglish).
-	"push_endpoints", "push_milestones"}
+	"push_endpoints", "push_milestones",
+	// Game files: missing-files record and repair rows of F_RELOAD_FILE_MST (12122026_ContentMisses).
+	"content_misses", "admin_reload_repairs",
+	// Backups: settings, requests, runs and heartbeat of the bfbackup agent (12122026_Backups,
+	// docs/web/backups.md).
+	"backup_settings", "backup_requests", "backup_runs", "backup_agent",
+	// Scheduled overlay changes (13122026_OverlaySchedule, extension X31, docs/web/overlay.md).
+	"admin_overlay_schedule"}
 
 // IsExtensionTable reports whether the table comes from an extension migration (absent from
 // the C++).
@@ -810,6 +817,70 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 	// The i18n domains in English (migration_domains.go): the texts the admin tables store name
 	// the renamed domains. The journal keeps its rows; its reader maps the former domains.
 	migrate("06122026_I18nDomainsEnglish", renameI18nDomains)
+
+	// Game files (docs/web/challenges.md, docs/intended-deviations.md; extensions X24 and X25):
+	//   - content_misses: the record of the game files requested and missing, kept across
+	//     restarts (internal/content): first and last request, number of requests, when the
+	//     file was found again (0: still missing) and the F_RELOAD_FILE_MST row that announced
+	//     it (0: not announced);
+	//   - admin_reload_repairs: the names each repair row of F_RELOAD_FILE_MST lists (internal/
+	//     themes), so that a phone deletes the replacement image it kept; append-only.
+	migrate("12122026_ContentMisses", func(p *migrationClient) {
+		p.execSqlSync(
+			"CREATE TABLE IF NOT EXISTS content_misses(" +
+				"path TEXT PRIMARY KEY NOT NULL," +
+				"first_seen INTEGER NOT NULL," +
+				"last_seen INTEGER NOT NULL," +
+				"requests INTEGER NOT NULL DEFAULT 0," +
+				"found_at INTEGER NOT NULL DEFAULT 0," +
+				"announced_id INTEGER NOT NULL DEFAULT 0);",
+		)
+		p.execSqlSync(
+			"CREATE TABLE IF NOT EXISTS admin_reload_repairs(" +
+				"reload_id INTEGER NOT NULL," +
+				"name TEXT NOT NULL," +
+				"created_at INTEGER NOT NULL," +
+				"PRIMARY KEY(reload_id, name));",
+		)
+	})
+
+	// Backups (migration_backups.go, docs/web/backups.md): the settings written by the admin,
+	// the requests, the runs and the heartbeat of the bfbackup agent.
+	migrate("12122026_Backups", createBackupTables)
+
+	// Recurring gift campaigns (extension X28, docs/web/gifts.md): admin_gift_campaigns.repeat_every,
+	// '' (sent once), 'weekly' or 'monthly'.
+	migrate("12122026_GiftRepeat", addCampaignRepeat)
+
+	// Scheduled overlay changes (extension X31, internal/overlay/schedule.go): the files of each
+	// change (JSON: path, content, hashes before and after), its date and its state.
+	migrate("13122026_OverlaySchedule", func(p *migrationClient) {
+		p.execSqlSync(
+			"CREATE TABLE IF NOT EXISTS admin_overlay_schedule(" +
+				"id INTEGER PRIMARY KEY," +
+				"run_at INTEGER NOT NULL," +
+				"label TEXT NOT NULL DEFAULT ''," +
+				"paths TEXT NOT NULL," +
+				"changes TEXT NOT NULL," +
+				"restart INTEGER NOT NULL DEFAULT 0," +
+				"state TEXT NOT NULL," +
+				"error TEXT NOT NULL DEFAULT ''," +
+				"created_at INTEGER NOT NULL," +
+				"created_by INTEGER NOT NULL DEFAULT 0," +
+				"created_login TEXT NOT NULL DEFAULT ''," +
+				"done_at INTEGER NOT NULL DEFAULT 0," +
+				"undo_of INTEGER NOT NULL DEFAULT 0);",
+		)
+		p.execSqlSync("CREATE INDEX IF NOT EXISTS admin_overlay_schedule_state ON admin_overlay_schedule(state, run_at);")
+	})
+}
+
+// addCampaignRepeat adds admin_gift_campaigns.repeat_every if it is missing (12122026_GiftRepeat).
+func addCampaignRepeat(p *migrationClient) {
+	if _, err := p.db.Exec(p.ctx, "SELECT repeat_every FROM admin_gift_campaigns WHERE 0;"); err == nil {
+		return
+	}
+	p.execSqlSync("ALTER TABLE admin_gift_campaigns ADD COLUMN repeat_every TEXT NOT NULL DEFAULT '';")
 }
 
 // addPushContract adds push_endpoints.contract if it is missing (06122026_PushContract).

@@ -20,7 +20,7 @@ func init() { handlers.Register("ChallengeBase", ChallengeBase) }
 func ChallengeBase(ctx context.Context, session *handlers.Session, json string) (handlers.HandleResult, error) {
 	logInfo("ChallengeBase: " + redacted(json))
 
-	activeID := theCache().ActiveChallengeID()
+	activeID := gmechallenge.Frohun.EventAt(gmechallenge.Frohun.CycleNow()) // the week's event (rotation, X30)
 	if activeID == 0 {
 		// No catalogue to show: an empty success rather than an invented event 0.
 		logWarn("ChallengeBase: no Frontier Hunter event available")

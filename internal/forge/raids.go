@@ -27,8 +27,12 @@ package forge
 //   - drops: per boss and per part, the guaranteed loot and the rolled loot (rate out of
 //     10,000, independent rolls) of a destroyed part.
 //
-// The file is read once, at startup, after the archives (the AIs and units its monsters
-// name must exist); a rejected file applies nothing. Strict reading: unknown key
+// The file is read at startup, after the archives (the AIs and units its monsters name must
+// exist); a rejected file applies nothing. While the server runs (Go extension X23), it is read
+// again when it changes or when the AIs change (CheckRaids): a file taken replaces the raids in
+// service, a removed file gives back the server's own raids, a rejected file leaves the raids
+// in service as they are. Only the server reads it: no client table depends on it (X21's
+// client_raids.json is another file). Strict reading: unknown key
 // rejected, 4 MiB at most, each mission, boss, part and item must exist in the live
 // tables, and each battle is tried as a dry run before being taken.
 
@@ -151,25 +155,35 @@ type RaidsSource struct {
 	BossProblem  func(missionID, bossID int32, parts map[uint32]RaidMonster) string
 }
 
-// RaidsStatus is what startup did with raids.json.
+// RaidsStatus is what startup (or the last reload, X23) did with raids.json.
 type RaidsStatus struct {
-	Present     bool // the file existed at startup
-	Applied     bool
-	Sha256      string
-	Error       string
+	Present bool // the file existed at startup (at the last reload)
+	Applied bool
+	Sha256  string
+	Error   string
+	// Kept: rejected by a reload while the server ran (X23): the raids taken before stay in
+	// service (Quests… are theirs).
+	Kept        bool
+	Reloaded    bool // the last read was a reload, not the startup
 	Quests      int
 	RouteGroups int
 	Bosses      int // bosses described (part numbers)
 	DropBosses  int // bosses that have loot
 }
 
+// raidsCheckMu: one CheckRaids at a time (the 2-s check and a reload asked for).
+var raidsCheckMu sync.Mutex
+
 var raidsState struct {
 	sync.Mutex
 	status  RaidsStatus
 	applied *Raids
+	// key: identity of the file at the last read (known false: absent); for CheckRaids.
+	key   fileKey
+	known bool
 }
 
-// GetRaidsStatus returns the raids.json status report from the last startup.
+// GetRaidsStatus returns the raids.json status report from the startup or the last reload.
 func GetRaidsStatus() RaidsStatus {
 	raidsState.Lock()
 	defer raidsState.Unlock()
@@ -612,7 +626,7 @@ func (r *Raids) routeGroups() int {
 	return n
 }
 
-// LoadRaidsAtBoot reads <balance_root>/server/raids.json, once, at startup, and records
+// LoadRaidsAtBoot reads <balance_root>/server/raids.json at startup, and records
 // the status report. nil without a root, without a file, or for a rejected file: the
 // raids then stay those of the code. Without a file, nothing is logged.
 func LoadRaidsAtBoot(src RaidsSource) *Raids {
@@ -628,6 +642,10 @@ func LoadRaidsAtBoot(src RaidsSource) *Raids {
 		return nil
 	}
 	path := filepath.Join(root, "server", "raids.json")
+	key, known := statKey(path)
+	raidsState.Lock()
+	raidsState.key, raidsState.known = key, known
+	raidsState.Unlock()
 	if !isRegularFile(path) {
 		return nil
 	}
@@ -654,4 +672,77 @@ func LoadRaidsAtBoot(src RaidsSource) *Raids {
 		strconv.Itoa(status.RouteGroups) + " route group(s) and " + strconv.Itoa(status.Bosses) +
 		" boss(es), drops for " + strconv.Itoa(status.DropBosses) + " boss(es)")
 	return applied
+}
+
+// CheckRaids reads server/raids.json again (Go extension X23) if it changed since the last read
+// (identity: inode, size, dates; on S3 the ETag), or if force (the AIs changed: the battles are
+// checked against them). A file taken replaces the raids in service; a removed file gives back
+// the server's own raids, as at a restart; a rejected file leaves the raids in service as they
+// are (status Kept, the error logged). Returns whether the raids in service changed. Without
+// balance_root: nothing.
+func CheckRaids(src RaidsSource, force bool) bool {
+	raidsCheckMu.Lock()
+	defer raidsCheckMu.Unlock()
+	root := BalanceRoot()
+	if root == "" {
+		return false
+	}
+	path := filepath.Join(root, "server", "raids.json")
+	key, known := statKey(path)
+	raidsState.Lock()
+	same := known == raidsState.known && key == raidsState.key
+	before, prev := raidsState.applied, raidsState.status
+	raidsState.key, raidsState.known = key, known
+	raidsState.Unlock()
+	if same && (!force || !known) {
+		return false
+	}
+	set := func(status RaidsStatus, applied *Raids) {
+		status.Reloaded = true
+		raidsState.Lock()
+		raidsState.status, raidsState.applied = status, applied
+		raidsState.Unlock()
+	}
+	if !known {
+		set(RaidsStatus{}, nil)
+		if prev.Present {
+			logger().Info("forge: raids.json removed: raids keep the server's own battles and drops")
+		}
+		return before != nil
+	}
+	status := RaidsStatus{Present: true}
+	keep := func(why string) bool {
+		status.Error = why
+		if before != nil {
+			status.Kept = true
+			status.Quests, status.RouteGroups = prev.Quests, prev.RouteGroups
+			status.Bosses, status.DropBosses = prev.Bosses, prev.DropBosses
+			logger().Warn("forge: raids.json REJECTED: " + why + " The raids taken before stay in service.")
+		} else {
+			logger().Warn("forge: raids.json REJECTED: " + why + " Raids keep the server's own battles and drops")
+		}
+		set(status, before)
+		return false
+	}
+	b, err := storage.ReadFile(path)
+	if err != nil {
+		return keep("The file could not be read: " + err.Error() + ";")
+	}
+	status.Sha256 = Sha256Hex(b)
+	if status.Sha256 == prev.Sha256 && prev.Applied && !force {
+		set(prev, before) // same bytes (rewritten as is): nothing changes
+		return false
+	}
+	p := ValidateRaids(b, src)
+	if p.Raids == nil {
+		return keep(p.Error)
+	}
+	status.Applied = true
+	status.Quests, status.RouteGroups = len(p.Raids.Quests), p.Raids.routeGroups()
+	status.Bosses, status.DropBosses = len(p.Raids.Bosses), len(p.Raids.Drops)
+	set(status, p.Raids)
+	logger().Info("forge: raids.json reloaded: " + strconv.Itoa(status.Quests) + " quest(s) with " +
+		strconv.Itoa(status.RouteGroups) + " route group(s) and " + strconv.Itoa(status.Bosses) +
+		" boss(es), drops for " + strconv.Itoa(status.DropBosses) + " boss(es)")
+	return true
 }

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ import (
 	"bfserver/internal/audit"
 	"bfserver/internal/cache"
 	"bfserver/internal/catalog"
+	"bfserver/internal/content"
 	"bfserver/internal/db"
 	"bfserver/internal/forge"
 	"bfserver/internal/gme"
@@ -91,10 +93,20 @@ type env struct {
 	opsMu   sync.Mutex
 	misses  map[string]int
 	metrics string
+	// record (X24; recordOn false: no record) and the reloads asked for (X23).
+	record   []content.MissRecord
+	recordOn bool
+	reloads  []string
+	last     *content.ReloadReport
 }
 
 func (e *env) setMisses(m map[string]int) { e.opsMu.Lock(); e.misses = m; e.opsMu.Unlock() }
-func (e *env) setMetrics(text string)     { e.opsMu.Lock(); e.metrics = text; e.opsMu.Unlock() }
+func (e *env) setRecord(rec []content.MissRecord) {
+	e.opsMu.Lock()
+	e.record, e.recordOn = rec, true
+	e.opsMu.Unlock()
+}
+func (e *env) setMetrics(text string) { e.opsMu.Lock(); e.metrics = text; e.opsMu.Unlock() }
 
 // newEnv returns a new, migrated database (Alice P1, Bob P2, Cara P3), the game tables written
 // by hand in the cache, the game time and the admin time frozen together.
@@ -172,7 +184,32 @@ func newEnvOn(t *testing.T, c *cache.ServerCache, root, mst, archive string) *en
 			return out
 		},
 		Metrics: func(b *bytes.Buffer) { e.opsMu.Lock(); defer e.opsMu.Unlock(); b.WriteString(e.metrics) },
-		Log:     quiet, Now: clk.now, Workshop: func() *workshop.Service { return e.workshop }})
+		Record: func(context.Context) ([]content.MissRecord, bool, error) {
+			e.opsMu.Lock()
+			defer e.opsMu.Unlock()
+			return slices.Clone(e.record), e.recordOn, nil
+		},
+		Reload: func(_ context.Context, actor admincore.Actor) content.ReloadReport {
+			by := "admin " + actor.Name
+			e.opsMu.Lock()
+			defer e.opsMu.Unlock()
+			e.reloads = append(e.reloads, by)
+			rep := content.ReloadReport{At: clk.now(), By: by, Listed: true, Objects: 1234, Added: 3, Files: 900, Names: 850,
+				NamesAdded: 2, Found: []string{"/content/a.png"}}
+			e.last = &rep
+			return rep
+		},
+		LastReload: func() (content.ReloadReport, bool) {
+			e.opsMu.Lock()
+			defer e.opsMu.Unlock()
+			if e.last == nil {
+				return content.ReloadReport{}, false
+			}
+			return *e.last, true
+		},
+		NextReload: func() time.Time { return clk.now().Add(10 * time.Minute) },
+		Repair:     true,
+		Log:        quiet, Now: clk.now, Workshop: func() *workshop.Service { return e.workshop }})
 	srv, err := webadmin.New(webadmin.Config{Auth: e.auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{ch, ops}})
 	if err != nil {
 		t.Fatal(err)
@@ -466,6 +503,10 @@ func fillCache(t *testing.T, c *cache.ServerCache) {
 	init.DailyTaskPrizes = []packets.DailyTaskPrizeMst{
 		{ID: 1, Title: "Potion prize", PresentType: 4, RewardID: 21000, RewardCount: 2, BravePointsCost: 10, MaxClaimCount: 3},
 		{ID: 2, Title: "Gem milestone", PresentType: 8, RewardCount: 1, BravePointsCost: 100, MaxClaimCount: 1, MilestonePrize: true},
+		// 4294967295 in the client's table: no limit.
+		{ID: 3, Title: "Zel bundle", PresentType: 9, RewardCount: 1000, BravePointsCost: 5, MaxClaimCount: 4294967295},
+		// A key of the client's built-in texts as title: the admin shows its words.
+		{ID: 4, Title: "SUMMON_TICKET_PLURAL", PresentType: 8000, RewardCount: 2, BravePointsCost: 20, MaxClaimCount: 1},
 	}
 	var subjects []packets.AchievementSubjectMst
 	for i, id := range events.Challenge.WindowAt(t0).SubjectIDs {
@@ -473,7 +514,8 @@ func fillCache(t *testing.T, c *cache.ServerCache) {
 		if i == 1 {
 			order, param = 1, "9" // a condition the server cannot count
 		}
-		subjects = append(subjects, packets.AchievementSubjectMst{ID: packets.I32Str(id), Name: "Daily challenge", Description: "Clear 3 Quests.",
+		// The client's texts break their lines with "<br>": the admin shows them on one line.
+		subjects = append(subjects, packets.AchievementSubjectMst{ID: packets.I32Str(id), Name: "Daily<br>challenge", Description: "Clear 3<br>Quests.",
 			Category: 2, DispOrder: order, CondParam: param})
 	}
 	setCacheField(t, c, "achievementSubjectMst", subjects)

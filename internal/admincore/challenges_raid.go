@@ -244,19 +244,21 @@ type RaidMissionInfo struct {
 	Capacity  int64 // members of a room
 	Needs     []int64
 	ClassUp   bool // clearing it at its class raises the class by one
-	// Extension X8 (docs/intended-deviations.md): what server/raids.json, read at startup,
-	// serves for this mission. Everything is empty without the file: the battles are the code's.
+	// Extension X8 (docs/intended-deviations.md): what server/raids.json, as last read (at
+	// startup, then within 2 s of a change: X23), serves for this mission. Everything is empty without the file: the battles are the code's.
 	OriginRoute  int      // route enemy groups of the original capture; 0: the code's waves
 	OriginBosses []string // its bosses with the original capture's figures
 	CodeBosses   []string // its bosses with the code's numbers
 	DropBosses   []string // its bosses whose destroyed parts pay their original drops
 }
 
-// RaidOrigin is the outcome of server/raids.json at the last startup (extension X8).
+// RaidOrigin is the outcome of server/raids.json at its last reading (extension X8: at
+// startup, then within 2 s of a change, X23).
 type RaidOrigin struct {
-	Present     bool // the file existed at startup
+	Present     bool // the file existed at the last reading
 	Applied     bool
 	Error       string // why it was rejected
+	Kept        bool   // rejected while the server ran: the raids taken before stay in service
 	Sha256      string
 	Quests      int
 	RouteGroups int
@@ -264,10 +266,10 @@ type RaidOrigin struct {
 	DropBosses  int // bosses that have original drops
 }
 
-// RaidOriginStatus returns what startup did with server/raids.json.
+// RaidOriginStatus returns what the last reading did with server/raids.json.
 func RaidOriginStatus() RaidOrigin {
 	st := forge.GetRaidsStatus()
-	return RaidOrigin{Present: st.Present, Applied: st.Applied, Error: st.Error, Sha256: st.Sha256, Quests: st.Quests,
+	return RaidOrigin{Present: st.Present, Applied: st.Applied, Error: st.Error, Kept: st.Kept, Sha256: st.Sha256, Quests: st.Quests,
 		RouteGroups: st.RouteGroups, Bosses: st.Bosses, DropBosses: st.DropBosses}
 }
 

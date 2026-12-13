@@ -32,10 +32,11 @@ The "Challenges" and "Operations" modules of the web admin ([../web.md](../web.m
 | `GET /challenges/frontier-hunter/rewards[?line=&page=]`, `POST` | view; `content.write` | rank rewards of the current event, through the overlay (12 rows per page) |
 | `GET /challenges/frontier-hunter/event[?event=&page=]`, `POST` | view; `content.write` | event in service: the list of events (10 per page), the choice through `server/frontier_hunter.json`, the return to the original event |
 | `GET /challenges/colosseum[?season=YYYYMM&pool=sandbox]` | view | current or past season, ranking per class |
-| `GET /challenges/arena[?pool=sandbox]` | view | Arena ranking, ranks |
+| `GET /challenges/arena[?pool=sandbox]`, `POST` | view; `content.write` | Arena ranking, ranks; the generated bots through `server/arena_bots.json` (extension X27) |
 | `GET /challenges/tasks` | view | daily tasks (rotation), Brave Points bundles, daily challenges |
 | `GET /operations` | view | summary of the server metrics |
-| `GET /operations/missing-files[?filter=]`, `GET /operations/missing-files.txt` | view | game files requested and missing; the list as text |
+| `GET /operations/missing-files[?filter=]`, `GET /operations/missing-files.txt` | view | game files requested and missing, and those found again (record X24); the files still missing as text |
+| `POST /operations/missing-files/reload` | content.write | reload of the game files (extension X23) |
 
 The pages work without script. Destructive actions (closing a room, resetting) go through `Mux.Sensitive`: re-authentication less than 10 minutes old, like deleting a player ([players.md](players.md)).
 
@@ -238,20 +239,51 @@ After a reset, the gate's rewards are paid again (checked with `mission.PayFront
 
 Removal remains possible through expert mode. The extension says what it wants, withstands an image change and leaves the whole table to the client.
 
+### Events in turn (extension X30)
+
+The same file can name a list of events that take turns each week (format 2, intended deviation X30, [../intended-deviations.md](../intended-deviations.md)):
+
+```json
+{"format": 2, "rotation": [60, 61, 62], "weeks": 1, "first_week": 2919}
+```
+
+- Game week `first_week` runs the first event, and each period of `weeks` weeks (1 to 4) the next one. After the last event, the list starts again. The list holds 2 to 52 events, each checked as a single event is, each id once.
+- The server switches on Monday at midnight (server time) **without a restart**. Only taking the file in, or changing it, needs a restart.
+- The **Events in turn** form of the page takes the ids separated by commas and the weeks per event. It writes the current game week as `first_week`, so the first event of the list runs from the next restart. "Validate as a dry run" shows the verdict and the effect; the rejection of an event is shown next to the field.
+- When a rotation is in service, the page says which event runs this week and which one runs from next Monday. The dashboard's **Coming up** block shows the next switch.
+- Each finished week is settled with the rank rewards of the event that ran it. A quest begun before the switch and finished after it scores nothing.
+- A single imported file made of `format`, `rotation`, `first_week` and, optionally, `weeks` is classified by its shape.
+
 ## Colosseum and Arena
 
-Read-only.
+Read-only, apart from the Arena bots.
 
 - **Colosseum**: the season is the month of the game day (it switches on the 1st at midnight, server time). Per class (4 classes, squad cost), the top 30; the place is 1 plus the number of players in the pool who have strictly more points, like `Colosseum.LivePosition`. A past season (`?season=YYYYMM`) shows the archived places (`user_colosseum_season`) and the players who have not come back yet, whose season row is not closed yet.
 - **Arena**: no season; points, rank (`arena_rank_mst`), place (tie: the same place), battles and wins. An orphan row of the database (without a player) is counted as the game counts it and shown without a link.
 - **Player**: per Colosseum class their points, their place, their battles, an open battle, their past seasons, their CBP; in the Arena their points, their rank, their streaks, their orbs.
 
+### Arena bots (extension X27)
+
+When no player is in the points bracket, the Arena offers a bot: one of the two npc_mst bots (Seria and Kevin), like the C++ server. The "Bots" panel of the Arena page writes `server/arena_bots.json`, which replaces them with squads composed from the units of the game ([../intended-deviations.md](../intended-deviations.md#x27-varied-arena-bots-set-by-the-admin-improvements-study-2026-12-12)):
+
+- **Generated bots**: on or off. Off (or without the file), the npc_mst bots stay.
+- **Share of bots**: the chance, at each search, to meet a bot even when a player fits (0: a bot only when nobody fits).
+- **Level** and **Stats**: the power. The level of the bot's units is a share of the player's level (capped at 100), then of each unit's max level; the stats are a share of the units' stats at that level.
+- **Lowest** and **highest rarity**: the pool, ordinary units of these rarities (8: Omni) with an AI and a Brave Burst.
+- **Style**: balanced (any unit), offensive (the best third by ATK), defensive (the best third by HP + DEF).
+- **Elements**: mixed, one element per squad, or the element strong against the player's leader.
+- **Names**: one per line, 32 at most; empty, the server's names.
+
+The panel validates as a dry run (the server's reader, the effect in words) and writes through the overlay: version, audit line. The server reads the file again at the next Arena search, without a restart; a battle already started keeps its opponent. "Back to the npc_mst bots" deletes the file. Without an overlay (`BF_BALANCE_ROOT` empty), the panel says so and offers no form; a reader (`view`) sees the panel without the form.
+
 ## Daily tasks and challenges
 
 Read-only.
 
-- **Daily tasks**: the three tasks drawn for the game day (`events.DailyTaskRotation`, switch at midnight, server time), the other tasks of the table, the Brave Points bundles (purchases and tiers), the bonus when everything is done, the number of players who counted a task today.
+- **Daily tasks**: the three tasks drawn for the game day (`events.DailyTaskRotation`, switch at midnight, server time), the other tasks of the table, the Brave Points bundles (purchases and tiers), the bonus when everything is done, the number of players who counted a task today. A bundle titled with a key of the client's built-in texts (`SUMMON_TICKET_SINGULAR`, `SUMMON_TICKET_PLURAL`: 10 rows of plain summon tickets) shows the words the client shows ("Summon Ticket", "Summon Tickets"), not the key.
 - **Daily challenges**: the open window (one day, two for the weekend) and its challenges (`achievement_subject_mst`, category 2); a challenge whose condition the server cannot count is not offered.
+  - The server's table has no category 2 row: its rows ended in 2021 and were left out. The "Challenges" tab of the game stays empty until the canonical week is imported: `scripts/tools.sh python3 -I scripts/expired_rows_layer.py daily-challenges --out <dir>/achievement_subject_mst.json` takes the 35 rows (89008881 to 89008915) from the client's own table and pushes their end to 2037; import the file in **Overlay › Import** ([overlay.md](overlay.md)), then restart.
+  - `scripts/expired_rows_layer.py merit-keys` builds the same way the three dungeon key offers of the Merit Shop (deviation E51, [../intended-deviations.md](../intended-deviations.md#e51-the-merit-shop-sells-dungeon-keys-improvements-study-2026-12-12)).
 - **Player**: their tasks as the game serves them, their Brave Points, the bundles already claimed, their challenges (not started, in progress, done, reward taken) and the finished challenges of a past window whose reward is waiting.
 
 ## Operations
@@ -269,11 +301,14 @@ Everything lives in memory since the process started: both pages start from zero
 
 ### Missing files
 
-`/operations/missing-files` shows the record of `internal/content` (`Store.Misses`): each path requested by a client and not found, with its number of requests. It is the equivalent of `dlc_404.log`, without `BF_EXTRA_LOG_DIR` and with the replaced images in addition.
+`/operations/missing-files` shows the record of `internal/content`: each path requested by a client and not found, with its number of requests. It is the equivalent of `dlc_404.log`, without `BF_EXTRA_LOG_DIR` and with the replaced images in addition.
 
+- **Kept in the database** (extension X24, table `content_misses`): a request only counts in memory; every 30 seconds one transaction writes the counts (first and last request, number), and once more at shutdown. A restart loses nothing. 20,000 paths at most. Without a database given to the store, the page shows the memory only, as before.
 - **What the client received**: a replacement image for `.png`, `.jpg` and `.jpeg` (response 200), an empty response for `.DS_Store` and `Thumbs.db`, a 404 for the rest.
-- Sort by number of requests, filter by path, 30 rows per page, whole list as text (`demandes<TAB>chemin`, by path).
-- **Filling a gap**: upload the file at this exact path in the game directory (volume or S3 bucket); it is served from the next request. Stored elsewhere under `content/`, it is only found by its name after a restart. The record counts the missed requests, not the state of the directory: an uploaded file stays in it until the restart.
+- The files still missing first, by number of requests, then those found again, the latest first; filter by path, 30 rows per page; the files still missing as text (`demandes<TAB>chemin`, by path). "State" column: missing, or found again (date), and for an image whether the phones were told: the `F_RELOAD_FILE_MST` row that names it (extension X25, [themes.md](themes.md#repair-rows-extension-x25)), "within 5 minutes", or "not told" with `BF_PLACEHOLDER_REPAIR=false`. A path requested missing after its return is missing again.
+- **Reload of the game files** (extension X23): every `BF_FILES_RELOAD` (10 minutes by default; `0`: by hand only) and with the button "Reload the game files now" (`content.write`, audited): in an S3 bucket, the whole bucket listed again; the names under `content/` indexed again; the missing files found again marked; `server/archive/ai.json` and `server/raids.json` checked (they are also checked every 2 seconds). The section shows the last report (by whom, bucket, names, files found again, errors) and the next automatic reload. MCP tool: `server_reload_files` ([mcp.md](mcp.md)).
+- **Watched by Prometheus**: `bf_content_missing_paths` (the files still missing, those of this page) and `bf_content_missing_requests_total` (requests for a missing file since startup); the rule `BFMissingFilesRising` fires when 10 more paths are missing than an hour before ([../operations.md](../operations.md), § 3 "Alert rules").
+- **Filling a gap**: upload the file at this exact path in the game directory; on a disk (volume) it is served from the next request, in an S3 bucket after the next reload. Stored elsewhere under `content/`, it is found by its name after the next reload. A phone keeps the replacement image it received: once the image is found again, a repair row tells it to delete it (X25); it downloads the real one at its next launch (two launches without the rebuilt client).
 
 ## Audit log
 
@@ -300,11 +335,12 @@ Everything lives in memory since the process started: both pages start from zero
   - `TestRaidFormLikeBoot` (`internal/webadmin/challenges`, oracle data): a quest's route written from the code values then a modified group, a boss (ATK changed) and a drop written by the forms and validated by the real reader (a missing AI rejected by the dry-run test); at the next startup, `RouteBattle` serves the modified group, `BossBattle` the written ATK, and the run pays the written drop.
 - PostgreSQL: `-tags bfpgtest` on the three packages, and `TestPostgresInventory` of `internal/db` for the batch's SQL ([../postgresql.md](../postgresql.md)).
 - Browser: `BF_E2E_SCRIPT=docker/e2e/w13.py scripts/web-e2e.sh bf-w13_default`, on a stack whose database is a copy of the oracle's where four test players are placed (one room in the lobby, one abandoned, one in a run; a Frontier Gate played; service this week). The walkthrough closes the abandoned room, corrects a player, resets their Frontier Gate, writes a rank reward, chooses a Frontier Hunter event (rejection next to the field, dry-run validation, write, back to the original event), and checks that the server refuses (409) to close the room in a run and to correct the engaged player, even through a forged submission. Pages at 375, 768 and 1,280 px, without horizontal scrolling, height recorded at 375 px, axe-core without a serious violation. Screenshots in `data/web/screens/w13-*` (outside git). `BF_E2E_ONLY=event` plays only the login and the event in service, on a fresh stack without the test players (screenshots `w13-fh-*`).
+- Arena bots (extension X27, 2026-12-12): `TestParseArenaBots`, `TestArenaBotsReload` (`internal/forge`); `TestArenaGeneratedBotOracle` (`internal/gme/challenge`, oracle data); `TestArenaGeneratedBotsFallBack` (`internal/gme/handlers/challenge`); `TestArenaBotsChange` (`internal/overlay`: registry, dry run, effects, write, state, import by shape); `TestArenaBotsPanel`, `TestArenaBotsPanelWithoutOverlay` (`internal/webadmin/challenges`: panel, dry run, rejections next to their field, write, audit, conflict, reader, back to the npc_mst bots, overlay disabled).
 
 ## Limits
 
 - A Frontier Gate reset is not rejected during an open battle: the page warns, and the audit line records the battle. The game copes with it: with no run, `MissionEnd` records and pays nothing for the Frontier Gate, and `FrontierGateEnd` returns an empty summary. What that battle would have brought to the run is lost for the player.
 - Forcing an occupied raid room closed and changing a ranking are not offered.
-- The list of missing files and the metrics belong to the process: with several instances, each admin sees only its own.
+- The metrics belong to the process: with several instances, each admin sees only its own. The record of the missing files is shared through the database since X24, but each instance only finds again the files its own storage serves.
 - Event in service: played on the emulator on 2026-11-12 with event 60 ([acceptance.md](acceptance.md)). The hall opens, the rewards page receives `frohunId=60`, a quest plays through to the score: the client does not require the open event to be the last row. Switching events mid-week does mix the service of both events into the week's total (seen when going back to event 97).
 - The dry-run verdict of the event in service reads `mission.json` (57 MiB) on its first request, then keeps it as long as the file does not change.

@@ -14,11 +14,13 @@ import (
 
 	"bfserver/internal/archive"
 	"bfserver/internal/db"
+	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	gmechallenge "bfserver/internal/gme/challenge"
 	"bfserver/internal/gme/events"
 	"bfserver/internal/gme/handlers"
 	"bfserver/internal/packets"
+	"bfserver/internal/util"
 )
 
 func init() {
@@ -99,6 +101,14 @@ func candidateIds(ctx context.Context, database db.Database, userID string, me g
 
 // pickOpponent returns the first candidate with a usable deck, otherwise a randomly drawn bot.
 func pickOpponent(ctx context.Context, database db.Database, userID string, me gmechallenge.ArenaStanding, myLevel int32) (*gmechallenge.ArenaSnapshot, error) {
+	// Go extension X27: with server/arena_bots.json enabled, a generated bot, now and then
+	// (bot_share_pct) even when a player fits, and in place of the npc_mst bots.
+	bots, generated := forge.GetArenaBots()
+	if generated && bots.SharePct > 0 && util.RandomUInt(1, 100) <= uint32(bots.SharePct) {
+		if snap, err := generatedBot(ctx, database, userID, bots, myLevel, me.Points); snap != nil || err != nil {
+			return snap, err
+		}
+	}
 	ids, err := candidateIds(ctx, database, userID, me)
 	if err != nil {
 		return nil, err
@@ -112,7 +122,33 @@ func pickOpponent(ctx context.Context, database db.Database, userID string, me g
 			return snap, nil
 		}
 	}
+	if generated {
+		if snap, err := generatedBot(ctx, database, userID, bots, myLevel, me.Points); snap != nil || err != nil {
+			return snap, err
+		}
+	}
 	return gmechallenge.Arena.BotSnapshot(gmechallenge.Arena.RandomBotID(), myLevel, me.Points), nil
+}
+
+// generatedBot draws a generated bot (extension X27) for the player userID, whose leader
+// decides the element of a "counter" squad; nil: the pool has fewer than five units.
+func generatedBot(ctx context.Context, database db.Database, userID string, bots forge.ArenaBots,
+	myLevel, myPoints int32) (*gmechallenge.ArenaSnapshot, error) {
+	leader := ""
+	if bots.Elements == forge.ArenaBotElementsCounter {
+		mine, err := gmechallenge.Arena.PlayerSnapshot(ctx, database, userID)
+		if err != nil {
+			return nil, err
+		}
+		if mine != nil {
+			leader = mine.LeaderUnitID
+		}
+	}
+	id := gmechallenge.Arena.GeneratedBotID(bots, leader)
+	if id == "" {
+		return nil, nil
+	}
+	return gmechallenge.Arena.BotSnapshot(id, myLevel, myPoints), nil
 }
 
 // snapshotFor returns the side of an opponent already offered (bot or player).

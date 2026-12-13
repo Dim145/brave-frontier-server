@@ -45,6 +45,10 @@ type ForgeHooks struct {
 	// <balance_root>/server/frontier_hunter.json puts in service; false without a file or for a
 	// rejected file: the last row of challenge_mst stays in service.
 	HunterEvent func(t HunterEventTables) (eventID int32, ok bool)
+
+	// HunterRotation is extension X30: the events that the same file puts in service in turn,
+	// asked once HunterEvent has taken it; empty for a single event.
+	HunterRotation func() (events []int32, weeks, firstWeek int64)
 }
 
 func (h *ForgeHooks) setBalanceRoot(root string) {

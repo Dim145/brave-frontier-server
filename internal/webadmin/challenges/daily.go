@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"bfserver/internal/admincore"
+	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
@@ -22,10 +23,22 @@ type dailyView struct {
 	Prizes []prizeView
 }
 
+// clientTitleKeys holds the bundle titles of daily_task_prize_mst that are keys of the
+// client's built-in texts (in libgame.so, not in the downloaded dictionaries): 10 rows of plain
+// summon tickets (present type 8000). The client shows its text in their place; the admin shows
+// the same words, not the key.
+var clientTitleKeys = map[string]i18n.Msg{
+	"SUMMON_TICKET_SINGULAR": tr.N("Summon Ticket"),
+	"SUMMON_TICKET_PLURAL":   tr.N("Summon Tickets"),
+}
+
 func (m *module) prizeViews(lang string, prizes []admincore.DailyPrize) []prizeView {
 	cat := m.catalog()
 	out := make([]prizeView, 0, len(prizes))
 	for _, p := range prizes {
+		if t, ok := clientTitleKeys[p.Title]; ok {
+			p.Title = t.In(lang)
+		}
 		out = append(out, prizeView{DailyPrize: p, Label: presentLabel(lang, cat, p.PresentType, itoa(p.TargetID), max(p.Count, 1))})
 	}
 	return out

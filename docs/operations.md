@@ -4,8 +4,9 @@ Phase 4 "production" of the plan (`docs/DESIGN-go-server.md`, § 5 and 6). Three
 
 | Element | Where | Enabled by |
 |---|---|---|
-| Prometheus metrics and Grafana dashboard | `internal/metrics`, `docker/monitoring/`, `docker/dev/compose.monitoring.yaml` | `BF_ADMIN_LISTEN` |
-| Scheduled PostgreSQL backups | `docker/dev/compose.backup.yaml` | the compose overlay file |
+| Prometheus metrics, Grafana dashboard, alert rules | `internal/metrics`, `docker/monitoring/`, `docker/dev/compose.monitoring.yaml` | `BF_ADMIN_LISTEN` |
+| Off-machine backups with a weekly restore test (§ 4) | `docker/backup/` (agent), `docker/prod/compose.backup.yaml`, "Backups" page of the web admin ([web/backups.md](web/backups.md)) | the compose overlay, then the admin page |
+| Local PostgreSQL dumps, on the same machine (§ 4.3) | `docker/dev/compose.backup.yaml` | the compose overlay file |
 | Admin (JSON) | `internal/admin` | `BF_ADMIN_LISTEN` **and** `BF_ADMIN_TOKEN` |
 | Web admin (accounts, sessions, audit log) | `internal/webadmin`, [web.md](web.md) | `BF_WEB_ADMIN_LISTEN` (its own listener, neither the game port nor this one) |
 | Carry-over of the admin's content, without players (§ 8) | `internal/contentexport`, `cmd/bfserver/content_export.go` | the `export-content` and `import-content` commands |
@@ -18,8 +19,8 @@ Phase 4 "production" of the plan (`docs/DESIGN-go-server.md`, § 5 and 6). Three
 |---|---|---|
 | `BF_ADMIN_LISTEN` | address of the operations listener, for example `:9090` or `127.0.0.1:9090` | empty: **disabled** |
 | `BF_ADMIN_TOKEN` | admin token, at least 32 characters (`openssl rand -hex 32`); a shorter token prevents startup | empty: `/admin/` answers 404 |
-| `BF_BACKUP_INTERVAL` | (compose.backup) delay between two backups: `30m`, `6h`, `1d`, or seconds | `6h` |
-| `BF_BACKUP_KEEP` | (compose.backup) number of backups kept | `14` |
+| `BF_BACKUP_INTERVAL` | (docker/dev/compose.backup, local dumps) delay between two backups: `30m`, `6h`, `1d`, or seconds | `6h` |
+| `BF_BACKUP_KEEP` | (docker/dev/compose.backup, local dumps) number of backups kept | `14` |
 | `BF_PROM_RETENTION` | (compose.monitoring) retention period of the metrics | `30d` |
 | `BF_PROM_PORT` | (compose.monitoring) Prometheus port on the host's `127.0.0.1` (9091 is the web admin) | `9092` |
 | `BF_ADMIN_PORT` | (compose.monitoring) port of the operations listener on the host's `127.0.0.1` | `9090` |
@@ -136,9 +137,17 @@ On S3, the file is uploaded to the bucket under the same path (see `docs/s3.md`)
 | `bf_http_request_duration_seconds` (histogram) | `route` | HTTP duration |
 | `bf_http_requests_in_flight` | | requests in progress |
 | `bf_sessions_active` | | unexpired game sessions |
+| `bf_content_missing_paths` | | game files requested and not found, still missing: the admin's list (Operations › Missing files, record X24) |
+| `bf_content_missing_requests_total` | | requests for a missing game file since startup |
 | `bf_push_registered`, `bf_push_queued` | | push notifications (`BF_PUSH`): registered players, queued messages |
 | `bf_push_sent_total`, `bf_push_failed_total`, `bf_push_filtered_total`, `bf_push_dropped_total` | | push notifications since startup: accepted by ntfy, failed, held back (category disabled, player in game, hourly limit), dropped (queue full) ([push-notifications.md](push-notifications.md)) |
+| `bf_backup_enabled`, `bf_backup_interval_seconds`, `bf_backup_restore_test_interval_seconds` | | backup settings of the admin (§ 4) |
+| `bf_backup_last_success_timestamp_seconds`, `bf_backup_last_failure_timestamp_seconds`, `bf_backup_last_database_bytes` | | latest backup runs of the bfbackup agent (0: none yet) |
+| `bf_backup_restore_test_last_success_timestamp_seconds`, `bf_backup_restore_test_last_failure_timestamp_seconds`, `bf_backup_restore_test_last_users` | | latest restore tests; players found in the restored database |
+| `bf_backup_agent_last_seen_timestamp_seconds` | | heartbeat of the bfbackup agent |
 | `go_goroutines`, `go_gomaxprocs`, `go_memory_heap_objects_bytes`, `go_memory_total_bytes`, `go_gc_cycles_total`, `go_heap_allocated_bytes_total`, `process_start_time_seconds` | | Go runtime |
+
+The `bf_backup_*` series are read from the database every 30 seconds (tables of the bfbackup agent, § 4), whether backups are configured or not: on a server without the agent they stay at 0.
 
 A client that makes up paths or requests does not make Prometheus grow and does not make `/metrics` unreadable:
 - routes are reduced to a form without ids (`/x/123` becomes `/x/{id}`). They are capped at 64 values, and beyond that one reads `other`. The server's exact routes and `/healthz` always keep their label, outside this cap (`metrics.ReserveRoutes`);
@@ -161,6 +170,10 @@ Pinned images: `prom/prometheus:v3.16.0`, `grafana/grafana:13.3.0`.
 
 The dashboard shows: game requests per second, error rate, p95 and p99 latencies, sessions; requests and errors per handler; overall and per-handler latencies; a table of the handlers (calls, errors, p95, average); HTTP by route and by code; the Go runtime. The "Handler" variable filters the panels by handler.
 
+### Memory: `GOMEMLIMIT`
+
+The Go runtime lets the process grow to about twice its live heap before collecting. Measured on 2026-11-17 (a few players): live heap about 220 MB, about 490 MB resident without a limit, about 370 MB with `GOMEMLIMIT=350MiB`. The production example sets it (`BF_GOMEMLIMIT`, default `350MiB`). It is a soft limit: above it the collector works harder (at most half of the CPU), it never refuses memory. Raise it when the live heap of the dashboard (`go_memory_heap_objects_bytes`) gets close to it; `off` removes it.
+
 ### Importing the dashboard into an existing Grafana
 
 1. Grafana, *Dashboards*, *New*, *Import*, load `docker/monitoring/grafana/dashboards/bfserver.json`;
@@ -174,7 +187,113 @@ scrape_configs:
       - targets: ["<bfserver host>:9090"]
 ```
 
-## 4. PostgreSQL backups
+### Alert rules
+
+`docker/monitoring/prometheus/alerts.yml`, loaded by the Prometheus of `compose.monitoring.yaml` (`rule_files` in `prometheus.yml`). Without an Alertmanager the alerts are listed at <http://127.0.0.1:9092/alerts>. To be notified: add an Alertmanager (`alerting:` section of `prometheus.yml`, then e-mail, ntfy…), or import the file into Grafana as Grafana-managed rules sent to a contact point. In another Prometheus: copy the file next to its configuration, add it to `rule_files`, and change `job="bfserver"` if the scrape job has another name. Checked by promtool, with unit tests (`alerts.test.yml`):
+
+```bash
+docker run --rm -v "$PWD/docker/monitoring/prometheus:/p:ro" --entrypoint promtool \
+    prom/prometheus:v3.16.0 test rules /p/alerts.test.yml
+```
+
+The rate rules ignore 10-minute windows with fewer than 20 requests (a small server at night).
+
+| Alert | Fires when | First thing to do |
+|---|---|---|
+| `BFServerDown` (critical) | `/metrics` unreachable for 2 minutes | `docker compose ps` and `logs bfserver`; is the database up (`/healthz`)? |
+| `BFServerAbsent` (critical) | no `up{job="bfserver"}` series for 10 minutes | the scrape job is missing or renamed: `prometheus.yml`, or `job=` in the rules |
+| `BFServerRestarting` (warning) | more than 2 restarts in 30 minutes | `docker compose logs --since 30m bfserver`; killed for memory (`docker inspect` → `OOMKilled`, `GOMEMLIMIT` above) |
+| `BFGameErrorRate` (warning) | more than 5 % of game requests in error for 10 minutes | per-handler table of the dashboard, then the `error` lines of the log for that handler |
+| `BFHTTPServerErrors` (warning) | more than 5 % of 5xx answers for 10 minutes | the log; database (`/healthz`) and bucket reachable? |
+| `BFGameLatencyHigh` (warning) | game p95 above 1 s for 15 minutes | CPU and disk of the host; slow queries (`pg_stat_activity`); a large admin import in progress |
+| `BFBackupsDisabled` (info) | backups off for a day | turn them on (§ 4), or silence the alert if another tool backs up |
+| `BFBackupTooOld` (critical) | no successful backup for two intervals plus an hour (or never) | "Backups" page: agent connected? destination error? error of the latest run |
+| `BFBackupFailing` (warning) | the latest backup failed and none succeeded since, for 30 minutes | error of the run on the page; "Check destination" |
+| `BFBackupAgentMissing` (critical) | backups on, no heartbeat of the agent for 5 minutes | `docker compose ... ps bfbackup` and `logs bfbackup` (stopped, image missing, database unreachable) |
+| `BFRestoreTestFailing` (critical) | the latest restore test failed | its error on the page: damage found by `restic check` → "Back up now", then check the destination; counts that differ → compare with the backup run |
+| `BFRestoreTestTooOld` (warning) | no successful restore test for its interval plus two days | is the agent running? "Test restore now" |
+| `BFMissingFilesRising` (warning) | 10 missing game files more than an hour before, for 5 minutes | Operations › Missing files in the admin: which paths, since when; add the files (§ 2, `docs/s3.md`), then "Reload the game files now" |
+
+`BFMissingFilesRising` compares `bf_content_missing_paths` with its value an hour before: a phone that opens a new area can ask for a few missing files, a slow rise does not fire, and a restart does not reset the figure (the record X24 brings the paths still missing back into memory).
+
+## 4. Backups
+
+| What | Irreplaceable? | Backed up by |
+|---|---|---|
+| The database: players, accounts, admin content, overlay versions | **yes** | the bfbackup agent (§ 4.1); local dumps (§ 4.3) |
+| The overlay (`BF_BALANCE_ROOT`, `balance/` of the bucket): what the admin wrote | yes, mostly (the versions in the database cover part of it) | the agent, item "overlay" |
+| The other game files (bucket or volumes) | no if your data bundle and layers are kept elsewhere | the agent, item "game files" (several GB) |
+| The secrets (`docker/prod/.env`, signing key, TLS CA) and the recovery sheet of the backups | yes | by you, offline and encrypted |
+
+### 4.1 Off-machine backups: the bfbackup agent
+
+Backups are set in the web admin, page "Backups" (owners; [web/backups.md](web/backups.md)): on or off, destination, items, schedule, retention, restore tests. They are made by **bfbackup** (`docker/backup/`), a container next to the game server: the server's image (scratch) has no `pg_dump`. The two share nothing but the game database.
+
+- The admin writes the settings into the database (`backup_settings`). The agent reads them every 30 seconds and takes the page's requests ("Back up now", "Test restore now", "Check destination").
+- **Backup**, every 1 to 24 hours: `pg_dump` (custom format, uncompressed: restic deduplicates then compresses) streamed into restic, without a copy on disk; the overlay and, if chosen, the other game files, copied from the bucket by rclone into the `bfbackup-stage` volume, then backed up. One restic snapshot per item, tags `database` (with `tables=` and `users=`, counted at backup time), `overlay`, `files`. Then the retention policy (`restic forget`; `prune`, which frees the space, once a day).
+- **Encryption** on the agent's side (restic: AES-256 and the repository password): the destination only holds encrypted data.
+- **Restore test**, weekly by default, and right after the first backup to a new destination: the latest database snapshot restored into a **throwaway PostgreSQL started inside the agent** (never the game database), its tables and players counted against the snapshot's tags; the latest overlay restored, its files counted; `restic check` reads back a share of the data (5 % by default). The other game files are not restored (size): the check covers them.
+- Each run goes into `backup_runs` (the page's history), the heartbeat into `backup_agent`; the server exports them (§ 3), the alert rules watch them. A failed scheduled backup is retried after 15 minutes.
+
+**Destinations.** Never a bucket on the same machine or the same disk as the database: it would die with it.
+
+| Kind | For | Note |
+|---|---|---|
+| S3 | a bucket at a provider (Backblaze B2, Scaleway, Wasabi, AWS…) or on another machine | off-site: survives fire, theft and the local network. Key with read, write and delete on the bucket |
+| restic REST server | `rest-server` on a NAS or another machine | with `--append-only`, the agent cannot delete anything: a compromised game host cannot wipe the backups. Set "Keep last" to 0 and prune on the NAS side |
+| Folder | a disk or share mounted at `/backup` of the agent (`docker/prod/compose.backup.yaml`), writable by uid 70 | off-machine only if it is a network share or a disk taken away |
+
+**Deploying it.**
+
+1. A server version with the "Backups" page: it creates the tables at startup.
+2. The agent's image: built on the host (`docker compose -f docker/prod/compose.yaml -f docker/prod/compose.backup.yaml build bfbackup`), or elsewhere and pushed to your registry (`docker buildx build --platform linux/amd64 -t <registry>/bfbackup:1 --push docker/backup`, then `BF_BACKUP_IMAGE=<registry>/bfbackup:1` in `.env`).
+3. `docker compose -f docker/prod/compose.yaml -f docker/prod/compose.backup.yaml up -d bfbackup`; its log: `bfbackup 1 (restic …); database: postgres; overlay: …`.
+4. Web admin, "Backups": the agent shows as connected. Choose the destination, the items and the schedule, save (password asked again), **keep the recovery sheet** shown once, turn backups on. Within a minute the history shows "destination ready, repository created", a first backup and a first restore test.
+5. Prometheus: scrape the operations listener (§ 3) and load the alert rules.
+
+A database outside this stack (another compose project, a shared PostgreSQL): `BF_BACKUP_DATABASE_URL` in `.env`, and the agent on that database's Docker network, in an override file next to the others:
+
+```yaml
+services:
+  bfbackup:
+    networks: [default, db]
+    depends_on: !reset {}   # Compose 2.24 or later
+networks:
+  db:
+    external: true
+    name: <Docker network of the database>
+```
+
+**Secrets.** The destination's keys and the repository password are stored in the game database (`backup_settings`), like the two-factor secrets: whoever reads the database or a dump can read the backups, and delete them (except on an append-only REST server). The page never shows them again. The agent hands them to restic through its environment and a 0600 file, never on a command line; the database password goes through a pgpass file.
+
+**The recovery sheet.** Without the repository password the backups cannot be read. The page shows it once, after the first configuration and after each change of destination: keep it off the machine (password manager, paper). Lost while the database still lives: `SELECT repo_password FROM backup_settings;`.
+
+**Restoring by hand, the game host lost.** On any machine with Docker, with the recovery sheet:
+
+```bash
+# S3 destination; REST: RESTIC_REPOSITORY=rest:https://host:8000/path, RESTIC_REST_USERNAME,
+# RESTIC_REST_PASSWORD; folder: -v /mnt/disk/repo:/repo and RESTIC_REPOSITORY=/repo
+export RESTIC_REPOSITORY='s3:https://s3.example.org/<bucket>/<path>' AWS_ACCESS_KEY_ID=<key>
+read -rs AWS_SECRET_ACCESS_KEY && export AWS_SECRET_ACCESS_KEY   # typed, not in the history
+read -rs RESTIC_PASSWORD && export RESTIC_PASSWORD               # the sheet's password
+restic() { docker run --rm -i -e RESTIC_REPOSITORY -e RESTIC_PASSWORD -e AWS_ACCESS_KEY_ID \
+    -e AWS_SECRET_ACCESS_KEY -v "$PWD:/out" restic/restic:0.20.0 "$@"; }
+restic snapshots                                       # tags database, overlay, files
+(umask 077; restic dump latest --tag database /bf.dump > bf.dump)   # the database
+restic restore latest:/stage/overlay --tag overlay --target /out/balance   # the overlay, in ./balance
+```
+
+Then: a new stack ([installation.md](installation.md)), `bf.dump` restored into its empty database, server stopped (§ 4.4), the overlay copied back under `balance/` of the bucket (`rclone copy balance <remote>:<bucket>/<prefix>/balance`), the server started.
+
+**What it does not do.** No restore from the page: a restore replaces every player's state, it is done by hand, server stopped (§ 4.4). PostgreSQL only: with SQLite, copy the `bfdb` volume, server stopped. One destination at a time. The agent's own volumes (restic cache, staging) can be lost without harm.
+
+**Tested** on 2026-12-12 on a throwaway stack (PostgreSQL 18.6, RustFS, `rest-server` 0.15.0): S3, REST (append-only, with and without retention) and folder destinations; repository created on first use; manual and scheduled backups and restore tests; wrong password; destination stopped during a backup (restic waits, then succeeds when it returns); unreachable destination; retention and prune. Then end to end, on a stack made of `compose.yaml`, `compose.test.yaml`, `compose.backup.yaml` and `compose.monitoring.yaml`: destination set on the "Backups" page, repository created, first backup (database, overlay, 152 game files) followed by its restore test (140 of 140 tables, 3 of 3 players), "Back up now" and "Test restore now", the `bf_backup_*` series in Prometheus, the sheet's commands run by hand, and `BFServerDown` firing 2 minutes after `bfserver` was stopped.
+
+### 4.2 The tables shared with the agent
+
+`backup_settings` (one row: the page's settings and the secrets), `backup_requests` (the page's buttons), `backup_runs` (history: kind, cause, times, status, summary, JSON details, error), `backup_agent` (heartbeat, tools, sources, state of the destination). The agent writes them with plain SQL through `psql`; their columns are a contract between the two: [web/backups.md](web/backups.md).
+
+### 4.3 Local dumps (pgbackup)
 
 `docker/dev/compose.backup.yaml`, to stack on `compose.postgres.yaml` in development, or on the production example ([installation.md](installation.md#10-backups)):
 
@@ -200,13 +319,13 @@ install -d -m 700 backups
 docker compose ... cp pgbackup:/backups/bf-<date>.dump backups/
 ```
 
-The volume is on the same machine as the database: **regularly copy the `.dump` files elsewhere** (a dying disk takes both with it). On S3 (`docs/s3.md`), only the database is backed up this way; the bucket's files are to be replicated with the provider's tools.
+The volume is on the same machine as the database: these dumps are for going back quickly, not a backup against losing the machine (§ 4.1 for that). On S3 (`docs/s3.md`), only the database is backed up this way.
 
-The web interface ([web.md](web.md)) keeps its accounts, sessions and audit log in database tables: `pg_dump` takes them along. **The balance overlay is not in it** (`BF_BALANCE_ROOT`: `bfbalance` volume in development, bucket folder on S3): back it up separately (copy of the volume, replication of the bucket); from batch W3 on, the versions the admin writes of it (`admin_overlay_versions`) cover most of it.
+The web interface ([web.md](web.md)) keeps its accounts, sessions and audit log in database tables: `pg_dump` takes them along. **The balance overlay is not in it** (`BF_BALANCE_ROOT`: `bfbalance` volume in development, bucket folder on S3): the agent backs it up (item "overlay"); without it, copy the volume or the bucket folder; the versions the admin writes of it (`admin_overlay_versions`) cover most of it.
 
 **Two-factor authentication and backups.** A backup contains, for each admin account, the digest of its password, the **two-factor secret in clear** (`admin_accounts.totp_secret`) and the digests of its recovery codes. Keep it like the database itself: restricted access, encrypted copy off the machine. Restoring a backup brings back two-factor authentication as it was at that time: an account that enabled it since will have to do it again, an account that removed it gets it back (remove it again, or go through recovery).
 
-### Restore
+### 4.4 Restore
 
 Consistent with `docs/postgresql.md`: database `bf`, user `bf`, locale C, encoding UTF8. Stop `bfserver` first (a single instance per database, and a restore under its feet would corrupt it).
 
@@ -278,7 +397,7 @@ The details are in [web.md](web.md) and in `docs/web/`. What matters for running
 - A campaign in progress resumes at the next startup, in batches of 200 players, if the admin is active ([web/gifts.md](web/gifts.md)).
 
 **Regression against the oracle**
-- Always with `BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_TZ=Etc/GMT+8` (`BF_LOCK_FIXES` since batch 112, [intended-deviations.md](intended-deviations.md) E27 and E28; `BF_GACHA_PRELOAD` since batch 134b, E43; `BF_SCENARIO_REPLAY` since 2026-11-27, E47; `TZ=Etc/GMT+8` since 2026-11-21, E44, with the oracle launched in the same time zone) and an empty overlay. Last result: 999/999 on SQLite, PostgreSQL and S3 ([web/acceptance.md](web/acceptance.md)).
+- Always with `BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_TZ=Etc/GMT+8` (`BF_LOCK_FIXES` since batch 112, [intended-deviations.md](intended-deviations.md) E27 and E28; `BF_GACHA_PRELOAD` since batch 134b, E43; `BF_SCENARIO_REPLAY` since 2026-11-27, E47; `BF_VORTEX_COUNTDOWN` since 2026-12-12, E52; `TZ=Etc/GMT+8` since 2026-11-21, E44, with the oracle launched in the same time zone) and an empty overlay. Last result: 999/999 on SQLite, PostgreSQL and S3 ([web/acceptance.md](web/acceptance.md)).
 
 ## 7. Tests
 
@@ -352,7 +471,7 @@ Each one states its reason, and nothing is written: not JSON or not UTF-8; more 
 
 ### 8.5 The tables, classified
 
-The 111 tables of a migrated database (124 migrations from the C++ server, 6 for extensions). The same list is in `internal/contentexport/tables.go`; a test compares it with a migrated database: a new table must be classified there.
+The 111 tables of a migrated database on 2026-11-15 (124 migrations from the C++ server, 6 for extensions). The same list is in `internal/contentexport/tables.go`; a test compares it with a migrated database: a new table must be classified there. That file is the reference: the tables added since are classified there and not in the table below (for example the backup tables of § 4.2: `backup_settings` user, `backup_requests` and `backup_runs` log, `backup_agent` runtime state).
 
 | Class | Tables | Carried over |
 |---|---|---|

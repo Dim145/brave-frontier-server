@@ -57,6 +57,7 @@ type stepResult struct {
 	GameB    string   `json:"game_error_b,omitempty"`
 	MsA      int64    `json:"ms_a"`
 	MsB      int64    `json:"ms_b"`
+	At       int64    `json:"at,omitempty"` // Unix time (seconds) when the step was sent
 }
 
 const (
@@ -201,6 +202,9 @@ func run(sc *Scenario, base []*Rule, o *runOptions, w io.Writer) *report {
 		if o.until > 0 && i+1 > o.until {
 			break
 		}
+		if st.wait > 0 {
+			time.Sleep(st.wait)
+		}
 		res := playStep(ctx, i+1, st, sc, a, b, base, played, o)
 		rep.Steps = append(rep.Steps, res)
 		printStep(w, res, o)
@@ -247,7 +251,7 @@ func needsImplicitLogin(steps []*Step) bool {
 
 // playStep plays a step on both sides and compares.
 func playStep(ctx context.Context, n int, st *Step, sc *Scenario, a, b *side, base []*Rule, played map[string]bool, o *runOptions) *stepResult {
-	res := &stepResult{Index: n, Name: st.Label(), Kind: st.Kind, Request: st.id}
+	res := &stepResult{Index: n, Name: st.Label(), Kind: st.Kind, Request: st.id, At: time.Now().Unix()}
 	seq := st.Seq
 	if seq == "" {
 		seq = defaultSeq(n)

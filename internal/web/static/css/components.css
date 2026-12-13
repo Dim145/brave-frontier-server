@@ -830,6 +830,20 @@ legend { padding: 0 var(--space-2); font-weight: 700; color: var(--color-accent)
 .matrix td { text-align: center; }
 .matrix .on { color: var(--color-success); font-weight: 700; }
 .matrix .off { color: var(--color-text-subtle); }
+/* Year grid (Vortex calendar): one narrow column per week, the first column pinned. */
+.yeargrid { font-size: var(--text-xs); border-collapse: collapse; }
+.yeargrid th[scope="row"], .yeargrid th[scope="rowgroup"], .yeargrid thead th:first-child { white-space: nowrap; text-align: left; position: sticky; left: 0; background: var(--color-surface); z-index: 1; padding-right: .75rem; }
+.yeargrid thead th { font-weight: 400; font-size: .6875rem; line-height: 1.1; color: var(--color-text-subtle); text-align: left; vertical-align: bottom; padding: 0 2px .25rem; min-width: 1.75rem; }
+.yeargrid thead th.month { color: var(--color-text); font-weight: 700; }
+.yeargrid td { padding: 0; min-width: 1.75rem; height: 1.5rem; border-left: 1px solid var(--color-border-soft); border-bottom: 1px solid var(--color-border-soft); }
+.yeargrid td.gap { border: 0; }
+.yeargrid td.full { background: var(--color-success); }
+.yeargrid td.part { background: var(--tint-ok); box-shadow: inset 0 -.4rem 0 var(--color-success); }
+.yeargrid .now { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.yeargrid tr.group > th { padding-top: .75rem; font-weight: 700; color: var(--color-text-muted); }
+.yeargrid-key { display: inline-block; width: .9rem; height: .9rem; vertical-align: middle; border: 1px solid var(--color-border); }
+.yeargrid-key.full { background: var(--color-success); }
+.yeargrid-key.part { background: var(--tint-ok); box-shadow: inset 0 -.3rem 0 var(--color-success); }
 
 /* ---- Tabs ---- */
 .tabs {

@@ -227,8 +227,8 @@ func TestRaidGroupForm(t *testing.T) {
 	if e.read(overlay.PathRaids) != "" {
 		t.Fatal("the dry-run validation wrote")
 	}
-	// Write: quest 2000 has its group (empty slot 2 is skipped), pending restart, version and
-	// audit.
+	// Write: quest 2000 has its group (empty slot 2 is skipped), reloaded within 2 s (extension
+	// X23), version and audit.
 	ok.Set("op", "save")
 	if r = post(groupNew, ok); r.code != http.StatusSeeOther || r.loc != questPage+"?done=raids#title-route" {
 		t.Fatalf("write: %d %s\n%s", r.code, r.loc, r.body)
@@ -251,9 +251,10 @@ func TestRaidGroupForm(t *testing.T) {
 		t.Fatalf("audit: %+v", a)
 	}
 	r = b.get(questPage + "?done=raids")
-	checkPage(t, "after the write", r, 200, "Saved in server/raids.json", "Pending restart", "永雨の沼共通4",
+	checkPage(t, "after the write", r, 200, "Saved in server/raids.json", "reload imminent", "永雨の沼共通4",
 		"Leshy", "Polevik", "Back to the code's waves", "Remove the quest from the file", `href="/challenges/raids/content/2000/route/1"`,
 		"?template=file:2000:1")
+	absent(t, "after the write", r, "Pending restart")
 
 	// Group 1 reloaded in its form, modified.
 	r = b.get(questPage + "/route/1")

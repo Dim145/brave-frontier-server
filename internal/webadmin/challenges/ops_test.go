@@ -5,14 +5,18 @@ package challenges
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"bfserver/internal/content"
 	"bfserver/internal/metrics"
 )
 
@@ -162,7 +166,7 @@ func TestMissServed(t *testing.T) {
 		}
 	}
 	// Without a record: unknown.
-	if rows, known := (&module{}).missRows(); known || rows != nil {
+	if rows, known, _ := (&module{}).missRows(context.Background()); known || rows != nil {
 		t.Errorf("without a snapshot: %v, %v", rows, known)
 	}
 }
@@ -264,4 +268,65 @@ func TestOpsPages(t *testing.T) {
 
 	// The menu carries the section, and the challenges pages do not change.
 	checkPage(t, "menu", v.get("/challenges"), 200, `href="/operations"`, "Operations")
+}
+
+// TestOpsRecordAndReload checks the record of the missing files (extension X24): the files
+// still missing first, then those found again with what the phones were told (X25); the text
+// list keeps the files still missing. And the reload of the game files (extension X23): its
+// report, the button for content.write only, the reload asked and logged by name.
+func TestOpsRecordAndReload(t *testing.T) {
+	e := newEnv(t)
+	at := func(s int64) time.Time { return time.Unix(t0+s, 0) }
+	e.setMisses(map[string]int{"/content/memory-only.png": 9})
+	e.setRecord([]content.MissRecord{
+		{Path: "/content/unit/u1.png", FirstSeen: at(-7200), LastSeen: at(-60), Requests: 4},
+		{Path: "/mst/Ver3_F_X.dat", FirstSeen: at(-7200), LastSeen: at(-120), Requests: 11},
+		{Path: "/content/unit/u2.png", FirstSeen: at(-9000), LastSeen: at(-3600), Requests: 2, Found: at(-600), Announced: 10123},
+		{Path: "/content/unit/u3.jpg", FirstSeen: at(-9000), LastSeen: at(-3600), Requests: 1, Found: at(-60)},
+		{Path: "/content/sound/a.mp3", FirstSeen: at(-9000), LastSeen: at(-3600), Requests: 1, Found: at(-30)},
+	})
+	v := e.viewer()
+	r := v.get("/operations/missing-files")
+	checkPage(t, "record", r, 200, "Found again", "since the record began", "still missing", "u1.png", "Ver3_F_X.dat",
+		"phones told (F_RELOAD_FILE_MST row 10123)", "phones told within 5 minutes", "Reload of the game files",
+		"No reload since the startup.", "Next automatic reload")
+	absent(t, "record", r, "memory-only.png", "Reload the game files now", "phones not told")
+	before(t, "missing first", r.body, "Ver3_F_X.dat", "u1.png")
+	before(t, "then found again, the latest first", r.body, "u1.png", "a.mp3")
+	before(t, "found again, the latest first", r.body, "a.mp3", "u3.jpg")
+	before(t, "found again, the latest first", r.body, "u3.jpg", "u2.png")
+	if n := strings.Count(r.body, "phones told"); n != 2 {
+		t.Errorf("%d phone notes, want 2 (images only)", n)
+	}
+
+	res, err := v.c.Get(e.srv.URL + "/operations/missing-files.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if want := "4\t/content/unit/u1.png\n11\t/mst/Ver3_F_X.dat\n"; string(body) != want {
+		t.Errorf("text list: %q, want %q", body, want)
+	}
+
+	// The viewer cannot reload; the editor can, and the report follows.
+	if r := v.post("/operations/missing-files", "/operations/missing-files/reload", url.Values{}); r.code != http.StatusForbidden {
+		t.Errorf("viewer reload: %d", r.code)
+	}
+	m := e.manager()
+	r = m.get("/operations/missing-files")
+	checkPage(t, "editor", r, 200, "Reload the game files now", `action="/operations/missing-files/reload"`)
+	r = m.post("/operations/missing-files", "/operations/missing-files/reload", url.Values{})
+	if r.code != http.StatusSeeOther || r.loc != "/operations/missing-files?done=reload" {
+		t.Fatalf("reload: %d to %q", r.code, r.loc)
+	}
+	e.opsMu.Lock()
+	reloads := slices.Clone(e.reloads)
+	e.opsMu.Unlock()
+	if len(reloads) != 1 || reloads[0] != "admin manager" {
+		t.Errorf("reloads: %q", reloads)
+	}
+	r = m.get(r.loc)
+	checkPage(t, "report", r, 200, "The game files are reloaded", "admin manager", "1,234 object(s): 3 added, 0 removed, 0 changed",
+		"900 file(s), 850 name(s): 2 new, 0 gone")
 }

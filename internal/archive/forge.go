@@ -63,6 +63,9 @@ type ForgeHooks struct {
 	ReadRecordsOverlay func(file string, allowDelete bool) (RecordsFile, bool)
 	// SetArchiveStatus is forge::setArchiveStatus(file, status).
 	SetArchiveStatus func(file string, status ArchiveStatus)
+	// ClearArchiveStatus forgets the status of file (Go extension X23: an overlay file removed
+	// while the server runs, as if it had never been read).
+	ClearArchiveStatus func(file string)
 	// ReadFileOverlay is forge::readFileOverlay(file).
 	ReadFileOverlay func(file string) (FileOverlay, bool)
 	// RecordFileOverlay is forge::recordFileOverlay(file, sha256, applied, error).
@@ -106,6 +109,12 @@ func MergeRecords[R any](h *ForgeHooks, log *slog.Logger, file string, base []R,
 	if !ok {
 		return base
 	}
+	return mergeRecordsFrom(h, log, file, base, overlay, idOf, parse, validate)
+}
+
+// mergeRecordsFrom is MergeRecords on an overlay already read (its envelope accepted).
+func mergeRecordsFrom[R any](h *ForgeHooks, log *slog.Logger, file string, base []R, overlay RecordsFile,
+	idOf func(*R) string, parse func(text string, out *R) *string, validate func(*R) *string) []R {
 
 	status := ArchiveStatus{Sha256: overlay.Sha256, Mode: "records", Applied: true}
 

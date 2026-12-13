@@ -1,5 +1,5 @@
 {{template "layout/admin" .}}
-{{define "content"}}{{with .Data}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
 <div class="page-head">
   {{template "c-plate" (dict "text" (trs "Arena") "level" 1)}}
 </div>
@@ -46,9 +46,89 @@
   {{- end}}
 </section>
 
+<section class="section stack-sm" aria-labelledby="title-bots">
+  <div class="panel-header">
+    <h2 id="title-bots">{{icon "swords"}} {{tr "Bots"}}</h2>
+    {{- if .Bots.InForce}}{{template "c-pill" (dict "kind" "gold" "text" (trs "generated squads") "icon" "sparkles")}}
+    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "npc_mst bots##pill") "icon" "lock")}}{{end}}
+  </div>
+  <p class="hint">{{range trParts "When no player fits, the Arena offers a bot: one of the two npc_mst bots, like the original server. The file %s replaces them with squads composed from the units of the game, at a share of the player's level and stats, and can offer them even when a player fits. The server takes it at the next Arena search, without a restart." "server/arena_bots.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{- with .Bots}}{{$b := .}}
+  {{- if not .Enabled}}
+  <div class="alert alert-info" role="status">{{icon "layers"}}<p>{{range trParts "The overlay is disabled (%s empty): the Arena keeps the npc_mst bots, nothing can be written." "BF_BALANCE_ROOT"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+  {{- else}}
+  {{template "df-files" (dict "Files" .Files "Pending" false)}}
+  {{- if .FileError}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{range trParts "The file as written is rejected by the server: %s" .FileError}}{{if .Value}}<span lang="en">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
+  {{- end}}
+  {{- end}}
+  {{- if .CanWrite}}
+  <form id="bots" class="panel form stack" method="post" action="{{url "/challenges/arena"}}" data-focus-first-error aria-labelledby="title-bots-form">
+    <div class="panel-header"><h3 id="title-bots-form">{{icon "pencil"}} {{tr "Settings of the generated bots"}}</h3></div>
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="base" value="{{.Base}}">
+    {{template "df-errors" .Errors}}
+    <div class="grid-2">
+      {{template "arena-bots-select" (dict "id" "bots-enabled" "label" (trs "Generated bots") "value" .Form.Enabled "errs" .Errors "options" (list (dict "Value" "0" "Label" (trs "off: the npc_mst bots")) (dict "Value" "1" "Label" (trs "on: generated squads"))))}}
+      {{template "arena-bots-number" (dict "id" "bots-share" "label" (trs "Share of bots (%)") "value" .Form.Share "errs" .Errors "min" 0 "max" 100 "hint" (trs "The chance, at each search, to meet a bot even when a player fits. 0: a bot only when nobody fits."))}}
+      {{template "arena-bots-number" (dict "id" "bots-level" "label" (trs "Level (%)") "value" .Form.Level "errs" .Errors "min" 10 "max" 200 "hint" (trs "The level of the bot's units, as a share of the player's level (capped at 100), then by each unit's max level. 100: the player's level."))}}
+      {{template "arena-bots-number" (dict "id" "bots-stats" "label" (trs "Stats (%)") "value" .Form.Stats "errs" .Errors "min" 50 "max" 300 "hint" (trs "HP, ATK, DEF and REC of the bot's units, as a share of their stats at that level. 100: unchanged."))}}
+      {{template "arena-bots-select" (dict "id" "bots-rarity-min" "label" (trs "Lowest rarity") "value" .Form.RarityMin "errs" .Errors "options" .Rarities)}}
+      {{template "arena-bots-select" (dict "id" "bots-rarity-max" "label" (trs "Highest rarity") "value" .Form.RarityMax "errs" .Errors "options" .Rarities)}}
+      {{template "arena-bots-select" (dict "id" "bots-style" "label" (trs "Style") "value" .Form.Style "errs" .Errors "options" .Styles)}}
+      {{template "arena-bots-select" (dict "id" "bots-elements" "label" (trs "Elements") "value" .Form.Elements "errs" .Errors "options" .Elements)}}
+    </div>
+    <div class="field">
+      <label for="bots-names">{{tr "Names"}}</label>
+      <textarea class="textarea" id="bots-names" name="bots-names" rows="4" aria-describedby="bots-names-help{{if .Errors.For "bots-names"}} bots-names-err{{end}}"{{if .Errors.For "bots-names"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Form.Names}}</textarea>
+      <p class="hint" id="bots-names-help">{{tr "One name per line, 32 at most. Empty: the server's names (Akras Recruit, Wandering Summoner…)."}}</p>
+      {{template "c-field-error" (dict "id" "bots-names-err" "text" (.Errors.For "bots-names"))}}
+    </div>
+    <p class="hint mb-0">{{tr "A bot's units are ordinary units of these rarities that have an AI and a Brave Burst. The battle the player starts keeps the squad shown at the search; a change of settings in between can change it."}}</p>
+    <div class="form-actions cluster">
+      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+      <a class="btn btn-ghost" href="{{url "/challenges/arena"}}#title-bots">{{tr "Cancel"}}</a>
+    </div>
+  </form>
+  {{- if .Present}}
+  <form class="section cluster cluster-sm" method="post" action="{{url "/challenges/arena"}}" data-confirm="{{tr "Delete server/arena_bots.json? From the next search, the Arena keeps the npc_mst bots."}}" data-confirm-title="{{tr "Back to the npc_mst bots"}}" data-confirm-ok="{{tr "Delete the file"}}" aria-label="{{tr "Back to the npc_mst bots"}}">
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="base" value="{{.Base}}">
+    <input type="hidden" name="op" value="remove">
+    <button type="submit" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Back to the npc_mst bots"}}</button>
+    <span class="hint">{{tr "Deletes the file; a version of it is kept, and the deletion is logged."}}</span>
+  </form>
+  {{- end}}
+  {{- end}}
+  {{- with .Report}}{{template "df-report" .}}{{end}}
+  {{- end}}
+</section>
+
 <section class="section stack-sm" aria-labelledby="title-player">
   <h2 id="title-player">{{icon "users"}} {{tr "A player's Arena"}}</h2>
   <p class="hint">{{tr "Their points, their rank, their streaks and their orbs: in their challenges, Arena tab."}}</p>
   {{template "df-player-search" (dict "query" "" "error" "")}}
 </section>
 {{end}}{{end}}
+
+{{define "arena-bots-select"}}{{$err := .errs.For .id}}
+<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <select class="select" id="{{.id}}" name="{{.id}}"{{if $err}} aria-describedby="{{.id}}-err" aria-invalid="true" data-server-invalid="1"{{end}}>
+    {{- $v := .value}}{{range .options}}
+    <option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>
+    {{- end}}
+  </select>
+  {{template "c-field-error" (dict "id" (print .id "-err") "text" $err)}}
+</div>
+{{- end}}
+
+{{define "arena-bots-number"}}{{$err := .errs.For .id}}
+<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input mono" id="{{.id}}" name="{{.id}}" type="number" min="{{.min}}" max="{{.max}}" step="1" inputmode="numeric" required value="{{.value}}" aria-describedby="{{.id}}-help{{if $err}} {{.id}}-err{{end}}"{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  <p class="hint" id="{{.id}}-help">{{.hint}}</p>
+  {{template "c-field-error" (dict "id" (print .id "-err") "text" $err)}}
+</div>
+{{- end}}

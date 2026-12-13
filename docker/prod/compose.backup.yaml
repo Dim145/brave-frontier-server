@@ -1,0 +1,58 @@
+# Off-machine backups (docs/operations.md § 4): overlay of docker/prod/compose.yaml. It adds the
+# bfbackup agent (docker/backup/): pg_dump, restic and rclone in a container separate from the
+# game server, whose scratch image has no pg_dump. Without this file nothing is backed up.
+#
+#   docker compose -f docker/prod/compose.yaml -f docker/prod/compose.backup.yaml up -d --build bfbackup
+#
+# Everything else is set in the web admin, "Backups" page (owners): on/off, destination (S3
+# bucket, restic REST server, or the folder mounted at /backup below), items (database, overlay,
+# other game files), schedule, retention, weekly restore test. The agent reads these settings in
+# the game database and writes its results there; the game server shows them on that page and
+# exports them in /metrics (bf_backup_*; alert rules: docker/monitoring/prometheus/alerts.yml).
+#
+# The agent needs the game database (same DATABASE_URL as the server) and, to copy the overlay
+# and the game files, read access to the game bucket (same BF_S3_* values as the server).
+# A database outside this stack: BF_BACKUP_DATABASE_URL in docker/prod/.env, and the agent on the
+# database's Docker network (docs/operations.md § 4).
+services:
+  bfbackup:
+    build:
+      context: ../backup
+    # Built locally from docker/backup/; or your own registry's copy (BF_BACKUP_IMAGE).
+    image: ${BF_BACKUP_IMAGE:-bfbackup:local}
+    # tini as PID 1: signals and the background heartbeat.
+    init: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    environment:
+      TZ: ${BF_TZ:-}
+      DATABASE_URL: ${BF_BACKUP_DATABASE_URL:-postgres://bf:${BF_PG_PASSWORD}@postgres:5432/bf?sslmode=disable}
+      BF_STORAGE: s3
+      BF_S3_ENDPOINT: ${BF_S3_ENDPOINT:?BF_S3_ENDPOINT is missing (docker/prod/.env)}
+      BF_S3_BUCKET: ${BF_S3_BUCKET:?BF_S3_BUCKET is missing (docker/prod/.env)}
+      BF_S3_PREFIX: ${BF_S3_PREFIX:-}
+      BF_S3_ACCESS_KEY: ${BF_S3_ACCESS_KEY:-}
+      BF_S3_SECRET_KEY: ${BF_S3_SECRET_KEY:-}
+      BF_S3_REGION: ${BF_S3_REGION:-us-east-1}
+      BF_S3_BUCKET_LOOKUP: ${BF_S3_BUCKET_LOOKUP:-auto}
+      BF_BALANCE_ROOT: ./balance
+    volumes:
+      # restic's cache and the restore tests (about twice the database's size during a test).
+      - bfbackup:/var/lib/bfbackup
+      # Copy of the overlay and of the game files read from the bucket, then backed up: as large
+      # as what is chosen (the other game files: several GB).
+      - bfbackup-stage:/stage
+      # "Folder" destination: a disk or a network share mounted on the host, writable by uid 70
+      # (sudo install -d -o 70 -g 70 -m 700 /mnt/backups/bf), then in the admin: folder "repo".
+      # - /mnt/backups/bf:/backup
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  bfbackup:
+  bfbackup-stage:

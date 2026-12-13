@@ -42,7 +42,7 @@
   {{- end}}
 </form>
 {{- if and .CanWrite .InFile}}
-<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove %s from the quest in server/raids.json? At the next startup, its parts will take the code's values again. Its drops stay." .Boss.Name}}" data-confirm-title="{{tr "Give the boss back to the code"}}" data-confirm-ok="{{tr "Give back to the code"}}" aria-label="{{tr "Give the boss back to the code"}}">
+<form class="section cluster cluster-sm" method="post" action="{{url $action}}" data-confirm="{{tr "Remove %s from the quest in server/raids.json? Within 2 seconds, its parts will take the code's values again. Its drops stay." .Boss.Name}}" data-confirm-title="{{tr "Give the boss back to the code"}}" data-confirm-ok="{{tr "Give back to the code"}}" aria-label="{{tr "Give the boss back to the code"}}">
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="base" value="{{.Base}}">
   <input type="hidden" name="op" value="code">

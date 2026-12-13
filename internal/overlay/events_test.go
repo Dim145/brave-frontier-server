@@ -7,6 +7,7 @@ package overlay
 // is set aside, the image's one is served.
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -298,7 +299,7 @@ func TestEventFormsLikeBoot(t *testing.T) {
 	}
 	days := append(slices.Clone(cal.Days), LoginDay{Day: int32(len(cal.Days) + 1),
 		Rewards: []LoginPrize{{Kind: "gem", Name: "Gem", Count: 2}, {Kind: "token", Name: "Jeton", ID: token, Count: 10}}})
-	ch5, err := s.LoginCalendarChange(days, cal.SHA)
+	ch5, err := s.LoginCalendarChange(days, "", cal.SHA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,8 +314,37 @@ func TestEventFormsLikeBoot(t *testing.T) {
 	if n := len(events.LoginCampaignDays()); n != len(days) {
 		t.Errorf("served calendar: %d days, want %d", n, len(days))
 	}
+	// Extension X26: the same days starting again every month, written as an object and
+	// served as such; "stop" writes the image's form (an array) again.
+	cal, _ = s.LoginCalendar()
+	ch6, err := s.LoginCalendarChange(days, events.RepeatMonthly, cal.SHA)
+	if err != nil || !bytes.HasPrefix(ch6.Content, []byte("{")) {
+		t.Fatalf("monthly calendar: %s %v", ch6.Content, err)
+	}
+	rep6, err := s.Validate(ctx, []Change{ch6})
+	if err != nil || rep6.Blocked {
+		t.Fatalf("monthly calendar blocked: %+v %v", rep6, err)
+	}
+	if all := strings.Join(inENs(rep6.Files[0].Effects), "\n"); !strings.Contains(all,
+		"Calendar cycle: stops at the last day → starts again at day 1 on the 1st of each month (extension X26).") {
+		t.Errorf("cycle effect missing:\n%s", all)
+	}
+	if _, _, err := s.Write(ctx, Actor{ID: 1, Login: "admin"}, OriginAdmin, "connexion", []Change{ch6}); err != nil {
+		t.Fatal(err)
+	}
+	bootEvents(t, archiveDir)
+	sameEventVerdict(t, s, "calendrier mensuel")
+	if cal, _ = s.LoginCalendar(); cal.Repeat != events.RepeatMonthly || len(cal.Days) != len(days) ||
+		events.LoginCampaignRepeat() != events.RepeatMonthly || len(events.LoginCampaignDays()) != len(days) {
+		t.Errorf("monthly calendar: written %s/%d, served %s/%d", cal.Repeat, len(cal.Days),
+			events.LoginCampaignRepeat(), len(events.LoginCampaignDays()))
+	}
+	ch7, _ := s.LoginCalendarChange(days, events.RepeatStop, cal.SHA)
+	if !bytes.HasPrefix(ch7.Content, []byte("[")) {
+		t.Errorf("stop must write the image's form: %s", ch7.Content)
+	}
 	days[2].Day = 99
-	bad5, _ := s.LoginCalendarChange(days, "")
+	bad5, _ := s.LoginCalendarChange(days, "", "")
 	if rep, _ := s.Validate(ctx, []Change{{Path: PathLoginCampaign, Content: bad5.Content, AnyBase: true}}); !rep.Blocked {
 		t.Error("a calendar with gaps must be blocked")
 	}

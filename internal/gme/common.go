@@ -1466,16 +1466,8 @@ func TouchLoginStreak(ctx context.Context, database db.Database, identity UserId
 	today := midnight / 86400
 
 	caught, err := tryDb(func() error {
-		if _, err := database.Exec(ctx,
-			"INSERT INTO user_team_archive (user_id, login_cnt, serial_login_day, last_login_day)"+
-				" VALUES ($1, 1, 1, $2)"+
-				" ON CONFLICT(user_id) DO UPDATE SET"+
-				"   login_cnt        = login_cnt + 1,"+
-				"   serial_login_day = CASE WHEN last_login_day = $2 - 1"+
-				"                          THEN serial_login_day + 1 ELSE 1 END,"+
-				"   last_login_day   = $2"+
-				" WHERE last_login_day <> $2;",
-			identity.UserID, today); err != nil {
+		// kLoginDayUpsert; with the comeback gift (extension X29), in a transaction with it.
+		if err := touchLoginDay(ctx, database, identity, today); err != nil {
 			return err
 		}
 		rows, err := database.Exec(ctx,

@@ -6,21 +6,21 @@
     <a class="btn btn-ghost btn-sm" href="{{url "/challenges/raids"}}">{{icon "chevron-left"}}Raids</a>
   </div>
 </div>
-<p class="lead">{{range trParts "The battles and the drops of the existing raid quests, written in %s (extension X8): the route enemy groups, the figures of each boss's parts, the drops of the destroyed parts. The file is read at startup: a save waits for the next restart. A quest it does not describe serves the code's values. The quests themselves come from the client's tables and are not created here." "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+<p class="lead">{{range trParts "The battles and the drops of the existing raid quests, written in %s (extension X8): the route enemy groups, the figures of each boss's parts, the drops of the destroyed parts. The server reads the file again within 2 seconds of a save (extension X23). A quest it does not describe serves the code's values. The quests themselves come from the client's tables and are not created here." "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
 {{template "df-tabs" .Tabs}}
 {{template "df-raid-files" .}}
 {{- with .Problem}}
 <div class="alert alert-warn" role="status">{{icon "file-json"}}<p>{{tr "The file cannot be edited with these forms: %s." .}} <a href="{{url "/overlay/edit/server/raids.json"}}">{{tr "Open expert mode"}}</a></p></div>
 {{- end}}
 {{- if .Origin.Applied}}
-<p class="hint">{{tr "At the last startup, the file was taken: %d quest(s), %d route group(s), %d boss(es) with the file's figures, drops of %d boss(es)." .Origin.Quests .Origin.RouteGroups .Origin.Bosses .Origin.DropBosses}}</p>
+<p class="hint">{{tr "At its last reading, the file was taken: %d quest(s), %d route group(s), %d boss(es) with the file's figures, drops of %d boss(es)." .Origin.Quests .Origin.RouteGroups .Origin.Bosses .Origin.DropBosses}}</p>
 {{- else if .Origin.Present}}
-<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "At the last startup, the file was rejected:"}} <span lang="en">{{.Origin.Error}}</span> {{tr "The game serves the raids of the code."}}</p></div>
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "At its last reading, the file was rejected:"}} <span lang="en">{{.Origin.Error}}</span> {{if .Origin.Kept}}{{tr "The game keeps serving the raids taken before."}}{{else}}{{tr "The game serves the raids of the code."}}{{end}}</p></div>
 {{- end}}
 
 <section class="section stack-sm" aria-labelledby="title-quests">
   <h2 id="title-quests">{{icon "swords"}} {{tr "Raid quests (%d)" (len .Rows)}}</h2>
-  <p class="hint">{{tr "\"File\": what the next startup will read. \"Served\": what the game serves since the last startup."}}</p>
+  <p class="hint">{{tr "\"File\": what is written. \"Served\": what the game serves, taken at the last reading of the file."}}</p>
   {{- if .Rows}}
   <div class="table-wrap" role="region" aria-labelledby="title-quests" tabindex="0">
     <table class="table table-stack">

@@ -370,8 +370,18 @@ func deducePath(v any) (string, bool) {
 		case has(t, "format") && (has(t, "days") || has(t, "always_open") || has(t, "weekend_opens_all")):
 			// The Vortex days (extension X6); `{"format": 1}` alone says nothing.
 			return PathVortex, true
+		case has(t, "format", "enabled") && len(t) == 2+countKeys(t, "bot_share_pct", "level_pct", "stats_pct",
+			"rarity_min", "rarity_max", "style", "elements", "names"):
+			// The generated Arena bots (extension X27): these fields alone.
+			return PathArenaBots, true
+		case has(t, "format", "enabled", "gifts") && len(t) == 3+countKeys(t, "absent_days", "text"):
+			// The comeback gift (extension X29): these fields alone.
+			return PathComebackGift, true
 		case has(t, "format", "event") && len(t) == 2:
 			// The Frontier Hunter event in service (extension X7): these two fields alone.
+			return PathHunterEvent, true
+		case has(t, "format", "rotation", "first_week") && len(t) == 3+countKeys(t, "weeks"):
+			// The Frontier Hunter events in turn (extension X30): these fields alone.
 			return PathHunterEvent, true
 		case clientUnitsShape(t):
 			// The units published to the client (extension X9): before capture.json, which also has

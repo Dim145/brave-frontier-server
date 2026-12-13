@@ -325,12 +325,12 @@ func (frohunNS) KeptRankingJSON(ctx context.Context, database db.Database, userI
 }
 
 func rankingJSON(ctx context.Context, database db.Database, userID string, keep bool) (string, error) {
-	data := eventData()
 	lobby, err := Frohun.LoadLobbyState(ctx, database, userID)
 	if err != nil {
 		return "", err
 	}
 	cycle := lobby.Cycle
+	data := eventDataOf(Frohun.EventAt(cycle)) // the week's event (rotation, extension X30)
 	sandboxed, err := gme.Sandbox.IsOn(ctx, database, userID)
 	if err != nil {
 		return "", err

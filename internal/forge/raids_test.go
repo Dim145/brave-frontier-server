@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // raidsTestSource: raid mission 7001 has boss 51800 (body 218301, side 218401); mission
@@ -278,5 +279,90 @@ func TestLoadRaidsAtBoot(t *testing.T) {
 	}
 	if got := LoadRaidsAtBoot(src); got != nil || GetRaidsStatus() != (RaidsStatus{}) || RaidsApplied() != nil {
 		t.Fatalf("file removed: %v %+v", got, GetRaidsStatus())
+	}
+}
+
+// TestCheckRaids checks the reload of raids.json while the server runs (extension X23): an
+// unchanged file reads nothing; a new file is taken; a rejected file leaves the raids in
+// service (Kept, the error said); force re-reads an unchanged file (the AIs changed); a
+// removed file gives back the server's own raids, as a restart would.
+func TestCheckRaids(t *testing.T) {
+	prev := BalanceRoot()
+	t.Cleanup(func() {
+		SetBalanceRoot(prev)
+		SetRaidsForTest(nil)
+		raidsState.Lock()
+		raidsState.status, raidsState.known = RaidsStatus{}, false
+		raidsState.Unlock()
+	})
+	src := raidsTestSource()
+	SetBalanceRoot("")
+	if CheckRaids(src, true) {
+		t.Fatal("no root: changed")
+	}
+	root := t.TempDir()
+	SetBalanceRoot(root)
+	path := filepath.Join(root, "server", "raids.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if LoadRaidsAtBoot(src) != nil || CheckRaids(src, false) || CheckRaids(src, true) || RaidsApplied() != nil {
+		t.Fatal("no file: something taken")
+	}
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// The identity includes the modification date: move it so that two writes in the
+		// same clock tick still differ.
+		at := time.Now().Add(time.Duration(len(text)) * time.Second)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	valid := `{"format": 1, "quests": [` + raidTestQuest + `], "drops": [` + raidTestDrops + `]}`
+	write(valid)
+	if !CheckRaids(src, false) {
+		t.Fatal("new file not taken")
+	}
+	first := RaidsApplied()
+	if st := GetRaidsStatus(); first == nil || !st.Applied || !st.Reloaded || st.Quests != 1 || st.Kept {
+		t.Fatalf("new file: %+v", st)
+	}
+	if CheckRaids(src, false) || RaidsApplied() != first {
+		t.Fatal("unchanged file read again")
+	}
+	write(`{"format": 1, "quests": [{"mission_id": 4242, "route": [{"name": "g", "monsters": [` + raidTestEnemy + `]}]}]}`)
+	if CheckRaids(src, false) || RaidsApplied() != first {
+		t.Fatal("a rejected file replaced the raids in service")
+	}
+	if st := GetRaidsStatus(); !st.Present || st.Applied || !st.Kept || st.Quests != 1 ||
+		st.Error != "Quest 4242 is not a raid mission (RaidMissionMst)." {
+		t.Fatalf("rejected file: %+v", st)
+	}
+	write(valid + " ")
+	if !CheckRaids(src, false) || RaidsApplied() == first || GetRaidsStatus().Kept {
+		t.Fatalf("fixed file not taken: %+v", GetRaidsStatus())
+	}
+	second := RaidsApplied()
+	if !CheckRaids(src, true) || RaidsApplied() == second {
+		t.Fatal("force did not read the file again")
+	}
+	// The AIs changed and the battles no longer pass: the raids in service stay.
+	broken := src
+	broken.BossProblem = func(int32, int32, map[uint32]RaidMonster) string { return "dry run: ais" }
+	third := RaidsApplied()
+	if CheckRaids(broken, true) || RaidsApplied() != third || !GetRaidsStatus().Kept {
+		t.Fatalf("force with failing AIs: %+v", GetRaidsStatus())
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if !CheckRaids(src, false) || RaidsApplied() != nil || GetRaidsStatus().Present {
+		t.Fatalf("file removed: %+v", GetRaidsStatus())
+	}
+	if CheckRaids(src, false) {
+		t.Fatal("absent file: changed again")
 	}
 }

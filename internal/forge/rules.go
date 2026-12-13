@@ -77,7 +77,13 @@ type ScheduleRule struct {
 	Open    *int64 // inclusive, Unix seconds
 	Close   *int64 // exclusive
 	Weekly  []WeeklySpan
-	Message string
+	// Calendar spans, local time (extension X33, rules_calendar.go).
+	Daily   []DailySpan
+	Monthly []MonthlySpan
+	Yearly  []YearlySpan
+	// Rotation: the entry is an item of a rotation (extension X34, rules_rotation.go).
+	Rotation *RotationSlot
+	Message  string
 }
 
 // Refusal says why a start or a pull is rejected, the rule id (for the log) and the
@@ -117,6 +123,8 @@ type RulesSnapshot struct {
 	Squads    []SquadRule
 	Unlocks   []UnlockRule
 	Schedules []ScheduleRule
+	// Rotations (extension X34): each item of a pool is also an entry of Schedules.
+	Rotations []RotationRule
 
 	hidesTiles       bool
 	squadsByMission  ruleIndex // expanded
@@ -128,6 +136,10 @@ type RulesSnapshot struct {
 	dungeonSchedules ruleIndex
 	areaSchedules    ruleIndex
 	gateSchedules    ruleIndex
+	missionRotations ruleIndex // the rotation entries, a level of their own (X34)
+	dungeonRotations ruleIndex
+	areaRotations    ruleIndex
+	gateRotations    ruleIndex
 }
 
 // Empty is RulesSnapshot::empty().
@@ -139,7 +151,9 @@ func (s *RulesSnapshot) Empty() bool {
 func (s *RulesSnapshot) HidesTiles() bool { return s.hidesTiles }
 
 // HidesGates: can a rule hide a banner of the rail?
-func (s *RulesSnapshot) HidesGates() bool { return len(s.gateSchedules) > 0 || len(s.gateUnlocks) > 0 }
+func (s *RulesSnapshot) HidesGates() bool {
+	return len(s.gateSchedules) > 0 || len(s.gateUnlocks) > 0 || len(s.gateRotations) > 0
+}
 
 // GateUnlocks: does a banner rule depend on cleared missions?
 func (s *RulesSnapshot) GateUnlocks() bool { return len(s.gateUnlocks) > 0 }
@@ -223,6 +237,10 @@ func (s *RulesSnapshot) index() {
 	}
 	for i := range s.Schedules {
 		sc := &s.Schedules[i]
+		s.hidesTiles = s.hidesTiles || len(sc.Targets.Missions) > 0 || len(sc.Targets.Dungeons) > 0 || len(sc.Targets.Areas) > 0
+		if sc.Rotation != nil {
+			continue // indexRotations
+		}
 		for _, m := range sc.Targets.Missions {
 			s.missionSchedules[m] = append(s.missionSchedules[m], i)
 		}
@@ -235,12 +253,14 @@ func (s *RulesSnapshot) index() {
 		for _, g := range sc.Targets.Gates {
 			s.gateSchedules[g] = append(s.gateSchedules[g], i)
 		}
-		s.hidesTiles = s.hidesTiles || len(sc.Targets.Missions) > 0 || len(sc.Targets.Dungeons) > 0 || len(sc.Targets.Areas) > 0
 	}
+	s.indexRotations()
 }
 
-// questLevels returns the windows of the mission, of its dungeon and of its area.
-func (s *RulesSnapshot) questLevels(missionID int32) [][]int {
+// questLevels returns the windows of the mission, of its dungeon and of its area, then its
+// rotation levels (X34). A dungeon featured at now (X35, featured set lazily when nil)
+// keeps the levels of the mission only.
+func (s *RulesSnapshot) questLevels(missionID int32, now int64, featured *util.SortedSet[int32]) [][]int {
 	var levels [][]int
 	idx := mapIndex()
 	mission, found := idx.missions[missionID]
@@ -252,10 +272,28 @@ func (s *RulesSnapshot) questLevels(missionID int32) [][]int {
 	if area == 0 && found {
 		area = mission.area
 	}
-	for _, lv := range []struct {
+	type level struct {
 		index ruleIndex
 		id    int32
-	}{{s.missionSchedules, missionID}, {s.dungeonSchedules, dungeon}, {s.areaSchedules, area}} {
+		above bool // a level of the dungeon or of the area
+	}
+	all := []level{{s.missionSchedules, missionID, false}, {s.dungeonSchedules, dungeon, true}, {s.areaSchedules, area, true},
+		{s.missionRotations, missionID, false}, {s.dungeonRotations, dungeon, true}, {s.areaRotations, area, true}}
+	skipAbove := false
+	for _, lv := range all {
+		if _, ok := lv.index[lv.id]; ok && lv.above {
+			if featured == nil {
+				set, _ := featuredAt(now)
+				featured = &set
+			}
+			skipAbove = featured.Contains(dungeon)
+			break
+		}
+	}
+	for _, lv := range all {
+		if lv.above && skipAbove {
+			continue
+		}
 		if list, ok := lv.index[lv.id]; ok {
 			levels = append(levels, list)
 		}
@@ -292,7 +330,9 @@ func (s *RulesSnapshot) scheduleRefusal(levels [][]int, banner bool, now int64) 
 		}
 	}
 	out := &Refusal{Rule: speaker.ID, Message: speaker.Message}
-	if out.Message != "" {
+	// A message may say when the target opens again with {next_opening} (X34).
+	placeholder := strings.Contains(out.Message, kNextOpening)
+	if out.Message != "" && !placeholder {
 		return out
 	}
 	// When each level reopens: move to the latest of the next openings of the
@@ -330,6 +370,14 @@ func (s *RulesSnapshot) scheduleRefusal(levels [][]int, banner bool, now int64) 
 		}
 		t = latest
 	}
+	if placeholder {
+		text := "a later date"
+		if when != nil {
+			text = OpeningText(*when)
+		}
+		out.Message = strings.ReplaceAll(out.Message, kNextOpening, text)
+		return out
+	}
 	what := "This quest"
 	if banner {
 		what = "This banner"
@@ -341,6 +389,9 @@ func (s *RulesSnapshot) scheduleRefusal(levels [][]int, banner bool, now int64) 
 	}
 	return out
 }
+
+// kNextOpening, in a window's message, is replaced by when the target opens again.
+const kNextOpening = "{next_opening}"
 
 func (s *RulesSnapshot) unlockMet(rule int, cleared *util.SortedSet[int32]) bool {
 	u := &s.Unlocks[rule]
@@ -397,7 +448,11 @@ func (s *RulesSnapshot) unlockRefusal(rules []int, cleared *util.SortedSet[int32
 // QuestRefusal is RulesSnapshot::questRefusal: window, then unlock; why the quest
 // cannot start now, or nil.
 func (s *RulesSnapshot) QuestRefusal(missionID int32, cleared *util.SortedSet[int32], now int64) *Refusal {
-	if closed := s.scheduleRefusal(s.questLevels(missionID), false, now); closed != nil {
+	return s.questRefusal(missionID, cleared, now, nil)
+}
+
+func (s *RulesSnapshot) questRefusal(missionID int32, cleared *util.SortedSet[int32], now int64, featured *util.SortedSet[int32]) *Refusal {
+	if closed := s.scheduleRefusal(s.questLevels(missionID, now, featured), false, now); closed != nil {
 		return closed
 	}
 	if list, ok := s.unlocksByMission[missionID]; ok {
@@ -409,8 +464,14 @@ func (s *RulesSnapshot) QuestRefusal(missionID int32, cleared *util.SortedSet[in
 // GateRefusal is RulesSnapshot::gateRefusal: why the banner cannot be pulled now, or
 // nil.
 func (s *RulesSnapshot) GateRefusal(gateID int32, cleared *util.SortedSet[int32], now int64) *Refusal {
-	if list, ok := s.gateSchedules[gateID]; ok {
-		if closed := s.scheduleRefusal([][]int{list}, true, now); closed != nil {
+	var levels [][]int
+	for _, index := range []ruleIndex{s.gateSchedules, s.gateRotations} {
+		if list, ok := index[gateID]; ok {
+			levels = append(levels, list)
+		}
+	}
+	if len(levels) > 0 {
+		if closed := s.scheduleRefusal(levels, true, now); closed != nil {
 			return closed
 		}
 	}
@@ -438,6 +499,7 @@ func (s *RulesSnapshot) HiddenFor(cleared *util.SortedSet[int32], now int64) Hid
 		return out
 	}
 	idx := mapIndex()
+	featured, _ := featuredAt(now) // X35
 	closed := func(level []int) bool { return !s.levelsOpen([][]int{level}, now) }
 	locked := func(rules []int) bool {
 		for _, i := range rules {
@@ -451,24 +513,37 @@ func (s *RulesSnapshot) HiddenFor(cleared *util.SortedSet[int32], now int64) Hid
 	// Downwards: closed or locked areas and dungeons, and each quest that a
 	// rule reaches.
 	candidates := util.NewSortedSet[int32]()
-	for m := range s.missionSchedules {
-		candidates.Insert(m)
+	for _, index := range []ruleIndex{s.missionSchedules, s.missionRotations} {
+		for m := range index {
+			candidates.Insert(m)
+		}
 	}
 	for m := range s.unlocksByMission {
 		candidates.Insert(m)
 	}
-	for area, level := range s.areaSchedules {
-		if !closed(level) {
-			continue
-		}
-		out.Areas.Insert(area)
-		for _, d := range idx.dungeonsByArea[area] {
-			out.Dungeons.Insert(d)
+	for _, index := range []ruleIndex{s.areaSchedules, s.areaRotations} {
+		for area, level := range index {
+			if !closed(level) {
+				continue
+			}
+			keep := false // a featured dungeon keeps its area open (X35)
+			for _, d := range idx.dungeonsByArea[area] {
+				if featured.Contains(d) {
+					keep = true
+					continue
+				}
+				out.Dungeons.Insert(d)
+			}
+			if !keep {
+				out.Areas.Insert(area)
+			}
 		}
 	}
-	for dungeon, level := range s.dungeonSchedules {
-		if closed(level) {
-			out.Dungeons.Insert(dungeon)
+	for _, index := range []ruleIndex{s.dungeonSchedules, s.dungeonRotations} {
+		for dungeon, level := range index {
+			if closed(level) && !featured.Contains(dungeon) {
+				out.Dungeons.Insert(dungeon)
+			}
 		}
 	}
 	for dungeon, rules := range s.unlocksByDungeon {
@@ -489,7 +564,7 @@ func (s *RulesSnapshot) HiddenFor(cleared *util.SortedSet[int32], now int64) Hid
 		}
 	}
 	for m := range candidates.All() {
-		if s.QuestRefusal(m, cleared, now) != nil {
+		if s.questRefusal(m, cleared, now, &featured) != nil {
 			out.Missions.Insert(m)
 		}
 	}
@@ -538,6 +613,33 @@ func (s *RulesSnapshot) HiddenFor(cleared *util.SortedSet[int32], now int64) Hid
 			out.Areas.Insert(area)
 		}
 	}
+
+	// Then up the categories: one whose every sub-area is hidden has no tile left to open
+	// (a category cannot take a rule itself). Its own dungeons, if any, do not keep it: the
+	// client lists the areas of a category or its dungeons, never both, so a category with
+	// areas never showed them; left without areas it would list them, and they are the
+	// dungeons nobody could reach (emulator, 2026-12-13: Seasonal Events and its Winter
+	// Paradise 80013401).
+	pending := append([]int32(nil), out.Areas.Values()...)
+	for len(pending) > 0 {
+		area := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		parent, ok := idx.areaParent[area]
+		if !ok || out.Areas.Contains(parent) {
+			continue
+		}
+		all := true
+		for _, child := range idx.childAreas[parent] {
+			if !out.Areas.Contains(child) {
+				all = false
+				break
+			}
+		}
+		if all {
+			out.Areas.Insert(parent)
+			pending = append(pending, parent)
+		}
+	}
 	return out
 }
 
@@ -545,8 +647,10 @@ func (s *RulesSnapshot) HiddenFor(cleared *util.SortedSet[int32], now int64) Hid
 // player now.
 func (s *RulesSnapshot) HiddenGates(cleared *util.SortedSet[int32], now int64) util.SortedSet[int32] {
 	gates := util.NewSortedSet[int32]()
-	for g := range s.gateSchedules {
-		gates.Insert(g)
+	for _, index := range []ruleIndex{s.gateSchedules, s.gateRotations} {
+		for g := range index {
+			gates.Insert(g)
+		}
 	}
 	for g := range s.gateUnlocks {
 		gates.Insert(g)
@@ -571,6 +675,12 @@ func IsOpen(rule *ScheduleRule, now int64) bool {
 	if rule.Close != nil && now >= *rule.Close {
 		return false
 	}
+	if HasCalendar(rule) && !calendarOpen(rule, now) {
+		return false
+	}
+	if rule.Rotation != nil && !rule.Rotation.openAt(now) {
+		return false
+	}
 	if len(rule.Weekly) == 0 {
 		return true
 	}
@@ -591,6 +701,9 @@ func IsOpen(rule *ScheduleRule, now int64) bool {
 // NextOpening is forge::nextOpening: when the entry opens again (now if it is open);
 // false if never again.
 func NextOpening(rule *ScheduleRule, now int64) (int64, bool) {
+	if Walked(rule) {
+		return calendarNextOpening(rule, now)
+	}
 	if rule.Close != nil && now >= *rule.Close {
 		return 0, false
 	}
@@ -635,6 +748,25 @@ func twoDigits(n int) string {
 		return "0" + strconv.Itoa(n)
 	}
 	return strconv.Itoa(n)
+}
+
+// DropHiddenAreas removes the hidden areas from the area table that UserInfo sends. Under a
+// category the client draws every sub-area of that table, whether PermitPlace permits it or
+// not (emulator, 2026-12-12): a closed area kept a tile that led back to the Vortex root, a
+// closed category an empty slot. The table is sent at every login, so an area that closes
+// while the player is in the game goes at the next login. The table is reused when nothing
+// is hidden.
+func DropHiddenAreas(areas []packets.AreaMst, hidden *Hidden) []packets.AreaMst {
+	if hidden.Areas.Empty() {
+		return areas
+	}
+	kept := make([]packets.AreaMst, 0, len(areas))
+	for _, area := range areas {
+		if !hidden.Areas.Contains(int32(area.AreaID)) {
+			kept = append(kept, area)
+		}
+	}
+	return kept
 }
 
 // DropHiddenPermitRows is forge::dropHiddenPermitRows: removes the permit rows

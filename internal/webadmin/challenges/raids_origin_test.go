@@ -7,7 +7,7 @@ import (
 )
 
 // TestRaidPageOrigin (extension X8) checks that the raids page says what is served. Without
-// server/raids.json taken at startup, the code's values everywhere; with it, the banner of
+// server/raids.json in service, the code's values everywhere; with it, the banner of
 // the original raids and, mission by mission, the original capture or the code's values.
 func TestRaidPageOrigin(t *testing.T) {
 	e := newEnv(t)
@@ -15,7 +15,7 @@ func TestRaidPageOrigin(t *testing.T) {
 	t.Cleanup(forge.SetRaidsForTest(nil))
 
 	r := b.get("/challenges/raids")
-	checkPage(t, "raids without a file", r, 200, "Battles served", "file was taken at startup", "server/raids.json",
+	checkPage(t, "raids without a file", r, 200, "Battles served", "file is in service", "server/raids.json",
 		"route: code values", `href="/import"`)
 	absent(t, "raids without a file", r, "original capture", "Original raids served", "original drops (")
 
@@ -32,11 +32,11 @@ func TestRaidPageOrigin(t *testing.T) {
 	checkPage(t, "original raids", r, 200, "Original raids served", `href="/overlay/file/server/raids.json"`,
 		"1 mission(s) get something from it", "route: <strong>original capture</strong> (1 group(s))",
 		"route: code values")
-	absent(t, "original raids", r, "file was taken at startup")
+	absent(t, "original raids", r, "file is in service")
 
-	// The file removed at the next startup: the code's values again.
+	// The file removed (read again within 2 s, X23): the code's values again.
 	forge.SetRaidsForTest(nil)
 	r = b.get("/challenges/raids")
-	checkPage(t, "raids, file removed", r, 200, "file was taken at startup", "route: code values")
+	checkPage(t, "raids, file removed", r, 200, "file is in service", "route: code values")
 	absent(t, "raids, file removed", r, "original capture")
 }

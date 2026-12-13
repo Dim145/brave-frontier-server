@@ -131,7 +131,7 @@ func TestAccountPageExpired(t *testing.T) {
 	if r := do(s, http.MethodGet, "/bf/web/account?t="+tok, ""); r.status != 403 {
 		t.Errorf("expired token: %d", r.status)
 	}
-	r := postAccount(s, form(tok, "create", "username", "Alice", "password", "password1", "confirm", "password1"))
+	r := postAccount(s, form(tok, "create", "username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth1"))
 	if r.status != 403 {
 		t.Errorf("expired POST: %d", r.status)
 	}
@@ -150,11 +150,11 @@ func TestAccountPageCreate(t *testing.T) {
 		kv   []string
 		want string
 	}{
-		{[]string{"username", "12345", "password", "password1", "confirm", "password1"}, pageMsgBadUsername},
-		{[]string{"username", `<i>x</i>`, "password", "password1", "confirm", "password1"}, pageMsgBadUsername},
+		{[]string{"username", "12345", "password", "Lunarmoth1", "confirm", "Lunarmoth1"}, pageMsgBadUsername},
+		{[]string{"username", `<i>x</i>`, "password", "Lunarmoth1", "confirm", "Lunarmoth1"}, pageMsgBadUsername},
 		{[]string{"username", "Alice", "password", "short", "confirm", "short"}, pageMsgBadPassword},
-		{[]string{"username", "Alice", "password", "password1", "confirm", "password2"}, pageMsgMismatch},
-		{[]string{"username", "BOB", "password", "password1", "confirm", "password1"}, pageMsgTaken},
+		{[]string{"username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth2"}, pageMsgMismatch},
+		{[]string{"username", "BOB", "password", "Lunarmoth1", "confirm", "Lunarmoth1"}, pageMsgTaken},
 	} {
 		r := postAccount(s, form(tok, "create", c.kv...))
 		if r.status != 200 || !strings.Contains(string(r.body), en(c.want)) {
@@ -183,7 +183,7 @@ func TestAccountPageCreate(t *testing.T) {
 		t.Errorf("digest: %s", acc.PasswordHash)
 	}
 	// A second account for the same player is rejected.
-	r = postAccount(s, form(tok, "create", "username", "Other", "password", "password1", "confirm", "password1"))
+	r = postAccount(s, form(tok, "create", "username", "Other", "password", "Lunarmoth1", "confirm", "Lunarmoth1"))
 	if !strings.Contains(string(r.body), en(pageMsgHasAccount)) {
 		t.Errorf("second account: %s", r.body)
 	}
@@ -204,7 +204,7 @@ func en(key string) string { return htmlEscaped(web.T("en", key)) }
 func TestAccountPageChanges(t *testing.T) {
 	s, tok := accountPageServer(t)
 	ctx := context.Background()
-	if r := postAccount(s, form(tok, "create", "username", "Alice", "password", "password1", "confirm", "password1")); r.status != 200 {
+	if r := postAccount(s, form(tok, "create", "username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth1")); r.status != 200 {
 		t.Fatal(r.status)
 	}
 	if err := playeraccount.Create(ctx, s.d.DB, "u2", "Bob", "bob", "x", 1); err != nil {
@@ -212,27 +212,27 @@ func TestAccountPageChanges(t *testing.T) {
 	}
 
 	// Password: wrong old one (counted), rules, then changed.
-	r := postAccount(s, form(tok, "password", "old_password", "wrong-one", "password", "password2", "confirm", "password2"))
+	r := postAccount(s, form(tok, "password", "old_password", "wrong-one", "password", "Lunarmoth2", "confirm", "Lunarmoth2"))
 	if !strings.Contains(string(r.body), en(pageMsgWrongOld)) || !strings.Contains(string(r.body), "<details open>") {
 		t.Errorf("wrong old password: %s", r.body)
 	}
 	if acc, _ := playeraccount.Get(ctx, s.d.DB, "u1"); acc.FailedAttempts != 1 {
 		t.Errorf("failures: %d", acc.FailedAttempts)
 	}
-	r = postAccount(s, form(tok, "password", "old_password", "password1", "password", "pass 2", "confirm", "pass 2"))
+	r = postAccount(s, form(tok, "password", "old_password", "Lunarmoth1", "password", "pass 2", "confirm", "pass 2"))
 	if !strings.Contains(string(r.body), en(pageMsgBadPassword)) {
 		t.Errorf("rule: %s", r.body)
 	}
-	r = postAccount(s, form(tok, "password", "old_password", "password1", "password", "password2", "confirm", "password3"))
+	r = postAccount(s, form(tok, "password", "old_password", "Lunarmoth1", "password", "Lunarmoth2", "confirm", "Lunarmoth3"))
 	if !strings.Contains(string(r.body), en(pageMsgMismatch)) {
 		t.Errorf("confirmation: %s", r.body)
 	}
-	r = postAccount(s, form(tok, "password", "old_password", "password1", "password", "password2", "confirm", "password2"))
+	r = postAccount(s, form(tok, "password", "old_password", "Lunarmoth1", "password", "Lunarmoth2", "confirm", "Lunarmoth2"))
 	if !strings.Contains(string(r.body), en(pageMsgPasswordSet)) {
 		t.Fatalf("change: %s", r.body)
 	}
 	acc, _ := playeraccount.Get(ctx, s.d.DB, "u1")
-	if ok, _ := playeraccount.VerifyPassword("password2", acc.PasswordHash); !ok || acc.FailedAttempts != 0 {
+	if ok, _ := playeraccount.VerifyPassword("Lunarmoth2", acc.PasswordHash); !ok || acc.FailedAttempts != 0 {
 		t.Errorf("new password: %+v", acc)
 	}
 
@@ -241,16 +241,16 @@ func TestAccountPageChanges(t *testing.T) {
 		kv   []string
 		want string
 	}{
-		{[]string{"username", "bob", "old_password", "password2"}, pageMsgTaken},
-		{[]string{"username", "Zed", "old_password", "password1"}, pageMsgWrongOld},
-		{[]string{"username", "Alice", "old_password", "password2"}, pageMsgSameName},
-		{[]string{"username", "no way", "old_password", "password2"}, pageMsgBadUsername},
+		{[]string{"username", "bob", "old_password", "Lunarmoth2"}, pageMsgTaken},
+		{[]string{"username", "Zed", "old_password", "Lunarmoth1"}, pageMsgWrongOld},
+		{[]string{"username", "Alice", "old_password", "Lunarmoth2"}, pageMsgSameName},
+		{[]string{"username", "no way", "old_password", "Lunarmoth2"}, pageMsgBadUsername},
 	} {
 		if r := postAccount(s, form(tok, "rename", c.kv...)); !strings.Contains(string(r.body), en(c.want)) {
 			t.Errorf("%v: %s", c.kv, r.body)
 		}
 	}
-	r = postAccount(s, form(tok, "rename", "username", "Zed_9", "old_password", "password2"))
+	r = postAccount(s, form(tok, "rename", "username", "Zed_9", "old_password", "Lunarmoth2"))
 	if !strings.Contains(string(r.body), en(pageMsgRenamed)) || !strings.Contains(string(r.body), "Username: <strong>Zed_9</strong>") {
 		t.Fatalf("rename: %s", r.body)
 	}
@@ -267,8 +267,8 @@ func TestAccountPageChanges(t *testing.T) {
 func TestAccountPageOneActionInFlight(t *testing.T) {
 	s, tok := accountPageServer(t)
 	ctx := context.Background()
-	postAccount(s, form(tok, "create", "username", "Alice", "password", "password1", "confirm", "password1"))
-	change := form(tok, "password", "old_password", "password1", "password", "password2", "confirm", "password2")
+	postAccount(s, form(tok, "create", "username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth1"))
+	change := form(tok, "password", "old_password", "Lunarmoth1", "password", "Lunarmoth2", "confirm", "Lunarmoth2")
 	for _, key := range []string{"addr:192.0.2.1", "user:u1"} {
 		if !accountPageInFlight.enter(key) {
 			t.Fatalf("%s already taken", key)
@@ -295,18 +295,18 @@ func TestAccountPageOneActionInFlight(t *testing.T) {
 func TestAccountPageAttemptsLimited(t *testing.T) {
 	s, tok := accountPageServer(t)
 	ctx := context.Background()
-	postAccount(s, form(tok, "create", "username", "Alice", "password", "password1", "confirm", "password1"))
+	postAccount(s, form(tok, "create", "username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth1"))
 	for i := int64(0); i < playeraccount.MaxFailedPasswords; i++ {
-		r := postAccount(s, form(tok, "password", "old_password", "nope", "password", "password2", "confirm", "password2"))
+		r := postAccount(s, form(tok, "password", "old_password", "nope", "password", "Lunarmoth2", "confirm", "Lunarmoth2"))
 		if !strings.Contains(string(r.body), en(pageMsgWrongOld)) {
 			t.Fatalf("attempt %d: %s", i, r.body)
 		}
 	}
-	r := postAccount(s, form(tok, "password", "old_password", "password1", "password", "password2", "confirm", "password2"))
+	r := postAccount(s, form(tok, "password", "old_password", "Lunarmoth1", "password", "Lunarmoth2", "confirm", "Lunarmoth2"))
 	if !strings.Contains(string(r.body), en(pageMsgLocked)) {
 		t.Fatalf("lock: %s", r.body)
 	}
-	r = postAccount(s, form(tok, "rename", "username", "Other", "old_password", "password1"))
+	r = postAccount(s, form(tok, "rename", "username", "Other", "old_password", "Lunarmoth1"))
 	if !strings.Contains(string(r.body), en(pageMsgLocked)) {
 		t.Errorf("lock (username): %s", r.body)
 	}
@@ -415,17 +415,17 @@ func TestAccountPageLanguage(t *testing.T) {
 		kv   []string
 		want string
 	}{
-		{[]string{"username", "12345", "password", "password1", "confirm", "password1"},
+		{[]string{"username", "12345", "password", "Lunarmoth1", "confirm", "Lunarmoth1"},
 			"Le pseudo doit compter 3 à 16 lettres, chiffres, _ ou -, dont au moins une lettre."},
 		{[]string{"username", "Alice", "password", "short", "confirm", "short"},
 			`Le mot de passe doit compter 8 à 32 caractères : lettres, chiffres ou symboles, sans espace ni " # ' * , < > \.`},
-		{[]string{"username", "Alice", "password", "password1", "confirm", "password2"}, "Les deux mots de passe ne correspondent pas."},
+		{[]string{"username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth2"}, "Les deux mots de passe ne correspondent pas."},
 	} {
 		r := postAccount(s, form(tok, "create", c.kv...))
 		has(string(r.body), `<html lang="fr">`, htmlEscaped(c.want))
 		hasNot(string(r.body), "Username must", "Password must", "do not match")
 	}
-	b = string(postAccount(s, form(tok, "create", "username", "Alice", "password", "password1", "confirm", "password1")).body)
+	b = string(postAccount(s, form(tok, "create", "username", "Alice", "password", "Lunarmoth1", "confirm", "Lunarmoth1")).body)
 	has(b, htmlEscaped("Votre compte est prêt. Gardez votre pseudo et votre mot de passe en lieu sûr : vous en aurez besoin sur un autre téléphone."),
 		`<p class="who">Pseudo : <strong>Alice</strong></p>`,
 		htmlEscaped("Sur un autre téléphone, saisissez ce pseudo et votre mot de passe à la place d'un ID de transfert."),
@@ -440,11 +440,11 @@ func TestAccountPageLanguage(t *testing.T) {
 		kv     []string
 		want   string
 	}{
-		{"create", []string{"username", "Other", "password", "password1", "confirm", "password1"}, "Ce joueur a déjà un compte."},
-		{"password", []string{"old_password", "wrong-one", "password", "password2", "confirm", "password2"}, "Le mot de passe actuel est incorrect."},
-		{"password", []string{"old_password", "password1", "password", "password2", "confirm", "password2"}, "Votre mot de passe a été modifié."},
-		{"rename", []string{"username", "Alice", "old_password", "password2"}, "C'est déjà votre pseudo."},
-		{"rename", []string{"username", "Zed", "old_password", "password2"}, "Votre pseudo a été modifié."},
+		{"create", []string{"username", "Other", "password", "Lunarmoth1", "confirm", "Lunarmoth1"}, "Ce joueur a déjà un compte."},
+		{"password", []string{"old_password", "wrong-one", "password", "Lunarmoth2", "confirm", "Lunarmoth2"}, "Le mot de passe actuel est incorrect."},
+		{"password", []string{"old_password", "Lunarmoth1", "password", "Lunarmoth2", "confirm", "Lunarmoth2"}, "Votre mot de passe a été modifié."},
+		{"rename", []string{"username", "Alice", "old_password", "Lunarmoth2"}, "C'est déjà votre pseudo."},
+		{"rename", []string{"username", "Zed", "old_password", "Lunarmoth2"}, "Votre pseudo a été modifié."},
 		{"delete", nil, "Action inconnue."},
 	} {
 		has(string(postAccount(s, form(tok, c.action, c.kv...)).body), htmlEscaped(c.want))
@@ -452,11 +452,11 @@ func TestAccountPageLanguage(t *testing.T) {
 	if err := playeraccount.Create(ctx, s.d.DB, "u2", "Bob", "bob", "x", 1); err != nil {
 		t.Fatal(err)
 	}
-	has(string(postAccount(s, form(tok, "rename", "username", "BOB", "old_password", "password2")).body), "Ce pseudo est déjà pris.")
+	has(string(postAccount(s, form(tok, "rename", "username", "BOB", "old_password", "Lunarmoth2")).body), "Ce pseudo est déjà pris.")
 	for i := int64(0); i < playeraccount.MaxFailedPasswords; i++ {
-		postAccount(s, form(tok, "password", "old_password", "nope", "password", "password3", "confirm", "password3"))
+		postAccount(s, form(tok, "password", "old_password", "nope", "password", "Lunarmoth3", "confirm", "Lunarmoth3"))
 	}
-	has(string(postAccount(s, form(tok, "password", "old_password", "password2", "password", "password3", "confirm", "password3")).body),
+	has(string(postAccount(s, form(tok, "password", "old_password", "Lunarmoth2", "password", "Lunarmoth3", "confirm", "Lunarmoth3")).body),
 		"Trop de tentatives échouées : ce compte est bloqué pendant 24 heures.")
 	// A player without an account, in French.
 	if _, err := s.d.DB.Exec(ctx, "INSERT INTO user_info (id, gumi_user_id, device_id, username) VALUES ('u3', 'g-u3', '', 'Cid');"); err != nil {
@@ -467,7 +467,7 @@ func TestAccountPageLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	setLang("u3", "fr")
-	has(string(postAccount(s, form(tok2, "password", "old_password", "x", "password", "password2", "confirm", "password2")).body),
+	has(string(postAccount(s, form(tok2, "password", "old_password", "x", "password", "Lunarmoth2", "confirm", "Lunarmoth2")).body),
 		"Ce joueur n&#39;a pas encore de compte.")
 
 	// Without a valid token: no player, hence English.

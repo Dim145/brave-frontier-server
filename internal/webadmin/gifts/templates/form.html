@@ -193,6 +193,14 @@
       <p class="hint" id="scheduled_at-help">{{tr "Entered in server time (%s); now: %s. Empty: you send by hand. With a time, the draft is scheduled and the server launches it by itself, within 30 seconds." zone (dt lang .Now)}}</p>
       {{template "c-field-error" (dict "id" "scheduled_at-err" "text" ($E.For "scheduled_at"))}}
     </div>
+    <div class="field">
+      <label for="repeat">{{tr "Repeat"}}</label>
+      <select class="select" id="repeat" name="repeat" aria-describedby="repeat-help"{{if $E.For "repeat"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        {{- $repeat := .Repeat}}{{range .Repeats}}<option value="{{.Value}}"{{if eq .Value $repeat}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      <p class="hint" id="repeat-help">{{tr "Every week or every month, the campaign comes back by itself: when an occurrence is done, the next one is scheduled at the same time, 7 days or a month later (a monthly campaign starts on day 1 to 28). Each occurrence serves each player once. Cancel the scheduled occurrence to end the series."}}</p>
+      {{template "c-field-error" (dict "id" "repeat-err" "text" ($E.For "repeat"))}}
+    </div>
   </section>
 
   <div class="form-actions form-actions-sticky cluster">

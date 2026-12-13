@@ -16,10 +16,12 @@ func TestAccountPageCurrentPassword(t *testing.T) {
 	s, tok := accountPageServer(t)
 	ctx := context.Background()
 
-	// Creation: a common password is rejected, with its message (English by default).
-	// The admin's list only has passwords of 12 characters or more, and those of
+	// Creation: a common password is rejected, with its message (English by default),
+	// whatever its case: from the list of 12 characters or more, from SecLists'
+	// 10k-most-common.txt (8 to 32 characters: "password", "iloveyou"…) and from
 	// extraCommon (bravefrontier…).
-	for _, pw := range []string{"password1234", "ILoveYou1234", "q1w2e3r4t5y6", "BraveFrontier"} {
+	for _, pw := range []string{"password1234", "ILoveYou1234", "q1w2e3r4t5y6", "BraveFrontier",
+		"password", "PassWord", "iloveyou", "12345678", "Trustno1"} {
 		r := postAccount(s, form(tok, "create", "username", "Alice", "password", pw, "confirm", pw))
 		if body := string(r.body); !strings.Contains(body, en(pageMsgCommonPassword)) || strings.Contains(body, en(pageMsgBadPassword)) {
 			t.Errorf("%q: %s", pw, body)

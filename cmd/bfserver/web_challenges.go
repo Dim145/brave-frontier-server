@@ -5,7 +5,8 @@ package main
 // class; close an abandoned room, fix the class or the dawn), the Frontier Gate (progress,
 // reset), the Frontier Hunter (cycle, rankings, claims; rank rewards through the overlay),
 // the Colosseum, the Arena and the daily tasks, read-only. "Operations": the summary of the
-// process metrics and the game files requested and missing (content.Store.Misses).
+// process metrics and the game files requested and missing (content.Store.Misses, the record of
+// extension X24), with the reload of the game files (extension X23, reload.go).
 //
 // They read the game and fix rows through admincore (game write lock, audit in the
 // transaction); no game response changes. "Challenges" replaces the "coming soon" page of
@@ -14,10 +15,13 @@ package main
 // The two modules share one set of templates: they are built once per engine.
 
 import (
+	"context"
 	"sync"
+	"time"
 
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/content"
 	"bfserver/internal/metrics"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
@@ -51,6 +55,25 @@ func buildChallengeModules(d WebModuleDeps) (webadmin.Module, webadmin.Module) {
 	}
 	if d.Content != nil {
 		cfg.Misses = d.Content.Misses
+		// Extensions X23 to X25: the record in the database, the reload of the game files
+		// (reload.go; started by serve, read on each request) and the repair of the placeholders.
+		cfg.Record = d.Content.Record
+		cfg.Reload = func(ctx context.Context, actor admincore.Actor) content.ReloadReport {
+			return reloadFilesAudited(ctx, d.DB, d.Log, actor)
+		}
+		cfg.LastReload = func() (content.ReloadReport, bool) {
+			if r := filesReload.Load(); r != nil {
+				return r.Last()
+			}
+			return content.ReloadReport{}, false
+		}
+		cfg.NextReload = func() time.Time {
+			if r := filesReload.Load(); r != nil {
+				return r.Next()
+			}
+			return time.Time{}
+		}
+		cfg.Repair = d.Cfg.PlaceholderRepair
 	}
 	challengeModules.ch, challengeModules.ops = challenges.Modules(cfg)
 	challengeModules.engine, challengeModules.registered = d.Engine, true

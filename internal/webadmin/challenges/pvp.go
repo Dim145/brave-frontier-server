@@ -104,21 +104,37 @@ type arenaView struct {
 	Rows     []boardRow
 	Ranks    []admincore.ArenaRankInfo
 	PoolHref string
+	// Bots: the generated bots (extension X27, arena_bots.go).
+	Bots arenaBotsView
 }
 
 func (m *module) arena(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+	m.renderArena(w, r, c, http.StatusOK, nil, "")
+}
+
+// renderArena renders the Arena page; edit fills the bots panel of a form sent back (nil: the
+// file as written), problem is said at the top.
+func (m *module) renderArena(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, edit func(*arenaBotsView), problem string) {
 	sandbox := r.URL.Query().Get("pool") == "sandbox"
 	board, err := m.core.ArenaBoard(r.Context(), sandbox)
 	if err != nil {
 		m.fail(w, r, c, sectionChallenges, err)
 		return
 	}
+	bots, err := m.arenaBotsView(r, c)
+	if err != nil {
+		m.fail(w, r, c, sectionChallenges, err)
+		return
+	}
+	if edit != nil {
+		edit(&bots)
+	}
 	names := map[int64]string{}
 	ranks := admincore.ArenaRanks()
 	for _, rk := range ranks {
 		names[rk.ID] = rk.Name
 	}
-	v := arenaView{Tabs: tabs(sectionChallenges, "/challenges/arena"), Board: board, Ranks: ranks, PoolHref: "/challenges/arena?pool=sandbox"}
+	v := arenaView{Tabs: tabs(sectionChallenges, "/challenges/arena"), Board: board, Ranks: ranks, PoolHref: "/challenges/arena?pool=sandbox", Bots: bots}
 	if sandbox {
 		v.PoolHref = "/challenges/arena"
 	}
@@ -130,8 +146,13 @@ func (m *module) arena(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		return c.T("%s · %d win(s)", rank, e.Wins)
 	})
 	p := m.page(r, c, sectionChallenges, c.T("Arena"), web.Crumb{Label: c.T("Arena")})
+	if problem != "" {
+		p.Problem = problem
+	} else if bots.Report != nil && bots.Report.Conflict {
+		p.Problem = hunterEventConflict(c)
+	}
 	p.Data = v
-	m.render(w, r, http.StatusOK, "arena", p)
+	m.render(w, r, status, "arena", p)
 }
 
 // ---- A player's Colosseum and Arena tabs -----------------------------------------------

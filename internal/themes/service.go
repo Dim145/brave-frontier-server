@@ -39,6 +39,9 @@ type Config struct {
 	Location *time.Location
 	// Period is the re-examination interval (30 s by default).
 	Period time.Duration
+	// Repairs gives the replacement images to announce in repair rows (extension X25); nil:
+	// no new row (those already written stay published).
+	Repairs RepairSource
 }
 
 // Service handles the seasonal themes.
@@ -57,6 +60,7 @@ type snapshot struct {
 	canon     map[string]bool   // slot paths: never in long cache after a switch
 	extra     map[string]string // uploaded title backgrounds: "/content/wallpaper/theme_….jpg" -> file
 	table     *publishedTable
+	repairs   Repairs
 	wallpaper string // bgimage of /dls ("/wallpaper/…"); "": the server's one
 	desired   int64  // theme the last re-examination wanted (0: none)
 	reason    string
@@ -129,7 +133,8 @@ func (s *Service) Start(ctx context.Context) {
 
 // ---- server hooks (read-only, without lock) ----
 
-// ReloadTable returns the F_RELOAD_FILE_MST published by the last switch; false without switch.
+// ReloadTable returns the F_RELOAD_FILE_MST published by the last switch and the repair rows;
+// false without either.
 func ReloadTable() (TableInfo, bool) {
 	s := Current()
 	if s == nil {
@@ -183,7 +188,8 @@ func TitleWallpaper() string {
 // ---- re-examination ----
 
 // Refresh looks at the theme the rules want now; if it differs from what the last switch
-// serves, it records a switch; then it updates what is served.
+// serves, it records a switch; it writes the repair rows due (X25); then it updates what is
+// served.
 func (s *Service) Refresh(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -240,7 +246,17 @@ func (s *Service) refreshLocked(ctx context.Context, force string, actor int64) 
 			}
 		}
 	}
-	s.snap.Store(s.build(sw, themes, wantID, reason, next, now))
+	var repairs []reloadRow
+	if s.dump != nil {
+		if _, err := s.announceRepairs(ctx, now); err != nil {
+			// The switch is served all the same; the repair waits for the next re-examination.
+			s.cfg.Log.Warn("themes: repair rows", "error", err)
+		}
+		if repairs, err = s.loadRepairs(ctx); err != nil {
+			return err
+		}
+	}
+	s.snap.Store(s.build(sw, repairs, themes, wantID, reason, next, now))
 	return nil
 }
 
@@ -307,15 +323,12 @@ func (s *Service) addSwitch(ctx context.Context, now time.Time, last *Switch, th
 	wb, _ := json.Marshal(wallpaper)
 	sw := &Switch{At: now.Unix(), ThemeID: themeID, ThemeName: name, Reason: reason, Files: files, Wallpaper: wallpaper, ActorID: actor}
 	err := db.RunInTx(ctx, s.cfg.DB, func(tx *db.Tx) error {
-		res, err := tx.Exec(ctx, "SELECT MAX(reload_id) AS m FROM admin_theme_switches;")
+		// One sequence with the repair rows (X25).
+		top, err := maxReloadID(ctx, tx)
 		if err != nil {
 			return err
 		}
-		var max int64
-		if res.Len() > 0 {
-			max = res.Front().Int64("m")
-		}
-		sw.ReloadID = nextReloadID(max, now)
+		sw.ReloadID = nextReloadID(top, now)
 		ins, err := tx.Exec(ctx, "INSERT INTO admin_theme_switches(switched_at, reload_id, theme_id, theme_name, reason, files, wallpaper, actor_id)"+
 			" VALUES($1, $2, $3, $4, $5, $6, $7, $8);", sw.At, sw.ReloadID, themeID, name, reason, string(fb), string(wb), actor)
 		if err != nil {
@@ -342,10 +355,12 @@ func (s *Service) addSwitch(ctx context.Context, now time.Time, last *Switch, th
 	return sw, nil
 }
 
-// build returns what is served according to switch sw (nil: nothing, C++ server responses).
-func (s *Service) build(sw *Switch, themes []*Theme, desired int64, reason string, next, now time.Time) *snapshot {
+// build returns what is served according to switch sw and the repair rows (neither: nothing,
+// C++ server responses).
+func (s *Service) build(sw *Switch, repairs []reloadRow, themes []*Theme, desired int64, reason string, next, now time.Time) *snapshot {
 	p := &snapshot{sw: sw, files: map[string]string{}, canon: map[string]bool{}, extra: map[string]string{},
-		desired: desired, reason: reason, next: next, checked: now}
+		desired: desired, reason: reason, next: next, checked: now, repairs: summarize(repairs)}
+	p.table = s.table(sw, repairs)
 	// The uploaded title backgrounds of all themes: their name only serves them, and a
 	// phone may still request them after a theme ends.
 	for _, t := range themes {
@@ -374,18 +389,36 @@ func (s *Service) build(sw *Switch, themes []*Theme, desired int64, reason strin
 			p.extra["/content/"+wp] = s.storedUpload(sw.Wallpaper.Ref)
 		}
 	}
-	if prev := s.snap.Load(); prev != nil && prev.table != nil && prev.sw != nil && prev.sw.ReloadID == sw.ReloadID {
-		// The table only changes with the switch: the previous one is served again.
-		p.table = prev.table
-	} else if s.dump != nil {
-		t, err := s.dump.build(sw.ReloadID, reloadNames())
-		if err != nil {
-			s.cfg.Log.Error("themes: table F_RELOAD_FILE_MST", "error", err)
-		} else {
-			p.table = t
-		}
-	}
 	return p
+}
+
+// table returns the F_RELOAD_FILE_MST to publish: the dump rows, the row of switch sw, the repair
+// rows (nil: none of them, the game's table is served).
+func (s *Service) table(sw *Switch, repairs []reloadRow) *publishedTable {
+	if s.dump == nil {
+		return nil
+	}
+	rows := append([]reloadRow(nil), repairs...)
+	if sw != nil {
+		rows = append(rows, reloadRow{id: sw.ReloadID, names: reloadNames()})
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	var version int64
+	for _, r := range rows {
+		version = max(version, r.id)
+	}
+	if prev := s.snap.Load(); prev != nil && prev.table != nil && int64(prev.table.info.Version) == version {
+		// A version always names the same rows: the previous table is served again.
+		return prev.table
+	}
+	t, err := s.dump.build(rows)
+	if err != nil {
+		s.cfg.Log.Error("themes: table F_RELOAD_FILE_MST", "error", err)
+		return nil
+	}
+	return t
 }
 
 // path returns the real file of a theme file.
@@ -445,12 +478,15 @@ type State struct {
 	Checked     time.Time
 	Table       TableInfo
 	TableServed bool
+	// Repairs: the repair rows published (extension X25).
+	Repairs Repairs
 }
 
 // State returns the state served at the last re-examination, and the current manual switch.
 func (s *Service) State(ctx context.Context) (State, error) {
 	p := s.snap.Load()
-	st := State{Problem: s.Problem(), Served: p.sw, Desired: p.desired, Reason: p.reason, Next: p.next, Checked: p.checked}
+	st := State{Problem: s.Problem(), Served: p.sw, Desired: p.desired, Reason: p.reason, Next: p.next, Checked: p.checked,
+		Repairs: p.repairs}
 	if p.table != nil {
 		st.Table, st.TableServed = p.table.info, true
 	}

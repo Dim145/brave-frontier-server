@@ -11,8 +11,14 @@
 #   BENCH_TREE=/path/to/tree scripts/bench/run.sh sqlite     tests another tree
 #   BENCH_SEL="corpus l3" scripts/bench/run.sh sqlite        only these steps of regression.sh
 # Data and outputs stay outside git, under data/diff/bench/ of the main checkout (lib.sh,
-# BENCH_DATA). Log: data/diff/bench/runs/run-<date>.log (one summary line per mode, "TOTAL: …").
-# Expected (cmd/bfdiff/README.md, "Regression bench"): 991 of 999 steps identical.
+# BENCH_DATA). Log: data/diff/bench/runs/run-<date>.log (per mode, "TOTAL: …" then "VERDICT: …").
+# Verdict (cmd/bfdiff/README.md, "Regression bench"): `bfdiff verdict` checks the reports of each
+# mode against cmd/bfdiff/scenarios/bench-expected.json of the tree under test, written to
+# <mode folder>/verdict.txt: "VERDICT: 0 unexpected difference", or "VERDICT: FAIL" with the
+# unexpected differences. Exit code: 0 when every mode played gives 0 unexpected difference, 1
+# otherwise.
+# A regression does not start less than BENCH_ROLLOVER_MARGIN seconds (default 420) before 00:00
+# or 08:00 UTC, when the C++ server's UTC day or game day rolls over: it waits until a minute past.
 set -uo pipefail
 BENCH_DIR="$(cd "$(dirname "$0")" && pwd)"
 BENCH_MODE=sqlite source "$BENCH_DIR/lib.sh"
@@ -86,6 +92,19 @@ release() {
 trap release EXIT
 trap 'exit 130' INT TERM
 
+# Waits past 00:00 or 08:00 UTC when it comes in less than BENCH_ROLLOVER_MARGIN seconds: a
+# regression (about five minutes) that crosses it would see a day roll over between two steps.
+wait_rollover() {
+    local margin=${BENCH_ROLLOVER_MARGIN:-420} s left
+    s=$(( $(date -u +%s) % 86400 ))
+    if [ "$s" -lt 28800 ]; then left=$(( 28800 - s )); else left=$(( 86400 - s )); fi
+    if [ "$left" -lt "$margin" ]; then
+        say "rollover of the day at $( [ "$s" -lt 28800 ] && echo 08:00 || echo 00:00 ) UTC in $left s: waiting $((left + 60)) s"
+        sleep $((left + 60))
+    fi
+}
+FAILED=""
+
 say "== bfdiff bench, TZ=Etc/GMT+8, modes ${modes[*]}, tree $(rel "$BENCH_TREE") ($(git -C "$BENCH_TREE" rev-parse --short HEAD 2>/dev/null)), $(date '+%Y-%m-%d %H:%M:%S')"
 used=$(timeout 60 docker run --rm alpine:3.23 df / | awk 'NR==2 {gsub("%","",$5); print $5}')
 MAX=${BENCH_DISK_MAX:-90}
@@ -99,9 +118,9 @@ oracle_up "$BENCH_DIR/oracle-tz.yaml" || { say "oracle not ready"; exit 4; }
 say "oracle: $(docker exec "$BENCH_ORACLE" sh -c 'echo TZ=$TZ; date' | tr '\n' ' ')"
 
 for mode in "${modes[@]}"; do
-    case "$mode" in sqlite | pg | s3) ;; *) say "unknown mode: $mode"; continue ;; esac
+    case "$mode" in sqlite | pg | s3) ;; *) say "unknown mode: $mode"; FAILED="$FAILED $mode(unknown)"; continue ;; esac
     used=$(timeout 60 docker run --rm alpine:3.23 df / | awk 'NR==2 {gsub("%","",$5); print $5}')
-    if [ "${used:-100}" -ge "$MAX" ]; then say "mode $mode skipped: VM disk at ${used}% (limit $MAX %)"; continue; fi
+    if [ "${used:-100}" -ge "$MAX" ]; then say "mode $mode skipped: VM disk at ${used}% (limit $MAX %)"; FAILED="$FAILED $mode(skipped)"; continue; fi
     if [ "$mode" = s3 ]; then
         # The bucket holds a copy of the game data (rustfs volume): it must fit, with 1 GB to spare.
         free_kb=$(timeout 60 docker run --rm alpine:3.23 df -k / | awk 'NR==2 {print $4}')
@@ -109,6 +128,7 @@ for mode in "${modes[@]}"; do
             "$BENCH_ROOT/data/sources/bf-private-server-data/archive" | awk '{s+=$1} END {print s}') + 1048576 ))
         if [ "${free_kb:-0}" -lt "$need_kb" ]; then
             say "mode s3 skipped: $((free_kb / 1024)) MB free in the VM, the bucket needs $((need_kb / 1024)) MB"
+            FAILED="$FAILED s3(skipped)"
             continue
         fi
     fi
@@ -131,14 +151,35 @@ for mode in "${modes[@]}"; do
         say "stack: code $?"
         if ! wait_go; then say "server: NOT READY"; exit 1; fi
         say "settings: $(docker inspect "$BENCH_PROJECT-bfserver-1" --format '{{range .Config.Env}}{{println .}}{{end}}' |
-            grep -E '^(TZ|BF_(ACCOUNT_REMINDER|WEB_PUBLIC|WEB_GAME_PAGES|LOCK_FIXES|GACHA_PRELOAD|SCENARIO_REPLAY|PUSH|DB_DRIVER|STORAGE|BALANCE_ROOT))=' | tr '\n' ' ')"
+            grep -E '^(TZ|BF_(ACCOUNT_REMINDER|WEB_PUBLIC|WEB_GAME_PAGES|LOCK_FIXES|GACHA_PRELOAD|SCENARIO_REPLAY|VORTEX_COUNTDOWN|VORTEX_ORDER|PUSH|DB_DRIVER|STORAGE|BALANCE_ROOT))=' | tr '\n' ' ')"
+        wait_rollover
         # shellcheck disable=SC2086
         timeout 7200 "$BENCH_DIR/regression.sh" ${BENCH_SEL:-} >>"$PASS/regression.log" 2>&1
         say "regression: code $? ($(date +%H:%M:%S))"
         python3 "$PY/summary.py" "$PASS" "$SC" >"$PASS/summary.txt" 2>&1
         say "$mode: $(tail -1 "$PASS/summary.txt")"
+        # Verdict: a complete run must hold the 21 reports; BENCH_SEL plays only some of them.
+        complete=-complete
+        [ -n "${BENCH_SEL:-}" ] && complete=""
+        reports=()
+        while IFS= read -r r; do reports+=("$r"); done < <(find "$PASS" -name 'report-*.json' | sort)
+        if [ ${#reports[@]} -eq 0 ]; then
+            say "$mode: VERDICT: FAIL, no report"
+            exit 1
+        fi
+        bench_bfdiff verdict -expected "$SC/bench-expected.json" $complete "${reports[@]}" >"$PASS/verdict.txt" 2>&1
+        status=$?
+        # The VERDICT line (docker compose may add a blank line after it when the code is not 0).
+        say "$mode: $(grep '^VERDICT' "$PASS/verdict.txt" | tail -1 || true)"
+        [ "$status" -eq 0 ] || say "   details: $(rel "$PASS")/verdict.txt"
+        exit "$status"
     )
+    [ $? -eq 0 ] || FAILED="$FAILED $mode"
     teardown "$mode"
     CURRENT=""
 done
-say "== end $(date +%H:%M:%S)"
+if [ -n "$FAILED" ]; then
+    say "== end $(date +%H:%M:%S): FAIL in$FAILED"
+    exit 1
+fi
+say "== end $(date +%H:%M:%S): 0 unexpected difference in ${modes[*]}"

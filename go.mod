@@ -3,6 +3,7 @@ module bfserver
 go 1.27.4
 
 require (
+	github.com/boombuler/barcode v1.1.1
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0

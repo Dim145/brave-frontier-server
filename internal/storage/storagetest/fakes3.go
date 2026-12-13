@@ -1,6 +1,7 @@
 // Package storagetest is a fake S3 service for tests (internal/storage and its users). The
 // bare minimum of the API that the S3 engine uses (bucket HEAD, paginated ListObjectsV2,
 // GET with Range, HEAD, PUT, copy, DELETE), in "path" style, without checking signatures.
+// StallList leaves listing requests unanswered, as a stalled service does.
 package storagetest
 
 import (
@@ -33,17 +34,71 @@ type FakeS3 struct {
 	mu      sync.Mutex
 	page    int // keys per listing page
 	objects map[string]*object
-	calls   map[string]int // "GET", "LIST", "HEAD", "PUT", "COPY", "DELETE"
+	calls   map[string]int // "GET", "LIST", "HEAD", "PUT", "COPY", "DELETE", "STALL"
 	ranges  []string
+	stalls  map[string]*stallRule // by listed prefix
+	closing chan struct{}
 	srv     *httptest.Server
+}
+
+// stallRule: the next times listing requests of a prefix get no answer.
+type stallRule struct {
+	times   int
+	headers bool
 }
 
 // NewFakeS3 starts the fake service (stopped at the end of the test) with an empty bucket.
 func NewFakeS3(t testing.TB, bucket string) *FakeS3 {
-	f := &FakeS3{bucket: bucket, page: 1000, objects: map[string]*object{}, calls: map[string]int{}}
+	f := &FakeS3{bucket: bucket, page: 1000, objects: map[string]*object{}, calls: map[string]int{},
+		stalls: map[string]*stallRule{}, closing: make(chan struct{})}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
-	t.Cleanup(f.srv.Close)
+	t.Cleanup(func() {
+		close(f.closing) // the stalled requests end
+		f.srv.Close()
+	})
 	return f
+}
+
+// StallList makes the next times listing requests of exactly this prefix get no answer, until
+// the client gives up: nothing at all, or (headers) the status line, the headers and the start
+// of the body. Each counts as a "STALL" request, not as a "LIST".
+func (f *FakeS3) StallList(prefix string, times int, headers bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stalls[prefix] = &stallRule{times: times, headers: headers}
+}
+
+// stall holds a listing request picked by StallList until the client gives up; false: not
+// picked.
+func (f *FakeS3) stall(w http.ResponseWriter, r *http.Request) bool {
+	q := r.URL.Query()
+	if r.Method != http.MethodGet || q.Get("list-type") != "2" {
+		return false
+	}
+	f.mu.Lock()
+	rule := f.stalls[q.Get("prefix")]
+	picked := rule != nil && rule.times > 0
+	if picked {
+		rule.times--
+		f.calls["STALL"]++
+	}
+	f.mu.Unlock()
+	if !picked {
+		return false
+	}
+	if rule.headers {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, xml.Header+"<ListBucketResult>")
+		if fl, ok := w.(http.Flusher); ok {
+			fl.Flush()
+		}
+	}
+	select {
+	case <-r.Context().Done():
+	case <-f.closing:
+	}
+	return true
 }
 
 // Endpoint returns host:port of the fake service (BF_S3_ENDPOINT).
@@ -131,6 +186,9 @@ func (f *FakeS3) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(parts) == 1 || parts[1] == "" {
+		if f.stall(w, r) {
+			return
+		}
 		f.serveBucket(w, r)
 		return
 	}

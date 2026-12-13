@@ -5,7 +5,7 @@ package archive
 
 import "slices"
 
-// AiName is an AI of ai.json in service (image and overlay, as Setup took them).
+// AiName is an AI of ai.json in service (image and overlay, as Setup or CheckAIs took them).
 type AiName struct {
 	ID   uint32
 	Name string
@@ -13,8 +13,9 @@ type AiName struct {
 
 // AiNames returns the AIs in service, by increasing id; empty before Setup.
 func (a *MissionArchiver) AiNames() []AiName {
-	out := make([]AiName, 0, len(a.aiCache))
-	for id, ai := range a.aiCache {
+	cache := a.aiMap()
+	out := make([]AiName, 0, len(cache))
+	for id, ai := range cache {
 		out = append(out, AiName{ID: id, Name: ai.Name})
 	}
 	slices.SortFunc(out, func(x, y AiName) int { return int(int64(x.ID) - int64(y.ID)) })

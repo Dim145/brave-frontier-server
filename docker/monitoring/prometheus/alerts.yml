@@ -1,0 +1,160 @@
+# Alert rules of the Go server, for Prometheus (rule_files in prometheus.yml). Runbook: one line
+# per alert in docs/operations.md, § "Alert rules". Checked by promtool (docs/operations.md):
+#   docker run --rm -v "$PWD/docker/monitoring/prometheus:/p:ro" --entrypoint promtool \
+#       prom/prometheus:v3.16.0 test rules /p/alerts.test.yml
+#
+# The job is "bfserver" (prometheus.yml): change job="bfserver" if yours is named otherwise.
+# The thresholds suit a small server (a few players): the rate rules ignore windows with fewer
+# than 20 requests, so that one error among three requests at night does not wake anyone.
+groups:
+  - name: bfserver
+    rules:
+      - alert: BFServerDown
+        expr: up{job="bfserver"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Game server {{ $labels.instance }} unreachable for 2 minutes"
+          description: "Prometheus cannot read /metrics: the server is stopped, restarting, or its operations listener (BF_ADMIN_LISTEN) is unreachable."
+
+      - alert: BFServerAbsent
+        expr: absent(up{job="bfserver"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No game server target in Prometheus"
+          description: "No series up{job=\"bfserver\"}: the scrape job is missing or renamed (prometheus.yml)."
+
+      - alert: BFServerRestarting
+        expr: changes(process_start_time_seconds{job="bfserver"}[30m]) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: "Game server {{ $labels.instance }} restarted {{ $value }} times in 30 minutes"
+          description: "Restart loop: read the server log (docker compose logs bfserver)."
+
+      - alert: BFGameErrorRate
+        expr: |
+          (
+            sum by (instance) (rate(bf_game_requests_total{job="bfserver", result="error"}[10m]))
+            / sum by (instance) (rate(bf_game_requests_total{job="bfserver"}[10m]))
+          ) > 0.05
+          and sum by (instance) (increase(bf_game_requests_total{job="bfserver"}[10m])) >= 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of game requests fail on {{ $labels.instance }}"
+          description: "More than 5 % of game requests ended in error for 10 minutes. The dashboard's per-handler table names the handler."
+
+      - alert: BFHTTPServerErrors
+        expr: |
+          (
+            sum by (instance) (rate(bf_http_requests_total{job="bfserver", code=~"5.."}[10m]))
+            / sum by (instance) (rate(bf_http_requests_total{job="bfserver"}[10m]))
+          ) > 0.05
+          and sum by (instance) (increase(bf_http_requests_total{job="bfserver"}[10m])) >= 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of HTTP answers are 5xx on {{ $labels.instance }}"
+          description: "More than 5 % of the game port's answers were server errors for 10 minutes (database, storage)."
+
+      - alert: BFGameLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (instance, le) (rate(bf_game_request_duration_seconds_bucket{job="bfserver"}[10m]))
+          ) > 1
+          and sum by (instance) (increase(bf_game_request_duration_seconds_count{job="bfserver"}[10m])) >= 20
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 of game requests is {{ $value | humanizeDuration }} on {{ $labels.instance }}"
+          description: "95 % of game requests took up to more than 1 s for 15 minutes (usually some milliseconds): database, disk or CPU."
+
+  - name: bfserver-backups
+    rules:
+      # The backup metrics come from the game server (tables of the bfbackup agent): when the server
+      # is down, they disappear and BFServerDown fires instead.
+      - alert: BFBackupsDisabled
+        expr: bf_backup_enabled{job="bfserver"} == 0
+        for: 1d
+        labels:
+          severity: info
+        annotations:
+          summary: "Backups are off on {{ $labels.instance }}"
+          description: "No off-machine backup is made: turn them on in the web admin (Backups page)."
+
+      - alert: BFBackupTooOld
+        expr: |
+          (time() - bf_backup_last_success_timestamp_seconds{job="bfserver"})
+            > 2 * bf_backup_interval_seconds{job="bfserver"} + 3600
+          and on (instance) bf_backup_enabled{job="bfserver"} == 1
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Last successful backup of {{ $labels.instance }}: {{ $value | humanizeDuration }} ago"
+          description: "No backup succeeded for more than two intervals (or never). See the Backups page: agent, destination, last error."
+
+      - alert: BFBackupFailing
+        expr: |
+          bf_backup_last_failure_timestamp_seconds{job="bfserver"}
+            > bf_backup_last_success_timestamp_seconds{job="bfserver"}
+          and on (instance) bf_backup_enabled{job="bfserver"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The latest backup of {{ $labels.instance }} failed"
+          description: "The last backup run ended in error and none succeeded since (retried every 15 minutes). The error is on the Backups page."
+
+      - alert: BFBackupAgentMissing
+        expr: |
+          (time() - bf_backup_agent_last_seen_timestamp_seconds{job="bfserver"}) > 300
+          and on (instance) bf_backup_enabled{job="bfserver"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backup agent of {{ $labels.instance }} silent for {{ $value | humanizeDuration }}"
+          description: "Backups are on but the bfbackup service has not written its heartbeat for 5 minutes: stopped, or cannot reach the database."
+
+      - alert: BFRestoreTestFailing
+        expr: |
+          bf_backup_restore_test_last_failure_timestamp_seconds{job="bfserver"}
+            > bf_backup_restore_test_last_success_timestamp_seconds{job="bfserver"}
+          and on (instance) bf_backup_enabled{job="bfserver"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The latest restore test of {{ $labels.instance }} failed"
+          description: "The latest backup could not be restored, or restic check found damage: the backups may be unusable. The error is on the Backups page."
+
+      - alert: BFRestoreTestTooOld
+        expr: |
+          (time() - bf_backup_restore_test_last_success_timestamp_seconds{job="bfserver"})
+            > bf_backup_restore_test_interval_seconds{job="bfserver"} + 2 * 86400
+          and on (instance) bf_backup_enabled{job="bfserver"} == 1
+          and on (instance) bf_backup_last_success_timestamp_seconds{job="bfserver"} > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No successful restore test of {{ $labels.instance }} for {{ $value | humanizeDuration }}"
+          description: "The weekly restore test has not succeeded for two days past its interval."
+
+      - alert: BFMissingFilesRising
+        expr: |
+          (bf_content_missing_paths{job="bfserver"} - bf_content_missing_paths{job="bfserver"} offset 1h) >= 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} more missing game files on {{ $labels.instance }} within an hour"
+          description: "Phones ask for game files the server does not have (they get a replacement image or a 404). See Operations › Missing files in the admin, add the files, then reload them."

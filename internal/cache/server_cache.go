@@ -81,6 +81,7 @@ type ServerCache struct {
 	missionClearRewards util.SortedMap[int32, string]
 	missionNeeds        util.SortedMap[int32, []int32]
 	activeChallengeID   int32
+	hunter              hunterRotation // extension X30, frontier_hunter_rotation.go
 
 	frontierGatePermits TopologyPermits
 	grandQuestPermits   TopologyPermits

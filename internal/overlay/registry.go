@@ -85,13 +85,13 @@ var kinds = []Kind{
 		tr.N("page and posts (UTC times)"), Raw("W9")},
 	{KindManifest, tr.N("Published client table"), "content/<TABLE>/…", ApplyHot, tr.N("at each Initialize"),
 		tr.N("manifest and .dat (AES)"), tr.N("W15 (read only)")},
-	// The Go extensions, in the order of docs/web/overlay.md: X6, X7, X8, X9, X13, X17, X20, X21.
+	// The Go extensions, in the order of docs/web/overlay.md: X6, X7, X8, X9, X13, X17, X20, X21, then X18, X27 and X29.
 	// Declared here, not by the init() of their file: the order does not depend on file names.
 	{KindVortex, tr.N("Vortex days (extension X6)"), PathVortex, ApplyBoot, tr.N("at startup"),
 		tr.N("strict: \"format\": 1, days, always_open, weekend_opens_all; 64 KiB at most"), Raw("W6")},
 	{KindHunterEvent, tr.N("Frontier Hunter event in service (extension X7)"), PathHunterEvent, ApplyBoot, tr.N("at startup"),
 		tr.N("strict: \"format\": 1 and event, nothing else; 4 KiB at most"), Raw("W13")},
-	{KindRaids, tr.N("Original raids (extension X8)"), PathRaids, ApplyBoot, tr.N("at startup"),
+	{KindRaids, tr.N("Original raids (extension X8)"), PathRaids, ApplyHot, tr.N("within 2 s, and when the enemy AIs change (extension X23)"),
 		tr.N("strict: \"format\": 1, quests (route, bosses) and drops; 4 MiB at most"), Raw("import")},
 	{KindClientUnits, tr.N("Units published to the client (extension X9)"), PathClientUnits, ApplyBoot, tr.N("at startup"),
 		tr.N("strict: \"format\": 1, units, rows (rows of the unit tables) and archive (records added to the unit archive, extension X10); 4 MiB at most"), Raw("import")},
@@ -106,6 +106,10 @@ var kinds = []Kind{
 	{KindGuildRaid, tr.N("Guild raid data (extension X18)"), PathGuildRaid, ApplyBoot,
 		tr.N("at startup if BF_GUILD_RAID is on, or \"Reload\" in Guild raids"),
 		tr.N("strict: \"format\": 1, research, guardians and raid, references checked; 4 MiB at most"), Raw("import")},
+	{KindArenaBots, tr.N("Generated Arena bots (extension X27)"), PathArenaBots, ApplyHot, tr.N("when it changes, at the next Arena search"),
+		tr.N("strict: \"format\": 1 and enabled, then share, level, stats, rarities, style, elements and names; 16 KiB at most"), Raw("Arena")},
+	{KindComebackGift, tr.N("Comeback gift (extension X29)"), PathComebackGift, ApplyHot, tr.N("when it changes, at the next login"),
+		tr.N("strict: \"format\": 1, enabled and gifts (1 to 12), then absent_days and text; 16 KiB at most"), Raw("Gifts")},
 	// The last one: the fallback of KindByID.
 	{KindUnread, tr.N("File the server does not read"), "", ApplyBoot, tr.N("never"), i18n.Msg{}, i18n.Msg{}},
 }
@@ -338,6 +342,10 @@ func Lookup(p string) (Spec, bool) {
 		return s.with(KindClientRaids, DomainChallens, tr.N("Raid quests, bosses and maps published to the client")), true
 	case PathGuildRaid:
 		return s.with(KindGuildRaid, DomainChallens, tr.N("Guild raid data")), true
+	case PathArenaBots:
+		return s.with(KindArenaBots, DomainChallens, tr.N("Generated Arena bots")), true
+	case PathComebackGift:
+		return s.with(KindComebackGift, DomainBonus, tr.N("Comeback gift")), true
 	}
 	dir, name := path.Split(p)
 	switch dir {
@@ -367,6 +375,11 @@ func Lookup(p string) (Spec, bool) {
 			}
 			s = s.with(kind, a.Domain, a.Label)
 			s.Records, s.AllowDelete = a.Records, a.AllowDelete
+			if name == "ai.json" {
+				// Go extension X23: the AIs are merged again when the file changes, and the
+				// hand-built battles checked again against them.
+				s.Kind.Apply, s.Kind.Reload = ApplyHot, tr.N("within 2 s; the hand-made battles are checked again (extension X23)")
+			}
 			return s, true
 		}
 		s.Label = Raw(name)
@@ -404,7 +417,7 @@ func (s Spec) with(kind, domain string, label i18n.Msg) Spec {
 // and archives), to offer a new file.
 func FixedPaths() []string {
 	out := []string{"server/rules.json", "server/tuning.json", "server/capture.json", "server/starter.json",
-		"server/unit_mst.json", "news/posts.json", PathVortex, PathHunterEvent, PathRaids, PathClientUnits, PathClientTexts}
+		"server/unit_mst.json", "news/posts.json", PathVortex, PathHunterEvent, PathRaids, PathClientUnits, PathClientTexts, PathArenaBots, PathComebackGift}
 	for _, a := range archiveFiles {
 		out = append(out, "server/archive/"+a.File)
 	}

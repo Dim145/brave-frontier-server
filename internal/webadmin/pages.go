@@ -110,6 +110,9 @@ type dashView struct {
 	// partial, then applied); MoreFiles: those that do not, all without an alert.
 	Files     []OverlayFile
 	MoreFiles int
+	// Upcoming is the "Coming up" block; MoreUpcoming: the lines past its bound.
+	Upcoming     []Upcoming
+	MoreUpcoming int
 }
 
 // dashFilesMax is the number of overlay files listed on the dashboard; the rest is on the
@@ -168,6 +171,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	if o := v.D.Overlay; o != nil {
 		v.Files, v.MoreFiles = dashFiles(o.List)
 	}
+	v.Upcoming, v.MoreUpcoming = s.upcoming(ctx, c, now, v.D.Week)
 	if c.Account.Can(adminauth.PermAudit) {
 		v.CanAudit = true
 		if v.Recent, err = audit.List(ctx, s.auth.DB(), audit.Filter{Limit: 8}); err != nil {

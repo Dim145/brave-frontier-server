@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -64,5 +65,22 @@ func TestResolution(t *testing.T) {
 	// unknown.png, .DS_Store, missing.csv and /etc/passwd (path cleaned, stayed under the root)
 	if len(s.SortedMisses()) != 4 {
 		t.Fatalf("misses: %v", s.SortedMisses())
+	}
+}
+
+// TestMissStats: the figures of the metrics bf_content_missing_paths and
+// bf_content_missing_requests_total.
+func TestMissStats(t *testing.T) {
+	s := setup(t)
+	if paths, requests := s.MissStats(); paths != 0 || requests != 0 {
+		t.Fatalf("fresh store: %d paths, %d requests", paths, requests)
+	}
+	get(s, "/content/x/missing.csv")
+	get(s, "/content/x/missing.csv")
+	get(s, "/content/_dlcbundle/unknown.png")
+	get(s, "/content/area/a.jpg")                                // served: not counted
+	get(s, "/content/"+strings.Repeat("a", kMaxMissPath)+".csv") // not a game file: not counted
+	if paths, requests := s.MissStats(); paths != 2 || requests != 3 {
+		t.Fatalf("after the requests: %d paths, %d requests, want 2 and 3", paths, requests)
 	}
 }

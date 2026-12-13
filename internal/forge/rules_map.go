@@ -27,7 +27,9 @@ type mapIndexData struct {
 	missions       map[int32]missionFacts
 	dungeons       map[int32]dungeonFacts
 	areas          map[int32]bool
-	categoryAreas  map[int32]bool // the parent sHMai2ZG of another area
+	categoryAreas  map[int32]bool    // the parent sHMai2ZG of another area
+	areaParent     map[int32]int32   // area -> its category, for the areas the client sees
+	childAreas     map[int32][]int32 // category -> its areas that the client sees
 	dungeonsByArea map[int32][]int32
 	units          map[int32]UnitFacts
 	lineRoot       map[int32]int32 // evolution line, union-find root
@@ -51,9 +53,18 @@ func findRoot(parent map[int32]int32, id int32) int32 {
 
 func buildIndex() *mapIndexData {
 	out := &mapIndexData{missions: map[int32]missionFacts{}, dungeons: map[int32]dungeonFacts{},
-		areas: map[int32]bool{}, categoryAreas: map[int32]bool{}, dungeonsByArea: map[int32][]int32{},
+		areas: map[int32]bool{}, categoryAreas: map[int32]bool{}, areaParent: map[int32]int32{},
+		childAreas: map[int32][]int32{}, dungeonsByArea: map[int32][]int32{},
 		units: map[int32]UnitFacts{}, lineRoot: map[int32]int32{}}
 	c := sources.cache()
+	// The Vortex areas the cache keeps from the client (empty, duplicates) count as hidden
+	// sub-areas: a category left with those alone is empty.
+	var serverHidden *util.SortedSet[int32]
+	if h, ok := c.(interface {
+		VortexHiddenAreas() *util.SortedSet[int32]
+	}); ok {
+		serverHidden = h.VortexHiddenAreas()
+	}
 	for _, m := range c.MissionMst() {
 		out.missions[int32(m.ID)] = missionFacts{int32(m.DungeonID), int32(m.AreaID), m.NameKey}
 	}
@@ -69,6 +80,10 @@ func buildIndex() *mapIndexData {
 		v, n, ec := util.FromCharsInt32(*a.ParentAreaID)
 		if ec == util.FromCharsOK && n == len(*a.ParentAreaID) && v != 0 {
 			out.categoryAreas[v] = true
+			if serverHidden == nil || !serverHidden.Contains(int32(a.AreaID)) {
+				out.areaParent[int32(a.AreaID)] = v
+				out.childAreas[v] = append(out.childAreas[v], int32(a.AreaID))
+			}
 		}
 	}
 	for _, u := range c.UnitMst() {

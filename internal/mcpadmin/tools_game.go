@@ -52,6 +52,7 @@ type campaignInput struct {
 	Rewards     []admincore.CampaignReward `json:"rewards" jsonschema:"the gifts: type (gems, zel, karma, item, unit…), id, count"`
 	Target      admincore.CampaignTarget   `json:"target" jsonschema:"the targeted players: all, or ids and filters (levels, activity, sign-up dates, username, sandbox)"`
 	ScheduledAt int64                      `json:"scheduled_at,omitempty" jsonschema:"planned start time (Unix seconds UTC), taken by campaign_schedule; 0: none"`
+	Repeat      string                     `json:"repeat,omitempty" jsonschema:"repetition: weekly or monthly (day 1 to 28), which needs scheduled_at; absent: sent once"`
 }
 
 type campaignActInput struct {
@@ -113,7 +114,7 @@ func (h *Handler) gameTools() []tool {
 				Desc: "Creates or modifies a gift campaign draft, checked as in the admin. Nothing is sent: campaign_launch sends it right away, campaign_schedule at the \"scheduled_at\" time."},
 				func(ctx context.Context, c *call, in campaignInput) (any, error) {
 					camp, err := core.SaveCampaign(ctx, c.coreActor(), in.ID, admincore.CampaignInput{Title: in.Title, Description: in.Description,
-						Rewards: in.Rewards, Target: in.Target, ScheduledAt: in.ScheduledAt})
+						Rewards: in.Rewards, Target: in.Target, ScheduledAt: in.ScheduledAt, Repeat: in.Repeat})
 					if err != nil {
 						return nil, err
 					}
@@ -162,7 +163,7 @@ func (h *Handler) gameTools() []tool {
 							return nil, err
 						}
 						return c.preview(in, "scheduling of campaign "+itoa(in.ID), map[string]any{"campaign": camp,
-							"scheduled_at": camp.ScheduledAt, "targeted_players": pv}, campaignFingerprint(camp))
+							"scheduled_at": camp.ScheduledAt, "repeat": camp.Repeat, "targeted_players": pv}, campaignFingerprint(camp))
 					}
 					if err := confirmCampaign(c, in, camp); err != nil {
 						return nil, err

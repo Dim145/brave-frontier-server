@@ -213,6 +213,8 @@ type formView struct {
 	WithAccount bool
 	Sandbox     bool
 	ScheduledAt string
+	Repeat      string         // extension X28
+	Repeats     []repeatOption // the choices of the Repeat field
 	Now         int64
 	Errors      errList
 	Preview     *admincore.CampaignPreview
@@ -242,7 +244,10 @@ func (m *module) formOf(c *webadmin.Ctx, in admincore.CampaignInput) formView {
 		MinLevel: show(in.Target.MinLevel), MaxLevel: show(in.Target.MaxLevel), ActiveDays: show(in.Target.ActiveDays),
 		RegAfter: localTime(in.Target.RegisteredAfter), RegBefore: localTime(in.Target.RegisteredBefore),
 		WithAccount: in.Target.WithAccount, Sandbox: in.Target.Sandbox, ScheduledAt: localTime(in.ScheduledAt),
-		Now: m.now().Unix(), DefaultText: admincore.DefaultGiftText}
+		Repeat: in.Repeat, Now: m.now().Unix(), DefaultText: admincore.DefaultGiftText}
+	for _, r := range admincore.CampaignRepeats {
+		v.Repeats = append(v.Repeats, repeatOption{Value: r, Label: c.Text(admincore.CampaignRepeatLabel(r))})
+	}
 	if v.Description == admincore.DefaultGiftText {
 		v.Description = ""
 	}
@@ -383,8 +388,12 @@ func (m *module) parseForm(r *http.Request, c *webadmin.Ctx) (in admincore.Campa
 	}
 	t.RegisteredAfter, t.RegisteredBefore = when("registered_after", c.T("Registered after")), when("registered_before", c.T("Registered before"))
 	in.ScheduledAt = when("scheduled_at", c.T("Start time"))
+	in.Repeat = strings.TrimSpace(r.PostFormValue("repeat"))
 	return in, errs, rewardFields
 }
+
+// repeatOption is a choice of the Repeat field (extension X28).
+type repeatOption struct{ Value, Label string }
 
 // giftKindOfItem returns the gift type of an item by item_type (3 and 6: sphere; 2:
 // material; otherwise item), like the gift to a player (batch W4).

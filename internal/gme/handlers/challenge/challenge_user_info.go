@@ -32,7 +32,7 @@ func ChallengeUserInfo(ctx context.Context, session *handlers.Session, json stri
 
 	// The event the client asked for when it names one, otherwise the one this server
 	// considers open.
-	activeID := theCache().ActiveChallengeID()
+	activeID := gmechallenge.Frohun.EventAt(gmechallenge.Frohun.CycleNow()) // the week's event (rotation, X30)
 	eventID := req.Challenge.FrohunID
 	if eventID == "" || eventID == "0" {
 		if activeID == 0 {
