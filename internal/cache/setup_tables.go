@@ -526,6 +526,12 @@ func (s *setup) loadGeography() error {
 		}
 
 		empty, untranslated, duplicate, parents := 0, 0, 0, 0
+		// Extension E59: an area that rules.json names is not a duplicate (nil: no file).
+		var scheduled map[int32]bool
+		if s.forge.ScheduledAreas != nil {
+			scheduled = s.forge.ScheduledAreas()
+		}
+		keptScheduled := 0
 		for _, area := range vortexAreas {
 			if parentAreas.Contains(int32(area.AreaID)) {
 				parents++
@@ -559,11 +565,18 @@ func (s *setup) loadGeography() error {
 			slices.Sort(banners)
 			key := bannerSetKey(banners)
 			if _, seen := bannersSeen[key]; seen {
+				if scheduled[int32(area.AreaID)] {
+					keptScheduled++
+					continue
+				}
 				c.vortexHiddenAreas.Insert(int32(area.AreaID))
 				duplicate++
 				continue
 			}
 			bannersSeen[key] = int32(area.AreaID)
+		}
+		if keptScheduled > 0 {
+			s.info(fmt.Sprintf("ServerCache: %d Vortex area(s) kept although their banners are another area's: rules.json names them", keptScheduled))
 		}
 
 		// Identical to the C++: (vortexAreas.size() - m_vortexHiddenAreas.size()), as size_t.
@@ -596,6 +609,9 @@ func (s *setup) loadGeography() error {
 	}
 
 	s.buildVortexPermits(isVortexArea)
+	if s.opts.PlateScan {
+		s.startPlateScan()
+	}
 	return nil
 }
 

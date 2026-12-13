@@ -2,6 +2,8 @@ package catalog
 
 import (
 	"strconv"
+
+	"bfserver/internal/gme"
 )
 
 // Unit is a unit of unit_mst (balance overlay applied).
@@ -26,6 +28,9 @@ type Unit struct {
 	// unit_mst (batch 132: facets of the public site's list, KindKey and GenderKey).
 	Kind int32
 	Sex  int32
+	// AltArt: the species has an alternate artwork (the five alternate frames of its unit_mst
+	// row, gme.UnitHasAltArt), unit_ills_*_<id>_2.png (AltThumb, AltIllustration).
+	AltArt bool
 }
 
 // Thumb returns the thumbnail, relative to content/.
@@ -34,6 +39,16 @@ func (u Unit) Thumb() string { return "unit/img/unit_ills_thum_" + strconv.Itoa(
 // Illustration returns the full-body artwork, relative to content/.
 func (u Unit) Illustration() string {
 	return "unit/img/unit_ills_full_" + strconv.Itoa(int(u.ID)) + ".png"
+}
+
+// AltThumb returns the thumbnail of the alternate artwork, relative to content/.
+func (u Unit) AltThumb() string {
+	return "unit/img/unit_ills_thum_" + strconv.Itoa(int(u.ID)) + "_2.png"
+}
+
+// AltIllustration returns the alternate full-body artwork, relative to content/.
+func (u Unit) AltIllustration() string {
+	return "unit/img/unit_ills_full_" + strconv.Itoa(int(u.ID)) + "_2.png"
 }
 
 // elementNames is the element 1..6 of unit_mst (forge.ElementName), as a key.
@@ -62,7 +77,7 @@ func (s *Snapshot) buildUnits(src Sources) {
 			Element: ElementKey(int32(row.Element)), Cost: int32(row.Cost), MaxLevel: int32(row.MaxLv),
 			HP: int32(row.MaxHp), ATK: int32(row.MaxAtk), DEF: int32(row.MaxDef), REC: int32(row.MaxRec),
 			LeaderID: int32(row.LeaderSkillID), SkillID: int32(row.SkillID), ExtraID: int32(row.ExtraSkillID),
-			InArchive: src.ArchiveUnits[uint32(id)], Kind: int32(row.Kind), Sex: int32(row.Sex)})
+			InArchive: src.ArchiveUnits[uint32(id)], Kind: int32(row.Kind), Sex: int32(row.Sex), AltArt: gme.UnitHasAltArt(&row)})
 	}
 }
 

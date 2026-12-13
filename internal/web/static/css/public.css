@@ -1244,7 +1244,7 @@ html.art-btn-red .btn-cta:focus-visible { outline: 3px solid var(--color-on-stro
   image-rendering: var(--mini, pixelated);
   filter: drop-shadow(0 2px 5px var(--shade));
 }
-.unit-sprite-atk, .unit-sprite-move, .seq-switch, .view-switch { display: none; }
+.unit-sprite-atk, .unit-sprite-move, .seq-switch, .view-switch, .unit-stage > .unit-art-alt { display: none; }
 
 /* "Battle" view (or a unit without artwork): the sprite takes the stage. */
 .unit-visual:is(.battle-only, :has(#unit-view-battle:checked)) .unit-stage > :is(img, .unit-stage-fallback) { display: none; }
@@ -1312,6 +1312,9 @@ html.art-btn-red .btn-cta:focus-visible { outline: 3px solid var(--color-on-stro
   box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-1);
   transition: translate var(--dur-hover) var(--ease-out);
 }
+/* Artwork | Alternate art | Battle (batch AA1): three slots, a wider pill. */
+.view-switch.views-3 { width: min(100%, 25rem); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.view-switch.views-3::before { width: calc((100% - 6px) / 3); }
 .view-opt span { font-family: var(--font-display); font-size: var(--text-sm); font-weight: 800; letter-spacing: var(--tracking-caps); }
 .view-opt input:checked + span { color: var(--color-on-gold); }
 /* Idle | Attack | Move, under the view choice, in "Battle" view. */
@@ -1325,7 +1328,12 @@ html.art-btn-red .btn-cta:focus-visible { outline: 3px solid var(--color-on-stro
 .seq-opt input:checked + span { background: var(--tint-gold-strong); box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-accent); }
 @supports selector(:has(a)) {
   .view-switch { display: grid; }
-  .view-switch:has(#unit-view-battle:checked)::before { translate: 100% 0; }
+  .view-switch:has(#unit-view-battle:checked, #unit-view-alt:checked)::before { translate: 100% 0; }
+  .view-switch.views-3:has(#unit-view-battle:checked)::before { translate: 200% 0; }
+  /* "Alternate art" view: the alternate artwork takes the place of the ordinary one; the sprite
+     stays on it, as in the game. */
+  .unit-visual:has(#unit-view-alt:checked) .unit-stage > img:not(.unit-art-alt) { display: none; }
+  .unit-visual:has(#unit-view-alt:checked) .unit-stage > .unit-art-alt { display: block; }
   /* The other sequences are animations: they are offered only to those who did not ask for less
      motion (otherwise the still idle image, served by <picture>, stays alone). */
   @media (prefers-reduced-motion: no-preference) {

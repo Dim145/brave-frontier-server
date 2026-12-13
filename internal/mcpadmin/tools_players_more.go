@@ -61,7 +61,14 @@ type unitEditInput struct {
 	SP       *int64    `json:"sp,omitempty" jsonschema:"unspent enhancement SP"`
 	MaxSP    *int64    `json:"sp_max,omitempty" jsonschema:"SP limit (sp + spent sp ≤ sp_max)"`
 	Locked   *bool     `json:"locked,omitempty" jsonschema:"lock of the unit"`
+	AltArt   *bool     `json:"alternate_art,omitempty" jsonschema:"true: the unit shows the alternate artwork of its species (the player must have unlocked it, tool player_alt_arts); false: the ordinary artwork"`
 	Reason   string    `json:"reason" jsonschema:"reason, written to the audit log"`
+}
+
+type altArtInput struct {
+	Player string `json:"player" jsonschema:"player id, Friend ID, username or gumi id"`
+	Unit   int64  `json:"unit_id" jsonschema:"species id (unit_mst) whose alternate artwork is unlocked or removed"`
+	Reason string `json:"reason" jsonschema:"reason, written to the audit log"`
 }
 
 type unitDeleteInput struct {
@@ -205,7 +212,7 @@ func (h *Handler) playerMoreTools() []tool {
 				return map[string]any{"player": hit.ID, "unit": u}, nil
 			}),
 		add(h, spec{Name: "player_unit_edit", Title: "Modify a unit", Scope: mcpkeys.ScopePlayersWrite,
-			Desc: "Modifies a player's unit (level, EXP, type, BB and SBB, imps, Omni, second slot, Elgif, SP, lock) with the admin's bounds. Returns the unit before and after."},
+			Desc: "Modifies a player's unit (level, EXP, type, BB and SBB, imps, Omni, second slot, Elgif, SP, lock, artwork shown) with the admin's bounds. Returns the unit before and after."},
 			func(ctx context.Context, c *call, in unitEditInput) (any, error) {
 				hit, err := h.player(ctx, c, in.Player)
 				if err != nil {
@@ -214,11 +221,52 @@ func (h *Handler) playerMoreTools() []tool {
 				c.target = hit.ID + " unit " + strconv.FormatInt(in.Unit, 10)
 				before, after, err := core.EditUnit(ctx, c.coreActor(), hit.ID, in.Unit, admincore.UnitEdit{Level: in.Level, Exp: in.Exp,
 					ResetGrowth: in.Growth, Type: in.Type, BbLvl: in.BBLevel, SbbLvl: in.SBBLevel, Imps: in.Imps, Omni: in.Omni,
-					SphereExt: in.Sphere2, ElgifSkill: in.Elgif, FeSp: in.SP, FeMaxSp: in.MaxSP, Locked: in.Locked, Reason: in.Reason})
+					SphereExt: in.Sphere2, ElgifSkill: in.Elgif, FeSp: in.SP, FeMaxSp: in.MaxSP, Locked: in.Locked, AltArt: in.AltArt,
+					Reason: in.Reason})
 				if err != nil {
 					return nil, err
 				}
 				return map[string]any{"status": "done", "player": hit.ID, "before": before, "after": after}, nil
+			}),
+		add(h, spec{Name: "player_alt_arts", Title: "Player's alternate artworks", Scope: mcpkeys.ScopePlayersRead, Read: true, Idempotent: true,
+			Desc: "The alternate artworks a player has unlocked (one species each, as the Merit Shop sells them), with how many of their units of that species show it; and the species that have one."},
+			func(ctx context.Context, c *call, in playerRef) (any, error) {
+				hit, err := h.player(ctx, c, in.Player)
+				if err != nil {
+					return nil, err
+				}
+				arts, err := core.PlayerAltArts(ctx, hit.ID)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"player": hit.ID, "alt_arts": arts, "species_with_alt_art": admincore.AltArtSpecies()}, nil
+			}),
+		add(h, spec{Name: "player_alt_art_give", Title: "Unlock an alternate artwork", Scope: mcpkeys.ScopePlayersWrite,
+			Desc: "Unlocks the alternate artwork of a species for a player, as a Merit Shop purchase does (no Merit points spent). Rejected: a species without one, one already unlocked. The player sees it after their next login, mission or summon."},
+			func(ctx context.Context, c *call, in altArtInput) (any, error) {
+				hit, err := h.player(ctx, c, in.Player)
+				if err != nil {
+					return nil, err
+				}
+				c.target = hit.ID + " alternate artwork " + strconv.FormatInt(in.Unit, 10)
+				if err := core.GiveAltArt(ctx, c.coreActor(), hit.ID, in.Unit, in.Reason); err != nil {
+					return nil, err
+				}
+				return map[string]any{"status": "done", "player": hit.ID, "unit_id": in.Unit}, nil
+			}),
+		add(h, spec{Name: "player_alt_art_remove", Title: "Remove an alternate artwork", Scope: mcpkeys.ScopePlayersWrite, Destructive: true,
+			Desc: "Takes an alternate artwork away from a player: their units of that species show the ordinary artwork again. No refund of Merit points. Rejected: an artwork the player does not have."},
+			func(ctx context.Context, c *call, in altArtInput) (any, error) {
+				hit, err := h.player(ctx, c, in.Player)
+				if err != nil {
+					return nil, err
+				}
+				c.target = hit.ID + " alternate artwork " + strconv.FormatInt(in.Unit, 10)
+				out, err := core.RemoveAltArt(ctx, c.coreActor(), hit.ID, in.Unit, in.Reason)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"status": "done", "player": hit.ID, "unit_id": in.Unit, "units_reset": out.Units}, nil
 			}),
 		add(h, spec{Name: "player_unit_delete", Title: "Delete a unit", Scope: mcpkeys.ScopePlayersWrite, Destructive: true,
 			Desc: "Deletes a player's unit, like the admin (spheres returned to item storage; rejected: the last unit, a squad leader, a unit in use without remove_from_squads, a locked unit without retyped_id). " +

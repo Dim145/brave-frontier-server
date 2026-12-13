@@ -8,11 +8,15 @@
            posé sur l'illustration et, sous la scène, le choix de la vue puis celui de la
            séquence (boutons radio natifs : le CSS seul bascule la scène). Sans illustration,
            le sprite occupe la scène. */}}
-    {{- if .Battle}}
-    <div class="unit-visual{{if not .Art}} battle-only{{end}}">{{end}}
+    {{- /* Alternate artwork (batch AA1): a third view, "Alternate art", that swaps the
+           artwork on the stage; the sprite stays the same, as in the game. */}}
+    {{- $visual := or .Battle .AltArt}}
+    {{- if $visual}}
+    <div class="unit-visual{{if and .Battle (not .Art)}} battle-only{{end}}">{{end}}
     <div class="unit-stage light-{{.Light}}">
       {{- with .Art}}<img src="{{.Src}}" alt="{{.Alt}}"{{if .W}} width="{{.W}}" height="{{.H}}"{{end}} loading="lazy" decoding="async">
       {{- else}}<span class="unit-stage-fallback" aria-hidden="true">{{icon "swords"}}</span>{{end -}}
+      {{- with .AltArt}}<img class="unit-art-alt" src="{{.Src}}" alt="{{.Alt}}"{{if .W}} width="{{.W}}" height="{{.H}}"{{end}} loading="lazy" decoding="async">{{end -}}
       {{- with .Battle}}
       <div class="unit-sprite unit-sprite-idle{{.Idle.Fit}}"><picture><source media="(prefers-reduced-motion: reduce)" srcset="{{.Still}}"><img src="{{.Idle.Src}}" alt="{{.Idle.Alt}}" width="{{.Idle.W}}" height="{{.Idle.H}}" decoding="async" fetchpriority="low"></picture></div>
       {{- range .Others}}
@@ -20,20 +24,25 @@
       {{- end}}
     {{end -}}
     </div>
-    {{- if .Battle}}
-    {{- if .Art}}
-    <fieldset class="view-switch"><legend class="visually-hidden">{{t .Lang "unit.view"}}</legend>
+    {{- if $visual}}
+    {{- if or (and .Art .Battle) .AltArt}}
+    <fieldset class="view-switch{{if and .AltArt .Battle}} views-3{{end}}"><legend class="visually-hidden">{{t .Lang "unit.view"}}</legend>
       <label class="view-opt"><input type="radio" name="unit-view" id="unit-view-art" value="art" checked><span>{{t .Lang "unit.view.art"}}</span></label>
+      {{- if .AltArt}}
+      <label class="view-opt"><input type="radio" name="unit-view" id="unit-view-alt" value="alt"><span>{{t .Lang "unit.view.alt"}}</span></label>
+      {{- end}}
+      {{- if .Battle}}
       <label class="view-opt"><input type="radio" name="unit-view" id="unit-view-battle" value="battle"><span>{{t .Lang "unit.view.battle"}}</span></label>
+      {{- end}}
     </fieldset>
     {{- end}}
-    {{- if .Battle.Seqs}}
+    {{- if .Battle}}{{if .Battle.Seqs}}
     <fieldset class="seq-switch"><legend class="visually-hidden">{{t .Lang "unit.seq"}}</legend>
       {{- range .Battle.Seqs}}
       <label class="seq-opt"><input type="radio" name="unit-seq" id="unit-seq-{{.Seq}}" value="{{.Seq}}"{{if eq .Seq "idle"}} checked{{end}}><span>{{.Label}}</span></label>
       {{- end}}
     </fieldset>
-    {{- end}}
+    {{- end}}{{end}}
     </div>
     {{- end}}
     <div class="unit-hero-body">
@@ -109,6 +118,17 @@
         {{- end}}
       </ul>
       {{- with .RewardMore}}<p class="hint">{{.}}</p>{{end}}
+      {{- end}}
+      {{- if .AltWays}}
+      <h3 class="source-kind">{{icon "image"}}{{t .Lang "unit.altart.title"}}</h3>
+      <ul class="source-list" role="list">
+        {{- range .AltWays}}
+        {{template "unit-source" .}}
+        {{- end}}
+      </ul>
+      {{- else if .AltNone}}
+      <h3 class="source-kind">{{icon "image"}}{{t .Lang "unit.altart.title"}}</h3>
+      <p class="hint">{{t .Lang "unit.altart.none"}}</p>
       {{- end}}
     </section>
 

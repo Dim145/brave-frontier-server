@@ -262,7 +262,7 @@ func (e *env) unitMstVerdict(data []byte) Verdict {
 func (e *env) mstVerdict(table string, data []byte) Verdict {
 	t := mstTables[table]
 	base, baseErr := e.s.mstBase(table)
-	st, _ := forge.ValidateMstOverlay(table, base, baseErr, data, t.decode)
+	st, merged := forge.ValidateMstOverlay(table, base, baseErr, data, t.decode)
 	if !st.Applied {
 		return refused(st.Error)
 	}
@@ -274,8 +274,27 @@ func (e *env) mstVerdict(table string, data []byte) Verdict {
 		n := int(st.RowsReplaced)
 		return accepted(pluralMsg(n, tr.M("%d key replaced", n), tr.M("%d keys replaced", n)))
 	}
-	return accepted(tr.M("%d row(s) replaced, %d added, %d deleted",
-		st.RowsReplaced, st.RowsAdded, st.RowsDeleted))
+	sum := tr.M("%d row(s) replaced, %d added, %d deleted", st.RowsReplaced, st.RowsAdded, st.RowsDeleted)
+	if table == forge.ClientTradesTable {
+		if note := e.clientTradesNote(merged); !note.IsZero() {
+			sum = tr.M("%s; %s", sum, note)
+		}
+	}
+	return accepted(sum)
+}
+
+// clientTradesNote (extension X37) says what startup will publish to the client's Merit
+// Shop from the merged table: the offers whose id its table lacks, or why nothing will be.
+func (e *env) clientTradesNote(merged string) i18n.Msg {
+	v := forge.ValidateClientTrades([]byte(merged), e.s.cfg.MstRoot, forge.ClientAssetRoots(), e.s.cfg.Root)
+	switch {
+	case v.Error != "":
+		return tr.M("the client's Merit Shop will not be published: %s The offers its table lacks stay hidden from it.", v.Error)
+	case len(v.Offers) > 0:
+		return tr.M("%d offer(s) unknown to the client published to its Merit Shop at startup (%s, %d more row(s))",
+			len(v.Offers), v.Table.ID, v.Table.Added)
+	}
+	return i18n.Msg{}
 }
 
 func archiveRejections(st archive.ArchiveStatus) []Rejection {

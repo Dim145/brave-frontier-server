@@ -74,7 +74,7 @@
       <tr><td>{{if .Thumb}}<span class="card-thumb thumb-sm"><img src="{{url .Thumb}}" alt="" width="36" height="36" loading="lazy" decoding="async"></span>{{else}}<span class="card-thumb thumb-sm" aria-hidden="true">{{icon "swords"}}</span>{{end}}</td>
         <th scope="row" data-label="{{tr "Unit"}}"><a href="{{url .Href}}">{{.Name}}</a> <span class="subtle mono">{{.UnitID}}</span>{{if eq .Rarity 8}} {{template "c-pill" (dict "kind" "gold" "text" "Omni" "icon" "crown")}}{{else if .Rarity}} {{stars .Rarity}}{{end}}{{with .Element}} {{element lang .}}{{end}}{{if .Omni}} <span class="subtle">· Omni+{{.Omni}}</span>{{end}}</th>
         <td data-label="{{tr "Level"}}" class="num">{{.Level}}</td><td data-label="{{tr "Type"}}">{{tr .TypeLabel}}</td><td data-label="BB / SBB" class="num">{{.BbLvl}} / {{.SbbLvl}}</td><td data-label="{{tr "Instance"}}" class="num mono">{{.UserUnitID}}</td>
-        <td data-label="{{tr "State"}}"><span class="cluster cluster-sm">{{if .Locked}}{{template "c-pill" (dict "kind" "locked" "text" (trs "locked##unit") "icon" "lock")}}{{end}}{{if .Helper}}{{template "c-pill" (dict "kind" "gold" "text" (trs "leader · friends' helper") "icon" "crown")}}{{else if .Leader}}{{template "c-pill" (dict "kind" "gold" "text" (trs "leader") "icon" "flag")}}{{end}}{{if and .InSquad (not .Leader)}}{{template "c-pill" (dict "kind" "info" "text" (trs "in a squad") "icon" "layers")}}{{end}}{{if not (or .Locked .InSquad)}}<span class="subtle">{{tr "free##unit"}}</span>{{end}}</span></td></tr>
+        <td data-label="{{tr "State"}}"><span class="cluster cluster-sm">{{if .Locked}}{{template "c-pill" (dict "kind" "locked" "text" (trs "locked##unit") "icon" "lock")}}{{end}}{{if .Helper}}{{template "c-pill" (dict "kind" "gold" "text" (trs "leader · friends' helper") "icon" "crown")}}{{else if .Leader}}{{template "c-pill" (dict "kind" "gold" "text" (trs "leader") "icon" "flag")}}{{end}}{{if and .InSquad (not .Leader)}}{{template "c-pill" (dict "kind" "info" "text" (trs "in a squad") "icon" "layers")}}{{end}}{{if not (or .Locked .InSquad)}}<span class="subtle">{{tr "free##unit"}}</span>{{end}}{{if eq .ImgType 2}}{{template "c-pill" (dict "kind" "info" "text" (trs "alternate art") "icon" "image")}}{{end}}</span></td></tr>
       {{- end}}
     </tbody>
   </table>
@@ -84,4 +84,40 @@
 {{- else}}
 {{template "c-empty" (dict "icon" "swords" "title" (trs "No units") "text" (trs "A player without units cannot log in: give them a unit above."))}}
 {{- end}}
+
+<section class="panel stack-sm section" id="alt-arts" aria-labelledby="title-alt-arts">
+  <div class="panel-header"><h2 id="title-alt-arts">{{icon "image"}} {{tr "Alternate artworks"}}</h2></div>
+  <p class="hint mb-0">{{tr "Unlocked for one species (one evolution form), as the Merit Shop does; each unit of that species can then show it. Illustrations only: the battle sprite stays the same. The player sees a change after their next login, mission or summon."}}</p>
+  {{template "pl-error" (dict "v" $v "form" "altart-remove")}}
+  {{- if $t.AltArts}}
+  <div class="table-wrap" role="region" aria-labelledby="leg-alt-arts" tabindex="0">
+    <table class="table table-stack">
+      <caption id="leg-alt-arts">{{tr "%d alternate artwork(s) unlocked" (len $t.AltArts)}}</caption>
+      <thead><tr><th scope="col"><span class="visually-hidden">{{tr "Thumbnail"}}</span></th><th scope="col">{{tr "Unit"}}</th><th scope="col" class="num">{{tr "Units of this species"}}</th><th scope="col" class="num">{{tr "Showing it"}}</th>{{if $v.CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <tbody>
+        {{- range $t.AltArts}}
+        <tr><td>{{if .Thumb}}<span class="card-thumb thumb-sm"><img src="{{url .Thumb}}" alt="" width="36" height="36" loading="lazy" decoding="async"></span>{{else}}<span class="card-thumb thumb-sm" aria-hidden="true">{{icon "image"}}</span>{{end}}</td>
+          <th scope="row" data-label="{{tr "Unit"}}">{{.Name}} <span class="subtle mono">{{.UnitID}}</span>{{if not .Known}} {{template "c-pill" (dict "kind" "off" "text" (trs "no alternate frames in unit_mst") "icon" "ban")}}{{end}}</th>
+          <td data-label="{{tr "Units of this species"}}" class="num">{{.Owned}}</td><td data-label="{{tr "Showing it"}}" class="num">{{.Shown}}</td>
+          {{- if $v.CanWrite}}
+          <td><form method="post" action="{{url $v.Base}}/alt-arts/remove" data-confirm="{{tr "Take the alternate artwork of %s away from the player? Their units of that species go back to the ordinary artwork." .Name}}" data-confirm-title="{{tr "Remove the alternate artwork"}}" data-confirm-ok="{{tr "Remove"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="species" value="{{.UnitID}}"><button type="submit" class="btn btn-ghost btn-sm">{{icon "x"}}{{tr "Remove"}}</button></form></td>
+          {{- end}}</tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  <p class="subtle mb-0">{{tr "No alternate artwork unlocked."}}</p>
+  {{- end}}
+  {{- if and $v.CanWrite $t.AltChoices}}
+  <form class="form stack-sm" method="post" action="{{url $v.Base}}/alt-arts/give">
+    {{template "c-csrf" $csrf}}
+    {{template "pl-error" (dict "v" $v "form" "altart-give")}}
+    <div class="field"><label for="pl-altart">{{tr "Unlock an alternate artwork"}}</label>
+      <select class="select" id="pl-altart" name="species" required><option value="">{{tr "pick a unit"}}</option>{{range $t.AltChoices}}<option value="{{.ID}}"{{if eq ($v.Value "species") (print .ID)}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    {{template "pl-reason" (dict "v" $v "id" "reason-altart")}}
+    <div class="form-actions"><button type="submit" class="btn btn-gold">{{icon "image"}}{{tr "Unlock"}}</button></div>
+  </form>
+  {{- end}}
+</section>
 {{end}}

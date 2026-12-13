@@ -78,7 +78,7 @@ func TestMoreTools(t *testing.T) {
 		listed[tl.Name] = true
 	}
 	for _, name := range []string{"player_level", "player_energy", "player_counters", "player_login", "player_login_set",
-		"player_unit", "player_unit_edit", "player_unit_delete", "player_challenges", "player_raid", "player_frontier_gate_reset",
+		"player_unit", "player_unit_edit", "player_unit_delete", "player_alt_arts", "player_alt_art_give", "player_alt_art_remove", "player_challenges", "player_raid", "player_frontier_gate_reset",
 		"raid_room_close", "calendar", "campaign_templates", "campaign_from_template", "gifts_settings", "gifts_setting_write",
 		"shop_offer_save", "shop_offer_duplicate", "shop_category_save", "shop_category_set_state",
 		"shop_purchase_refund", "bounty_write", "bounty_move", "bounty_delete", "bounties_export", "bounties_import",

@@ -11,11 +11,13 @@ As in batch W4, each write:
 
 | Route | Permission | Role |
 |---|---|---|
-| `GET /players/{id}/units?element=&rarity=&state=` | view | list: thumbnail, name, rarity, element, Omni+, level, type, BB / SBB, instance, state (locked, leader, friend helper, in a squad, free); filters for element, rarity, state; give form |
-| `GET /players/{id}/units/{uid}` | view | unit page: level, EXP within the tier, BB and SBB with their maximums, Omni+, equipped spheres, Elgif skill, enhancement SP, stats (base, additions, imps and their cap, overflow, total), uses; edit and delete forms |
+| `GET /players/{id}/units?element=&rarity=&state=` | view | list: thumbnail (the alternate one when the unit shows it), name, rarity, element, Omni+, level, type, BB / SBB, instance, state (locked, leader, friend helper, in a squad, free, alternate art); filters for element, rarity, state; give form; the player's alternate artworks |
+| `GET /players/{id}/units/{uid}` | view | unit page: level, EXP within the tier, BB and SBB with their maximums, Omni+, equipped spheres, Elgif skill, enhancement SP, stats (base, additions, imps and their cap, overflow, total), uses, the ordinary and the alternate artwork; edit and delete forms |
 | `POST /players/{id}/units/give` | `players.write` | give (`players.unit.give`) |
 | `POST /players/{id}/units/{uid}/edit` | `players.write` | edit (`players.unit.update`) |
 | `POST /players/{id}/units/{uid}/delete` | `players.write` | delete (`players.unit.delete`) |
+| `POST /players/{id}/alt-arts/give` | `players.write` | unlock an alternate artwork (`players.altart.give`) |
+| `POST /players/{id}/alt-arts/remove` | `players.write` | remove an alternate artwork (`players.altart.remove`) |
 
 Page behaviour:
 - A success redirects to the page, with a message.
@@ -80,6 +82,7 @@ On the page, only the **changed** fields are sent: a unit that is already outsid
 | Elgif skill | ordinary unit: 0 or a row of `ExtraPassiveSkillMst`. An Elgif always carries its own (`add_extra_passive_skill_id`) |
 | enhancement SP | `fe_sp + fe_used_sp ≤ fe_max_sp`; limit from 0 to 130 + the SP steps of the Omni+ levels reached; `fe_used_sp` cannot be edited (tied to `fe_skill_info`) |
 | lock | `favorite_flg` |
+| artwork | `unit_img_type`: 0 the ordinary artwork, 2 the alternate one, only if the player has unlocked the species' alternate artwork (`alt_art_locked`); the choice appears only for a species that has one |
 
 **The species cannot be edited**: an evolution goes through the game.
 
@@ -107,6 +110,18 @@ Then, in one transaction:
 - The server never produces this state: it rejects, or removes the squad rows in the same transaction.
 - The only remaining risk is the client that keeps its old list and sends it back through DeckEdit, which the server saves without checking. Hence the proposed end of session: the client reloads everything.
 - The client's reaction to a squad that points to a missing unit has not been tested on the emulator: the question stays open, with no consequence as long as the admin does not create this state.
+
+## Alternate artworks (batch AA2)
+
+60 species of the game have an alternate artwork: their `unit_mst` row fills the five alternate frames (`ExtHomeImgPos`, `ExtDetailImgPos`, `ExtConfirmImgPos`, `ExtSummonImgPos`, `ExtSkillCutinImgPos`), and the client then shows `unit_ills_full_<id>_2.png`, `unit_ills_battle_<id>_2.png` and `unit_ills_thum_<id>_2.png` in their place. Illustrations only: the battle sprite does not change.
+
+- A player unlocks the artwork of **one species** (one evolution form): a row of `user_unit_alt_art`, written by the Merit Shop, by an achievement (E58) or by the admin. Each of their units of that species can then show it (`unit_img_type` 2, chosen in the game or on the unit's page). An evolution into a form whose artwork is not unlocked brings the unit back to the ordinary one.
+- **Units tab**, panel "Alternate artworks": the artworks unlocked, with how many units of the species the player has and how many show it; a "Remove" button per row (with a confirmation); a form to unlock one, among the species that have one and that the player has not.
+- **Unlock** (`GiveAltArt`): rejected for a species without the alternate frames (`no_alt_art`) or already unlocked (`alt_art_owned`). No Merit points are spent.
+- **Remove** (`RemoveAltArt`): the unlock row goes, and the units of that species go back to the ordinary artwork in the same transaction (`units_reset` in the audit). Rejected when the player does not have it (`alt_art_missing`). No refund: this is a correction, not the workshop's "delete a published artwork" (study § 6).
+- The client reads the unlocks from the unit dictionary, which it receives at login, at the end of a mission and after a summon: a change shows at the next of these.
+- The search of the admin tags these species "alternate art".
+- **Merit Shop**: the original shop sells 25 of these artworks. The overlay file `server/mst/achievement_trade_mst.json` built by `scripts/merit_alt_arts.py` adds the other 34 (E58, batch AA3); the game shows them because the server publishes its Merit Shop table to the client with the offers it lacks (X37). The file's page then says "Applied at startup. Merit Shop published to the client: 34 offer(s) its table lacked (F_ACHIEVEMENT_TRADE_MST v…).", and its import preview counts them. Each new version of that table weighs about 11.5 MB on every phone: change the file rarely.
 
 ## Units published to the client (extension X9)
 
@@ -137,6 +152,7 @@ The server only gives a unit that has its entry in the unit archive (2,260 entri
     - rejections without effect and audited;
     - deletion: last unit, leader, squad, lock, sphere returned, DBB links cleaned, session ended, other players untouched.
   - `internal/webadmin/players/units_test.go`: pages, filters, edit, rejections, deletion, give, reader permissions.
+  - Alternate artworks (batch AA2): `internal/admincore/players_altart_test.go` (`TestAltArts`: unlock, rejections, the artwork shown, the list, removal resetting the units, audit) and `internal/webadmin/players/altart_test.go` (`TestAltArtsTabAndPage`: panel, choice on the unit page, removal, reader permissions).
 - PostgreSQL: `TestPostgresInventory` (1,174 queries checked) and `-tags bfpgtest` on `admincore`, `webadmin/players` and `gme/handlers/unit`.
 - bfdiff with switches off: **999/999**, including `l2-units` 60/60 (calculations moved without change). Scripts `data/diff/w5/` (those of batch W4, stack `bf-w5`).
   - On the first run, `l3-missions` gave 93/99. The six differences were all on a single date (`a3vSYuq2.UT1SVg59[*].JATWnN57`), shifted by one second between the oracle and Go during the preparation: a clock race, unrelated to the batch.

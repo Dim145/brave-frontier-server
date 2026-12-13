@@ -45,9 +45,20 @@ func newImages(f web.ArtFinder) *images { return &images{finder: f, memo: map[st
 func thumbRel(id int32) string { return "unit/img/unit_ills_thum_" + strconv.Itoa(int(id)) + ".png" }
 func fullRel(id int32) string  { return "unit/img/unit_ills_full_" + strconv.Itoa(int(id)) + ".png" }
 
-// thumbSrc and fullSrc return the addresses served by the site.
-func thumbSrc(id int32) string { return "/img/unit/" + strconv.Itoa(int(id)) + ".png" }
-func fullSrc(id int32) string  { return "/img/unit/" + strconv.Itoa(int(id)) + "-full.png" }
+// altThumbRel and altFullRel are the alternate artwork of a unit (docs/web/public-site.md
+// § "Alternate artwork"): the client appends "_2" to the names.
+func altThumbRel(id int32) string {
+	return "unit/img/unit_ills_thum_" + strconv.Itoa(int(id)) + "_2.png"
+}
+func altFullRel(id int32) string {
+	return "unit/img/unit_ills_full_" + strconv.Itoa(int(id)) + "_2.png"
+}
+
+// thumbSrc, fullSrc, altThumbSrc and altFullSrc return the addresses served by the site.
+func thumbSrc(id int32) string    { return "/img/unit/" + strconv.Itoa(int(id)) + ".png" }
+func fullSrc(id int32) string     { return "/img/unit/" + strconv.Itoa(int(id)) + "-full.png" }
+func altThumbSrc(id int32) string { return "/img/unit/" + strconv.Itoa(int(id)) + "-alt.png" }
+func altFullSrc(id int32) string  { return "/img/unit/" + strconv.Itoa(int(id)) + "-full-alt.png" }
 
 // info reports whether the file rel is in the content; size: also read its dimensions (PNG).
 func (im *images) info(rel string, size bool, now time.Time) imageInfo {
@@ -85,6 +96,12 @@ func (im *images) full(id int32, now time.Time) (w, h int, ok bool) {
 	return v.w, v.h, v.ok
 }
 
+// altFull returns the unit's alternate full-length artwork and its dimensions.
+func (im *images) altFull(id int32, now time.Time) (w, h int, ok bool) {
+	v := im.info(altFullRel(id), true, now)
+	return v.w, v.h, v.ok
+}
+
 // pngSize returns the dimensions of a PNG, read from its header (IHDR); 0, 0 if the file is
 // not one.
 func pngSize(p string) (int, int) {
@@ -107,7 +124,7 @@ func pngSize(p string) (int, int) {
 	return int(w), int(h)
 }
 
-// serve serves /img/unit/<id>.png and /img/unit/<id>-full.png. 404 without a body if the file
+// serve serves /img/unit/<id>.png, <id>-full.png, <id>-alt.png and <id>-full-alt.png. 404 without a body if the file
 // is missing (the page then does not cite it).
 func (im *images) serve(w http.ResponseWriter, r *http.Request, rel string) {
 	h := w.Header()

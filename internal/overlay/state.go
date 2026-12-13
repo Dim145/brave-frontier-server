@@ -257,6 +257,9 @@ func (s *Service) bootState(f *FileState) {
 		if st, ok := forge.GetMstStatus(spec.Table); ok {
 			if st.Applied {
 				f.State, f.Detail = StateApplied, tr.N("Applied at startup.")
+				if spec.Table == forge.ClientTradesTable {
+					f.Detail = then(f.Detail, clientTradesDetail(forge.GetClientTradesStatus()))
+				}
 			} else {
 				f.State, f.Detail = StateRefused, tr.M("Rejected at startup: %s", st.Error)
 			}
@@ -491,4 +494,18 @@ func (s *Service) hotState(f *FileState) {
 			f.Detail = then(f.Detail, tr.N("The last good values stay in force."))
 		}
 	}
+}
+
+// clientTradesDetail (extension X37) says what startup published to the client's Merit Shop
+// from server/mst/achievement_trade_mst.json.
+func clientTradesDetail(st forge.ClientTradesStatus) i18n.Msg {
+	switch {
+	case !st.Present:
+		return i18n.Msg{}
+	case !st.Applied:
+		return tr.M("The client's Merit Shop is not published: %s The offers its table lacks stay hidden from it.", st.Error)
+	case len(st.Offers) > 0:
+		return tr.M("Merit Shop published to the client: %d offer(s) its table lacked (%s v%d).", len(st.Offers), st.Table.ID, st.Table.Version)
+	}
+	return i18n.Msg{}
 }

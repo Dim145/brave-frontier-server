@@ -245,7 +245,8 @@ package main
 //	                     extra_log.enable true if it is set)
 //	BF_FORGE_CLEARS_FILE forge-clears.jsonl difficulty log                 /data/forge-clears.jsonl
 //	                     (internal/forge; relative: to BF_BASE_DIR)
-//	BF_SERVER_COMMIT     commit announced by forgeStatus.php (internal/forge) (the build's one)
+//	BF_SERVER_COMMIT     version shown by the admin, the public site and forgeStatus.php
+//	                     (internal/forge) (the build's one: --build-arg BF_VERSION, else unknown)
 
 import (
 	"encoding/json"

@@ -161,6 +161,7 @@ type UnitFilter struct {
 	Origins  []string // UnitOrigins; empty: all
 	Kits     []string // UnitKits, all required
 	Final    bool     // only the final form of its evolution line
+	AltArt   bool     // only the units with an alternate artwork (Unit.AltArt)
 	Gate     int32    // in this gate's pool; 0: all
 	Source   string   // SourceAny, or one of UnitSourceFilters
 	// Avail is "where to get it" already computed for the requested instant (nil: computed
@@ -185,6 +186,7 @@ type UnitCounts struct {
 	Origin  map[string]int
 	Kit     map[string]int // with the skill, other requested skills included
 	Final   int            // final forms
+	AltArt  int            // units with an alternate artwork
 	Source  map[string]int // SourceAny: all, regardless of the source
 	Tier    map[int]int
 }
@@ -250,6 +252,7 @@ const (
 	fUBB
 	fES
 	fFinal
+	fAltArt
 	fGate
 	fSource
 	fTier
@@ -354,6 +357,9 @@ func (s *Snapshot) FacetUnits(f UnitFilter, t time.Time) UnitList {
 		if !f.Final || !hasNext {
 			pass |= fFinal
 		}
+		if !f.AltArt || u.AltArt {
+			pass |= fAltArt
+		}
 		if f.Gate == 0 || slices.Contains(u.Gates, f.Gate) {
 			pass |= fGate
 		}
@@ -399,6 +405,9 @@ func (s *Snapshot) FacetUnits(f UnitFilter, t time.Time) UnitList {
 		}
 		if others(fFinal) && !hasNext {
 			c.Final++
+		}
+		if others(fAltArt) && u.AltArt {
+			c.AltArt++
 		}
 		if others(fSource) {
 			c.Source[SourceAny]++

@@ -42,6 +42,22 @@
     {{- if $u.Uses}}<ul>{{range $u.Uses}}<li>{{tr .Label}}{{if .Helper}} <span class="subtle">· {{tr "the helper unit friends see"}}</span>{{end}}</li>{{end}}</ul>
     {{- else}}<p class="subtle mb-0">{{tr "Free: in no squad, with no DBB link."}}</p>{{end}}
   </div>
+  {{- if or $v.UFull $v.UAltFull}}
+  <div class="stack-sm">
+    <h3 class="mb-0">{{tr "Artwork"}}</h3>
+    <div class="unit-arts">
+      {{- with $v.UFull}}
+      <figure><img src="{{url .}}" alt="{{tr "Ordinary artwork of %s" $v.UName}}" loading="lazy" decoding="async">
+        <figcaption>{{tr "Ordinary"}}{{if ne $u.ImgType 2}} · <strong>{{tr "shown in the game"}}</strong>{{end}}</figcaption></figure>
+      {{- end}}
+      {{- with $v.UAltFull}}
+      <figure><img src="{{url .}}" alt="{{tr "Alternate artwork of %s" $v.UName}}" loading="lazy" decoding="async">
+        <figcaption>{{tr "Alternate"}}{{if eq $u.ImgType 2}} · <strong>{{tr "shown in the game"}}</strong>{{else if not $u.AltArt}} · {{tr "not unlocked by the player"}}{{end}}</figcaption></figure>
+      {{- end}}
+    </div>
+    {{- if $v.UHasAltArt}}<p class="hint mb-0">{{tr "Illustrations only (home screen, unit pages, summon, skill cut-in): the battle sprite stays the same."}}</p>{{end}}
+  </div>
+  {{- end}}
 </section>
 
 {{- if $v.CanWrite}}
@@ -98,6 +114,15 @@
         <label class="check"><input type="checkbox" name="locked" value="1"{{if $v.Checked "locked" $u.Locked}} checked{{end}}> {{tr "Locked (neither sold nor fused in the game)"}}</label>
       </div>
     </fieldset>
+    {{- if $v.UHasAltArt}}
+    <fieldset><legend>{{tr "Artwork"}}</legend>
+      <div class="stack-sm">
+        <label class="check"><input type="radio" name="art" value="normal"{{if ne $v.ArtChoice "alt"}} checked{{end}}> {{tr "Ordinary artwork"}}</label>
+        <label class="check"><input type="radio" name="art" value="alt"{{if eq $v.ArtChoice "alt"}} checked{{end}}{{if not $u.AltArt}} disabled{{end}}> <span>{{tr "Alternate artwork"}}{{if not $u.AltArt}} <span class="subtle">{{tr "(not unlocked: Merit Shop, or Alternate artworks on the Units tab)"}}</span>{{end}}</span></label>
+      </div>
+      <p class="hint mb-0">{{tr "The player can switch it too, from the unit's page in the game."}}</p>
+    </fieldset>
+    {{- end}}
     {{template "pl-reason" (dict "v" $v "id" "reason-edit")}}
     <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "check"}}{{tr "Save"}}</button></div>
   </form>

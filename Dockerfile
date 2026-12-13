@@ -12,6 +12,9 @@
 
 FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:0a5f7fe796599ff487605987432e7619ae45beeb2fba4c2ce0b907879932aebf AS build
 ARG TARGETOS TARGETARCH
+# Version shown by the admin, the public site and forgeStatus.php (forge.BuildCommit): the release
+# workflow passes the release's version; BF_SERVER_COMMIT still overrides it at run time.
+ARG BF_VERSION=unknown
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -19,7 +22,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/bfserver ./cmd/bfserver
+    go build -trimpath -ldflags="-s -w -X bfserver/internal/forge.BuildCommit=${BF_VERSION}" -o /out/bfserver ./cmd/bfserver
 RUN echo 'bf:x:65532:65532:bf:/:/sbin/nologin' > /out/passwd \
  && echo 'bf:x:65532:' > /out/group \
  && mkdir -p /out/data/db /out/data/balance /out/tmp && chmod 1777 /out/tmp

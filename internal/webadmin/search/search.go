@@ -559,6 +559,9 @@ func (m *module) unitItem(lang string, u catalog.Unit) Item {
 	if !u.InArchive {
 		it.Tags = append(it.Tags, Tag{Kind: "off", Text: tr.T(lang, "not in the archive"), Icon: "ban"})
 	}
+	if u.AltArt {
+		it.Tags = append(it.Tags, Tag{Kind: "info", Text: tr.T(lang, "alternate art"), Icon: "image"})
+	}
 	return it
 }
 

@@ -101,13 +101,48 @@ func vortexCloses(c *cache.ServerCache, rules *forge.RulesSnapshot, now int64, l
 // {"MHx05sXt":"<id>"} of a dungeon in closes with its time left. It returns how many rows
 // it rewrote.
 func addCountdowns(rows *string, closes map[int32]int64, now int64) int {
+	if len(closes) == 0 {
+		return 0
+	}
+	return rewritePlainRows(rows, func(id int32) (string, bool) {
+		if at, ok := closes[id]; ok && at > now {
+			return `"qY49LBjw":"` + itoa(at-now) + `"`, true
+		}
+		return "", false
+	})
+}
+
+// kNoLimitText is the period text of a dungeon that never closes (E57): the client mod writes
+// it in the banner's frame when it starts with "∞" (client/app/src/main/cpp/plate.c).
+const kNoLimitText = "∞"
+
+// addNoLimit gives, in a comma-separated list of PermitPlace rows, each row
+// {"MHx05sXt":"<id>"} of a dungeon in plates the period text kNoLimitText (E57). Rows that
+// addCountdowns rewrote are no longer plain, so a dungeon that will close keeps its time.
+// It returns how many rows it rewrote.
+func addNoLimit(rows *string, plates map[int32]bool) int {
+	if len(plates) == 0 {
+		return 0
+	}
+	return rewritePlainRows(rows, func(id int32) (string, bool) {
+		if plates[id] {
+			return `"s2gM3deu":"` + kNoLimitText + `"`, true
+		}
+		return "", false
+	})
+}
+
+// rewritePlainRows adds, to each row {"MHx05sXt":"<id>"} of a comma-separated list of
+// PermitPlace rows for which field answers true, the JSON members it returns. It returns how
+// many rows it rewrote.
+func rewritePlainRows(rows *string, field func(id int32) (string, bool)) int {
 	const prefix = `{"MHx05sXt":"`
-	if len(closes) == 0 || !strings.Contains(*rows, prefix) {
+	if !strings.Contains(*rows, prefix) {
 		return 0
 	}
 	text := *rows
 	var out strings.Builder
-	out.Grow(len(text) + 32*len(closes))
+	out.Grow(len(text) + 1024)
 	rewritten := 0
 	pos := 0
 	for pos < len(text) {
@@ -121,9 +156,11 @@ func addCountdowns(rows *string, closes map[int32]int64, now int64) int {
 		if strings.HasPrefix(row, prefix) && strings.HasSuffix(row, `"}`) && len(row) > len(prefix)+2 {
 			idText := row[len(prefix) : len(row)-2]
 			id, n, ec := util.FromCharsInt32(idText)
-			if at, ok := closes[id]; ok && ec == util.FromCharsOK && n == len(idText) && at > now {
-				row = prefix + idText + `","qY49LBjw":"` + itoa(at-now) + `"}`
-				rewritten++
+			if ec == util.FromCharsOK && n == len(idText) {
+				if members, ok := field(id); ok {
+					row = prefix + idText + `",` + members + "}"
+					rewritten++
+				}
 			}
 		}
 		if out.Len() > 0 {

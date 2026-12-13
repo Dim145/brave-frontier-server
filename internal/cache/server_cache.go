@@ -9,6 +9,8 @@
 package cache
 
 import (
+	"sync/atomic"
+
 	"bfserver/internal/config"
 	"bfserver/internal/packets"
 	"bfserver/internal/util"
@@ -89,6 +91,7 @@ type ServerCache struct {
 	trialPermits        TopologyPermits
 	challengePermits    TopologyPermits
 	vortexDayPermits    [7]TopologyPermits
+	vortexPlates        atomic.Pointer[map[int32]bool] // E57, vortex_plates.go
 
 	missionQuestDungeon util.SortedMap[int32, int32]
 	vortexHiddenAreas   util.SortedSet[int32]

@@ -60,11 +60,15 @@ const (
 	PathClientUnitsWorkshopLegacy = "server/client_units_atelier.json"
 
 	// Caps raised for the batch of the layers' units (extension X10): 285 units and their
-	// records weigh 186 KiB; the 331 units that the client does not know fit.
-	kMaxClientUnitsBytes = 4 << 20
-	kMaxClientUnits      = 512
+	// records weigh 186 KiB; the 331 units that the client does not know fit. Raised again
+	// on 2026-12-13 for the batch of the 665 units with seven-digit ids: with the 425 units
+	// of the earlier batches, 1,090 units and 1,112 records. 16 MiB is also the most the
+	// overlay imports and keeps in a file's history (internal/overlay: MaxImport,
+	// MaxVersionSize).
+	kMaxClientUnitsBytes = 16 << 20
+	kMaxClientUnits      = 2048
 	// kMaxClientArchive is the maximum number of archive records (extension X10).
-	kMaxClientArchive = 1024
+	kMaxClientArchive = 2048
 	// kMaxClientItems is the maximum number of items in items (2026-11-14).
 	kMaxClientItems = 256
 )
@@ -480,6 +484,7 @@ func ResetClientUnitsForTest() {
 	resetClientUnitsMemo()
 	resetClientPlacesForTest() // extension X20
 	resetClientRaidsForTest()  // extension X21
+	resetClientTradesForTest() // extension X37
 }
 
 // ---- rows ----
@@ -502,9 +507,9 @@ func keyLabel(k string) string { return strings.ReplaceAll(k, "\x1f", " / ") }
 
 // cuColumns are the columns the validation needs (extension X20: those of dungeons,
 // missions, areas, lands and recipes, client_places.go; extension X21: those of raids,
-// client_raids.go).
+// client_raids.go; extension X37: the Merit Shop offer, client_trades.go).
 var cuColumns = append(append([]string{colUnit, colSkill, colLeader, colExtra, colFeSkill, colCategory, colRarity, colSbb,
-	colUbb, colFeCost, colFeNeeds, colEvoTarget, colItem, colDungeon, colMission, colArea, colLand, colRecipe},
+	colUbb, colFeCost, colFeNeeds, colEvoTarget, colItem, colDungeon, colMission, colArea, colLand, colRecipe, colTrade},
 	append(slices.Clone(evoKinds), evoMats...)...), raidColumns...)
 
 // cuParseRow reads a row: an object; the columns of cuColumns are kept (a value that is
@@ -649,7 +654,7 @@ func parseClientUnitsFormOf(b []byte, workshop bool) (*clientUnitsFile, error) {
 		name = "client_units_workshop.json"
 	}
 	if len(b) > kMaxClientUnitsBytes {
-		return nil, refuse(name + " is " + strconv.Itoa(len(b)) + " bytes; at most 4 MiB is read.")
+		return nil, refuse(name + " is " + strconv.Itoa(len(b)) + " bytes; at most " + strconv.Itoa(kMaxClientUnitsBytes>>20) + " MiB is read.")
 	}
 	var top map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(b))
@@ -1959,9 +1964,10 @@ func clientUnitsMergedText(mstRoot, file, text string, ok bool) (string, bool) {
 // ClientUnitTables returns the tables that the accepted file gets published
 // (gme/boot.MstVersions), then those of server/client_places.json (extension X20:
 // F_DUNGEON_MST, F_MISSION_MST, F_LAND_MST; no table in common with X9), then those of
-// server/client_raids.json (extension X21: the F_RAID_* tables). nil: none.
+// server/client_raids.json (extension X21: the F_RAID_* tables), then the Merit Shop
+// (extension X37: F_ACHIEVEMENT_TRADE_MST). nil: none.
 func ClientUnitTables() []ClientTableInfo {
-	places := append(clientPlaceTables(), clientRaidTables()...)
+	places := append(append(clientPlaceTables(), clientRaidTables()...), clientTradeTables()...)
 	clientUnitsState.Lock()
 	defer clientUnitsState.Unlock()
 	if clientUnitsState.applied == nil {
@@ -1987,7 +1993,10 @@ func ClientUnitPart(name string) (data []byte, file string, ok bool) {
 	if data, file, ok := clientPlacePart(name); ok {
 		return data, file, true
 	}
-	return clientRaidPart(name)
+	if data, file, ok := clientRaidPart(name); ok {
+		return data, file, true
+	}
+	return clientTradePart(name) // extension X37
 }
 
 // ClientPartSource returns the overlay file that gets part name published (batch AT7b:
@@ -1998,6 +2007,9 @@ func ClientPartSource(name string) string {
 	}
 	if _, _, ok := clientRaidPart(name); ok {
 		return PathClientRaids
+	}
+	if _, _, ok := clientTradePart(name); ok {
+		return PathClientTrades
 	}
 	return PathClientUnits
 }

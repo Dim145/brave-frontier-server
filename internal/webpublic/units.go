@@ -90,10 +90,15 @@ type powerView struct {
 }
 
 type unitView struct {
-	Lang      string
-	Crumbs    []crumb
-	Light     string
-	Art       *artView
+	Lang   string
+	Crumbs []crumb
+	Light  string
+	Art    *artView
+	// AltArt: the alternate artwork (nil: none, or no ordinary artwork to switch from);
+	// AltWays: how a player unlocks it now; AltNone: it has one, nothing sells or pays it.
+	AltArt    *artView
+	AltWays   []sourceView
+	AltNone   bool
 	Battle    *battleView // animated battle sprite; nil: the unit page shows none
 	Eyebrow   string
 	Name      string
@@ -124,6 +129,29 @@ type unitView struct {
 	Similar    string
 	TierHref   string
 	TierName   string
+}
+
+// altArtWays returns how a player unlocks the unit's alternate artwork now: the Merit Shop
+// offers on sale, then the achievements that pay it (catalog.AltArtOffers).
+func (c *pageCtx) altArtWays(id int32, el string) []sourceView {
+	thumb := thumbView{El: elClass(el), Size: thumbSize, Lazy: true}
+	if c.s.images.info(altThumbRel(id), false, c.now).ok {
+		thumb.Has, thumb.Src = true, altThumbSrc(id)
+	} else {
+		thumb = c.thumb(id, el, true)
+	}
+	note := template.HTML(esc(c.t("unit.altart.form")))
+	var out []sourceView
+	for _, o := range c.w.snap.AltArtOffers(id, c.now.Unix()) {
+		v := sourceView{Thumb: thumb, Form: note}
+		if o.Kind == catalog.AltArtMerit {
+			v.Title, v.Value = c.t("unit.altart.merit"), c.t("unit.altart.price", c.num(o.Price))
+		} else {
+			v.Title, v.Value = o.Title, c.t("unit.altart.achievement")
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // sourceOf returns a way to obtain the unit, in plain words.
@@ -262,6 +290,15 @@ func (c *pageCtx) unit(id int32) built {
 	}
 	if w, h, ok := c.s.images.full(id, c.now); ok {
 		v.Art = &artView{Src: fullSrc(id), Alt: c.t("unit.illustration", u.Name), W: w, H: h}
+	}
+	if v.Art != nil && u.AltArt {
+		if w, h, ok := c.s.images.altFull(id, c.now); ok {
+			v.AltArt = &artView{Src: altFullSrc(id), Alt: c.t("unit.altart.img", u.Name), W: w, H: h}
+		}
+	}
+	if u.AltArt {
+		v.AltWays = c.altArtWays(id, u.Element)
+		v.AltNone = len(v.AltWays) == 0
 	}
 	v.Battle = c.battle(id, u.Name)
 	if score, tier, ok := c.s.power.rating(id); ok {

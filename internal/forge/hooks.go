@@ -170,7 +170,8 @@ func CacheHooks() cache.ForgeHooks {
 			t, ok := MergedMstText(mstRoot, file)
 			t, ok = clientUnitsMergedText(mstRoot, file, t, ok)
 			clientPlacesNote(mstRoot, file)
-			clientRaidsNote(mstRoot, file) // extension X21: at the first load of a raid table
+			clientRaidsNote(mstRoot, file)                 // extension X21: at the first load of a raid table
+			clientTradesNote(mstRoot, file, []byte(t), ok) // extension X37: the Merit Shop
 			return []byte(t), ok
 		},
 		MarkMstApplied:    MarkMstApplied,
@@ -178,6 +179,7 @@ func CacheHooks() cache.ForgeHooks {
 		PlainReadError:    PlainReadError,
 		NoteRepeatRewards: NoteRepeatRewards,
 		VortexOverride:    vortexOverrideHook,
+		ScheduledAreas:    scheduledAreasHook, // extension E59, rules_areas.go
 		HunterEvent:       hunterEventHook,
 		HunterRotation:    hunterRotationHook, // extension X30, frontier_hunter_rotation.go
 	}

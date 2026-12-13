@@ -970,3 +970,8 @@ dialog.palette[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) au
 .at-crop-nums .field { min-width: 0; margin: 0; }
 .at-crop-nums .input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
 .at-crop-set output { font-family: var(--font-mono); color: var(--color-text); }
+/* Players, a unit's page (batch AA2): its ordinary and alternate artworks side by side. */
+.unit-arts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 15rem)); gap: var(--space-3); }
+.unit-arts figure { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; min-width: 0; }
+.unit-arts img { display: block; width: 100%; height: auto; aspect-ratio: 7 / 6; object-fit: contain; border: 1px solid var(--color-border-soft); border-radius: var(--radius-field); background: var(--color-bg-deep); }
+.unit-arts figcaption { font-size: var(--text-sm); color: var(--color-text-muted); }

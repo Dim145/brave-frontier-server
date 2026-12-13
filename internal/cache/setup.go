@@ -76,6 +76,9 @@ type Options struct {
 	// NoticeInfo: the announcement of Initialize and UserInfo (BF_NOTICE_ID, BF_NOTICE_URL),
 	// instead of system_root/notice_info.json; nil: the one from the C++ server's file.
 	NoticeInfo *packets.NoticeInfo
+	// PlateScan: after startup, find in the background the Vortex banners with an empty time
+	// frame (E57, vortex_plates.go; BF_VORTEX_COUNTDOWN).
+	PlateScan bool
 }
 
 // setup holds the state of ServerCache::Setup.

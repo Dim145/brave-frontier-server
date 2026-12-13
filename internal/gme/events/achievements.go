@@ -981,7 +981,8 @@ func DeliverDailyCap(condType int32) int32 {
 
 // GrantAchievementReward is grantAchievementReward(database, identity, packed): pays the
 // packed reward JQ23rIvk ("type:target:count:…") into the PRESENTS BOX, currencies
-// included. Empty: nothing, no error. True when a present was added.
+// included; an alternate artwork (type 15) is unlocked directly (E58). Empty: nothing, no
+// error. True when a present was added.
 func GrantAchievementReward(ctx context.Context, database db.Database, identity gme.UserIdentity, packed string) (bool, error) {
 	if packed == "" {
 		return false, nil
@@ -1017,6 +1018,21 @@ func GrantAchievementReward(ctx context.Context, database db.Database, identity 
 
 	switch typ {
 	case 3, 5, 6, 7, 8, 4, 11:
+	case 15:
+		// Intended deviation (E58): an alternate artwork ("15:<unit>:1:0:0", achievement
+		// 99900011 "Strategy Zone Battle No. X2") is unlocked at once, like the Merit Shop's
+		// AchievementTrade: the Presents box has no type 15. The C++ logged it and paid
+		// nothing. The client learns it from the next unit dictionary (login, end of a
+		// mission, summon).
+		unit, ok := stoi(target)
+		if !ok || unit <= 0 {
+			logWarn("grantAchievementReward: bad alternate artwork \"" + packed + "\"; nothing unlocked")
+			return false, nil
+		}
+		if _, err := gme.UnlockAltArt(ctx, database, identity.UserID, uint32(unit)); err != nil {
+			return false, err
+		}
+		return false, nil
 	default:
 		logWarn("grantAchievementReward: unhandled reward type " + itoa(typ) +
 			" in \"" + packed + "\"; nothing queued")

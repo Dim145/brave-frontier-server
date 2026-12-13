@@ -294,6 +294,10 @@ func (s *Site) lookup(path string) (route, bool) {
 					return route{kind: routeImage, id: id, rel: thumbRel(id)}, true
 				case variant == "full":
 					return route{kind: routeImage, id: id, rel: fullRel(id)}, true
+				case variant == "alt":
+					return route{kind: routeImage, id: id, rel: altThumbRel(id)}, true
+				case variant == "full-alt":
+					return route{kind: routeImage, id: id, rel: altFullRel(id)}, true
 				default:
 					if suffix, ok := strings.CutPrefix(variant, "battle"); ok {
 						if kind, ok := battleKind(suffix); ok {

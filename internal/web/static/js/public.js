@@ -42,8 +42,9 @@ if (counters.length) {
   setInterval(tick, 60_000);
 }
 
-// Unit page: "Artwork" or "Battle" is chosen without script (radio buttons and CSS). The
-// script remembers the choice for the next unit pages of the tab and, once the "Battle" view
+// Unit page: "Artwork", "Alternate art" or "Battle" is chosen without script (radio buttons and
+// CSS). The script remembers the choice for the next unit pages of the tab (a page without that
+// view keeps "Artwork") and, once the "Battle" view
 // is chosen, preloads the other sequences (otherwise requested when they are chosen), unless
 // the visitor wants less motion or less data.
 const views = document.querySelectorAll('input[name="unit-view"]');

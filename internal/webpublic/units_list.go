@@ -41,6 +41,7 @@ type unitsQuery struct {
 	Origins  []string // catalog.UnitOrigins
 	Kits     []string // catalog.UnitKits, all required
 	Final    bool     // final forms only
+	AltArt   bool     // units with an alternate artwork only
 	Gate     int32    // the pool of a gate the site shows; 0: all
 	Source   string   // "", or one of catalog.UnitSourceFilters
 	Sort     string   // "": the default sort
@@ -135,6 +136,7 @@ func parseUnitsQuery(v url.Values, p unitsParse) unitsQuery {
 	q.Origins = pickValues(v, "origin", catalog.UnitOrigins)
 	q.Kits = pickValues(v, "kit", catalog.UnitKits)
 	q.Final = v.Get("final") == "1"
+	q.AltArt = v.Get("alt") == "1"
 	if id, ok := parseID(v.Get("gate")); ok && p.gateOK != nil && p.gateOK(id) {
 		q.Gate = id
 	}
@@ -244,6 +246,9 @@ func (q unitsQuery) values() url.Values {
 	if q.Final {
 		v.Set("final", "1")
 	}
+	if q.AltArt {
+		v.Set("alt", "1")
+	}
 	if q.Gate != 0 {
 		v.Set("gate", itoa(int(q.Gate)))
 	}
@@ -271,7 +276,7 @@ func (q unitsQuery) values() url.Values {
 // moreFilters returns the active filters placed under "More filters".
 func (q unitsQuery) moreFilters() int {
 	n := len(q.Kinds) + len(q.Genders) + len(q.Origins) + len(q.Kits)
-	for _, on := range []bool{q.PMin > 0 || q.PMax < 100, q.Final, q.Source != ""} {
+	for _, on := range []bool{q.PMin > 0 || q.PMax < 100, q.Final, q.AltArt, q.Source != ""} {
 		if on {
 			n++
 		}
@@ -427,7 +432,7 @@ type hiddenField struct {
 func (c *pageCtx) unitFilter(q unitsQuery) catalog.UnitFilter {
 	avail := c.w.obtainable()
 	f := catalog.UnitFilter{Query: q.Q, Names: c.names(), Elements: q.Elements, Rarities: q.Rarities, Kinds: q.Kinds,
-		Genders: q.Genders, Origins: q.Origins, Kits: q.Kits, Final: q.Final, Gate: q.Gate, Source: q.Source, Avail: &avail,
+		Genders: q.Genders, Origins: q.Origins, Kits: q.Kits, Final: q.Final, AltArt: q.AltArt, Gate: q.Gate, Source: q.Source, Avail: &avail,
 		Sort: q.Sort, Order: q.Order}
 	if p := c.s.power; p != nil {
 		f.Rating = p.rate
@@ -525,7 +530,10 @@ func (c *pageCtx) units(q unitsQuery) built {
 	n, zero = c.chipCount(counts.Final)
 	evoFacet := facetView{ID: "f-evo", Label: c.t("unit.evo.title"), Chips: []chipView{{Name: "final", Value: "1", Checked: q.Final,
 		Count: n, Zero: zero, Icon: "arrow-up", Label: template.HTML(esc(c.t("units.final")))}}}
-	v.More = []facetView{srcFacet, check("f-kit", c.t("units.kit"), "kit", catalog.UnitKits, q.Kits, counts.Kit), evoFacet,
+	n, zero = c.chipCount(counts.AltArt)
+	artFacet := facetView{ID: "f-art", Label: c.t("units.art"), Chips: []chipView{{Name: "alt", Value: "1", Checked: q.AltArt,
+		Count: n, Zero: zero, Icon: "image", Label: template.HTML(esc(c.t("units.altart")))}}}
+	v.More = []facetView{srcFacet, check("f-kit", c.t("units.kit"), "kit", catalog.UnitKits, q.Kits, counts.Kit), evoFacet, artFacet,
 		check("f-kind", c.t("units.kind"), "type", catalog.UnitKinds, q.Kinds, counts.Kind),
 		check("f-gender", c.t("units.gender"), "gender", catalog.UnitGenders, q.Genders, counts.Gender)}
 	if c.w.communityUnits() > 0 || len(q.Origins) > 0 {
@@ -742,6 +750,9 @@ func (c *pageCtx) activeFilters(q unitsQuery) ([]activeView, string) {
 	}
 	if q.Final {
 		add(text(c.t("units.final")), func(x *unitsQuery) { x.Final = false })
+	}
+	if q.AltArt {
+		add(text(c.t("units.altart")), func(x *unitsQuery) { x.AltArt = false })
 	}
 	for _, k := range q.Kinds {
 		add(text(c.t("kind."+k)), func(x *unitsQuery) { x.Kinds = without(x.Kinds, k) })

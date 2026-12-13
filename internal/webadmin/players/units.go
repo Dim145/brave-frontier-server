@@ -15,6 +15,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/audit"
+	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
@@ -27,6 +28,8 @@ func init() {
 		"unit-modified":        tr.N("Unit changed. The change is written to the audit log."),
 		"unit-deleted":         tr.N("Unit deleted; its spheres went back to the item storage."),
 		"unit-deleted-session": tr.N("Unit deleted; its spheres went back to the item storage and the game session is ended."),
+		"altart-given":         tr.N("Alternate artwork unlocked: the player sees it after the next login, mission or summon."),
+		"altart-removed":       tr.N("Alternate artwork removed; the player's units of that species show the ordinary artwork again."),
 	} {
 		notices[k] = v
 	}
@@ -40,6 +43,8 @@ func (m *module) mountUnits(mux *webadmin.Mux) {
 	mux.Action("/players/{id}/units/give", write, m.unitGive)
 	mux.Action("/players/{id}/units/{uid}/edit", write, m.unitEdit)
 	mux.Action("/players/{id}/units/{uid}/delete", write, m.unitDelete)
+	mux.Action("/players/{id}/alt-arts/give", write, m.altArtGive)
+	mux.Action("/players/{id}/alt-arts/remove", write, m.altArtRemove)
 }
 
 // unitTypes lists the unit types (unit_type_id).
@@ -59,12 +64,15 @@ func typeLabel(t int64) i18n.Msg {
 
 // ---- Units tab ------------------------------------------------------------------------
 
-// unitRow is a unit in the list.
+// unitRow is a unit in the list. Thumb is the thumbnail the player sees: the alternate one
+// when the unit shows its alternate artwork (unit_img_type 2) and the file exists.
 type unitRow struct {
 	admincore.PlayerUnit
 	Name, Element, Thumb, Href string
 	TypeLabel                  i18n.Msg
 	Rarity                     int
+	HasAltArt                  bool   // the species has an alternate artwork (catalog)
+	AltThumb, AltFull, Full    string // its files, "" if missing; Full: the ordinary artwork
 }
 
 // unitsTab is the Units tab.
@@ -80,6 +88,22 @@ type unitsTab struct {
 		Label i18n.Msg
 	}
 	MaxGift int
+	// AltArts: the alternate artworks the player has unlocked; AltChoices: the species with
+	// an alternate artwork they have not (the give form).
+	AltArts    []altArtRow
+	AltChoices []altArtChoice
+}
+
+// altArtRow is an alternate artwork the player has unlocked.
+type altArtRow struct {
+	admincore.AltArt
+	Name, Thumb, Public string
+}
+
+// altArtChoice is a species of the give form.
+type altArtChoice struct {
+	ID    int64
+	Label string
 }
 
 // unitStates lists the state filters.
@@ -97,9 +121,51 @@ func (m *module) unitRow(u admincore.PlayerUnit, base string) unitRow {
 	if snap := m.snapshot(); snap != nil {
 		if cu, ok := snap.Unit(int32(u.UnitID)); ok {
 			row.Name, row.Element, row.Rarity, row.Thumb = cu.Name, cu.Element, int(cu.Rarity), m.thumb(cu.Thumb())
+			row.Full, row.HasAltArt = m.thumb(cu.Illustration()), cu.AltArt
+			if cu.AltArt {
+				row.AltThumb, row.AltFull = m.thumb(cu.AltThumb()), m.thumb(cu.AltIllustration())
+				if u.ImgType == gme.UnitImgTypeAlt && row.AltThumb != "" {
+					row.Thumb = row.AltThumb
+				}
+			}
 		}
 	}
 	return row
+}
+
+// loadAltArts fills the alternate artworks of the Units tab.
+func (m *module) loadAltArts(r *http.Request, v *sheetView, t *unitsTab) error {
+	arts, err := m.svc.PlayerAltArts(r.Context(), v.P.ID)
+	if err != nil {
+		return err
+	}
+	snap := m.snapshot()
+	name := func(id int64) string {
+		if snap != nil {
+			if cu, ok := snap.Unit(int32(id)); ok && cu.Name != "" {
+				return cu.Name
+			}
+		}
+		return "#" + strconv.FormatInt(id, 10)
+	}
+	have := map[int64]bool{}
+	for _, a := range arts {
+		have[a.UnitID] = true
+		row := altArtRow{AltArt: a, Name: name(a.UnitID)}
+		if snap != nil {
+			if cu, ok := snap.Unit(int32(a.UnitID)); ok {
+				row.Thumb = m.thumb(cu.AltThumb())
+			}
+		}
+		t.AltArts = append(t.AltArts, row)
+	}
+	for _, id := range admincore.AltArtSpecies() {
+		if !have[id] {
+			t.AltChoices = append(t.AltChoices, altArtChoice{ID: id, Label: name(id) + " (" + strconv.FormatInt(id, 10) + ")"})
+		}
+	}
+	slices.SortFunc(t.AltChoices, func(a, b altArtChoice) int { return strings.Compare(a.Label, b.Label) })
+	return nil
 }
 
 // loadUnits loads the Units tab, filtered by ?element=&rarity=&state=.
@@ -148,6 +214,9 @@ func (m *module) loadUnits(r *http.Request, v *sheetView) error {
 	}
 	slices.Sort(t.Elements)
 	slices.Sort(t.Rarities)
+	if err := m.loadAltArts(r, v, t); err != nil {
+		return err
+	}
 	v.Units = t
 	return nil
 }
@@ -299,6 +368,11 @@ func (m *module) unitEdit(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	if b := r.PostFormValue("locked") == "1"; b != cur.Locked {
 		e.Locked = &b
 	}
+	if raw := r.PostFormValue("art"); raw != "" {
+		if b := raw == "alt"; b != (cur.ImgType == gme.UnitImgTypeAlt) {
+			e.AltArt = &b
+		}
+	}
 	before, after, err := m.svc.EditUnit(r.Context(), actor(c), id, uid, e)
 	if err != nil {
 		fail(m.fail(r, c, err))
@@ -325,7 +399,51 @@ func unitsEqual(a, b *admincore.PlayerUnit) bool {
 	return a.Level == b.Level && a.Exp == b.Exp && a.TotalExp == b.TotalExp && a.Type == b.Type && a.Base == b.Base &&
 		a.Imps == b.Imps && a.BbLvl == b.BbLvl && a.SbbLvl == b.SbbLvl && a.Omni == b.Omni && a.SphereExt == b.SphereExt &&
 		a.Frame2 == b.Frame2 && a.ElgifSkill == b.ElgifSkill && a.CarriedSkill == b.CarriedSkill && a.FeSp == b.FeSp &&
-		a.FeMaxSp == b.FeMaxSp && a.Locked == b.Locked
+		a.FeMaxSp == b.FeMaxSp && a.Locked == b.Locked && a.ImgType == b.ImgType
+}
+
+// altArtUnit reads the species of an alternate artwork form.
+func altArtUnit(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("species")), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (m *module) altArtGive(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+	id := r.PathValue("id")
+	fail := func(res *result) {
+		m.auditForm(r, c, id, "players.altart.give", res)
+		res.failed = "altart-give"
+		m.sheet(w, r, c, id, "units", res.status, res)
+	}
+	unitID, ok := altArtUnit(r)
+	if !ok {
+		fail(invalidForm(r, c, tr.N("Alternate artwork: pick a unit.")))
+		return
+	}
+	if err := m.svc.GiveAltArt(r.Context(), actor(c), id, unitID, reason(r)); err != nil {
+		fail(m.fail(r, c, err))
+		return
+	}
+	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok=altart-given#alt-arts", http.StatusSeeOther)
+}
+
+func (m *module) altArtRemove(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+	id := r.PathValue("id")
+	fail := func(res *result) {
+		m.auditForm(r, c, id, "players.altart.remove", res)
+		res.failed = "altart-remove"
+		m.sheet(w, r, c, id, "units", res.status, res)
+	}
+	unitID, ok := altArtUnit(r)
+	if !ok {
+		fail(invalidForm(r, c, tr.N("Alternate artwork: pick a unit.")))
+		return
+	}
+	if _, err := m.svc.RemoveAltArt(r.Context(), actor(c), id, unitID, reason(r)); err != nil {
+		fail(m.fail(r, c, err))
+		return
+	}
+	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok=altart-removed#alt-arts", http.StatusSeeOther)
 }
 
 func (m *module) unitDelete(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -366,11 +484,15 @@ type unitPageView struct {
 	R                       admincore.UnitRules
 	UName, UElement, UThumb string
 	URarity                 int
-	UType                   i18n.Msg
-	Sphere1, Sphere2        string
-	Span                    int64 // EXP of the current tier
-	Stats                   []statRow
-	Types                   []struct {
+	// UFull, UAltFull: the ordinary and the alternate artwork ("" missing); UHasAltArt: the
+	// species has an alternate artwork.
+	UFull, UAltFull  string
+	UHasAltArt       bool
+	UType            i18n.Msg
+	Sphere1, Sphere2 string
+	Span             int64 // EXP of the current tier
+	Stats            []statRow
+	Types            []struct {
 		ID    int64
 		Label i18n.Msg
 	}
@@ -384,6 +506,18 @@ func (p *unitPageView) Field(name string, cur int64) string {
 		return p.Form.Get(name)
 	}
 	return strconv.FormatInt(cur, 10)
+}
+
+// ArtChoice returns the artwork choice of the edit form ("alt" or "normal"), sent back after
+// a rejection, otherwise the current one.
+func (p *unitPageView) ArtChoice() string {
+	if p.Form != nil && p.Failed == "modifier" && p.Form.Get("art") != "" {
+		return p.Form.Get("art")
+	}
+	if p.U.ImgType == gme.UnitImgTypeAlt {
+		return "alt"
+	}
+	return "normal"
 }
 
 // Checked returns a checkbox sent back after a rejection, otherwise the current state.
@@ -442,6 +576,7 @@ func (m *module) unitPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		UType: typeLabel(u.Type), Sphere1: m.itemLabel(u.Sphere1), Sphere2: m.itemLabel(u.Sphere2), ElgifValue: elgifOf(&u)}
 	row := m.unitRow(u, v.Base)
 	v.UName, v.UElement, v.UThumb, v.URarity = row.Name, row.Element, row.Thumb, row.Rarity
+	v.UFull, v.UAltFull, v.UHasAltArt = row.Full, row.AltFull, row.HasAltArt
 	if v.R.Known && v.R.ExpTable {
 		v.Span = v.R.LevelSpan(u.Level)
 	}

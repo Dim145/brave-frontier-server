@@ -69,7 +69,12 @@ type PlayerUnit struct {
 	Omni                       int64
 	FeSp, FeUsedSp, FeMaxSp    int64
 	DbbUnlocked                bool
-	Uses                       []UnitUse
+	// ImgType is unit_img_type: gme.UnitImgTypeAlt when the unit shows the alternate artwork
+	// of its species, 0 otherwise. AltArt: the player has unlocked that artwork
+	// (user_unit_alt_art), which the client requires before showing it.
+	ImgType int64
+	AltArt  bool
+	Uses    []UnitUse
 }
 
 // InSquad reports whether the unit is used anywhere (squad, trial, Grand Quest, DBB).
@@ -100,8 +105,19 @@ func scanUnit(r db.Row) PlayerUnit {
 		SphereExt: r.Int64("sphere_ext") != 0, Locked: r.Int64("favorite_flg") != 0,
 		ElgifSkill: r.Int64("extra_passive_skill_id2"), CarriedSkill: r.Int64("add_extra_passive_skill_id"),
 		Omni: r.Int64("omni_level"), FeSp: r.Int64("fe_sp"), FeUsedSp: r.Int64("fe_used_sp"), FeMaxSp: r.Int64("fe_max_sp"),
-		DbbUnlocked: r.Int64("dbb_unlocked") != 0}
+		DbbUnlocked: r.Int64("dbb_unlocked") != 0, ImgType: r.Int64("unit_img_type"), AltArt: r.Int64("alt_art") != 0}
 }
+
+// unitColumns are the columns scanUnit reads, from user_units (the alternate artwork unlock
+// included, through user_unit_alt_art).
+const unitColumns = "user_unit_id, unit_id, unit_type_id, unit_lvl, exp, total_exp," +
+	" base_hp, base_atk, base_def, base_rec, add_hp, add_atk, add_def, add_rec," +
+	" ext_hp, ext_atk, ext_def, ext_rec, limit_over_hp, limit_over_atk, limit_over_def, limit_over_rec," +
+	" bb_id, bb_lvl, sbb_id, sbb_lvl, eqip_item_id, eqip_item_id2, eqip_item_frame_id2, sphere_ext," +
+	" favorite_flg, extra_passive_skill_id2, add_extra_passive_skill_id, omni_level," +
+	" fe_sp, fe_used_sp, fe_max_sp, dbb_unlocked, unit_img_type," +
+	" (SELECT COUNT(*) FROM user_unit_alt_art a WHERE a.user_id = user_units.user_id" +
+	" AND a.unit_id = CAST(user_units.unit_id AS INTEGER)) AS alt_art"
 
 // unitUses returns the uses of a player's units, by instance id (the same definition of
 // "free" as evolution by duplicate in unit_evo.go: squads, trial and Grand Quest squads, DBB
@@ -173,12 +189,7 @@ func unitUses(ctx context.Context, d db.Database, id string) (map[int64][]UnitUs
 // (read-only).
 func (s *Service) PlayerUnitList(ctx context.Context, id string) (out []PlayerUnit, err error) {
 	defer db.Recover(&err)
-	rows, err := s.db.Exec(ctx, "SELECT user_unit_id, unit_id, unit_type_id, unit_lvl, exp, total_exp,"+
-		" base_hp, base_atk, base_def, base_rec, add_hp, add_atk, add_def, add_rec,"+
-		" ext_hp, ext_atk, ext_def, ext_rec, limit_over_hp, limit_over_atk, limit_over_def, limit_over_rec,"+
-		" bb_id, bb_lvl, sbb_id, sbb_lvl, eqip_item_id, eqip_item_id2, eqip_item_frame_id2, sphere_ext,"+
-		" favorite_flg, extra_passive_skill_id2, add_extra_passive_skill_id, omni_level,"+
-		" fe_sp, fe_used_sp, fe_max_sp, dbb_unlocked FROM user_units WHERE user_id = $1 ORDER BY user_unit_id;", id)
+	rows, err := s.db.Exec(ctx, "SELECT "+unitColumns+" FROM user_units WHERE user_id = $1 ORDER BY user_unit_id;", id)
 	if err != nil {
 		return nil, err
 	}
@@ -197,12 +208,7 @@ func (s *Service) PlayerUnitList(ctx context.Context, id string) (out []PlayerUn
 
 // readUnit returns a unit and its uses; ErrNoUnit if it is missing.
 func readUnit(ctx context.Context, d db.Database, id string, uid int64) (PlayerUnit, error) {
-	rows, err := d.Exec(ctx, "SELECT user_unit_id, unit_id, unit_type_id, unit_lvl, exp, total_exp,"+
-		" base_hp, base_atk, base_def, base_rec, add_hp, add_atk, add_def, add_rec,"+
-		" ext_hp, ext_atk, ext_def, ext_rec, limit_over_hp, limit_over_atk, limit_over_def, limit_over_rec,"+
-		" bb_id, bb_lvl, sbb_id, sbb_lvl, eqip_item_id, eqip_item_id2, eqip_item_frame_id2, sphere_ext,"+
-		" favorite_flg, extra_passive_skill_id2, add_extra_passive_skill_id, omni_level,"+
-		" fe_sp, fe_used_sp, fe_max_sp, dbb_unlocked FROM user_units WHERE user_id = $1 AND user_unit_id = $2;", id, uid)
+	rows, err := d.Exec(ctx, "SELECT "+unitColumns+" FROM user_units WHERE user_id = $1 AND user_unit_id = $2;", id, uid)
 	if err != nil {
 		return PlayerUnit{}, err
 	}
@@ -348,13 +354,16 @@ type UnitEdit struct {
 	FeSp        *int64    // unspent enhancement SP
 	FeMaxSp     *int64    // SP limit; fe_sp + fe_used_sp ≤ fe_max_sp
 	Locked      *bool
-	Reason      string
+	// AltArt shows the alternate artwork of the species (unit_img_type 2), once the player has
+	// unlocked it; false: the ordinary artwork.
+	AltArt *bool
+	Reason string
 }
 
 func (e *UnitEdit) empty() bool {
 	return e.Level == nil && e.Exp == nil && !e.ResetGrowth && e.Type == nil && e.BbLvl == nil && e.SbbLvl == nil &&
 		e.Imps == [4]*int64{} && e.Omni == nil && e.SphereExt == nil && e.ElgifSkill == nil && e.FeSp == nil &&
-		e.FeMaxSp == nil && e.Locked == nil
+		e.FeMaxSp == nil && e.Locked == nil && e.AltArt == nil
 }
 
 func outOfBounds(msg i18n.Msg) *Error { return invalid("out_of_bounds", msg) }
@@ -502,6 +511,17 @@ func PlanUnitEdit(u *PlayerUnit, e *UnitEdit) (PlayerUnit, error) {
 	if e.Locked != nil {
 		after.Locked = *e.Locked
 	}
+
+	if e.AltArt != nil {
+		switch {
+		case !*e.AltArt:
+			after.ImgType = 0
+		case !u.AltArt:
+			return after, conflict("alt_art_locked", tr.N("alternate artwork: the player has not unlocked it for this species (Merit Shop, or Unlock under Alternate artworks)"))
+		default:
+			after.ImgType = gme.UnitImgTypeAlt
+		}
+	}
 	return after, nil
 }
 
@@ -541,6 +561,7 @@ var unitFields = []unitField{
 	{"sp", tr.N("SP"), func(u *PlayerUnit) int64 { return u.FeSp }},
 	{"sp_limit", tr.N("SP limit"), func(u *PlayerUnit) int64 { return u.FeMaxSp }},
 	{"locked", tr.N("lock"), func(u *PlayerUnit) int64 { return b2i(u.Locked) }},
+	{"img_type", tr.N("artwork shown (2: alternate)"), func(u *PlayerUnit) int64 { return u.ImgType }},
 }
 
 // unitDiff returns the changed fields (before, after) and their summary.
@@ -569,11 +590,11 @@ func writeUnit(ctx context.Context, tx *db.Tx, id string, u *PlayerUnit) error {
 	_, err := tx.Exec(ctx, "UPDATE user_units SET unit_type_id = $1, unit_lvl = $2, exp = $3, total_exp = $4,"+
 		" base_hp = $5, base_atk = $6, base_def = $7, base_rec = $8, ext_hp = $9, ext_atk = $10, ext_def = $11, ext_rec = $12,"+
 		" bb_lvl = $13, sbb_lvl = $14, omni_level = $15, sphere_ext = $16, eqip_item_frame_id2 = $17,"+
-		" extra_passive_skill_id2 = $18, add_extra_passive_skill_id = $19, fe_sp = $20, fe_max_sp = $21, favorite_flg = $22"+
-		" WHERE user_id = $23 AND user_unit_id = $24;",
+		" extra_passive_skill_id2 = $18, add_extra_passive_skill_id = $19, fe_sp = $20, fe_max_sp = $21, favorite_flg = $22,"+
+		" unit_img_type = $23 WHERE user_id = $24 AND user_unit_id = $25;",
 		u.Type, u.Level, u.Exp, u.TotalExp, u.Base[0], u.Base[1], u.Base[2], u.Base[3],
 		u.Imps[0], u.Imps[1], u.Imps[2], u.Imps[3], u.BbLvl, u.SbbLvl, u.Omni, b2i(u.SphereExt), u.Frame2,
-		u.ElgifSkill, u.CarriedSkill, u.FeSp, u.FeMaxSp, b2i(u.Locked), id, u.UserUnitID)
+		u.ElgifSkill, u.CarriedSkill, u.FeSp, u.FeMaxSp, b2i(u.Locked), u.ImgType, id, u.UserUnitID)
 	return err
 }
 

@@ -178,7 +178,7 @@ func boot(ctx context.Context) (*app, error) {
 			c := cache.New()
 			if err := c.Setup(serverObj, cache.Options{BaseDir: cfg.BaseDir,
 				BindHostname: bindHostname(cfg.Listen), Log: log, Forge: forge.CacheHooks(),
-				Features: &cfg.Features, NoticeInfo: &cfg.Notice}); err != nil {
+				Features: &cfg.Features, NoticeInfo: &cfg.Notice, PlateScan: cfg.VortexCountdown}); err != nil {
 				return err
 			}
 			cache.SetInstance(c)

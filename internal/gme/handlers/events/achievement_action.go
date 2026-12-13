@@ -488,10 +488,7 @@ func AchievementTrade(ctx context.Context, session *handlers.Session, json strin
 				return refuse(handlers.RefuseToHome("That exchange cannot be completed.", "bad unit id"))
 			}
 			// The unlock applies to the SPECIES and has no count.
-			if _, err := tx.Exec(ctx,
-				"INSERT INTO user_unit_alt_art (user_id, unit_id) VALUES ($1, $2)"+
-					" ON CONFLICT(user_id, unit_id) DO NOTHING;",
-				identity.UserID, uint32(unitID)); err != nil {
+			if _, err := gme.UnlockAltArt(ctx, tx, identity.UserID, uint32(unitID)); err != nil {
 				return nil, err
 			}
 			// The dictionary carries the flag, and it is a full replacement.

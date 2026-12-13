@@ -4,11 +4,13 @@ package mission
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 	"unsafe"
 
 	"bfserver/internal/cache"
+	"bfserver/internal/gme"
 	"bfserver/internal/packets"
 )
 
@@ -94,5 +96,50 @@ func TestAddCountdowns(t *testing.T) {
 	none := `{"MHx05sXt":"100200"}`
 	if addCountdowns(&none, map[int32]int64{}, 1000) != 0 || none != `{"MHx05sXt":"100200"}` {
 		t.Error("no closing")
+	}
+}
+
+// TestChallengeRow: deviation E56, the period text of the Frontier Hunter tile, under
+// BF_VORTEX_COUNTDOWN; off, the C++ row.
+func TestChallengeRow(t *testing.T) {
+	defer gme.SetVortexCountdown(gme.VortexCountdown())
+	now := time.Date(2026, time.December, 13, 13, 0, 0, 0, time.UTC).Unix()
+	gme.SetVortexCountdown(true)
+	period := challengePeriod(now)
+	term := gme.GameWeekTerm(gme.GameWeekAt(now))
+	if period != `"`+term+`"` || !strings.HasPrefix(term, "Dec 07 - Dec 13 (") {
+		t.Fatalf("period %s, term %q", period, term)
+	}
+	if got, want := challengeRow(300, 77, period), `{"MHx05sXt":"300","C1vG0iKh":"1","qY49LBjw":"77","s2gM3deu":`+period+`}`; got != want {
+		t.Errorf("row %s, want %s", got, want)
+	}
+	if got, want := challengeRow(300, 0, period), `{"MHx05sXt":"300","C1vG0iKh":"1","s2gM3deu":`+period+`}`; got != want {
+		t.Errorf("row %s, want %s", got, want)
+	}
+	gme.SetVortexCountdown(false)
+	if p := challengePeriod(now); p != "" {
+		t.Fatalf("switch off: period %s", p)
+	}
+	if got, want := challengeRow(300, 77, ""), `{"MHx05sXt":"300","C1vG0iKh":"1","qY49LBjw":"77"}`; got != want {
+		t.Errorf("switch off: row %s, want %s", got, want)
+	}
+}
+
+// E57: the plain rows of the empty-frame dungeons get "∞"; a row with a countdown or with other
+// fields keeps its shape.
+func TestAddNoLimit(t *testing.T) {
+	rows := `{"MHx05sXt":"100000"},{"MHx05sXt":"100010","qY49LBjw":"3600"},{"MHx05sXt":"100020"},` +
+		`{"MHx05sXt":"100030","C1vG0iKh":"1"}`
+	plates := map[int32]bool{100000: true, 100010: true, 100030: true}
+	if n := addNoLimit(&rows, plates); n != 1 {
+		t.Fatalf("rewritten = %d, want 1", n)
+	}
+	want := `{"MHx05sXt":"100000","s2gM3deu":"∞"},{"MHx05sXt":"100010","qY49LBjw":"3600"},` +
+		`{"MHx05sXt":"100020"},{"MHx05sXt":"100030","C1vG0iKh":"1"}`
+	if rows != want {
+		t.Fatalf("rows =\n%s\nwant\n%s", rows, want)
+	}
+	if n := addNoLimit(&rows, nil); n != 0 {
+		t.Fatalf("nil plates rewrote %d row(s)", n)
 	}
 }

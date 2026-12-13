@@ -108,6 +108,11 @@ type Sources struct {
 
 	LoginCampaign LoginCampaign
 
+	// Trades and Achievements: the Merit Shop and the achievements, for the alternate
+	// artworks they give (alt_arts.go).
+	Trades       []packets.AchievementTradeMst
+	Achievements []packets.AchievementSubjectMst
+
 	Live Live
 }
 
@@ -127,6 +132,9 @@ func ServerSources() Sources {
 		Rotation: summon.SummonRotation(),
 		Events:   events.EventRotation(),
 		Tokens:   c.EventTokenMst(),
+		Trades:   c.AchievementTradeMst(),
+
+		Achievements: c.AchievementSubjectMst(),
 		LoginCampaign: LoginCampaign{StartMs: int64(c.InitializeResp().LoginCampagin.StartDate),
 			TotalDays: int32(c.InitializeResp().LoginCampagin.TotalDays), Days: len(events.LoginCampaignDays())},
 	}

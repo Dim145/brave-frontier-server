@@ -56,6 +56,8 @@ type Snapshot struct {
 
 	loginCampaign LoginCampaign
 
+	altArts map[int32][]AltArtOffer // by species (alt_arts.go)
+
 	live Live
 }
 
@@ -86,6 +88,7 @@ func Build(src Sources) *Snapshot {
 	s.buildMissions(src)
 	s.buildGates(src)
 	s.buildEvents(src)
+	s.buildAltArts(src)
 	s.loginCampaign = src.LoginCampaign
 	return s
 }

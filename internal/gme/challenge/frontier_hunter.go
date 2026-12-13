@@ -69,16 +69,9 @@ var Frohun frohunNS
 
 type frohunNS struct{}
 
-// weekTerm returns "Nov 02 - Nov 08 (CET)" (strftime %b %d of the "C" locale), in the server's
-// time zone, followed by its abbreviation at the start of the week.
-//
-// Intended deviation E44: the C++ server writes the dates in UTC and "(UTC)".
-func weekTerm(cycle int64) string {
-	format := func(when int64) string { return gme.GameTime(when).Format("Jan 02") }
-	start := Frohun.CycleStartsAt(cycle)
-	abbr, _ := gme.ZoneAbbrev(start)
-	return format(start) + " - " + format(Frohun.CycleStartsAt(cycle+1)-1) + " (" + abbr + ")"
-}
+// weekTerm returns "Nov 02 - Nov 08 (CET)": the investigation week is the game week
+// (gme.GameWeekTerm, E44).
+func weekTerm(cycle int64) string { return gme.GameWeekTerm(cycle) }
 
 // tierComment returns Randall's line for a position in the week's ranking.
 func tierComment(rank int32) string {

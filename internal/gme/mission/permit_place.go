@@ -14,6 +14,7 @@ package mission
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"time"
@@ -681,13 +682,9 @@ func BuildPermitPlace(ctx context.Context, database db.Database, identity gme.Us
 	{
 		const kAdvertisedChallengeEnd int64 = 2145916800 // 2038-01-01
 		left := kAdvertisedChallengeEnd - now
+		period := challengePeriod(now)
 		for _, id := range c.ChallengePermitsFor(hunter).Dungeons.Values() {
-			row := `{"MHx05sXt":"` + itoa(id) + `","C1vG0iKh":"1"`
-			if left > 0 {
-				row += `,"qY49LBjw":"` + itoa(left) + `"`
-			}
-			row += "}"
-			buckets.raw(channelForDungeon(id), row)
+			buckets.raw(channelForDungeon(id), challengeRow(id, left, period))
 		}
 	}
 
@@ -764,6 +761,15 @@ func BuildPermitPlace(ctx context.Context, database db.Database, identity gme.Us
 			counted += addCountdowns(rows, closes, now)
 		}
 		logInfo("PermitPlace: Vortex countdown on " + itoa(counted) + " dungeon row(s)")
+		// Intended deviation (E57): the dungeons that never close and whose banner has an
+		// empty time frame get the period text "∞", which the client mod writes in it.
+		if plates := c.VortexEmptyPlates(); plates != nil {
+			marked := 0
+			for _, rows := range []*string{&normal, &special, &ml} {
+				marked += addNoLimit(rows, plates)
+			}
+			logInfo("PermitPlace: no time limit on " + itoa(marked) + " dungeon row(s)")
+		}
 	}
 
 	logInfo("PermitPlace: channels — " + itoa(strings.Count(normal, "{")) +
@@ -813,4 +819,34 @@ func InjectPermitPlace(body *string, permit string) error {
 	}
 	*body = (*body)[:pos] + permit + (*body)[pos+len(normalEmpty):]
 	return nil
+}
+
+// challengePeriod is the period text of the challenge dungeon's row, as JSON, or "".
+//
+// Intended deviation E56: the Vortex tile of the Frontier Hunter event writes "Event Period"
+// and this text (s2gM3deu, PermitPlaceInfo::setPeriodText); the C++ sent none, so the tile
+// showed the words alone. The event's period is the game week, as the lobby says
+// (gme.GameWeekTerm). Under BF_VORTEX_COUNTDOWN, like the Vortex countdown (E52).
+func challengePeriod(now int64) string {
+	if !gme.VortexCountdown() {
+		return ""
+	}
+	b, err := json.Marshal(gme.GameWeekTerm(gme.GameWeekAt(now)))
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// challengeRow is the PermitPlace row of a challenge dungeon: its countdown when left > 0,
+// and its period text (challengePeriod) when there is one.
+func challengeRow(id int32, left int64, period string) string {
+	row := `{"MHx05sXt":"` + itoa(id) + `","C1vG0iKh":"1"`
+	if left > 0 {
+		row += `,"qY49LBjw":"` + itoa(left) + `"`
+	}
+	if period != "" {
+		row += `,"s2gM3deu":` + period
+	}
+	return row + "}"
 }

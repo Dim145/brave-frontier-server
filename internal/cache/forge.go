@@ -41,6 +41,12 @@ type ForgeHooks struct {
 	// kind says whether a dungeon is in the Vortex and whether it opens with a dungeon key.
 	VortexOverride func(kind func(dungeonID int32) (vortex, keyed bool)) *VortexOverride
 
+	// ScheduledAreas is extension E59 (docs/intended-deviations.md): the areas that
+	// <balance_root>/server/rules.json names (windows and rotations), read once at startup;
+	// nil without a file or for a file that does not read. Such an area is not hidden as a
+	// duplicate of another Vortex area: rules.json decides when it opens.
+	ScheduledAreas func() map[int32]bool
+
 	// HunterEvent is extension X7 (docs/intended-deviations.md): the Frontier Hunter event that
 	// <balance_root>/server/frontier_hunter.json puts in service; false without a file or for a
 	// rejected file: the last row of challenge_mst stays in service.

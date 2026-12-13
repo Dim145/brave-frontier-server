@@ -1,7 +1,9 @@
 package forge
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -326,8 +328,8 @@ func TestClientUnitsRefused(t *testing.T) {
 		want string
 	}{
 		{"too big", func(*cuFixture) []byte {
-			return []byte(`{"format":1,"units":["1"],"x":"` + strings.Repeat("a", 4<<20) + `"}`)
-		}, "at most 4 MiB"},
+			return []byte(`{"format":1,"units":["1"],"x":"` + strings.Repeat("a", kMaxClientUnitsBytes) + `"}`)
+		}, "at most 16 MiB"},
 		{"not JSON", func(*cuFixture) []byte { return []byte(`[1]`) }, "not a JSON object"},
 		{"text after", func(*cuFixture) []byte { return []byte(`{"format":1,"units":["1"]} {}`) }, "text after"},
 		{"unknown key", file(func(m map[string]any, _ rowsT) { m["tables"] = 1 }), `Unknown top-level key "tables"`},
@@ -338,11 +340,11 @@ func TestClientUnitsRefused(t *testing.T) {
 		{"duplicate unit", file(func(m map[string]any, _ rowsT) { m["units"] = []string{"750257", "750257"} }), "Unit 750257 is listed twice"},
 		{"too many units", file(func(m map[string]any, _ rowsT) {
 			var ids []string
-			for i := 1; i <= 513; i++ {
+			for i := 1; i <= kMaxClientUnits+1; i++ {
 				ids = append(ids, itoaTest(i))
 			}
 			m["units"] = ids
-		}), "at most 512"},
+		}), "at most 2048"},
 		{"rows not an object", file(func(m map[string]any, _ rowsT) { m["rows"] = []int{1} }), "rows must be an object"},
 		{"incomplete unit row", file(func(_ map[string]any, r rowsT) { r["unit_mst.json"] = cuRows{{"pn16CNah": "750257"}} }),
 			"rows.unit_mst.json does not carry the columns of unit_mst.json"},
@@ -477,11 +479,11 @@ func TestClientUnitsRefused(t *testing.T) {
 		{"archive not a list", record(func(m map[string]any, _ []map[string]any) { m["archive"] = map[string]int{"a": 1} }), "archive must be a non-empty list"},
 		{"too many records", record(func(m map[string]any, _ []map[string]any) {
 			var many []map[string]any
-			for i := 1; i <= 1025; i++ {
+			for i := 1; i <= kMaxClientArchive+1; i++ {
 				many = append(many, cuRecord(i, 5, 1, "", ""))
 			}
 			m["archive"] = many
-		}), "at most 1024"},
+		}), "at most 2048"},
 		{"record: unknown key", record(func(_ map[string]any, a []map[string]any) { a[0]["ubb_id"] = "1" }), "Archive record #1 does not read like a record of unit.json"},
 		{"record: missing key", record(func(_ map[string]any, a []map[string]any) { delete(a[1], "damage_frame") }), "Archive record #2 does not read like a record of unit.json"},
 		{"record: no id", record(func(_ map[string]any, a []map[string]any) { a[0]["id"] = 0 }), "Archive record #1 has no unit id"},
@@ -539,6 +541,61 @@ func TestClientUnitsRefused(t *testing.T) {
 				t.Fatalf("a rejected file adds %d record(s)", len(got))
 			}
 		})
+	}
+}
+
+// TestClientUnitsCaps (extension X9, 2026-12-13): the caps raised for the batch of the 665
+// units with seven-digit ids. A file at each cap passes the form check (1,090 units and
+// 1,112 records fit, with room); one unit, one record or one byte more is refused there.
+func TestClientUnitsCaps(t *testing.T) {
+	ids := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = itoaTest(1000000 + i)
+		}
+		return out
+	}
+	records := func(n int) []map[string]any {
+		out := make([]map[string]any, n)
+		for i := range out {
+			out[i] = cuRecord(1000000+i, 5, 1, "", "")
+		}
+		return out
+	}
+	form := func(units []string, archive []map[string]any) []byte {
+		m := map[string]any{"format": 1, "units": units}
+		if archive != nil {
+			m["archive"] = archive
+		}
+		return cuJSON(t, m)
+	}
+	if kMaxClientUnits < 1090+512 || kMaxClientArchive < 1112+512 || kMaxClientUnitsBytes < 16<<20 {
+		t.Fatalf("caps %d units, %d records, %d bytes: below what the batches of 2026-12-13 need with room",
+			kMaxClientUnits, kMaxClientArchive, kMaxClientUnitsBytes)
+	}
+	full := form(ids(kMaxClientUnits), records(kMaxClientArchive))
+	if f, err := parseClientUnitsForm(full); err != nil || len(f.units) != kMaxClientUnits || len(f.archive) != kMaxClientArchive {
+		t.Fatalf("file at the caps: %v", err)
+	}
+	// Padded with spaces up to the byte cap: still read; one byte more: refused.
+	padded := append(bytes.Repeat([]byte(" "), kMaxClientUnitsBytes-len(full)), full...)
+	if _, err := parseClientUnitsForm(padded); err != nil {
+		t.Fatalf("file of exactly %d bytes: %v", len(padded), err)
+	}
+	for _, c := range []struct {
+		name string
+		b    []byte
+		want string
+	}{
+		{"one byte too many", append([]byte(" "), padded...), "at most 16 MiB is read"},
+		{"one unit too many", form(ids(kMaxClientUnits+1), nil), "units lists 2049 units; at most 2048 are taken."},
+		{"one record too many", form(ids(1), records(kMaxClientArchive+1)), "archive lists 2049 records; at most 2048 are taken."},
+	} {
+		_, err := parseClientUnitsForm(c.b)
+		var r *overlayRefusal
+		if !errors.As(err, &r) || !strings.Contains(r.msg, c.want) {
+			t.Errorf("%s: %v, want a refusal with %q", c.name, err, c.want)
+		}
 	}
 }
 

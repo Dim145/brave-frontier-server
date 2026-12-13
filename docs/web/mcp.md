@@ -99,8 +99,9 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | **Batch 131b** | | |
 | `player_level`, `player_energy`, `player_counters` | players.write | `SetLevel` or `AddExp`, `RefillEnergy`, `ChangeCounters` |
 | `player_login`, `player_login_set` | players.read, players.write | `PlayerLoginCell`, `SetLoginCell` |
-| `player_unit`, `player_unit_edit` | players.read, players.write | `PlayerUnit`, `EditUnit` (the admin's bounds) |
+| `player_unit`, `player_unit_edit` | players.read, players.write | `PlayerUnit`, `EditUnit` (the admin's bounds; `alternate_art`: the artwork the unit shows) |
 | `player_unit_delete` ² | players.write | `DeleteUnit` (locked unit: id typed again, like the admin) |
+| `player_alt_arts`, `player_alt_art_give`, `player_alt_art_remove` | players.read, players.write | `PlayerAltArts` (with the species that have one), `GiveAltArt`, `RemoveAltArt` (batch AA2, [units.md](units.md#alternate-artworks-batch-aa2)) |
 | `player_challenges` | players.read | `PlayerRaid`, `PlayerFrontierGate`, `PlayerHunter`, `PlayerPvp`, `PlayerDaily` |
 | `player_raid` | players.write | `SetPlayerRaid` |
 | `player_frontier_gate_reset` ², `raid_room_close` ² | players.write | `ResetFrontierGate`, `CloseRaidRoom` (the "Challenges" page puts them under joueurs.ecrire) |

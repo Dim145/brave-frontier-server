@@ -32,6 +32,18 @@ func GameWeekStart(week int64) int64 {
 	return GameDayStart(kFirstMonday + 7*week)
 }
 
+// GameWeekTerm returns a week as "Nov 02 - Nov 08 (CET)" (strftime %b %d of the "C" locale),
+// in the server's time zone, followed by its abbreviation at the start of the week: the
+// Frontier Hunter lobby's period, and the period text of its Vortex tile (E56).
+//
+// Intended deviation E44: the C++ server writes the dates in UTC and "(UTC)".
+func GameWeekTerm(week int64) string {
+	format := func(when int64) string { return GameTime(when).Format("Jan 02") }
+	start := GameWeekStart(week)
+	abbr, _ := ZoneAbbrev(start)
+	return format(start) + " - " + format(GameWeekStart(week+1)-1) + " (" + abbr + ")"
+}
+
 // GameWeekOfDate is gameWeekOfDate(date), the week that starts on Monday "YYYY-MM-DD"
 // (at midnight, server's time zone); false if the date is not valid or not a Monday.
 //

@@ -13,7 +13,7 @@ The public site is served by `internal/webpublic` on the game port, at the root.
 | `/gates/{id}` | price, state, rates by rarity, each unit and its chance (its weight divided by the pool total); "Filter and sort these units" leads to the list restricted to the pool (`/units?gate=<id>`, batch 132) |
 | `/units` | search by name or number (in the page's language and in English), facets with the count of each option, active filters removable one by one, sort in both directions, numbered pages (48 units), card or table view, "Compare" checkboxes: see "Unit list" |
 | `/units/compare?id=…` | two to four units side by side: tier and rating, stats (the highest marked with a crown), cost, max level, skills; added by a search, removed by a link (batch 132) |
-| `/units/{id}` | artwork and animated battle sprite ("Artwork" and "Battle" views), max stats, skills, evolution line, links "Compare with other units", "Compare its evolutions" (its last four forms), "Same rarity, same element" and "All tier X units" (batch 132), where to get it now: gates, Bazaar (the one of this week's event or of the following ones, and, since 2026-11-13, the permanent Bazaar: "Bazaar: Rift Token · always open"), missions where it can be captured, rewards (a mission leads to its page, batch 132b); the power rating when its file is given (see "Power rating") |
+| `/units/{id}` | artwork and animated battle sprite ("Artwork" and "Battle" views, and "Alternate art" for a unit that has one: see "Alternate artwork"), max stats, skills, evolution line, links "Compare with other units", "Compare its evolutions" (its last four forms), "Same rarity, same element" and "All tier X units" (batch 132), where to get it now: gates, Bazaar (the one of this week's event or of the following ones, and, since 2026-11-13, the permanent Bazaar: "Bazaar: Rift Token · always open"), missions where it can be captured, rewards (a mission leads to its page, batch 132b); the power rating when its file is given (see "Power rating") |
 | `/news` | the game's visible announcements, **by month** (batch 132b): the most recent month by default (with the undated announcements), the others by `?month=YYYY-MM`; newer and older month, and the list of months (with their count) below the announcements. A link to an announcement (home page) leads to its month |
 | `/missions/{id}` | a mission (batch 132b): area and dungeon, energy, battles, EXP, zel, karma, Vortex day; the units it lets you capture (chance per encounter, best first) and those its first clear gives. The captures and rewards of a unit page lead there. Only a mission that "where to get it" shows has a page: without battles, from the tutorial, or closed by a window of `rules.json`, it answers 404 |
 | `/status` | counters (registered, active over 24 h, in game), toggles, version, catalog size |
@@ -21,6 +21,7 @@ The public site is served by `internal/webpublic` on the game port, at the root.
 | `/bounty`, `/bounty/lists/{avis}.txt` | bounties: what the server is missing and the community can help find; the full list of a bounty as plain text. **Only if the admin enables the page**: see "Bounties" |
 | `/robots.txt` | `Disallow: /` as long as indexing is not allowed |
 | `/img/unit/{id}.png`, `/img/unit/{id}-full.png` | thumbnail and artwork of a unit |
+| `/img/unit/{id}-alt.png`, `/img/unit/{id}-full-alt.png` | thumbnail and artwork of its alternate artwork (`unit_ills_thum_<id>_2.png`, `unit_ills_full_<id>_2.png`) |
 | `/img/unit/{id}-battle.png`, `-battle-atk.png`, `-battle-move.png`, `-battle-still.png` | battle animation composed by the server (idle, attack, movement) and its still image: see "Battle animation" |
 
 Any other path keeps the C++ server's routing. An unknown page under `/gates/`, `/units/` or `/p/` renders the site's 404 page.
@@ -52,6 +53,7 @@ Audit, plan and screenshots: kept out of the repository.
 | `origin` | `game` (game tables), `community` (`server/client_units.json`, X9); the facet only exists if the overlay publishes units |
 | `kit` | `sbb`, `ubb`, `es`: required skills (all of them), named or described as the unit page shows them |
 | `final=1` | only the last form of its evolution line (no known evolution) |
+| `alt=1` | only the units with an alternate artwork (the five alternate frames of their `unit_mst` row) |
 | `gate` | the pool of a gate the site shows; a hidden or unknown gate is ignored |
 | `where` | `now` (one way or another), `summon`, `bazaar`, `capture`, `reward` |
 | `sort`, `order` | `rarity` (default), `power` (with a file; units without a rating last, in both directions), `name`, `number`, `hp`, `atk`, `def`, `rec`, `total`, `cost`; `asc` or `desc` (empty: the usual direction of the key). With a search, relevance by default, without direction |
@@ -235,6 +237,15 @@ English by default (`BF_WEB_LANG`), French through `?lang=fr`, without cookie. E
 - **Freshness**: the fingerprint (`tuning.json`, `capture.json`) is reloaded at most every 30 s; with hand-made battles, the index is rebuilt every ten minutes; "Clear the site cache" forgets it.
 - **Measured cost** (data of the image, `TestOracleObtainIndex`): 1,452 missions, 10,721 (unit, mission) pairs, 481 capturable units, 99 rewards; built in 52 ms, 195 KiB kept, 28 MiB allocated during the build; `UnitSources`: 4 µs per unit; `Availability`: 0.1 ms. On the quest map, a computation independent of the archive finds the same pairs (6,694), plus the 1,719 boss captures.
 - A read accessor was added to the archive: `MissionArchiver.SlotVariants`.
+
+## Alternate artwork
+
+60 units of the game have an alternate artwork (batch AA1): their `unit_mst` row fills the five alternate frames, and the client shows `unit_ills_*_<id>_2.png` in place of the usual illustrations once the player has unlocked it. The battle sprite stays the same.
+
+- **On the unit page**: a third view, "Alternate art", between "Artwork" and "Battle", swaps the artwork on the stage; the sprite stays on it, as in the game. The view needs the ordinary artwork and the alternate one in the content; without the battle sprite, the selector has two choices. Three choices widen the pill (`views-3`). Same rules as the other views: native radio buttons read by `:has()`, nothing without it (the ordinary artwork stays).
+- **How to get it**, under "Where to get it": the Merit Shop offers on sale now (`achievement_trade_mst`, reward `15:<id>:…`, with their price in Merit points) and the achievements that pay it (`achievement_subject_mst`, E58). A unit that has one and that nothing sells or pays says so.
+- **List**: the "Artwork" facet, "With an alternate artwork" (`alt=1`), under "More filters", with its count.
+- The data come from the catalog (`internal/catalog/alt_arts.go`): `Unit.AltArt`, `Snapshot.AltArtOffers`.
 
 ## Power rating
 
