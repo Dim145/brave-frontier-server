@@ -5,10 +5,30 @@
     <div class="plate"><h1 class="plate-title gold-text">{{t .Lang "gates.title"}}</h1></div>
     <p class="page-lead">{{t .Lang "gates.lead"}}</p>
   </header>
-  {{/* Recherche et filtres (lot 132b) : un formulaire GET ; la recherche porte aussi sur les unités
-       du bassin. */ -}}
+  {{- with .Anchors}}
+  {{template "p-anchors" (dict "Label" (t $.Lang "a11y.onpage") "Items" .)}}
+  {{- end}}
+  {{- if .Showcase}}
+
+  {{- /* The week's featured gates as versus columns, then next week's still sealed;
+       shown without a search or filter, left out of the list below. */}}
+  <section class="section gate-showcase" id="featured" aria-labelledby="featured-title">
+    {{template "p-section-head" (dict "ID" "featured-title" "Title" (t .Lang "gates.featured") "Lead" (t .Lang "gates.featured.lead"))}}
+    <div class="versus-rows">
+      {{- range .Showcase}}
+      {{template "p-versus" .}}
+      {{- end}}
+    </div>
+    {{- with .Sealed}}
+    {{template "p-sealed" .}}
+    {{- end}}
+  </section>
+  {{- end}}
+
+  {{/* Search and filters: a GET form; the search also covers the units of the
+       pool. */ -}}
   <search class="filters-wrap" aria-label="{{t .Lang "gates.filter"}}">
-  <form class="filters" method="get" action="{{.Action}}">
+  <form class="filters units-filters" method="get" action="{{.Action}}">
     {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
     <div class="filters-search">
       <label class="visually-hidden" for="gq">{{t .Lang "gates.search"}}</label>
@@ -29,13 +49,11 @@
   <p class="result-count" role="status">{{.Count}}</p>
   {{- end}}
   {{- if .Groups}}
-
-  {{template "p-anchors" (dict "Label" (t .Lang "a11y.onpage") "Items" .Anchors)}}
   {{- range .Groups}}
 
   <section class="section gate-group" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
     {{template "p-section-head" (dict "ID" (printf "%s-title" .ID) "Title" .Title "Lead" .Lead)}}
-    <ul class="gate-grid{{if ne .ID "featured"}} gate-grid-quiet{{end}}" role="list">
+    <ul class="gate-grid" role="list">
       {{- range .Cards}}
       {{template "p-gate-card" .}}
       {{- end}}
@@ -44,7 +62,7 @@
   {{- end}}
   {{- else if .Filtered}}
   <div role="status">{{template "c-empty" (dict "icon" "search" "title" (t .Lang "gates.none") "text" (t .Lang "units.none.text") "href" .Reset "link" (t .Lang "units.clear"))}}</div>
-  {{- else}}
+  {{- else if not .Showcase}}
   {{template "c-empty" (dict "icon" "sparkles" "title" (t .Lang "gates.empty"))}}
   {{- end}}
 </div>

@@ -48,7 +48,7 @@ func init() {
 		}
 		get := sync.OnceValue(build)
 		workshopShared.Store(&get)
-		return webworkshop.Module(webworkshop.Config{Engine: d.Engine, Service: get, Log: d.Log})
+		return webworkshop.Module(webworkshop.Config{Engine: d.Engine, Service: get, Log: d.Log, Generation: workshopGeneration(d.Cfg)})
 	})
 }
 

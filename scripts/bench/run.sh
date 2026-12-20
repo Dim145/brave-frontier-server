@@ -151,7 +151,7 @@ for mode in "${modes[@]}"; do
         say "stack: code $?"
         if ! wait_go; then say "server: NOT READY"; exit 1; fi
         say "settings: $(docker inspect "$BENCH_PROJECT-bfserver-1" --format '{{range .Config.Env}}{{println .}}{{end}}' |
-            grep -E '^(TZ|BF_(ACCOUNT_REMINDER|WEB_PUBLIC|WEB_GAME_PAGES|LOCK_FIXES|GACHA_PRELOAD|SCENARIO_REPLAY|VORTEX_COUNTDOWN|VORTEX_ORDER|PUSH|DB_DRIVER|STORAGE|BALANCE_ROOT))=' | tr '\n' ' ')"
+            grep -E '^(TZ|BF_(ACCOUNT_REMINDER|WEB_PUBLIC|WEB_GAME_PAGES|LOCK_FIXES|GACHA_PRELOAD|SCENARIO_REPLAY|VORTEX_COUNTDOWN|VORTEX_ORDER|TILE_PAD|PUSH|DB_DRIVER|STORAGE|BALANCE_ROOT))=' | tr '\n' ' ')"
         wait_rollover
         # shellcheck disable=SC2086
         timeout 7200 "$BENCH_DIR/regression.sh" ${BENCH_SEL:-} >>"$PASS/regression.log" 2>&1

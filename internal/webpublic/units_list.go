@@ -293,6 +293,17 @@ type chipView struct {
 	Radio   bool
 	Count   string // the count of the option; "": none
 	Zero    bool   // no unit with this option
+	Sep     string // between the label and the count, for screen readers only (": ", "\u00a0: ")
+}
+
+// withSeps gives the chips of the facets the separator of the page's language.
+func (c *pageCtx) withSeps(fs []facetView) {
+	sep := c.t("a11y.count.sep")
+	for i := range fs {
+		for j := range fs[i].Chips {
+			fs[i].Chips[j].Sep = sep
+		}
+	}
 }
 
 // facetView is a group of filters (checkboxes, or radio buttons).
@@ -482,13 +493,13 @@ func (c *pageCtx) units(q unitsQuery) built {
 	}
 	rarFacet := facetView{ID: "f-rarity", Label: c.t("units.rarity")}
 	for r := int32(8); r >= 1; r-- {
-		label := strconv.Itoa(int(r)) + "★"
+		label := c.starsText(r)
 		if r == 8 {
 			label = "Omni"
 		}
 		n, zero := c.chipCount(counts.Rarity[r])
 		rarFacet.Chips = append(rarFacet.Chips, chipView{Name: "rarity", Value: strconv.Itoa(int(r)), Checked: slices.Contains(q.Rarities, r),
-			Label: template.HTML(label), Count: n, Zero: zero})
+			Label: label, Count: n, Zero: zero})
 	}
 	v.Main = []facetView{elFacet, rarFacet}
 	if rated {
@@ -539,6 +550,8 @@ func (c *pageCtx) units(q unitsQuery) built {
 	if c.w.communityUnits() > 0 || len(q.Origins) > 0 {
 		v.More = append(v.More, check("f-origin", c.t("units.origin"), "origin", catalog.UnitOrigins, q.Origins, counts.Origin))
 	}
+	c.withSeps(v.Main)
+	c.withSeps(v.More)
 	v.MoreN = q.moreFilters()
 	v.MoreOpen = v.MoreN > 0
 
@@ -630,9 +643,24 @@ func (c *pageCtx) units(q unitsQuery) built {
 		v.Pager = c.unitsPager(q, pages)
 	}
 
-	p := c.page("units", c.t("units.title"), v.Lead, q.values())
+	// A search or a filter: its outcome leads the page title, the first thing a screen reader
+	// says after the form is sent (the page reloads).
+	title := c.t("units.title")
+	if q.Q != "" || len(v.Active) > 0 {
+		title = c.outcome(total, "units.title.found1", "units.title.found", "units.none.title") + " · " + title
+	}
+	p := c.page("units", title, v.Lead, q.values())
 	p.Data = v
 	return built{name: "units", page: p, status: 200}
+}
+
+// outcome returns the outcome of a search for a page title: "No unit matches", "1 unit found",
+// "48 units found".
+func (c *pageCtx) outcome(n int, one, many, none string) string {
+	if n == 0 {
+		return c.t(none)
+	}
+	return c.count(n, one, many)
 }
 
 // unitsPager returns the pages: the first, the neighbours of the current page, the last.

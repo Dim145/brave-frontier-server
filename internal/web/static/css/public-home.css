@@ -1,0 +1,402 @@
+/* Public site, home page (/): the battle hero (party, HUD, Brave Burst in CSS), the
+   week route and the versus columns (their own blocks live in public-week.css and
+   public-gates.css), the unit search, news and "how to play". Loaded after public.css. */
+
+/* ---- The battle hero ---- */
+.battle { position: relative; isolation: isolate; }
+.arena { position: relative; display: grid; align-items: center; min-height: clamp(520px, 72svh, 720px); overflow: clip; }
+.battle.has-party .arena { min-height: clamp(580px, 88svh, 860px); }
+.arena-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--grad-night); }
+/* The backdrop: the game's battle background graded teal; without it, a night sky. */
+.arena-stage { position: absolute; inset: 0; background: var(--grad-stars), radial-gradient(60% 50% at 70% 72%, color-mix(in srgb, var(--bf-teal) 70%, transparent), transparent 72%); }
+html.art-stage .arena-stage { background: url(/static/art/stage.jpg) 50% 64% / cover no-repeat; image-rendering: pixelated; }
+html.art-stage .arena-stage::after { content: ""; position: absolute; inset: 0; background: var(--bf-teal); mix-blend-mode: color; opacity: 0.62; }
+.arena-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--bf-abyss) 95%, transparent) 6%, color-mix(in srgb, var(--bf-abyss) 58%, transparent) 40%, transparent 64%),
+    linear-gradient(0deg, var(--bf-abyss) 2%, transparent 30%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bf-abyss) 85%, transparent), transparent 24%);
+}
+/* The summoning circle lies on the floor, under the party. */
+.arena-floor { position: absolute; z-index: 1; left: 71%; top: 74%; width: min(62vw, 940px); aspect-ratio: 1; translate: -50% -50%; perspective: 1100px; pointer-events: none; }
+.battle:not(.has-party) .arena-floor { left: 76%; top: 60%; }
+.arena-ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  transform: rotateX(74deg);
+  background: repeating-conic-gradient(color-mix(in srgb, var(--bf-cyan) 40%, transparent) 0 2deg, transparent 2deg 15deg);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--bf-cyan) 45%, transparent), inset 0 0 0 26px transparent, inset 0 0 0 28px color-mix(in srgb, var(--bf-cyan) 30%, transparent), var(--glow-cyan);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 62%, black 63%);
+  mask-image: radial-gradient(closest-side, transparent 62%, black 63%);
+  opacity: 0.55;
+}
+html.art-circle .arena-ring { background: url(/static/art/circle.png) center / contain no-repeat; box-shadow: none; -webkit-mask-image: none; mask-image: none; opacity: 0.5; filter: drop-shadow(0 0 18px var(--bf-cyan)); }
+
+.arena-inner { padding-block: var(--space-7) clamp(96px, 12vh, 140px); }
+.battle-copy { position: relative; z-index: 4; width: min(600px, 100%); container-type: inline-size; }
+.battle.has-party .battle-copy { width: min(580px, 48%); }
+/* The server's name, sized to the copy column: a word of up to eight letters fits it whole at
+   any width; a longer word breaks rather than overflow (the gold is clipped to the box, so a
+   letter outside it would not be painted). */
+.hero-title {
+  margin: 0;
+  width: fit-content;
+  max-width: 100%;
+  padding-right: 0.08em;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5.4vw, 4.75rem);
+  font-size: clamp(2rem, 13cqi, 4.75rem);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-weight: 700;
+  line-height: 0.94;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+/* A longer word lowers the size (class from the server: the letters of the name's longest word):
+   up to 10, 12 or 14 letters fit whole; beyond, the word breaks. */
+.hero-title.fit-l { font-size: clamp(1.75rem, 10.4cqi, 4.75rem); }
+.hero-title.fit-xl { font-size: clamp(1.5rem, 8.6cqi, 4.75rem); }
+.hero-title.fit-xxl { font-size: clamp(1.5rem, 7.4cqi, 4.75rem); }
+.hero-kicker { margin: var(--space-4) 0 0; color: var(--bf-gold); font-size: var(--text-md); font-weight: 600; letter-spacing: 0.02em; }
+.hero-tagline { max-width: 40ch; margin: var(--space-2) 0 0; color: var(--color-text); font-size: clamp(1.0625rem, 1.5vw, 1.1875rem); text-wrap: pretty; }
+.hero-text { max-width: 46ch; margin: var(--space-2) 0 0; color: var(--color-text-muted); text-wrap: pretty; }
+.hero-text > * { margin: 0; }
+.hero-text > * + * { margin-top: var(--space-2); }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+.hero-status-line { margin: var(--space-4) 0 0; }
+.hero-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+  min-height: 36px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+/* The separator ends the item before it, so that a wrapped line never starts with one (the
+   last child is the visually hidden link text). */
+.hero-status > span:not(:nth-last-child(-n+2))::after { content: "\00a0·"; color: var(--color-text-subtle); }
+@media (pointer: coarse) { .hero-status { min-height: 44px; } }
+.hero-status-state { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text); }
+
+/* The party: two staggered columns, each unit anchored by its feet. */
+.party { position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.party-slot { position: absolute; left: var(--x); top: var(--y); z-index: var(--z); translate: -50% -100%; }
+.party-slot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  z-index: -1;
+  width: 78%;
+  height: 16px;
+  translate: -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--bf-cyan) 50%, transparent), color-mix(in srgb, var(--ink-shadow) 50%, transparent) 60%, transparent);
+}
+.party-slot img, .strike img { display: block; max-width: none; height: auto; image-rendering: pixelated; }
+.party-slot:nth-child(1) { --x: 61%; --y: 56%; --z: 1; }
+.party-slot:nth-child(2) { --x: 85%; --y: 50%; --z: 1; }
+.party-slot:nth-child(3) { --x: 55%; --y: 75%; --z: 2; }
+.party-slot:nth-child(4) { --x: 78%; --y: 70%; --z: 2; }
+.party-slot:nth-child(5) { --x: 66%; --y: 93%; --z: 3; }
+.party-slot:nth-child(6) { --x: 90%; --y: 90%; --z: 3; }
+@media (min-width: 1240px) and (min-height: 760px) {
+  .pz-2 img { zoom: 2; }
+}
+
+/* The Brave Burst layers: hidden until a plate is chosen. */
+.burst > * { display: none; position: absolute; pointer-events: none; }
+.strike { left: 56%; bottom: 7%; z-index: 5; translate: -50% 0; }
+.flash { left: 54%; bottom: 10%; z-index: 4; width: min(520px, 70vw); aspect-ratio: 1; translate: -50% 30%; border-radius: 50%; background: radial-gradient(closest-side, var(--flash-core), color-mix(in srgb, var(--bf-gold) 70%, transparent) 30%, transparent 70%); mix-blend-mode: screen; opacity: 0; }
+.cutin {
+  left: -4%;
+  right: -4%;
+  top: 22%;
+  z-index: 6;
+  height: 44%;
+  overflow: hidden;
+  rotate: -4deg;
+  border-block: 2px solid var(--bf-gold);
+  background:
+    radial-gradient(60% 120% at 78% 50%, var(--el-hi, var(--bf-cyan)), transparent 70%),
+    linear-gradient(90deg, var(--bf-abyss), color-mix(in srgb, var(--el, var(--bf-teal)) 70%, var(--bf-abyss)) 40%, var(--el, var(--bf-teal)));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--bf-abyss) 55%, transparent), var(--shadow-gold-strong);
+}
+.cutin::before { content: ""; position: absolute; inset: 0 -460px 0 0; background: repeating-linear-gradient(90deg, transparent 0 200px, color-mix(in srgb, var(--flash-core) 20%, transparent) 200px 202px, transparent 202px 460px); }
+.cutin img { position: absolute; right: 5%; top: 50%; width: auto; max-width: none; height: 250%; translate: 0 -42%; rotate: 4deg; filter: drop-shadow(0 0 30px color-mix(in srgb, var(--ink-shadow) 50%, transparent)); }
+.cutin p {
+  position: absolute;
+  left: 9%;
+  top: 50%;
+  max-width: 11ch;
+  margin: 0;
+  translate: 0 -50%;
+  color: var(--flash-core);
+  font: 600 clamp(2.5rem, 6vw, 5.25rem) / 0.95 var(--font-display);
+  text-shadow: 0 3px 0 var(--edge-gold-dark), 0 10px 30px color-mix(in srgb, var(--ink-shadow) 70%, transparent);
+}
+.cutin small { display: block; margin-bottom: var(--space-2); color: var(--bf-gold); font: 600 clamp(0.875rem, 1.4vw, 1.125rem) / 1 var(--font-body); letter-spacing: 0.04em; text-shadow: 0 1px 0 var(--ink-shadow); }
+.hits { left: 50%; top: 40%; z-index: 7; margin: 0; color: var(--bf-bone); font: 600 1.75rem / 1 var(--font-display); text-shadow: 0 2px 10px var(--ink-shadow); }
+.hits b { margin-right: 4px; color: var(--bf-gold); font: 800 4.25rem / 0.9 var(--font-num); text-shadow: 0 2px 0 var(--edge-gold-dark), var(--shadow-gold-strong); }
+
+/* The HUD: one plate per unit, the label of a radio; the caption under it. */
+.battle-hud { position: relative; z-index: 8; margin-top: -76px; }
+.hud { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.unit-plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  column-gap: 12px;
+  align-items: center;
+  min-height: 72px;
+  padding: 10px 12px 10px 10px;
+  border-radius: 14px;
+  background: var(--grad-panel);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bf-cyan) 22%, transparent), var(--shadow-2);
+  cursor: pointer;
+  transition: translate var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+.unit-plate input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.unit-plate .thumb { grid-row: 1 / 4; width: 52px; height: 52px; border-radius: 10px; box-shadow: 0 0 0 1.5px var(--el-hi, var(--bf-gold)), 0 0 14px color-mix(in srgb, var(--el, var(--bf-gold)) 60%, transparent); }
+.plate-name { overflow: hidden; font: 600 1.375rem / 1.05 var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.plate-hp, .plate-bb { display: flex; align-items: center; gap: 8px; margin-top: 4px; color: var(--color-text-muted); font: 800 0.75rem / 1 var(--font-num); font-variant-numeric: tabular-nums; }
+.plate-hp i, .plate-bb i { flex: 1; min-width: 12px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--bf-ok), var(--bf-el-earth)); }
+.plate-bb i { position: relative; overflow: hidden; background: var(--bf-cyan); box-shadow: var(--glow-cyan); }
+/* "BB ready": a shine crosses the full gauge twice once the party stands, then rests. */
+.plate-bb i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--flash-core), transparent); translate: -100% 0; }
+.plate-bb b { min-width: 0; color: var(--bf-gold); font: 600 0.75rem / 1.1 var(--font-body); overflow-wrap: anywhere; }
+.unit-plate:focus-within { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+.unit-plate:has(input:checked), .unit-plate:has(input:checked) input { cursor: default; } /* chosen: nothing more to press */
+.call { display: grid; min-height: 84px; padding-top: var(--space-4); }
+.call p { grid-area: 1 / 1; max-width: 100ch; margin: 0; color: var(--color-text-muted); }
+.call-wait { display: none; }
+.call-bb { color: var(--color-text); }
+.call-bb + .call-bb { grid-area: auto; margin-top: var(--space-2); }
+.call-bb b { margin-right: var(--space-3); color: var(--bf-gold); font: 600 1.625rem / 1 var(--font-display); }
+.call-bb a { color: var(--color-link); white-space: nowrap; text-underline-offset: 3px; }
+
+/* With :has(): one caption at a time, the chosen plate raised; with motion, the Brave Burst plays. */
+@supports selector(:has(a)) {
+  .unit-plate:focus-within:not(:has(:focus-visible)) { outline: none; }
+  .unit-plate:has(input:checked) {
+    translate: 0 -8px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--el, var(--bf-teal)) 55%, var(--bf-deep)), var(--bf-deep));
+    box-shadow: inset 0 0 0 1.5px var(--bf-gold), var(--shadow-gold);
+  }
+  .call-wait { display: block; }
+  .call-bb, .battle:has(.hud input:checked) .call-wait { display: none; }
+  .call-bb + .call-bb { grid-area: 1 / 1; margin-top: 0; }
+  .battle:has(#bb-1:checked) .d-1, .battle:has(#bb-2:checked) .d-2, .battle:has(#bb-3:checked) .d-3,
+  .battle:has(#bb-4:checked) .d-4, .battle:has(#bb-5:checked) .d-5, .battle:has(#bb-6:checked) .d-6 { display: block; }
+}
+/* The entrance: the name settles, the copy and its buttons rise together, then the party is
+   summoned unit by unit. Transform, opacity and filter only. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-title { transform-origin: 0 50%; animation: title-settle 0.7s var(--ease-out) 0.05s both; }
+  .hero-kicker, .hero-tagline, .hero-text, .hero-actions, .hero-status-line { animation: hero-rise 0.5s var(--ease-out) 0.3s both; }
+  /* Each unit is summoned in a shaft of light, one after the other. */
+  .party-slot { animation: summon 0.9s var(--ease-out) var(--d, 0.5s) both; }
+  .party-slot::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 70%;
+    height: 190%;
+    translate: -50% 0;
+    transform-origin: 50% 100%;
+    border-radius: 50% 50% 0 0 / 12% 12% 0 0;
+    background: linear-gradient(0deg, var(--flash-core), color-mix(in srgb, var(--bf-cyan) 65%, transparent) 28%, transparent);
+    opacity: 0;
+    animation: beam 0.9s var(--ease-out) var(--d, 0.5s) both;
+  }
+  .party-slot:nth-child(2) { --d: 0.58s; }
+  .party-slot:nth-child(3) { --d: 0.66s; }
+  .party-slot:nth-child(4) { --d: 0.74s; }
+  .party-slot:nth-child(5) { --d: 0.82s; }
+  .party-slot:nth-child(6) { --d: 0.9s; }
+  .plate-bb i::after { animation: bb-ready 1.2s var(--ease-in-out) 1.8s 2; }
+  @supports selector(:has(a)) {
+    .battle:has(#bb-1:checked) :is(.f-1, .k-1, .c-1, .h-1), .battle:has(#bb-2:checked) :is(.f-2, .k-2, .c-2, .h-2),
+    .battle:has(#bb-3:checked) :is(.f-3, .k-3, .c-3, .h-3), .battle:has(#bb-4:checked) :is(.f-4, .k-4, .c-4, .h-4),
+    .battle:has(#bb-5:checked) :is(.f-5, .k-5, .c-5, .h-5), .battle:has(#bb-6:checked) :is(.f-6, .k-6, .c-6, .h-6) { display: block; }
+    .battle:has(#bb-1:checked) .party-slot:nth-child(1) img, .battle:has(#bb-2:checked) .party-slot:nth-child(2) img,
+    .battle:has(#bb-3:checked) .party-slot:nth-child(3) img, .battle:has(#bb-4:checked) .party-slot:nth-child(4) img,
+    .battle:has(#bb-5:checked) .party-slot:nth-child(5) img, .battle:has(#bb-6:checked) .party-slot:nth-child(6) img { animation: gone 2.8s 1.4s; }
+    .cutin { animation: cut 1.6s var(--ease-out) both; }
+    .cutin::before { animation: speed 0.6s linear 3; }
+    .cutin img { animation: drift 1.6s linear both; }
+    .cutin p { animation: shout 0.6s var(--ease-out) 0.12s both; }
+    .flash { animation: flash 0.7s var(--ease-out) 1.3s both; }
+    .strike { animation: strike 2.8s 1.4s both; }
+    .hits { animation: pop 2.6s var(--ease-out) 1.6s both; }
+    .call-bb { animation: hero-rise 0.5s var(--ease-out) 0.2s both; }
+  }
+}
+@keyframes title-settle { from { opacity: 0; scale: 1.04; filter: blur(4px); } }
+@keyframes hero-rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes summon { 0% { opacity: 0; filter: brightness(6) saturate(0); } 45% { opacity: 1; filter: brightness(3) saturate(0.3); } 100% { filter: none; } }
+@keyframes beam { 0% { opacity: 0; scale: 0.15 1; } 30% { opacity: 0.95; scale: 1 1; } 100% { opacity: 0; scale: 0.04 1.15; } }
+@keyframes bb-ready { to { translate: 100% 0; } }
+@keyframes gone { 0%, 100% { opacity: 0; } }
+@keyframes cut { 0% { clip-path: inset(50% 0); } 14%, 82% { clip-path: inset(0); } 100% { clip-path: inset(50% 0); visibility: hidden; } }
+@keyframes speed { to { translate: -460px 0; } }
+@keyframes drift { from { translate: 8% -42%; } to { translate: -3% -42%; } }
+@keyframes shout { from { opacity: 0; translate: -18% -50%; filter: blur(6px); } }
+@keyframes flash { 0% { opacity: 0; scale: 0.2; } 30% { opacity: 1; } 100% { opacity: 0; scale: 1.3; } }
+@keyframes strike { 0% { opacity: 0; } 2%, 94% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes pop { 0% { opacity: 0; scale: 1.8; } 12%, 85% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
+
+@media (max-width: 1100px) {
+  .hud { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Phone: the title and the pitch first, the arena under them, the HUD in two columns. */
+@media (max-width: 820px) {
+  .arena, .battle.has-party .arena { display: block; min-height: 0; }
+  .arena-inner { padding-block: var(--space-6) var(--space-6); }
+  .battle.has-party .arena-inner { padding-bottom: 0; }
+  .battle-copy, .battle.has-party .battle-copy { width: auto; }
+  .arena-bg::after { background: linear-gradient(180deg, color-mix(in srgb, var(--bf-abyss) 92%, transparent) 30%, color-mix(in srgb, var(--bf-abyss) 30%, transparent) 62%, transparent), linear-gradient(0deg, var(--bf-abyss) 2%, transparent 20%); }
+  .arena-floor, .battle:not(.has-party) .arena-floor { left: 50%; top: auto; bottom: -110px; width: min(130vw, 720px); translate: -50% 0; }
+  .party { position: relative; inset: auto; height: 300px; margin-top: var(--space-3); }
+  .party-slot:nth-child(1) { --x: 30%; --y: 40%; }
+  .party-slot:nth-child(2) { --x: 74%; --y: 36%; }
+  .party-slot:nth-child(3) { --x: 20%; --y: 68%; }
+  .party-slot:nth-child(4) { --x: 62%; --y: 64%; }
+  .party-slot:nth-child(5) { --x: 38%; --y: 95%; }
+  .party-slot:nth-child(6) { --x: 84%; --y: 92%; }
+  .party-slot img { max-height: 120px; width: auto; }
+  .strike { left: 50%; bottom: 120px; }
+  .strike img { max-height: 160px; width: auto; }
+  .flash { left: 50%; bottom: 160px; width: 300px; }
+  .cutin { top: auto; bottom: 150px; height: 150px; }
+  .cutin img { right: -20%; height: 210%; }
+  .cutin p { left: 6%; max-width: 9ch; font-size: clamp(1.875rem, 9vw, 2.75rem); }
+  .hits { left: auto; right: 6%; top: auto; bottom: 330px; }
+  .hits b { font-size: 3rem; }
+  .battle-hud { margin-top: -18px; }
+  .hud { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .unit-plate { grid-template-columns: 40px minmax(0, 1fr); column-gap: 10px; min-height: 60px; padding: 8px 10px 8px 8px; }
+  .unit-plate .thumb { width: 40px; height: 40px; }
+  .plate-name { font-size: 1.1875rem; }
+}
+
+/* ---- This week: the notes under the route (the route and its strip: public-week.css) ---- */
+.week-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--space-3) var(--space-5); margin: var(--space-5) 0 0; padding: 0; list-style: none; }
+.week-note { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: var(--space-3); align-content: start; }
+.week-note-icon { grid-row: 1 / 4; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--color-border-soft); color: var(--bf-gold); }
+.week-note-icon .icon { width: 18px; height: 18px; }
+.week-note .eyebrow { margin: 0; }
+.week-note-title { font: 600 1.25rem / 1.2 var(--font-display); }
+.week-note-title a { color: var(--color-text); text-decoration: none; }
+.week-note-title a::after { content: ""; position: absolute; inset: -6px; }
+/* Focus: one ring round the whole note (its link covers it), clear of its neighbours. */
+.week-note:focus-within { outline: 3px solid var(--color-focus); outline-offset: 4px; border-radius: var(--radius-card); }
+.week-note-title a:focus-visible { outline: none; }
+.week-note-text { color: var(--color-text-muted); font-size: var(--text-sm); }
+
+/* ---- Find a unit ---- */
+.section-find { text-align: center; }
+.find-head .section-lead { margin-inline: auto; }
+.home-find-form { display: flex; gap: var(--space-2); max-width: 44rem; margin: var(--space-5) auto 0; padding: 6px; border-radius: var(--radius-btn); background: var(--tint-bone); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bf-cyan) 25%, transparent); }
+.home-find-form .filters-search { flex: 1 1 auto; min-width: 0; }
+.public .home-find-form .filters-search .input { background: none; box-shadow: none; }
+.home-find-form:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; } /* the ring of the field, round the whole pill */
+.home-find-form .input:focus-visible { outline: none; }
+.shortcut-list { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-btn);
+  box-shadow: inset 0 0 0 1px var(--edge-bone-soft);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: box-shadow var(--dur-hover) var(--ease-out);
+}
+.shortcut .icon { flex: none; width: 1.1em; height: 1.1em; color: var(--bf-gold); }
+.shortcut > span { min-width: 0; overflow-wrap: anywhere; }
+.shortcut-count { color: var(--bf-gold); font: 800 0.9rem var(--font-num); font-variant-numeric: tabular-nums; }
+.shelf { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); max-width: 980px; margin: clamp(28px, 4vw, 44px) auto 0; padding: 0; list-style: none; }
+.shelf a { display: block; border-radius: var(--radius-card); transition: translate var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out); }
+.shelf img { display: block; width: 70px; height: 70px; border-radius: var(--radius-card); }
+@media (max-width: 820px) { .shelf img { width: 56px; height: 56px; } }
+
+/* ---- News and "how to play", side by side on a large screen ---- */
+.home-split { display: grid; align-items: start; }
+@media (min-width: 960px) {
+  .home-split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: clamp(32px, 6vw, 96px); }
+  .home-split > :only-child { grid-column: 1 / -1; max-width: 52rem; } /* no news yet: "how to play" alone */
+}
+.section-news .news-body p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font-size: var(--text-sm); }
+.steps, .howto > ol { display: grid; gap: var(--space-5); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li, .howto > ol > li { position: relative; margin: 0; padding-left: calc(42px + var(--space-4)); counter-increment: step; }
+.steps li::before, .howto > ol > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--bf-gold), 0 0 18px color-mix(in srgb, var(--bf-gold) 25%, transparent);
+  color: var(--bf-gold);
+  font: 600 1.5rem / 1 var(--font-display);
+}
+.steps li:not(:last-child)::after, .howto > ol > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 46px;
+  bottom: calc(var(--space-5) * -1 + 4px);
+  left: 20.5px;
+  width: 1px;
+  background: linear-gradient(var(--bf-gold), transparent);
+}
+.steps h3 { margin: 0 0 var(--space-1); padding-top: 8px; font: 600 var(--text-lg) / 1.3 var(--font-body); }
+.steps p { margin: 0; color: var(--color-text-muted); }
+.howto { color: var(--color-text-muted); }
+.howto > ol > li { min-height: 42px; padding-top: 9px; }
+.howto > :not(ol) { margin: 0 0 var(--space-4); }
+.howto > ol + * { margin-top: var(--space-4); }
+.howto strong { color: var(--color-text); }
+
+@media (hover: hover) and (pointer: fine) {
+  .hero-status:hover { color: var(--color-text); }
+  .shortcut:hover { box-shadow: inset 0 0 0 1px var(--bf-gold); }
+  .shelf a:hover { translate: 0 -5px; box-shadow: 0 0 0 2px var(--bf-gold), var(--shadow-gold); }
+  .unit-plate:hover { box-shadow: inset 0 0 0 1px var(--bf-gold), var(--shadow-2); }
+  @media (prefers-reduced-motion: no-preference) {
+    .unit-plate:hover { translate: 0 -4px; }
+  }
+  .week-note:hover .week-note-title a { color: var(--bf-gold); }
+}
+.shelf a:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .unit-plate, .shortcut, .shelf a { transition: none; }
+  .unit-plate:has(input:checked) { translate: none; }
+}
+@media (prefers-contrast: more) {
+  .unit-plate { box-shadow: inset 0 0 0 1px var(--color-border); }
+}
+@media (forced-colors: active) {
+  .unit-plate { border: 1px solid CanvasText; }
+  .unit-plate:has(input:checked) { border: 3px solid Highlight; }
+  .arena-ring, .cutin, .flash { display: none; }
+}

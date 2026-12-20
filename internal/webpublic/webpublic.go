@@ -124,9 +124,16 @@ type Site struct {
 	media  *limiter // images: one page cites dozens of them
 	cache  *renderCache
 	images *images
-	// battles: the composed battle animations (battle.go)
+	// battles: the composed battle animations (battle.go); small: the downscaled artwork
+	// (artsmall.go). Both take the site's build turns.
 	battles *battles
-	empty   *catalog.Snapshot
+	small   *smallArts
+	// warmKick wakes the warm-up of the home page's party (battle.go); startOnce and warmDone:
+	// the warm-up runs once, warmDone closes when it stops.
+	warmKick  chan struct{}
+	startOnce sync.Once
+	warmDone  chan struct{}
+	empty     *catalog.Snapshot
 	// power: the units' power rating (power.go); nil: none
 	power *powerTable
 
@@ -157,10 +164,14 @@ func New(cfg Config) (*Site, error) {
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	s := &Site{cfg: cfg, log: cfg.Log, pages: newLimiter(10, 30), media: newLimiter(60, 300),
 		cache: newRenderCache(maxCached), images: newImages(cfg.Images), empty: catalog.Build(catalog.Sources{Now: cfg.Now})}
+	s.cache.off = cfg.Engine != nil && cfg.Engine.Dev()
 	if s.log == nil {
 		s.log = slog.Default()
 	}
-	s.battles = newBattles(cfg.Images, s.log)
+	turns := make(chan struct{}, buildTurns())
+	s.battles = newBattles(cfg.Images, s.log, turns)
+	s.small = newSmallArts(s.images, s.log, turns)
+	s.warmKick = make(chan struct{}, 1) // the party warm-up (battle.go)
 	s.power = loadPower(cfg.PowerFile, s.log)
 	sub, _ := fs.Sub(templatesFS, "templates")
 	if err := cfg.Engine.AddPages("public", sub, "internal/webpublic/templates"); err != nil {
@@ -189,11 +200,19 @@ const (
 	routeStatic
 	routeImage
 	routeBattle
+	routeSmallArt // a downscaled artwork (artsmall.go)
 	routeBounty
 	routeBountyList
-	routeCompare // /units/compare (batch 132)
-	routeMission // /missions/{id} (batch 132b)
+	routeCompare  // /units/compare (batch 132)
+	routeMission  // /missions/{id} (batch 132b)
+	routeSlash    // a site page with one trailing slash: redirected to the page
+	routeNotFound // any other path under a prefix of the site: the site's 404 page
 )
+
+// sitePrefixes are the path prefixes that belong to the site whole: a path under one of them
+// that is not a page gets the site's 404 page, not the C++ server's. The game client requests
+// none of them (its paths are /bf/, /accounts/, /content/, /mst/, /dls, /offline_mod/, /app/).
+var sitePrefixes = []string{"/units/", "/gates/", "/missions/", "/p/", "/week/", "/calendar/", "/news/", "/status/"}
 
 // route is a recognised path.
 type route struct {
@@ -201,7 +220,7 @@ type route struct {
 	id   int32  // gate, unit
 	slug string // free page; list of a bounty
 	rel  string // image: its path in the content
-	anim int    // battle animation: the sequence, or the still image
+	anim int    // battle animation: the sequence, or the still image; downscaled artwork: its height
 }
 
 // parseID parses an id in digits, without a leading zero (1 to 9 digits).
@@ -219,10 +238,39 @@ func parseID(s string) (int32, bool) {
 	return int32(n), true
 }
 
-// lookup reports whether the path belongs to the site. No reads: the function is called for
-// every request on the game port. Only exception, a path under /bounty: it belongs to the site
-// only if the bounties page is enabled, which the texts kept for 30 seconds say.
+// lookup reports whether the path belongs to the site: one of its paths, one of its pages with
+// a trailing slash (redirected), or any path under one of the sitePrefixes (404). No reads: the
+// function is called for every request on the game port.
 func (s *Site) lookup(path string) (route, bool) {
+	if rt, ok := s.lookupPath(path); ok {
+		return rt, true
+	}
+	if n := len(path); n > 2 && path[n-1] == '/' && path[n-2] != '/' {
+		if rt, ok := s.lookupPath(path[:n-1]); ok && rt.kind.page() {
+			return route{kind: routeSlash, slug: path[:n-1]}, true
+		}
+	}
+	for _, p := range sitePrefixes {
+		if strings.HasPrefix(path, p) {
+			return route{kind: routeNotFound}, true
+		}
+	}
+	return route{}, false
+}
+
+// page reports whether the route is an HTML page of the site (not a file, image or list).
+func (k routeKind) page() bool {
+	switch k {
+	case routeNone, routeRobots, routeStatic, routeImage, routeBattle, routeBountyList, routeSlash, routeNotFound:
+		return false
+	}
+	return true
+}
+
+// lookupPath recognises the site's own paths exactly. Only read, for a path under /bounty: it
+// belongs to the site only if the bounties page is enabled, which the texts kept for 30
+// seconds say.
+func (s *Site) lookupPath(path string) (route, bool) {
 	switch path {
 	case "/":
 		return route{kind: routeHome}, true
@@ -299,6 +347,9 @@ func (s *Site) lookup(path string) (route, bool) {
 				case variant == "full-alt":
 					return route{kind: routeImage, id: id, rel: altFullRel(id)}, true
 				default:
+					if h, ok := smallHeight(variant); ok {
+						return route{kind: routeSmallArt, id: id, anim: h}, true
+					}
 					if suffix, ok := strings.CutPrefix(variant, "battle"); ok {
 						if kind, ok := battleKind(suffix); ok {
 							return route{kind: routeBattle, id: id, anim: kind}, true
@@ -340,7 +391,7 @@ func (s *Site) ServeWeb(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	get := r.Method == http.MethodGet || r.Method == http.MethodHead
-	if rt.kind == routeImage || rt.kind == routeBattle {
+	if rt.kind == routeImage || rt.kind == routeBattle || rt.kind == routeSmallArt {
 		web.SetSecurityHeaders(w.Header(), web.SpacePublic, web.HeaderOptions{Static: true, Indexing: indexing, HTTPS: https})
 		switch {
 		case !get:
@@ -352,6 +403,8 @@ func (s *Site) ServeWeb(w http.ResponseWriter, r *http.Request, path string) {
 			w.WriteHeader(http.StatusTooManyRequests)
 		case rt.kind == routeBattle:
 			s.battles.serve(w, r, ip, rt.id, rt.anim, now)
+		case rt.kind == routeSmallArt:
+			s.small.serve(w, r, ip, rt.id, rt.anim, now)
 		default:
 			s.images.serve(w, r, rt.rel)
 		}
@@ -404,6 +457,9 @@ type pageCtx struct {
 	// nm: the game's names in the page language (batch B4), taken at the first question.
 	nm     catalog.Names
 	nmDone bool
+	// days: the Vortex dungeons of each day of the week (dayDungeons), taken at the first question.
+	days     [7][]string
+	daysDone bool
 }
 
 // names returns the game's names in the page language: the column in service, English as a
@@ -476,7 +532,11 @@ func (c *pageCtx) page(section, title, desc string, q url.Values) *web.Page {
 		if n.section == "bounty" && c.w.bounties == nil {
 			continue // bounties are disabled: no link
 		}
-		shell.Nav = append(shell.Nav, web.NavItem{Label: c.t(n.key), Href: c.href(n.path), Icon: n.icon, Current: n.section == section, Wide: n.wide})
+		item := web.NavItem{Label: c.t(n.key), Href: c.href(n.path), Icon: n.icon, Current: n.section == section, Wide: n.wide}
+		if item.Current && c.path != n.path {
+			item.Aria = "true" // a page inside the section (a unit, a gate), not the section's page
+		}
+		shell.Nav = append(shell.Nav, item)
 	}
 	explore := web.NavGroup{Title: c.t("footer.explore"), Items: []web.NavItem{
 		{Label: c.t("week.title"), Href: c.href("/week")},
@@ -549,8 +609,20 @@ const (
 
 // servePage serves the page of a route, from the render cache if it is still there.
 func (s *Site) servePage(w http.ResponseWriter, r *http.Request, c *pageCtx, rt route) {
-	if rt.kind == routeBountyList {
+	switch rt.kind {
+	case routeBountyList:
 		s.serveBountyList(w, r, c, rt.slug)
+		return
+	case routeSlash: // the target is a site page, so a path of this site
+		target := rt.slug
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		w.Header().Set("Location", target)
+		w.WriteHeader(http.StatusMovedPermanently)
+		return
+	case routeNotFound:
+		s.serveError(w, r, c, http.StatusNotFound, "notfound")
 		return
 	}
 	key := ""
@@ -668,6 +740,9 @@ type errorView struct {
 	Text   string
 	Icon   string
 	Home   string
+	// The other ways back of the error page: the unit list and the gates.
+	Units string
+	Gates string
 }
 
 func (c *pageCtx) errorPage(status int, key string) built {
@@ -676,7 +751,8 @@ func (c *pageCtx) errorPage(status int, key string) built {
 	if status == http.StatusNotFound {
 		icon = "search"
 	}
-	p.Data = errorView{Lang: c.lang, Status: status, Title: c.t(key + ".title"), Text: c.t(key + ".text"), Icon: icon, Home: c.href("/")}
+	p.Data = errorView{Lang: c.lang, Status: status, Title: c.t(key + ".title"), Text: c.t(key + ".text"), Icon: icon, Home: c.href("/"),
+		Units: c.href("/units"), Gates: c.href("/gates")}
 	if shell, ok := p.Shell.(*web.PublicShell); ok {
 		shell.Canonical = "" // an error page has no canonical address
 	}

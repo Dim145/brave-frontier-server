@@ -1,0 +1,170 @@
+/* ==========================================================================
+   Tokens of the public site: "night teal and molten gold" (redesign, direction D).
+   Loaded in the public bundle only, right after tokens.css: it redefines the
+   shared primitives (--bf-*) and semantic tokens (--color-*, --grad-*) to the
+   public palette, so every rule written against the shared tokens takes the new
+   look, and adds the public-only tokens below. The admin and in-game bundles
+   never load this file. Like tokens.css, the only public file holding colours.
+   Contrasts (WCAG AA) checked by internal/web TestPublicTokenContrast.
+   ========================================================================== */
+:root {
+  /* ---- The palette (new names: use these in new public rules) ---- */
+  --bf-abyss: #031318;      /* page background */
+  --bf-deep: #06262e;       /* panels, cards */
+  --bf-teal: #0e4a55;       /* lit surfaces, gradients */
+  --bf-cyan: #86ecff;       /* links, magic, secondary glow */
+  --bf-gold: #f3b33d;       /* rules, focus, primary button, numbers, wordmark */
+  --bf-gold-deep: #a4651a;  /* gold in shadow, strong borders */
+  --bf-ember: #e2622a;      /* fire accent, warm glow */
+  --bf-bone: #f3ecdc;       /* text */
+  --bf-mist: #a3c4c9;       /* secondary text */
+  --bf-online: #63e6a1;     /* the "online" dot */
+
+  /* Element tints, jewel-toned for the teal night: base and light. */
+  --el-fire: #e2622a;
+  --el-fire-hi: #ffb45e;
+  --el-water: #2f86e0;
+  --el-water-hi: #8fd8ff;
+  --el-earth: #3f9f58;
+  --el-earth-hi: #b9e88a;
+  --el-thunder: #d99a1c;
+  --el-thunder-hi: #ffe48a;
+  --el-light: #b9b19a;
+  --el-light-hi: #fff7e0;
+  --el-dark: #7a4fd6;
+  --el-dark-hi: #d2a8ff;
+
+  /* ---- Shared primitives, remapped ---- */
+  --bf-night-950: #020d11;
+  --bf-night-900: #031318;
+  --bf-navy-800: #06262e;
+  --bf-navy-700: #09333c;
+  --bf-navy-600: #0c3f49;
+  --bf-ink-50: #f3ecdc;
+  --bf-ink-200: #cddcdb;
+  --bf-ink-400: #a3c4c9;
+  --bf-gold-300: #f8c862;
+  --bf-gold-400: #f3b33d;
+  --bf-gold-700: #a4651a;
+  --bf-gold-900: #5e4a1e;
+  --bf-gold-ink: #2a1602;
+  --bf-line-500: #4f8992;
+  --bf-line-700: #1c4b54;
+  --bf-outline: #1a0c00;
+  --bf-blue-300: #86ecff;
+  --bf-ok: #63e6a1;
+  --bf-warn: #f5be55;
+  --bf-err: #ff9a8a;
+  --bf-info: #8fd8ff;
+  /* Element marks and fallbacks take the light tint: they sit on dark teal. */
+  --bf-el-fire: #ffb45e;
+  --bf-el-water: #8fd8ff;
+  --bf-el-earth: #b9e88a;
+  --bf-el-thunder: #ffe48a;
+  --bf-el-light: #fff7e0;
+  --bf-el-dark: #d2a8ff;
+  /* Rarity, a ramp of hues: silver, gold, orange (6★), rose (7★), ice blue (Omni); each
+     at least 4.5:1 on the lighter teal, and 7★ well away from 6★'s orange (Go test). */
+  --bf-rarity-silver: #c9d1e0;
+  --bf-rarity-gold: #f7d27a;
+  --bf-rarity-6: #ffa25a;
+  --bf-rarity-7: #ff86c8;
+  --bf-rarity-omni: #a8e6ff;
+
+  /* ---- Semantic tokens, remapped ---- */
+  --color-border: #8c6a2c;
+  --color-border-soft: rgba(243, 179, 61, 0.26);
+  --color-divider: rgba(134, 236, 255, 0.16);
+  --color-rule: rgba(134, 236, 255, 0.16);
+  --color-focus: var(--bf-gold);
+  --color-link: var(--bf-cyan);
+  --color-scrim: rgba(2, 13, 17, 0.78);
+
+  /* ---- Materials ---- */
+  --grad-gold: linear-gradient(180deg, #ffe7a3 0%, var(--bf-gold) 55%, #c98a1c 100%);
+  --grad-gold-pressed: linear-gradient(180deg, var(--bf-gold) 0%, var(--bf-gold-deep) 100%);
+  --grad-gold-text: linear-gradient(180deg, #fff9dc 12%, #f6c85a 44%, var(--bf-gold-deep) 56%, #ffd98a 82%);
+  --grad-gold-rule: linear-gradient(90deg, transparent, var(--bf-gold-deep) 18%, var(--bf-gold) 50%, var(--bf-gold-deep) 82%, transparent);
+  --grad-panel: linear-gradient(180deg, rgba(14, 74, 85, 0.62), rgba(6, 38, 46, 0.92));
+  --grad-plate: linear-gradient(180deg, var(--bf-teal) 0%, var(--bf-deep) 55%, var(--bf-abyss) 100%);
+  --grad-night: radial-gradient(ellipse 120% 70% at 50% -12%, #0b3f49 0%, #062a33 34%, var(--bf-abyss) 70%, var(--bf-night-950) 100%);
+  --grad-veil: radial-gradient(ellipse 90% 70% at 50% 35%, rgba(6, 38, 46, 0.5) 0%, rgba(3, 19, 24, 0.88) 62%, var(--bf-night-950) 100%);
+  --grad-rays: repeating-conic-gradient(from 0deg at 50% 50%, rgba(243, 179, 61, 0.1) 0deg 5deg, transparent 5deg 15deg);
+  --grad-halo: radial-gradient(circle at 50% 50%, rgba(243, 179, 61, 0.24) 0%, rgba(134, 236, 255, 0.06) 40%, transparent 66%);
+  --grad-stars: radial-gradient(1px 1px at 12% 22%, rgba(243, 236, 220, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 72% 12%, rgba(243, 236, 220, 0.5), transparent 60%),
+    radial-gradient(1.5px 1.5px at 38% 64%, rgba(243, 179, 61, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 86% 48%, rgba(134, 236, 255, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 22% 82%, rgba(243, 236, 220, 0.4), transparent 60%),
+    radial-gradient(1.5px 1.5px at 58% 30%, rgba(134, 236, 255, 0.45), transparent 60%);
+  --glass: rgba(3, 19, 24, 0.82);
+  --glass-light: rgba(3, 19, 24, 0.35);
+  --tint-gold: rgba(243, 179, 61, 0.08);
+  --tint-gold-strong: rgba(243, 179, 61, 0.16);
+  --tint-cyan: rgba(134, 236, 255, 0.12);
+  --tint-bone: rgba(243, 236, 220, 0.06);
+  --edge-bone: rgba(243, 236, 220, 0.45);
+  --edge-bone-soft: rgba(243, 236, 220, 0.22);
+  --edge-gold-light: #ffe9ad;
+  --edge-gold-dark: #3a1d05;
+  --edge-gold-btn: #8a5a12;
+  --glow-gold: inset 0 0 0 1px rgba(243, 179, 61, 0.2), 0 0 0 3px rgba(243, 179, 61, 0.06);
+
+  /* ---- Type ---- */
+  /* Display: a garalde for titles and names. Cormorant has a small x-height: titles use
+     weight 600/700 and sizes about 8-10 % above the mockup's stand-in. */
+  --font-display: "Cormorant Garamond", "Cormorant", "Cormorant fallback", "Book Antiqua", Georgia, serif;
+  /* Numbers: counters, rates, dates. */
+  --font-num: "M PLUS 1", "Fira Sans", sans-serif;
+  --tracking-caps: 0.01em;
+  --tracking-mark: 0.08em;
+
+  /* ---- Shape ---- */
+  --radius-field: 10px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-btn: 999px;
+
+  /* ---- Shadows ---- */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-2: 0 12px 30px rgba(0, 0, 0, 0.45);
+  --shadow-text: 0 2px 12px rgba(0, 0, 0, 0.9);
+  --shadow-gold: 0 8px 26px rgba(243, 179, 61, 0.35);
+  --shadow-gold-strong: 0 10px 34px rgba(243, 179, 61, 0.55);
+  --glow-cyan: 0 0 18px rgba(134, 236, 255, 0.35);
+  /* Plain black and white, mixed with transparent: cast shadows, the white-hot core of a
+     flash or a beam, the shine on a gauge. */
+  --ink-shadow: #000;
+  --flash-core: #fff;
+
+  /* ---- Motion ---- */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-emphasis: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-press: 150ms;
+  --dur-hover: 200ms;
+  --dur-reveal: 550ms;
+
+  /* ---- Layout ---- */
+  --content-max: 1180px;
+}
+
+/* Element tint classes: set --el (base) and --el-hi (light) for the element's rules. */
+.tint-fire { --el: var(--el-fire); --el-hi: var(--el-fire-hi); }
+.tint-water { --el: var(--el-water); --el-hi: var(--el-water-hi); }
+.tint-earth { --el: var(--el-earth); --el-hi: var(--el-earth-hi); }
+.tint-thunder { --el: var(--el-thunder); --el-hi: var(--el-thunder-hi); }
+.tint-light { --el: var(--el-light); --el-hi: var(--el-light-hi); }
+.tint-dark { --el: var(--el-dark); --el-hi: var(--el-dark-hi); }
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-border: var(--bf-gold);
+    --color-border-soft: var(--bf-gold-deep);
+    --color-divider: var(--bf-line-500);
+    --color-field: #7fb3bb;
+    --color-text-muted: var(--bf-ink-50);
+    --color-text-subtle: var(--bf-ink-200);
+    --color-scrim: rgba(0, 0, 0, 0.9);
+  }
+}

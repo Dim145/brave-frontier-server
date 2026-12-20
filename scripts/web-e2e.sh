@@ -14,14 +14,19 @@
 # BF_E2E_OUT (data/web/screens), BF_E2E_SCRIPT (the flow, repository path; default
 # docker/e2e/run.py, the core's; docker/e2e/w2.py for batch W2). Passed through as they
 # are to the flows that read them: BF_E2E_UNITS, BF_E2E_ONLY and BF_E2E_BROWSERS
-# (docker/e2e/w12.py: the units of the battle sprite, a single part of the flow, the
-# engines), BF_E2E_BASE_URL (docker/e2e/w12.py and w12_admin.py: the stack's value of BF_WEB_BASE_URL).
+# (docker/e2e/w12.py: the units of the battle sprite, a single part of the flow such as
+# "battle", "obtain" or "redesign" (the public redesign: HUD, route, versus columns, and
+# the guards of its review fixes), the engines), BF_E2E_BASE_URL (docker/e2e/w12.py and w12_admin.py: the stack's value of BF_WEB_BASE_URL).
 # BF_E2E_SENSITIVE_WAIT (docker/e2e/w14_security.py: seconds of waiting before the send to all, 610
 # to see the re-authentication of sensitive mode).
 # BF_E2E_MAX (docker/e2e/w14_a11y.py: pages audited per space, default 220; BF_E2E_ONLY there
 # picks a space: admin, public or jeu).
 # BF_E2E_FILES (repository paths, separated by spaces): files sent with the
 # flow, which it reads under /e2e/<path> (docker/e2e/bounties.py: the example to import).
+# BF_E2E_EXPECT, BF_E2E_AUTO (docker/e2e/bounties.py with BF_E2E_ONLY=public: the document of the
+# bounties the stack serves, under /e2e/, and whether its automatic section is on).
+# BF_E2E_KEPT_MS (docker/e2e/w12.py: bound in ms on the median serving time of a kept page,
+# default 50; to raise against a server in dev mode, which keeps no page).
 # BF_E2E_TIMEOUT (seconds, default 1800): a stuck flow is stopped (code 124), its
 # screenshots come out anyway.
 # Screenshots and report (axe included) in BF_E2E_OUT,
@@ -55,7 +60,7 @@ EXTRA=(${BF_E2E_FILES:-})
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$ROOT" -cf - "$SCRIPT" data/web/vendor/axe.min.js ${EXTRA[@]+"${EXTRA[@]}"} |
     docker run --rm -i --network "$NET" \
         -e BF_E2E_HOST="$HOST" -e BF_E2E_ADMIN_PASSWORD -e BF_E2E_NEW_PASSWORD -e BF_E2E_PREFIX \
-        -e BF_E2E_UNITS -e BF_E2E_ONLY -e BF_E2E_BROWSERS -e BF_E2E_BASE_URL -e BF_E2E_SENSITIVE_WAIT -e BF_E2E_MAX \
+        -e BF_E2E_UNITS -e BF_E2E_ONLY -e BF_E2E_BROWSERS -e BF_E2E_BASE_URL -e BF_E2E_SENSITIVE_WAIT -e BF_E2E_MAX -e BF_E2E_EXPECT -e BF_E2E_AUTO -e BF_E2E_KEPT_MS \
         -e BF_E2E_TIMEOUT="${BF_E2E_TIMEOUT:-1800}" \
         -e BF_E2E_OUT=/out -e BF_E2E_RUN="/e2e/$SCRIPT" "$IMAGE" sh -c '
             mkdir -p /e2e /out && tar -xf - -C /e2e && mkdir -p /vendor && cp /e2e/data/web/vendor/axe.min.js /vendor/ &&

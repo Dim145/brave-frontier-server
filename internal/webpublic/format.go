@@ -24,6 +24,16 @@ var (
 // nbsp is a narrow no-break space, before "%" in French.
 const nbsp = " "
 
+// dot separates two facts on a displayed line ("Ends in 2d · Mon 22"): the space before it does
+// not break, so that a wrapped line never starts with the dot.
+const dot = "\u00a0· "
+
+// place returns where a mission is, in the page language ("Mistral · Adventurer's Prairie"),
+// with the dot of the catalog's name (or of its translation) kept on the area's line.
+func (c *pageCtx) place(mission int32, name string) string {
+	return strings.ReplaceAll(c.names().Place(mission, name), " · ", dot)
+}
+
 func esc(s string) string { return template.HTMLEscapeString(s) }
 
 func (c *pageCtx) fr() bool { return c.lang == "fr" }
@@ -132,6 +142,21 @@ func (c *pageCtx) weekRange(starts, ends int64) string {
 	return left + sep + strconv.Itoa(b.Day()) + " " + c.monthLong(b.Month()) + " " + strconv.Itoa(b.Year())
 }
 
+// weekRangeShort returns a game week in a short form that does not break inside a date
+// ("7 – 13 Dec 2026", "28 Dec 2026 – 4 Jan 2027"): each date is held by no-break spaces.
+func (c *pageCtx) weekRangeShort(starts, ends int64) string {
+	a, b := web.InZone(starts), web.InZone(ends)
+	const nb = "\u00a0"
+	left := strconv.Itoa(a.Day())
+	if a.Month() != b.Month() || a.Year() != b.Year() {
+		left += nb + c.monthShort(a.Month())
+	}
+	if a.Year() != b.Year() {
+		left += nb + strconv.Itoa(a.Year())
+	}
+	return left + " – " + strconv.Itoa(b.Day()) + nb + c.monthShort(b.Month()) + nb + strconv.Itoa(b.Year())
+}
+
 // span3 returns the remaining time, three units at most ("4d 20h 49m", "4 j 20 h 49 min"), as
 // the page script then keeps it up to date.
 func span3(lang string, d time.Duration) string {
@@ -178,14 +203,6 @@ func percent(lang string, v float64, prec int) string {
 		return strings.Replace(s, ".", ",", 1) + nbsp + "%"
 	}
 	return s + "%"
-}
-
-// pct1 returns the share of a rarity (one decimal; two below 1%).
-func (c *pageCtx) pct1(v float64) string {
-	if v > 0 && v < 1 {
-		return percent(c.lang, v, 2)
-	}
-	return percent(c.lang, v, 1)
 }
 
 // pct2 returns the chance of a unit (two decimals).
@@ -242,13 +259,21 @@ func (c *pageCtx) rarity(r int32) template.HTML {
 		return template.HTML(`<span class="rarity rarity-silver"><span aria-hidden="true">?</span><span class="visually-hidden">` +
 			esc(c.t("gate.unknown")) + `</span></span>`)
 	}
+	return template.HTML(`<span class="rarity rarity-`+rarityClass(r)+`">`) + c.starsText(r) + `</span>`
+}
+
+// starsText returns "7★" for the eye and "7 stars" for assistive technology, without colour.
+func (c *pageCtx) starsText(r int32) template.HTML {
 	n := strconv.Itoa(int(r))
-	return template.HTML(`<span class="rarity rarity-` + rarityClass(r) + `"><span aria-hidden="true">` + n +
-		`★</span><span class="visually-hidden">` + esc(c.t("rarity.stars", n)) + `</span></span>`)
+	return template.HTML(`<span aria-hidden="true">` + n + `★</span><span class="sr-inline">` + esc(c.t("rarity.stars", n)) + `</span>`)
 }
 
 // starsRow returns the row of stars of a unit page (seven iridescent stars for an Omni).
-func (c *pageCtx) starsRow(r int32) template.HTML {
+func (c *pageCtx) starsRow(r int32) template.HTML { return c.starsRowOf(r, false) }
+
+// starsRowOf returns the row of stars; each: every star in its own element, so that the game's
+// star image can stand in for each glyph (the unit hero, html.art-star).
+func (c *pageCtx) starsRowOf(r int32, each bool) template.HTML {
 	if r <= 0 {
 		return ""
 	}
@@ -256,8 +281,12 @@ func (c *pageCtx) starsRow(r int32) template.HTML {
 	if r >= 8 {
 		n, label = 7, "Omni, "+c.t("rarity.stars", "7")
 	}
+	star := "★"
+	if each {
+		star = "<i>★</i>"
+	}
 	return template.HTML(`<span class="stars-row stars-row-` + rarityClass(r) + `" role="img" aria-label="` + esc(label) + `">` +
-		strings.Repeat("★", n) + `</span>`)
+		strings.Repeat(star, n) + `</span>`)
 }
 
 // elements are the six elements of the game, in the order of its screens.

@@ -30,6 +30,10 @@ type tileLine struct {
 	Protected bool
 	Overlay   bool
 	InImage   bool
+	// Measured: Frame and Missing are known (E60, Config.TileBand).
+	Measured bool
+	Frame    int
+	Missing  int
 }
 
 type tilesView struct {
@@ -78,6 +82,9 @@ func (m *module) tilesPage(r *http.Request, c *webadmin.Ctx, t *overlay.MstTable
 		l := &lines[i]
 		l.Protected, l.Overlay, l.InImage = protectedTiles[l.ID], t.Overlay[l.ID], t.Base[l.ID]
 		l.Art = m.gachaArt(l.Img)
+		if m.cfg.TileBand != nil && l.Img != "" {
+			l.Frame, l.Missing, l.Measured = m.cfg.TileBand(l.Img)
+		}
 		var titles []string
 		for _, part := range strings.Split(l.Gates, ",") {
 			if id, ok := parseUint(part); ok && gates != nil {

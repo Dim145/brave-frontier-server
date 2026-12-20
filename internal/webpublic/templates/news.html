@@ -9,7 +9,7 @@
   {{- with .Month}}
   <h2 class="news-month-title">{{.}}</h2>
   {{- end}}
-  {{/* Les annonces sont écrites dans la langue du jeu (anglais), quelle que soit celle de la page. */ -}}
+  {{/* The announcements are written in the game's language (English), whatever the page's. */ -}}
   <ol class="news-list news-full" role="list"{{if ne .Lang "en"}} lang="en"{{end}}>
     {{- range .Posts}}
     <li class="news-item" id="{{.Anchor}}">
@@ -33,14 +33,14 @@
   {{- else}}
   {{template "c-empty" (dict "icon" "megaphone" "title" (t .Lang "news.empty"))}}
   {{- end}}
-  {{- /* Les mois qui ont des annonces (lot 132b), sous les annonces : le contenu d'abord, même
-         après des années d'annonces. Le plus récent par défaut, les autres par ?month=AAAA-MM. */}}
+  {{- /* The months that have announcements, below them: the content first, even
+         after years of announcements. The most recent by default, the others by ?month=YYYY-MM. */}}
   {{- if gt (len .Months) 1}}
   <nav class="news-archive" aria-labelledby="archive-title">
     <h2 id="archive-title" class="active-title">{{t .Lang "news.archive"}}</h2>
     <ul class="archive-list" role="list">
       {{- range .Months}}
-      <li>{{if .Current}}<span class="archive-link" aria-current="page">{{.Label}}<span class="chip-count"><span class="visually-hidden">: </span>{{.Count}}</span></span>{{else}}<a class="archive-link" href="{{.Href}}">{{.Label}}<span class="chip-count"><span class="visually-hidden">: </span>{{.Count}}</span></a>{{end}}</li>
+      <li>{{if .Current}}<span class="archive-link" aria-current="page"><span>{{.Label}}<span class="sr-inline">{{t $.Lang "a11y.count.sep"}}</span></span><span class="chip-count">{{.Count}}</span></span>{{else}}<a class="archive-link" href="{{.Href}}"><span>{{.Label}}<span class="sr-inline">{{t $.Lang "a11y.count.sep"}}</span></span><span class="chip-count">{{.Count}}</span></a>{{end}}</li>
       {{- end}}
     </ul>
   </nav>

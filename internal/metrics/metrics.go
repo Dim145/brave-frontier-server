@@ -105,6 +105,16 @@ type Registry struct {
 type gauge struct {
 	name, help string
 	fn         func() float64
+	// labels and vec: a labeled gauge (RegisterGaugeVec), fn nil.
+	labels []string
+	vec    func() []Sample
+}
+
+// Sample is a series of a labeled gauge: its label values, in the order of the gauge's label
+// names, and its value.
+type Sample struct {
+	Labels []string
+	Value  float64
 }
 
 // New returns a fresh registry.
@@ -156,12 +166,60 @@ func (r *Registry) RegisterGauge(name, help string, fn func() float64) {
 	defer r.gaugesMu.Unlock()
 	for i := range r.gauges {
 		if r.gauges[i].name == name {
-			r.gauges[i] = gauge{name, help, fn}
+			r.gauges[i] = gauge{name: name, help: help, fn: fn}
 			return
 		}
 	}
-	r.gauges = append(r.gauges, gauge{name, help, fn})
+	r.gauges = append(r.gauges, gauge{name: name, help: help, fn: fn})
 }
+
+// RegisterGaugeVec registers a labeled gauge: fn returns its series at each scrape (fast,
+// without a long lock), each with one value per label name. The series are written sorted by
+// their label values; a series with a wrong number of values is left out.
+func (r *Registry) RegisterGaugeVec(name, help string, labels []string, fn func() []Sample) {
+	g := gauge{name: name, help: help, labels: append([]string(nil), labels...), vec: fn}
+	r.gaugesMu.Lock()
+	defer r.gaugesMu.Unlock()
+	for i := range r.gauges {
+		if r.gauges[i].name == name {
+			r.gauges[i] = g
+			return
+		}
+	}
+	r.gauges = append(r.gauges, g)
+}
+
+// writeVec writes the series of a labeled gauge.
+func writeVec(b *bytes.Buffer, g gauge) {
+	samples := g.vec()
+	sort.SliceStable(samples, func(i, j int) bool {
+		a, c := samples[i].Labels, samples[j].Labels
+		for k := 0; k < len(a) && k < len(c); k++ {
+			if a[k] != c[k] {
+				return a[k] < c[k]
+			}
+		}
+		return len(a) < len(c)
+	})
+	for _, s := range samples {
+		if len(s.Labels) != len(g.labels) {
+			continue
+		}
+		b.WriteString(g.name + "{")
+		for i, l := range g.labels {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(l + `="`)
+			writeLabel(b, labelValue(s.Labels[i], maxVecLabel))
+			b.WriteByte('"')
+		}
+		b.WriteString("} " + fmtFloat(s.Value) + "\n")
+	}
+}
+
+// maxVecLabel bounds a label value of a labeled gauge.
+const maxVecLabel = 80
 
 // SetSessionsFunc feeds bf_sessions_active with fn (the number of game sessions).
 func (r *Registry) SetSessionsFunc(fn func() int) {
@@ -442,6 +500,10 @@ func (r *Registry) Write(b *bytes.Buffer) {
 	sort.Slice(gs, func(i, j int) bool { return gs[i].name < gs[j].name })
 	for _, g := range gs {
 		header(b, g.name, g.help, "gauge")
+		if g.vec != nil {
+			writeVec(b, g)
+			continue
+		}
 		b.WriteString(g.name + " " + fmtFloat(g.fn()) + "\n")
 	}
 
@@ -487,6 +549,11 @@ func ReserveRoutes(paths ...string) { Default.ReserveRoutes(paths...) }
 
 // RegisterGauge is Default.RegisterGauge.
 func RegisterGauge(name, help string, fn func() float64) { Default.RegisterGauge(name, help, fn) }
+
+// RegisterGaugeVec is Default.RegisterGaugeVec.
+func RegisterGaugeVec(name, help string, labels []string, fn func() []Sample) {
+	Default.RegisterGaugeVec(name, help, labels, fn)
+}
 
 // SetSessionsFunc is Default.SetSessionsFunc.
 func SetSessionsFunc(fn func() int) { Default.SetSessionsFunc(fn) }

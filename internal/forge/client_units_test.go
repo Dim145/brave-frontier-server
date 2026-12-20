@@ -355,7 +355,7 @@ func TestClientUnitsRefused(t *testing.T) {
 		}), "unit 770000 is not in the server's unit_mst and not in units; a row may add only a unit this file lists"},
 		{"unit row, other column", file(func(_ map[string]any, r rowsT) {
 			r["unit_mst.json"] = cuRows{cuUnitRow(map[string]string{"cP83zNsv": "5", "utP1c0CD": "Autre"})}
-		}), "changes column utP1c0CD; only cP83zNsv (its extra skill) and the image frames (1W9CxaFK, 6z54rgb3, 7hLR6pDN, KC3Jk8Br, MYK1fq6c) can be corrected"},
+		}), "changes column utP1c0CD; only cP83zNsv (its extra skill), the image frames (1W9CxaFK, 6z54rgb3, 7hLR6pDN, KC3Jk8Br, MYK1fq6c) and the empty alternate frames (9y1vaEJk, QHhOLCuk, S0BjxW1F, jyj6bl9P, psOjpTAv) can be corrected"},
 		// The artwork frames (2026-11-14, batch 109): fixable, in the game's format.
 		{"frame: too many values", file(func(_ map[string]any, r rowsT) {
 			r["unit_mst.json"] = cuRows{cuUnitRow(map[string]string{"6z54rgb3": "1,2,3,4,5"})}

@@ -66,6 +66,12 @@ const (
 	// PermBackups covers the backup settings and the requests to the bfbackup agent
 	// (docs/web/backups.md): the destination and its secrets.
 	PermBackups Permission = "backups"
+	// PermImageGen covers the image generation settings (docs/web/imagegen.md): the provider
+	// key, the models, their prices and the monthly cap.
+	PermImageGen Permission = "imagegen"
+	// PermWorkshopGenerate allows generating images with a paid provider and deleting the
+	// candidates (docs/web/imagegen.md): each job costs money, within the monthly cap.
+	PermWorkshopGenerate Permission = "workshop.generate"
 )
 
 // matrix holds the permissions of each role.
@@ -74,12 +80,12 @@ var matrix = map[Role]map[Permission]bool{
 		PermView: true, PermConfig: true, PermAudit: true, PermAuditPurge: true,
 		PermPlayersWrite: true, PermPlayersExport: true, PermPlayersDelete: true,
 		PermContentWrite: true, PermImport: true, PermRestart: true, PermAccounts: true,
-		PermMCPKeys: true, PermBackups: true,
+		PermMCPKeys: true, PermBackups: true, PermImageGen: true, PermWorkshopGenerate: true,
 	},
 	RoleEditor: {
 		PermView: true, PermConfig: true, PermAudit: true,
 		PermPlayersWrite: true, PermPlayersExport: true,
-		PermContentWrite: true, PermImport: true,
+		PermContentWrite: true, PermImport: true, PermWorkshopGenerate: true,
 	},
 	RoleViewer: {
 		PermView: true, PermConfig: true,

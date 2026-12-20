@@ -1,19 +1,20 @@
 {{template "layout/public" .}}
-{{/* Avis de recherche (docs/web/public-site.md) : ce qui manque au serveur, par rubrique, chaque avis à son ancre ;
-     « comment envoyer » et « nous avons déjà » (textes modifiables) ; la section automatique. Aucun formulaire :
-     le site ne reçoit aucun fichier. */}}
+{{/* Bounties (docs/web/public-site.md): what the server is missing, by section, each bounty at
+     its anchor; "how to send" and "we already have" (editable texts); the automatic section. No
+     form: the site receives no file. */}}
 {{define "content"}}{{with .Data}}{{$lang := .Lang}}
 <div class="container">
   <header class="page-head page-head-center">
     <div class="plate"><h1 class="plate-title gold-text">{{.Title}}</h1></div>
-    <div class="prose bounty-intro"{{with .IntroLang}} lang="{{.}}"{{end}}>{{.Intro}}</div>
+    <div class="page-lead prose bounty-intro"{{with .IntroLang}} lang="{{.}}"{{end}}>{{.Intro}}</div>
   </header>
 
-  {{template "p-anchors" (dict "Label" (t .Lang "a11y.onpage") "Items" .Anchors)}}
+  {{- /* Up to thirteen entries (ten sections and three texts): they wrap on large screens. */}}
+  <div class="bounty-anchors">{{template "p-anchors" (dict "Label" (t .Lang "a11y.onpage") "Items" .Anchors)}}</div>
   {{- if .Groups}}
 
   <section class="bounty-progress" aria-labelledby="progress-title">
-    <h2 id="progress-title" class="bounty-progress-title"><span>{{t .Lang "bounty.progress"}}</span><strong>{{.Total}}</strong></h2>
+    <h2 id="progress-title" class="bounty-progress-title"><span>{{t .Lang "bounty.progress"}}</span> <strong>{{.Total}}</strong></h2>
     {{template "p-rate-split" .Split}}
   </section>
   {{- range .Groups}}
@@ -22,7 +23,7 @@
     <header class="section-head">
       <div class="section-head-text">
         <h2 id="{{.ID}}-title" class="section-title">{{.Title}}</h2>
-        <p class="section-lead">{{.Count}}{{with .Open}} · {{.}}{{end}}</p>
+        <p class="section-lead">{{.Lead}}</p>
       </div>
     </header>
     <ul class="bounty-list" role="list">
@@ -62,7 +63,7 @@
               <dt>{{t $lang "bounty.field.list"}}</dt>
               <dd>
                 {{- if .Lines}}
-                <ul class="bounty-lines" role="list">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
+                <ul class="bounty-lines" role="list">{{range .Lines}}<li>{{if .Rest}}<span class="bounty-line-head">{{.Head}}</span> <span class="bounty-line-rest">{{.Rest}}</span>{{else}}{{.Head}}{{end}}</li>{{end}}</ul>
                 {{- end}}
                 <a class="more-link" href="{{.Href}}">{{icon "download"}}<span>{{t $lang "bounty.list.open"}} ({{.Count}})</span></a>
               </dd>
@@ -77,7 +78,7 @@
   </section>
   {{- end}}
   {{- else}}
-  {{template "c-empty" (dict "icon" "search" "title" (t .Lang "bounty.empty"))}}
+  {{template "c-empty" (dict "icon" "search" "title" (t .Lang "bounty.empty") "text" (t .Lang "bounty.empty.text"))}}
   {{- end}}
 
   <div class="bounty-split section">
@@ -106,7 +107,7 @@
         <span class="stat-value">{{.Value}}</span>
         <span class="stat-hint">{{.Hint}}</span>
         {{- if .Href}}
-        <a class="more-link" href="{{.Href}}">{{icon "download"}}<span>{{.Link}}<span class="visually-hidden"> : {{.Label}}</span></span></a>
+        <a class="more-link" href="{{.Href}}">{{icon "download"}}<span>{{.Link}}<span class="visually-hidden">{{t $lang "bounty.auto.list.of" .Label}}</span></span></a>
         {{- end}}
       </div>
       {{- end}}

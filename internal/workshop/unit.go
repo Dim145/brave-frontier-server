@@ -204,6 +204,8 @@ func (unitKind) Info() KindInfo {
 		// sprite" mode.
 		Field{Name: SpriteField, Label: tr.N("Sprite"), Type: FieldText, Max: 64, Hidden: true},
 		Field{Name: SpriteTuneField, Label: tr.N("Sprite settings"), Type: FieldText, Max: 200, Hidden: true})
+	// Lot AA4: the alternate artwork (optional), with its Merit Shop offer.
+	fields = append(fields, altFields(tr.N("Three more images named after the id with \"_2\" (artwork, battle portrait, thumbnail) and five frames: a player who unlocks it (Merit Shop, gift, admin) switches the unit's look to it in the game (\"Switch Display\"). None: the unit no longer takes its template's."))...)
 	for _, side := range evoSides {
 		fields = append(fields,
 			Field{Name: side.prefix, Label: side.target, Type: FieldPick, Pick: "units", Max: 10, Section: "evolution",
@@ -225,6 +227,7 @@ func (unitKind) Info() KindInfo {
 			{ID: "frames", Title: tr.N("Artwork frames"),
 				Hint:      tr.N("Where the client places the whole artwork, screen by screen (x, y, width, height; the screen is 640 wide). The template's as long as the artwork is its own; recomputed by the rule of batch 109 when another artwork is uploaded; editable by hand. The squad crop is set with the portrait, in the framing."),
 				Collapsed: true},
+			altSection(tr.N("Optional. Upload the alternate artwork in the step's files: its frames and the square of its portrait and thumbnail are computed (editable). Published with the unit (its five \"Ext\" columns); once published, it is withdrawn only through \"Withdraw the alternate artwork\".")),
 			{ID: "evolution", Title: tr.N("Evolutions (optional)"),
 				Hint:      tr.N("unit_evo_mst: from this unit to another, or from another to it (a unit that does not evolve yet). The client only sees an evolution if it knows everything it names."),
 				Collapsed: true},
@@ -234,7 +237,7 @@ func (unitKind) Info() KindInfo {
 		Steps: []Step{
 			{ID: "identity", Title: tr.N("Identity"), Icon: "pencil", Main: true, Sections: []string{"texts", "evolution"},
 				Hint: tr.N("Copy of the template unit: change what makes the unit; the columns the form does not show stay its own.")},
-			{ID: "images", Title: tr.N("Images and animations"), Icon: "image", Files: true, Sections: []string{"frames"},
+			{ID: "images", Title: tr.N("Images and animations"), Icon: "image", Files: true, Sections: []string{"frames", altSectionID},
 				Hint: tr.N("Eight files under content/unit/, named after the id: the sprite sheet, the frame layout and the battle animations, which compose together, then the three artworks.")},
 			{ID: "skills", Title: tr.N("Skills"), Icon: "sparkles", Sections: []string{"bb", "sbb", "ubb", "leader", "extra"},
 				Hint: tr.N("Each skill is the game's, as is, or a modified copy under an id derived from that of the unit.")},
@@ -366,6 +369,7 @@ func (k unitKind) New(env *Env, model string) (Form, error) {
 	// Batch UN2: the portrait and the thumbnail generated from the artwork, by default (user's
 	// decision 5); the square, proposed by the rule when the artwork arrives.
 	f["portrait"], f["thumbnail"], f["square"] = SourceGenerated, SourceGenerated, ""
+	altPrepare(f, nil, false, nil) // lot AA4: no alternate artwork (the template's is not its own)
 	return f, nil
 }
 
@@ -457,6 +461,7 @@ func (k unitKind) PrepareForm(env *Env, f, prev Form) {
 			}
 		}
 	}
+	altPrepare(f, prev, false, formFrames(f)) // lot AA4: after the squad crop, which it may take
 	for _, sp := range unitSkills {
 		src := f.Get(sp.field)
 		if src == "" {
@@ -647,6 +652,10 @@ func (k unitKind) Check(env *Env, f Form) []FieldError {
 		}
 	}
 	errs = append(errs, k.checkSkills(env, f)...)
+	errs = append(errs, altCheck(f)...) // lot AA4
+	if _, has := model[colExtDetail]; altIsOn(f) && model != nil && !has {
+		errs = append(errs, FieldError{"alt_art", tr.M("The server's unit_mst has no alternate frame columns (%s): an alternate artwork cannot be published.", colExtDetail)})
+	}
 	return append(errs, k.checkEvolutions(env, f)...)
 }
 
@@ -670,7 +679,7 @@ func (unitKind) CheckChange(_ *Env, f, published Form) []FieldError {
 		errs = append(errs, FieldError{"square", tr.M("The portrait and the thumbnail taken from this square are published: they are never replaced (the phone has kept them); the square no longer changes (%s). The squad crop, for its part, still changes.",
 			published.Get("square"))})
 	}
-	return errs
+	return append(errs, altCheckChange(f, published)...) // lot AA4
 }
 
 // cropFields holds the framing fields (batch UN2), which the page sets in its editor.
@@ -891,7 +900,7 @@ func (unitKind) Slots(env *Env, f Form) []Slot {
 		}
 		out = append(out, sl)
 	}
-	return out
+	return append(out, altSlots(id, f, false)...) // lot AA4: a workshop unit has no "_100" thumbnail
 }
 
 // FormForFile: an uploaded artwork changes the frames: the template's if it is the template's own
@@ -900,6 +909,9 @@ func (unitKind) Slots(env *Env, f Form) []Slot {
 // own portrait, and its crop); an uploaded portrait or thumbnail replaces the ones taken from the
 // artwork.
 func (unitKind) FormForFile(env *Env, f Form, slot Slot, data []byte) Form {
+	if strings.HasPrefix(slot.Name, "alt-") { // lot AA4: from the unit's own frames
+		return altFormForFile(f, slot, data, formFrames(f))
+	}
 	switch slot.Name {
 	case "ills-battle", "ills-thum":
 		field := "portrait"
@@ -972,7 +984,20 @@ func (unitKind) FormForFile(env *Env, f Form, slot Slot, data []byte) Form {
 // the element frame laid on it) taken from the unit's artwork by the form's square, for those
 // that are "generated"; without a square, the one the rule proposes (kept in f). Nothing without
 // an artwork of its own.
-func (unitKind) GenerateFiles(env *Env, f Form, data func(string) ([]byte, bool)) map[string][]byte {
+func (k unitKind) GenerateFiles(env *Env, f Form, data func(string) ([]byte, bool)) map[string][]byte {
+	out := k.generateMain(env, f, data)
+	// Lot AA4: the alternate portrait and thumbnail, from the alternate artwork.
+	if alt := altGenerate(f, data, env.s.elementFrame(env, f.Get("element")), nil, false); len(alt) > 0 {
+		if out == nil {
+			out = map[string][]byte{}
+		}
+		maps.Copy(out, alt)
+	}
+	return out
+}
+
+// generateMain returns the ordinary portrait and thumbnail (GenerateFiles).
+func (unitKind) generateMain(env *Env, f Form, data func(string) ([]byte, bool)) map[string][]byte {
 	portrait, thumb := f.Get("portrait") == SourceGenerated, f.Get("thumbnail") == SourceGenerated
 	if !portrait && !thumb {
 		return nil
@@ -1034,6 +1059,7 @@ func unitRow(model overlay.Row, f Form) map[string]string {
 	for _, fr := range frameFields {
 		out[fr.col] = f.Get(fr.field)
 	}
+	setAltColumns(out, f) // lot AA4: the alternate frames, or none
 	return out
 }
 
@@ -1209,7 +1235,17 @@ func (k unitKind) Contribute(env *Env, f Form, b *Build) error {
 		return err
 	}
 	b.ClientArchive(rec)
-	return nil
+	// Lot AA4: the Merit Shop offer of the alternate artwork.
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return tr.Errorf("invalid id %q", id)
+	}
+	return altContributeOffer(env, f, n, f.Get("name"), b)
+}
+
+// PlayerChange (lot AA4): turning off a published alternate artwork takes it from its holders.
+func (unitKind) PlayerChange(_ *Env, f, published Form) *PlayerChange {
+	return altPlayerChange(f.Get("id"), f, published)
 }
 
 // evoKindCols, evoMatCols are the nine material places of an evolution (kind, id).

@@ -7,7 +7,6 @@ import (
 	"html/template"
 	"strconv"
 	"strings"
-	"time"
 
 	"bfserver/internal/catalog"
 	"bfserver/internal/gme"
@@ -38,27 +37,28 @@ type eventView struct {
 	Hint    string
 }
 
-type dayView struct {
-	Label string
-	Today bool
+// vxNoteView is a line under a day of the Vortex: what else happens that day.
+type vxNoteView struct {
+	Text string
+	Href string
 }
 
-type cellView struct {
-	Open  bool
-	Today bool
-}
-
-type vortexRowView struct {
-	Name  string
-	Cells []cellView
+// vxDayView is a day of the Vortex section: the same days, order and labels as the
+// route above it, each the target of its stop.
+type vxDayView struct {
+	ID       string // "vx-3"
+	Class    string // done, today; "quiet" without a dungeon
+	ISO      string
+	Day      string // "Thu 17"
+	Today    bool
+	Dungeons []string
+	Notes    []vxNoteView
 }
 
 type vortexView struct {
-	Lead   string
-	Days   []dayView
-	Rows   []vortexRowView
-	Always []string
-	More   string
+	Lead string
+	Days []vxDayView
+	Has  bool // a dungeon rotates this week
 }
 
 // dailyTaskView is a daily task.
@@ -67,6 +67,9 @@ type dailyTaskView struct {
 	Desc   string
 	Note   string // what the game's sentence does not say (the Quest Explorer areas)
 	Points string
+	// Lang: "en" in a page of another language: the catalogue has the game's English title
+	// and sentence only.
+	Lang string
 }
 
 // dailyView holds today's tasks and their rollover.
@@ -80,13 +83,21 @@ type dailyView struct {
 
 type weekView struct {
 	Lang string
+	Lead string
 
-	Lead    string
-	Seal    sealView
+	// The route: the days of the week, the rollover countdown, the dungeons open
+	// every day and the countdown to the next game day.
+	RouteEyebrow string
+	Plate        template.HTML
+	Route        routeView
+	Always       []string
+	AlwaysMore   string
+	DailyLeft    template.HTML
+
 	Anchors []anchorView
 
 	GatesEyebrow string
-	Gates        []gateCardView
+	Gates        []versusRowView
 
 	Event  *eventView
 	Vortex vortexView
@@ -97,6 +108,7 @@ type weekView struct {
 
 	NextEyebrow string
 	NextLead    template.HTML
+	Sealed      *sealedView
 	Next        []gateCardView
 	Calendar    string
 }
@@ -151,36 +163,34 @@ func (c *pageCtx) eventOf(e *catalog.EventRef) *eventView {
 	return v
 }
 
-// vortexOf returns the Vortex over the seven days of the week (server local day).
+// vortexOf returns the Vortex over the seven days of the week (server local day), one part
+// per day as on the route.
 func (c *pageCtx) vortexOf(today catalog.VortexDay) vortexView {
 	v := vortexView{Lead: c.t("week.vortex.lead", zoneLabel(today.Next))}
-	// The middle of each local day of the week, starting from the next midnight.
-	noon := today.Next - 43200
-	index := map[string]int{}
 	for day := 0; day < 7; day++ {
-		v.Days = append(v.Days, dayView{Label: c.t("day." + strconv.Itoa(day)), Today: day == today.Day})
-		at := time.Unix(noon+int64(day-today.Day)*86400, 0)
-		for _, d := range c.w.snap.Week(at).Vortex.Dungeons {
-			name := c.names().Dungeon(d.ID, d.Name)
-			i, ok := index[name]
-			if !ok {
-				i = len(v.Rows)
-				index[name] = i
-				row := vortexRowView{Name: name, Cells: make([]cellView, 7)}
-				for k := range row.Cells {
-					row.Cells[k].Today = k == today.Day
-				}
-				v.Rows = append(v.Rows, row)
-			}
-			v.Rows[i].Cells[day].Open = true
+		at, iso, label := c.weekDay(day)
+		d := vxDayView{ID: dayID(day), ISO: iso, Day: label, Today: day == today.Day}
+		d.Dungeons = c.dayDungeons(day)
+		v.Has = v.Has || len(d.Dungeons) > 0
+		switch {
+		case day < today.Day:
+			d.Class = "done"
+		case day == today.Day:
+			d.Class = "today"
 		}
-	}
-	for i, d := range today.Always {
-		if i == maxAlways {
-			v.More = c.t("week.vortex.more", c.num(len(today.Always)-maxAlways))
-			break
+		if len(d.Dungeons) == 0 {
+			d.Class = strings.TrimSpace(d.Class + " quiet")
 		}
-		v.Always = append(v.Always, c.names().Dungeon(d.ID, d.Name))
+		if day == 0 {
+			d.Notes = append(d.Notes, vxNoteView{Text: c.t("route.newweek"), Href: "#gates"})
+		}
+		if day == today.Day && len(c.w.daily.Tasks) > 0 {
+			d.Notes = append(d.Notes, vxNoteView{Text: c.count(len(c.w.daily.Tasks), "route.tasks1", "route.tasks"), Href: "#daily"})
+		}
+		if c.selectorOn(day, at) {
+			d.Notes = append(d.Notes, vxNoteView{Text: c.t("route.selector"), Href: "#resets"})
+		}
+		v.Days = append(v.Days, d)
 	}
 	return v
 }
@@ -190,7 +200,7 @@ func (c *pageCtx) dailyOf(d catalog.DailyTasks) dailyView {
 	v := dailyView{Eyebrow: c.t("week.gates.eyebrow", c.whenText(d.Next)),
 		Reset: c.reset(c.t("reset.tasks"), d.Next, c.t("reset.tasks.what"))}
 	for _, t := range d.Tasks {
-		row := dailyTaskView{Title: t.Title, Desc: strings.TrimSpace(t.Desc), Points: c.t("week.daily.points", c.num(t.Points))}
+		row := dailyTaskView{Title: t.Title, Desc: strings.TrimSpace(t.Desc), Points: c.t("week.daily.points", c.num(t.Points)), Lang: c.gameTextLang(false)}
 		if t.Key == catalog.DailyTaskQuest {
 			row.Note = c.t("week.daily.quest")
 		}
@@ -223,9 +233,17 @@ func (c *pageCtx) clocks() []resetView {
 
 func (c *pageCtx) week() built {
 	m := c.w.moment
-	v := weekView{Lang: c.lang, Lead: c.weekRange(m.Starts, m.Ends) + ". " + c.t("week.lead"), Seal: c.seal(m.Week, true),
+	v := weekView{Lang: c.lang, Lead: c.t("week.lead"), RouteEyebrow: c.t("week.eyebrow", c.weekRange(m.Starts, m.Ends)),
+		Plate: c.countdown(m.Ends), DailyLeft: c.countdown(m.Vortex.Next),
 		GatesEyebrow: c.t("week.gates.eyebrow", c.whenText(m.Ends)), Calendar: c.href("/calendar"),
 		NextEyebrow: c.t("week.next.eyebrow", c.whenText(m.Ends))}
+	// The route: the home's hero of the day stands on today's stop, as on the home page.
+	var lead int32
+	if ids := c.s.partyIDs(c.w); len(ids) > 0 {
+		lead = ids[0]
+	}
+	v.Route = c.routeOf(lead, true)
+	v.Always, v.AlwaysMore = c.alwaysDungeons()
 	v.Anchors = []anchorView{
 		{Href: "#gates", Icon: "sparkles", Label: c.t("week.nav.gates")},
 		{Href: "#event", Icon: "party-popper", Label: c.t("week.nav.event")},
@@ -235,12 +253,7 @@ func (c *pageCtx) week() built {
 		{Href: "#next", Icon: "calendar-days", Label: c.t("week.nav.next")},
 		{Href: v.Calendar, Icon: "calendar-check", Label: c.t("nav.calendar")},
 	}
-	states := c.w.gateStates()
-	for _, ref := range m.Featured {
-		if g, ok := c.w.snap.Gate(ref.ID); ok && states[g.ID].Visible() {
-			v.Gates = append(v.Gates, c.gateCard(g, true, c.stateFlag(states[g.ID])))
-		}
-	}
+	v.Gates = c.versusRows(c.featuredGates(), true)
 	v.Event = c.eventOf(m.Event)
 	v.Vortex = c.vortexOf(m.Vortex)
 	v.Daily = c.dailyOf(c.w.daily)
@@ -256,6 +269,8 @@ func (c *pageCtx) week() built {
 		v.Selector = append(v.Selector, c.unitRow(u.ID, u.Name, u.Element, ""))
 	}
 
+	// Next week: its gates still sealed (the section itself is the link), then each of them.
+	v.Sealed = c.sealed(false, false)
 	from := &flagView{Icon: "calendar-days", Text: c.t("gate.from", c.shortDay(m.Ends)), Class: "gate-flag-next"}
 	for _, ref := range m.Next {
 		if g, ok := c.w.snap.Gate(ref.ID); ok {

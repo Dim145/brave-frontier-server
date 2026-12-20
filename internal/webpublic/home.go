@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"bfserver/internal/catalog"
 	"bfserver/internal/web"
@@ -37,19 +38,33 @@ type homeView struct {
 
 	Kicker     string
 	Name       string // "": the name from the i18n catalog
+	TitleFit   string // class that scales the title down for a long word (titleFit)
 	Tagline    string
 	HeroText   template.HTML
 	Discord    string
 	StatusHref string
 	Players    string // "": unknown
 	Active     string
+	Start      string // primary call: the install guide, otherwise "how to play"
+	Party      *partyView
 
+	// The week as a route.
 	WeekEyebrow string
-	Seal        sealView
-	Gates       []gateCardView
+	WeekLead    string
+	Plate       template.HTML // countdown to the weekly rollover
+	Route       routeView
+	Always      []string
+	AlwaysMore  string
+	DailyLeft   template.HTML
 	Facts       []factView
 	WeekHref    string
 	Calendar    string
+
+	// Gates as versus columns.
+	Versus   versusRowView
+	Featured bool // false: the columns are the gates open every day
+	Sealed   *sealedView
+	GatesRef string
 
 	News     []newsItemView
 	NewsHref string
@@ -63,9 +78,21 @@ type homeView struct {
 	Find homeFindView
 }
 
+// maxShelf is the most units on the shelf of the unit search.
+const maxShelf = 12
+
+// shelfView is a unit on the shelf of the unit search.
+type shelfView struct {
+	Src  string
+	Name string
+	Href string
+}
+
 // homeFindView is the unit search of the home page (a GET form to /units) and its shortcuts,
 // each with its number of units.
 type homeFindView struct {
+	Title     string // "2,622 units, each with its page"
+	Shelf     []shelfView
 	Action    string
 	LangCode  string
 	Shortcuts []shortcutView
@@ -82,9 +109,25 @@ type shortcutView struct {
 // obtainable now, the Omni units in their final form, the comparison. One pass over the
 // catalog gives all the counts.
 func (c *pageCtx) homeFind() homeFindView {
-	v := homeFindView{Action: "/units"}
+	v := homeFindView{Action: "/units", Title: c.t("home.find.count", c.num(c.w.namedUnits()))}
 	if c.lang != c.s.cfg.Lang {
 		v.LangCode = c.lang
+	}
+	// The shelf: the units of this week's featured gates, each once, twelve at most.
+	seen := map[int32]bool{}
+shelf:
+	for _, g := range c.featuredGates() {
+		for _, p := range g.Pool {
+			if len(v.Shelf) == maxShelf {
+				break shelf
+			}
+			u, ok := c.w.snap.Unit(p.UnitID)
+			if seen[p.UnitID] || !ok || catalog.PlaceholderName(u.Name) || !c.s.images.hasThumb(p.UnitID, c.now) {
+				continue
+			}
+			seen[p.UnitID] = true
+			v.Shelf = append(v.Shelf, shelfView{Src: thumbSrc(p.UnitID), Name: c.names().Unit(p.UnitID, u.Name), Href: c.unitHref(p.UnitID)})
+		}
 	}
 	avail := c.w.obtainable()
 	var rating catalog.Rating
@@ -123,7 +166,7 @@ func (c *pageCtx) pageLink(slug string) *linkView {
 
 // newsItem returns a summarized announcement for a list.
 func (c *pageCtx) newsItem(p Post, n int) newsItemView {
-	v := newsItemView{Title: p.Title, Href: c.newsHref(p), Text: excerpt(plainText(p.Body), n)}
+	v := newsItemView{Title: c.frText(p.Title), Href: c.newsHref(p), Text: c.frText(excerpt(plainText(p.Body), n))}
 	if p.Start > 0 {
 		t := web.InZone(p.Start)
 		v.ISO, v.Day, v.Month = t.Format("2006-01-02"), t.Format("02"), c.monthShort(t.Month())
@@ -131,14 +174,39 @@ func (c *pageCtx) newsItem(p Post, n int) newsItemView {
 	return v
 }
 
+// titleFit returns the class that scales the hero title down so that the longest word of the
+// server name holds on one line of the hero (public-home.css, .hero-title.fit-*): from 9
+// characters "fit-l", from 11 "fit-xl", from 13 "fit-xxl"; "" for shorter words. A word longer
+// still wraps inside itself rather than overflow.
+func titleFit(name string) string {
+	longest := 0
+	for _, w := range strings.Fields(name) {
+		longest = max(longest, utf8.RuneCountInString(w))
+	}
+	switch {
+	case longest >= 13:
+		return "fit-xxl"
+	case longest >= 11:
+		return "fit-xl"
+	case longest >= 9:
+		return "fit-l"
+	}
+	return ""
+}
+
 func (c *pageCtx) home(ctx context.Context) built {
 	st := c.s.statusNow(ctx)
 	m := c.w.moment
 	v := homeView{Lang: c.lang, Name: c.siteName(), Tagline: c.tagline(), Discord: c.link(keyDiscord), StatusHref: c.href("/status"),
-		WeekEyebrow: c.t("week.eyebrow", c.weekRange(m.Starts, m.Ends)), Seal: c.seal(m.Week, false),
-		WeekHref: c.href("/week"), Calendar: c.href("/calendar"), NewsHref: c.href("/news")}
+		WeekEyebrow: c.t("week.eyebrow", c.weekRange(m.Starts, m.Ends)), Plate: c.countdown(m.Ends),
+		WeekHref: c.href("/week"), Calendar: c.href("/calendar"), NewsHref: c.href("/news"), GatesRef: c.href("/gates")}
+	if v.Name != "" {
+		v.TitleFit = titleFit(v.Name)
+	} else {
+		v.TitleFit = titleFit(c.t("site.name"))
+	}
 	if st.Players > 0 {
-		v.Players = c.t("hero.summoners", c.num(st.Players))
+		v.Players = c.t("hero.players", c.num(st.Players))
 	}
 	if st.Active24h > 0 {
 		v.Active = c.t("hero.active24", c.num(st.Active24h))
@@ -154,71 +222,45 @@ func (c *pageCtx) home(ctx context.Context) built {
 			v.HeroText = c.markdown(body)
 		}
 	}
-
-	// This week: the featured gates, then the event, the Vortex and what comes next.
-	states := c.w.gateStates()
-	for _, ref := range m.Featured {
-		g, ok := c.w.snap.Gate(ref.ID)
-		if !ok || !states[g.ID].Visible() {
-			continue // unknown, or hidden in the game (closed by a rule)
-		}
-		v.Gates = append(v.Gates, c.gateCard(g, true, c.stateFlag(states[g.ID])))
+	v.Guide, v.Transfer = c.pageLink("guide"), c.pageLink("transfer")
+	v.Start = "#how"
+	if v.Guide != nil {
+		v.Start = v.Guide.Href
 	}
+	v.Party = c.party()
+	var lead int32
+	if v.Party != nil {
+		lead = v.Party.Units[0].ID
+		c.s.kickWarm()
+	}
+
+	// The week as a route, then what it does not say.
+	v.Route = c.route(lead)
+	v.WeekLead = c.t("route.lead")
+	v.Always, v.AlwaysMore = c.alwaysDungeons()
+	v.DailyLeft = c.countdown(m.Vortex.Next)
 	event := factView{Icon: "party-popper", Eyebrow: c.t("home.week.event"), Title: c.t("home.week.noevent")}
 	if e := m.Event; e != nil {
 		event.Title, event.Href = e.Name, c.href("/week#event")
 		event.Text = c.t("home.week.event.text", e.TokenName, c.num(len(e.Payouts)), c.num(len(c.w.snap.BazaarOffers(e.Token))))
 	}
-	vortex := factView{Icon: "circle-dot", Eyebrow: c.t("home.week.vortex"), Title: c.t("home.week.novortex"), Href: c.href("/week#vortex"),
-		Text: c.t("home.week.vortexhint")}
-	if d := m.Vortex.Dungeons; len(d) > 0 {
-		names := make([]string, 0, 2)
-		for i, x := range d {
-			if i == 2 {
-				break
-			}
-			names = append(names, c.names().Dungeon(x.ID, x.Name))
-		}
-		vortex.Title = strings.Join(names, ", ")
+	selector := factView{Icon: "users", Eyebrow: c.t("reset.selector"), Title: c.t("route.selector.when", c.shortDay(m.Selector.Next)),
+		Href: c.href("/week#resets"), Text: c.t("reset.selector.what")}
+	v.Facts = []factView{event, selector}
+	if m.Login != nil {
+		v.Facts = append(v.Facts, factView{Icon: "calendar-check", Eyebrow: c.t("calendar.login"), Title: c.t("route.login.ends", c.shortDay(m.Login.Ends)),
+			Href: c.href("/calendar")})
 	}
-	if a := m.Vortex.Always; len(a) > 0 {
-		names := make([]string, 0, 3)
-		for i, x := range a {
-			if i == 3 {
-				break
-			}
-			names = append(names, c.names().Dungeon(x.ID, x.Name))
-		}
-		vortex.Text = c.t("home.week.alwayslabel") + " " + strings.Join(names, ", ")
-		if len(a) > len(names) {
-			vortex.Text += " " + c.t("home.week.vortexmore")
-		}
-		vortex.Text += "."
-	}
-	next := factView{Icon: "calendar-days", Eyebrow: c.t("home.week.nextlabel"), Title: c.t("home.week.nonext")}
-	if len(m.Next) > 0 {
-		next.Title, next.Href = m.Next[0].Title, c.href("/week#next")
-		var others []string
-		for _, g := range m.Next[1:] {
-			others = append(others, g.Title)
-		}
-		switch {
-		case len(others) > 0:
-			next.Text = c.t("home.week.then", strings.Join(others, ", "))
-		case m.NextEvent != nil:
-			next.Text = c.t("week.next.event", m.NextEvent.Name, m.NextEvent.TokenName)
-		}
-	} else if e := m.NextEvent; e != nil {
-		next.Title, next.Href = e.Name, c.href("/week#next")
-		next.Text = c.t("home.week.token", e.TokenName)
-	}
-	v.Facts = []factView{event, vortex, next}
+
+	// The gates: the featured ones as columns, next week's behind their doors.
+	v.Versus, v.Featured = c.homeVersus()
+	v.Sealed = c.sealed(true, true)
 
 	for i, p := range c.w.posts {
 		if i == 3 {
 			break
 		}
-		v.News = append(v.News, c.newsItem(p, 180))
+		v.News = append(v.News, c.newsItem(p, 140))
 	}
 
 	// How to play: the numbered list of the editable text, otherwise the catalog steps.
@@ -229,7 +271,6 @@ func (c *pageCtx) home(ctx context.Context) built {
 		}
 		v.How = c.markdown(body)
 	}
-	v.Guide, v.Transfer = c.pageLink("guide"), c.pageLink("transfer")
 
 	v.Find = c.homeFind()
 	p := c.page("home", "", c.tagline(), nil)

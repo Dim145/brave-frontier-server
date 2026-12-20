@@ -9,6 +9,7 @@ import (
 	"bfserver/internal/catalog"
 	"bfserver/internal/forge"
 	"bfserver/internal/overlay"
+	"bfserver/internal/tileband"
 	"bfserver/internal/webadmin"
 	"bfserver/internal/webadmin/summon"
 	"bfserver/internal/workshop"
@@ -27,6 +28,21 @@ func init() {
 			Published: func(rel string) bool { return workshop.PublishedFile(s.Root(), rel) }}
 		if d.Content != nil {
 			mc.HasContent = d.Content.Has
+			// Intended deviation E60: the tiles page shows where each image's frame starts, and
+			// whether GachaList pads it when it is the first tile (BF_TILE_PAD). Its own cache:
+			// the page measures the fixed tiles only when it is opened.
+			band := tileband.New(d.Content.ReadName, d.Content.Generation)
+			pad := d.Cfg.TilePad
+			mc.TileBand = func(img string) (int, int, bool) {
+				info, err := band.Measure(img)
+				if err != nil {
+					return 0, 0, false
+				}
+				if !pad {
+					info.Missing = 0
+				}
+				return info.Frame, info.Missing, true
+			}
 		}
 		return summon.Module(mc)
 	})

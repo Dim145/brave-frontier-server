@@ -30,6 +30,7 @@ const thumbSize = 102
 type imageInfo struct {
 	ok   bool
 	w, h int
+	sig  string // identity of the file (with the dimensions): a downscaled image is valid only for it
 	at   time.Time
 }
 
@@ -75,7 +76,7 @@ func (im *images) info(rel string, size bool, now time.Time) imageInfo {
 	if p, ok := im.finder.Find(rel); ok {
 		v.ok = true
 		if size {
-			v.w, v.h = pngSize(p)
+			v.w, v.h, v.sig = pngHead(p)
 		}
 	}
 	im.mu.Lock()
@@ -102,31 +103,43 @@ func (im *images) altFull(id int32, now time.Time) (w, h int, ok bool) {
 	return v.w, v.h, v.ok
 }
 
-// pngSize returns the dimensions of a PNG, read from its header (IHDR); 0, 0 if the file is
-// not one.
-func pngSize(p string) (int, int) {
+// pngHead returns the dimensions of a PNG, read from its header (IHDR), and the identity of
+// the file (path, size, time, storage tag); 0, 0 if the file is not one.
+func pngHead(p string) (int, int, string) {
 	f, err := storage.Open(p)
 	if err != nil {
-		return 0, 0
+		return 0, 0, ""
 	}
 	defer f.Close()
 	var head [24]byte
 	if _, err := io.ReadFull(f, head[:]); err != nil {
-		return 0, 0
+		return 0, 0, ""
 	}
 	if string(head[:8]) != "\x89PNG\r\n\x1a\n" || string(head[12:16]) != "IHDR" {
-		return 0, 0
+		return 0, 0, ""
 	}
 	w, h := binary.BigEndian.Uint32(head[16:20]), binary.BigEndian.Uint32(head[20:24])
 	if w == 0 || h == 0 || w > 16384 || h > 16384 {
-		return 0, 0
+		return 0, 0, ""
 	}
-	return int(w), int(h)
+	sig := p
+	if st, err := f.Stat(); err == nil {
+		sig += "\x00" + strconv.FormatInt(st.Size(), 10) + "\x00" + strconv.FormatInt(st.ModTime().UnixNano(), 10) + "\x00" + storage.ETag(st)
+	}
+	return int(w), int(h), sig
 }
 
 // serve serves /img/unit/<id>.png, <id>-full.png, <id>-alt.png and <id>-full-alt.png. 404 without a body if the file
 // is missing (the page then does not cite it).
 func (im *images) serve(w http.ResponseWriter, r *http.Request, rel string) {
+	im.serveFile(w, r, rel, imageCache)
+}
+
+// imageCache is the cache policy of the unit images.
+const imageCache = "public, max-age=86400"
+
+// serveFile serves the file rel with the cache policy cache.
+func (im *images) serveFile(w http.ResponseWriter, r *http.Request, rel, cache string) {
 	h := w.Header()
 	notFound := func() {
 		h.Set("Content-Type", "text/plain; charset=utf-8")
@@ -154,6 +167,6 @@ func (im *images) serve(w http.ResponseWriter, r *http.Request, rel string) {
 		return
 	}
 	h.Set("Content-Type", "image/png")
-	h.Set("Cache-Control", "public, max-age=86400")
+	h.Set("Cache-Control", cache)
 	http.ServeContent(w, r, "", st.ModTime(), f)
 }

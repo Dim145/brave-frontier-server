@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,7 +37,8 @@ func withUnitTables(t *testing.T, e *env) {
 		"i9Tn7kYr": "500", "omuyP54D": "700", "q78KoWsg": "410", "32INDST4": "574", "92ij6UGB": "320", "X9P3AN5d": "448",
 		"nj9Lw7mV": "10011", "iEFZ6H19": "0", "cb0P4mp1": "0", "oS3kTZ2W": "100", "cP83zNsv": "0", "QqfI9mM4": "unit_cgg_10011.csv",
 		"1W9CxaFK": "311,-39,174,475", "6z54rgb3": "-34,146,808,630", "MYK1fq6c": "128,356,337,263,0", "7hLR6pDN": "52,-53,808,630",
-		"KC3Jk8Br": "128,356,337,263,0", "eyUo6a8c": "20:121:1", "6Aou5M9r": "26:50:2:2", "n9h7p02P": "2"})
+		"KC3Jk8Br": "128,356,337,263,0", "eyUo6a8c": "20:121:1", "6Aou5M9r": "26:50:2:2", "n9h7p02P": "2",
+		"jyj6bl9P": "", "QHhOLCuk": "", "S0BjxW1F": "", "psOjpTAv": "", "9y1vaEJk": ""})
 	table("unit_cgs_mst.json", "07bx6EXN", map[string]string{"pn16CNah": "10011",
 		"Kn51uR4Y": "1:unit_idle_cgs_10011.csv|2:unit_move_cgs_10011.csv|3:unit_atk_cgs_10011.csv|4:unit_atk_cgs_10011.csv"})
 	table("unit_comment_mst.json", "gkVH5p8r", map[string]string{"pn16CNah": "10011", "qp37xTDh": "A swordsman.", "gb0qGa1W": "", "0pMem1xg": "",
@@ -140,4 +142,108 @@ func TestUnitPages(t *testing.T) {
 		!strings.Contains(r.body, "No file to copy") {
 		t.Fatalf("second copy: %d", r.code)
 	}
+}
+
+// pageForm returns the fields of a rendered content form, as the browser sends them.
+func pageForm(body string) url.Values {
+	form := url.Values{}
+	for _, m := range fieldRe.FindAllStringSubmatch(body, -1) {
+		form.Set(m[1], html.UnescapeString(m[2]))
+	}
+	for _, m := range selectRe.FindAllStringSubmatch(body, -1) {
+		if sel := selectedRe.FindStringSubmatch(m[2]); sel != nil {
+			form.Set(m[1], html.UnescapeString(sel[1]))
+		}
+	}
+	for _, m := range textareaRe.FindAllStringSubmatch(body, -1) {
+		form.Set(m[1], html.UnescapeString(m[2]))
+	}
+	return form
+}
+
+// TestUnitAltArtWithdraw (lot AA4) checks the "Withdraw the alternate artwork" dialog of a
+// published unit whose artwork is on: shown to an editor only, "Unpublish" disabled without an
+// open offer, then closing the offer, and "Delete" turning the artwork off with the refund and
+// the gift chosen (pending until "Publish").
+func TestUnitAltArtWithdraw(t *testing.T) {
+	e := newEnv(t)
+	withUnitTables(t, e)
+	b := e.owner()
+	form := pageForm(b.get("/workshop/new?kind=unit&template=10011").body)
+	form.Set("workshop_kind", "unit")
+	form.Set("alt_art", "1")
+	if r := b.post("/workshop/new?kind=unit", "/workshop/new", form); r.code != http.StatusSeeOther {
+		t.Fatalf("creation: %d\n%s", r.code, r.body)
+	}
+	page := b.get("/workshop/1")
+	checkPage(t, "unit with an alternate artwork", page, `<details class="at-fold at-fold-section" open>
+    <summary>Alternate artwork (optional)</summary>`, `name="alt_frame_sheet" value="-34,146,808,630"`,
+		"content/unit/img/unit_ills_full_910011_2.png")
+	if strings.Contains(page.body, `id="alt-withdraw"`) {
+		t.Fatal("dialog shown before any publication")
+	}
+	// As if published, an offer on sale.
+	if _, err := e.db.Exec(ctx, "UPDATE admin_workshop_drafts SET published_form = form WHERE id = 1;"); err != nil {
+		t.Fatal(err)
+	}
+	page = b.get("/workshop/1")
+	checkPage(t, "published unit", page, `commandfor="alt-withdraw" command="show-modal"`, `<dialog id="alt-withdraw" class="dialog"`,
+		`value="unpublish" class="btn btn-blue btn-sm" disabled`, `<option value="gems">`)
+	if r := e.viewer().get("/workshop/1"); r.code != http.StatusOK || strings.Contains(r.body, `id="alt-withdraw"`) {
+		t.Fatalf("viewer: %d", r.code)
+	}
+	rev := func() string {
+		return strconv.FormatInt(e.count("SELECT revision AS n FROM admin_workshop_drafts WHERE id = 1;"), 10)
+	}
+
+	// Delete: the artwork off, the refund and the gift kept in the draft.
+	form = pageForm(page.body)
+	form.Set("revision", rev())
+	form.Set("alt_action", "delete")
+	form.Set("withdraw_refund", "1")
+	form.Set("withdraw_gift_type", "gems")
+	form.Set("withdraw_gift_count", "50")
+	r := b.post("/workshop/1", "/workshop/1", form)
+	if r.code != http.StatusSeeOther || !strings.Contains(r.loc, "done=alt-delete") {
+		t.Fatalf("delete: %d %s\n%s", r.code, r.loc, r.body)
+	}
+	if n := e.count(`SELECT COUNT(*) AS n FROM admin_workshop_drafts WHERE id = 1 AND form LIKE '%"alt_art":"0"%' AND form LIKE '%"alt_withdraw":"delete"%'` +
+		` AND form LIKE '%"alt_refund":"1"%' AND form LIKE '%"alt_gift_type":"gems"%' AND form LIKE '%"alt_gift_count":"50"%';`); n != 1 {
+		t.Fatal("the deletion is not in the draft")
+	}
+	page = b.get(r.loc)
+	checkPage(t, "deletion pending", page, "Alternate artwork deleted in the draft", "deletion pending")
+	// A later save keeps it (the page does not send the hidden fields).
+	form = pageForm(page.body)
+	form.Set("revision", rev())
+	if r = b.post("/workshop/1", "/workshop/1", form); r.code != http.StatusSeeOther {
+		t.Fatalf("save: %d\n%s", r.code, r.body)
+	}
+	if n := e.count(`SELECT COUNT(*) AS n FROM admin_workshop_drafts WHERE id = 1 AND form LIKE '%"alt_withdraw":"delete"%' AND form LIKE '%"alt_gift_count":"50"%';`); n != 1 {
+		t.Fatal("the deletion is lost at the next save")
+	}
+}
+
+// TestAltArtKindPage (lot AA5): the alternate artwork of a game unit in the admin: the new page
+// for unit 10011 (its id, its name read-only, the section open, the "_2" files requested), the
+// creation, and the "Withdraw" dialog once published, as for a workshop unit.
+func TestAltArtKindPage(t *testing.T) {
+	e := newEnv(t)
+	withUnitTables(t, e)
+	b := e.owner()
+	page := b.get("/workshop/new?kind=altart&template=10011")
+	checkPage(t, "new alternate artwork", page, `name="id" value="10011"`, `value="Fencer Vargas"`, `<details class="at-fold at-fold-section" open>
+    <summary>Alternate artwork</summary>`, `name="alt_frame_sheet" value="-34,146,808,630"`, "content/unit/img/unit_ills_full_10011_2.png")
+	form := pageForm(page.body)
+	form.Set("workshop_kind", "altart")
+	if r := b.post("/workshop/new?kind=altart", "/workshop/new", form); r.code != http.StatusSeeOther {
+		t.Fatalf("creation: %d\n%s", r.code, r.body)
+	}
+	if n := e.count(`SELECT COUNT(*) AS n FROM admin_workshop_drafts WHERE id = 1 AND kind = 'altart' AND ident = '10011' AND form LIKE '%"alt_art":"1"%';`); n != 1 {
+		t.Fatal("the content is not in the database")
+	}
+	if _, err := e.db.Exec(ctx, "UPDATE admin_workshop_drafts SET published_form = form WHERE id = 1;"); err != nil {
+		t.Fatal(err)
+	}
+	checkPage(t, "published alternate artwork", b.get("/workshop/1"), `commandfor="alt-withdraw" command="show-modal"`, `<dialog id="alt-withdraw" class="dialog"`)
 }

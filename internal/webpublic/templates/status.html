@@ -8,8 +8,8 @@
 
   <section aria-labelledby="figures-title">
     <h2 id="figures-title" class="visually-hidden">{{t .Lang "status.state"}}</h2>
-    <div class="status-grid">
-      <div class="stat">
+    <div class="status-grid status-board">
+      <div class="stat status-state">
         <span class="stat-label">{{icon "activity"}}{{t .Lang "status.state"}}</span>
         <span class="stat-value"><span class="dot-online" aria-hidden="true"></span>{{t .Lang "status.online"}}</span>
       </div>
@@ -34,7 +34,7 @@
       {{template "p-reset" .Daily}}
       {{template "p-reset" .Weekly}}
     </div>
-    <div class="panel status-facts">
+    <div class="status-facts">
       <dl class="kv">
         <dt>{{t .Lang "status.time"}}</dt>
         <dd>{{.Now}}</dd>

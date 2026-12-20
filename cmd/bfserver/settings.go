@@ -124,6 +124,13 @@ package main
 //	                     featured unit shows on the first visit; false:
 //	                     the C++ response (bfdiff against the oracle)
 //
+// First summon tile (intended deviation E60, docs/intended-deviations.md)
+//	BF_TILE_PAD          GachaList sends, for the first tile the client    true
+//	                     shows, a padded variant of its image when the
+//	                     image lacks the transparent band the client
+//	                     draws under the Back bar (generated once per
+//	                     image); false: the C++ response
+//
 // Portal of Memories (intended deviation E47, docs/intended-deviations.md)
 //	BF_SCENARIO_REPLAY   GetScenarioPlayingInfo marks as seen the          true
 //	                     scenarios of the won missions and of their
@@ -216,6 +223,14 @@ package main
 //	BF_MCP               admin MCP server (batch 131,                      false
 //	                     docs/web/mcp.md): /mcp on the admin listener,
 //	                     keys created in "MCP keys"
+//	BF_IMAGEGEN          AI image generation of the workshop               false
+//	                     (docs/web/imagegen.md): "Image generation"
+//	                     module, its worker and its metrics; false:
+//	                     none of them
+//	BF_IMAGEGEN_FAL_KEY_FILE file holding the fal.ai API key (a Docker      (empty: the key set
+//	                     secret, /run/secrets/…; relative: to             in the admin)
+//	                     BF_BASE_DIR), read at each use; it takes
+//	                     precedence over the key set in the admin
 //
 // Game rules (server section of config.json, ServerConfig of the C++)
 //	BF_FPS_CAP           frame cap of the proxy (server.fps_cap)           60
@@ -295,6 +310,7 @@ type settings struct {
 	AccountReminder bool   // BF_ACCOUNT_REMINDER, true by default (playeraccount.SetReminder)
 	LockFixes       bool   // BF_LOCK_FIXES, true by default (gme.SetLockFixes; E27, E28)
 	GachaPreload    bool   // BF_GACHA_PRELOAD, true by default (summon.SetPreloadTiles; E43)
+	TilePad         bool   // BF_TILE_PAD, true by default (summon.SetFirstTilePadder; E60)
 	// FilesReload is BF_FILES_RELOAD (X23), 10 min by default; 0: by hand only.
 	FilesReload time.Duration
 	// PlaceholderRepair is BF_PLACEHOLDER_REPAIR (X25), true by default.
@@ -347,6 +363,8 @@ type webSettings struct {
 	DevDir         string         // BF_WEB_DEV_DIR
 	Restart        bool           // BF_WEB_RESTART, false by default (batch W3)
 	MCP            bool           // BF_MCP, false by default: admin MCP server at /mcp (batch 131)
+	ImageGen       bool           // BF_IMAGEGEN, false by default: AI image generation (docs/web/imagegen.md)
+	ImageGenKey    string         // BF_IMAGEGEN_FAL_KEY_FILE, resolved against BF_BASE_DIR; empty: the key of the admin
 }
 
 // enabled reports whether a part of the web interface is active.
@@ -391,7 +409,7 @@ func loadWebSettings(baseDir string) (webSettings, error) {
 		dst  *bool
 	}{{"BF_WEB_ADMIN_ALLOW_HTTP", &w.AllowHTTP}, {"BF_WEB_ADMIN_REQUIRE_TOTP", &w.RequireTOTP},
 		{"BF_WEB_GAME_PAGES", &w.GamePages}, {"BF_WEB_PUBLIC", &w.Public},
-		{"BF_WEB_RESTART", &w.Restart}, {"BF_MCP", &w.MCP}} {
+		{"BF_WEB_RESTART", &w.Restart}, {"BF_MCP", &w.MCP}, {"BF_IMAGEGEN", &w.ImageGen}} {
 		b, err := envBool(key.name)
 		if err != nil {
 			return w, err
@@ -444,6 +462,16 @@ func loadWebSettings(baseDir string) (webSettings, error) {
 			return w, fmt.Errorf("BF_WEB_POWER_SOURCE_URL: http:// or https:// address expected, not %q", link)
 		}
 		w.PowerSourceURL = u.String()
+	}
+	// The fal.ai key file (a Docker secret): checked at startup only with BF_IMAGEGEN; its
+	// content is read at each use, so that a new key needs no restart.
+	if key := strings.TrimSpace(env("BF_IMAGEGEN_FAL_KEY_FILE", "")); key != "" {
+		w.ImageGenKey = resolveDir(baseDir, key)
+		if w.ImageGen {
+			if st, err := os.Stat(w.ImageGenKey); err != nil || !st.Mode().IsRegular() {
+				return w, fmt.Errorf("BF_IMAGEGEN_FAL_KEY_FILE: a readable file expected, not %q", w.ImageGenKey)
+			}
+		}
 	}
 	return w, nil
 }
@@ -651,6 +679,11 @@ func loadSettings() (settings, error) {
 		return c, err
 	}
 	c.GachaPreload = gachaPreload == nil || *gachaPreload
+	tilePad, err := envBool("BF_TILE_PAD")
+	if err != nil {
+		return c, err
+	}
+	c.TilePad = tilePad == nil || *tilePad
 	if c.FilesReload, err = envDuration("BF_FILES_RELOAD", "10m"); err != nil {
 		return c, err
 	}

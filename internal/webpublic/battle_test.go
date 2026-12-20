@@ -231,7 +231,7 @@ func TestBattleFilesChange(t *testing.T) {
 	f.site.Invalidate()
 	body := f.body("/units/860217", 200)
 	refuses(t, "page of a unit with an unreadable sheet", body, "unit-sprite", "view-switch", "-battle")
-	wants(t, "page of a unit with an unreadable sheet", body, `<img src="/img/unit/860217-full.png"`)
+	wants(t, "page of a unit with an unreadable sheet", body, `<img class="unit-art" src="/img/unit/860217-full.png"`)
 
 	// Unreadable composition or sequence: the animation does not exist.
 	g := battleFixture(t, "en")
@@ -265,9 +265,9 @@ func TestBattleCacheBound(t *testing.T) {
 		t.Fatalf("cache: %d images, %d bytes (bound %d), %d compositions", images, size, idle+atk, n)
 	}
 	b.mu.Lock()
-	_, hasStill := b.cache[battleKey{860217, kindStill}]
-	_, hasIdle := b.cache[battleKey{860217, seqIdle}]
-	_, hasMove := b.cache[battleKey{860217, seqMove}]
+	_, hasStill := b.cache[imageKey{860217, kindStill}]
+	_, hasIdle := b.cache[imageKey{860217, seqIdle}]
+	_, hasMove := b.cache[imageKey{860217, seqMove}]
 	b.mu.Unlock()
 	if hasStill || !hasIdle || !hasMove {
 		t.Errorf("still image kept %v, idle kept %v, move kept %v (bytes: %d, %d, %d, %d)", hasStill, hasIdle, hasMove, idle, still, atk, move)
@@ -287,7 +287,7 @@ func TestBattleCacheBound(t *testing.T) {
 		t.Fatalf("image not kept: %d", w.Code)
 	}
 	b.mu.Lock()
-	_, kept := b.cache[battleKey{10017, seqIdle}]
+	_, kept := b.cache[imageKey{10017, seqIdle}]
 	b.mu.Unlock()
 	if kept {
 		t.Error("too heavy image kept")
@@ -385,11 +385,12 @@ func TestUnitBattle(t *testing.T) {
 	f := battleFixture(t, "en")
 	body := f.body("/units/860217", 200)
 	wants(t, "unit page with sprite", body,
-		`<section class="unit-hero" aria-labelledby="unit-title">
-    <div class="unit-visual">
-    <div class="unit-stage light-el-fire"><img src="/img/unit/860217-full.png" alt="Vargas, Fire God, full illustration" width="640" height="480" loading="lazy" decoding="async">`,
-		`<div class="unit-sprite unit-sprite-idle fit-a5"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/img/unit/860217-battle-still.png">`+
-			`<img src="/img/unit/860217-battle.png" alt="Vargas, Fire God, battle sprite" width="8" height="5" decoding="async" fetchpriority="low"></picture></div>`,
+		`<section class="unit-hero under-header tint-fire" aria-labelledby="unit-title">`, `<div class="unit-visual">
+    <div class="unit-stage light-el-fire">
+      <span class="unit-ring" aria-hidden="true"><span class="unit-ring-disc"></span></span><img class="unit-art" src="/img/unit/860217-full.png" alt="Vargas, Fire God, full illustration" width="640" height="480" decoding="async" fetchpriority="high">`,
+		`<div class="unit-sprite unit-sprite-idle fit-a5"><picture class="px-anim"><source media="(prefers-reduced-motion: reduce)" srcset="/img/unit/860217-battle-still.png">`+
+			`<img src="/img/unit/860217-battle.png" alt="Vargas, Fire God, battle sprite" width="8" height="5" decoding="async" fetchpriority="low"></picture>`+
+			`<img class="px-still" src="/img/unit/860217-battle-still.png" alt="Vargas, Fire God, battle sprite" width="8" height="5" loading="lazy" decoding="async"></div>`,
 		`<div class="unit-sprite unit-sprite-atk fit-a5"><img src="/img/unit/860217-battle-atk.png" alt="Vargas, Fire God, attack animation" width="16" height="5" loading="lazy" decoding="async"></div>`,
 		`<div class="unit-sprite unit-sprite-move fit-a5"><img src="/img/unit/860217-battle-move.png" alt="Vargas, Fire God, move animation" width="8" height="5" loading="lazy" decoding="async"></div>`,
 		`<fieldset class="view-switch"><legend class="visually-hidden">View</legend>`,
@@ -417,13 +418,15 @@ func TestUnitBattle(t *testing.T) {
 		`<img src="/img/unit/10017-battle.png" alt="Vargas, battle sprite" width="8" height="5" decoding="async" fetchpriority="low">`)
 	refuses(t, "unit page without artwork", body, "view-switch", "seq-switch", `type="radio"`, "unit-sprite-atk")
 
-	// Without animation files: the unit page from before, character for character.
+	// Without animation files: the scene alone (the artwork on its circle), no sprite, no choice.
 	plain := newFixture(t, "en", nil)
 	body = plain.body("/units/860217", 200)
-	wants(t, "unit page without sprite", body, `<section class="unit-hero" aria-labelledby="unit-title">
-    <div class="unit-stage light-el-fire"><img src="/img/unit/860217-full.png" alt="Vargas, Fire God, full illustration" width="640" height="480" loading="lazy" decoding="async"></div>
+	wants(t, "unit page without sprite", body, `<div class="unit-visual">
+    <div class="unit-stage light-el-fire">
+      <span class="unit-ring" aria-hidden="true"><span class="unit-ring-disc"></span></span><img class="unit-art" src="/img/unit/860217-full.png" alt="Vargas, Fire God, full illustration" width="640" height="480" decoding="async" fetchpriority="high"></div>
+    </div>
     <div class="unit-hero-body">`)
-	refuses(t, "unit page without sprite", body, "unit-visual", "unit-sprite", "view-switch", "seq-switch", "-battle", `type="radio"`)
+	refuses(t, "unit page without sprite", body, "battle-only", "unit-sprite", "view-switch", "seq-switch", "-battle", `type="radio"`)
 
 	// The geometry is held in memory: a second render reads no file.
 	f.site.Invalidate()
@@ -479,9 +482,9 @@ func TestSpriteMini(t *testing.T) {
 }
 
 // The tiers of the scale are written twice: in stageTiers and in the container queries of
-// public.css. They must stay the same.
+// public-unit.css. They must stay the same.
 func TestStageTiersMatchCSS(t *testing.T) {
-	css, err := os.ReadFile("../web/static/css/public.css")
+	css, err := os.ReadFile("../web/static/css/public-unit.css")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,11 +508,11 @@ func TestStageTiersMatchCSS(t *testing.T) {
 		}
 	}
 	if len(mins) != len(stageTiers)-1 {
-		t.Fatalf("%d tiers in public.css, %d in stageTiers", len(mins)+1, len(stageTiers))
+		t.Fatalf("%d tiers in public-unit.css, %d in stageTiers", len(mins)+1, len(stageTiers))
 	}
 	for i, n := range mins {
 		if n != stageTiers[i+1] {
-			t.Errorf("tier %d: %d px in public.css, %d in stageTiers", i+1, n, stageTiers[i+1])
+			t.Errorf("tier %d: %d px in public-unit.css, %d in stageTiers", i+1, n, stageTiers[i+1])
 		}
 	}
 	for z := 2; z <= maxSpriteZoom; z++ {

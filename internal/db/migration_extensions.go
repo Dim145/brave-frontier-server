@@ -63,7 +63,9 @@ var extensionTables = []string{ExtensionStatusTable, "player_accounts", "account
 	// docs/web/backups.md).
 	"backup_settings", "backup_requests", "backup_runs", "backup_agent",
 	// Scheduled overlay changes (13122026_OverlaySchedule, extension X31, docs/web/overlay.md).
-	"admin_overlay_schedule"}
+	"admin_overlay_schedule",
+	// AI image generation of the workshop (20122026_ImageGen, docs/web/imagegen.md).
+	"imagegen_settings", "imagegen_jobs"}
 
 // IsExtensionTable reports whether the table comes from an extension migration (absent from
 // the C++).
@@ -873,6 +875,10 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 		)
 		p.execSqlSync("CREATE INDEX IF NOT EXISTS admin_overlay_schedule_state ON admin_overlay_schedule(state, run_at);")
 	})
+
+	// AI image generation of the workshop (migration_imagegen.go, docs/web/imagegen.md): its
+	// settings (provider key, models, monthly cap) and its jobs.
+	migrate("20122026_ImageGen", createImageGenTables)
 }
 
 // addCampaignRepeat adds admin_gift_campaigns.repeat_every if it is missing (12122026_GiftRepeat).

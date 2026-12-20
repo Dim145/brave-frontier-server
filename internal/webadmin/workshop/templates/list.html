@@ -6,7 +6,7 @@
     {{- if and .CanPublish .Pending}}<a class="btn btn-gold btn-sm" href="{{url "/workshop/publish"}}">{{icon "upload"}}{{tr "Publish (%d)" .Pending}}</a>{{end}}
   </div>
 </div>
-<p class="lead">{{tr "Content the game does not have, created from content that works. Everything stays pending (drafts in the database, files in a store the game does not serve) until \"Publish\", which writes everything at once into the overlay, then offers the restart. Published content can be edited but not withdrawn; a published file is never replaced."}}</p>
+<p class="lead">{{tr "Content the game does not have, created from content that works. Everything stays pending (drafts in the database, files in a store the game does not serve) until \"Publish\", which writes everything at once into the overlay, then offers the restart. Published content can be edited but not withdrawn, except an alternate artwork, which its own dialog withdraws (its offer closed, or taken back from the players); a published file is never replaced."}}</p>
 
 {{- if and .CanWrite .Enabled}}
 <section class="section stack-sm" aria-labelledby="title-create">

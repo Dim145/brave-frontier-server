@@ -17,18 +17,22 @@ import (
 	"bfserver/internal/web"
 )
 
-// The site's paths, and only them: any other keeps the C++ server's routing.
+// The site's paths, its pages with a trailing slash and anything under its own prefixes; any
+// other path keeps the C++ server's routing.
 func TestMatch(t *testing.T) {
 	f := newFixture(t, "en", nil)
 	for path, want := range map[string]bool{
 		"/": true, "/status": true, "/robots.txt": true, "/week": true, "/gates": true, "/units": true, "/news": true, "/calendar": true,
 		"/gates/16920": true, "/gates/1": true, "/units/860217": true, "/p/transfer": true, "/p/guide-installation": true,
 		"/img/unit/10017.png": true, "/img/unit/860217-full.png": true,
-		"/inexistant": false, "/Status": false, "/week/": false, "/gates/": false, "/gates/abc": false, "/gates/007": false, "/gates/1/": false,
-		"/gates/12345678901": false, "/units/-1": false, "/units/1.5": false, "/p/": false, "/p/Guide": false, "/p/-x": false,
-		"/p/contact": false, "/p/friend": false, "/p/slots": false, "/p/a/b": false, "/p/" + strings.Repeat("a", 41): false,
+		// Trailing slash (redirected) and malformed paths under the site's prefixes (its 404).
+		"/week/": true, "/gates/": true, "/gates/abc": true, "/gates/007": true, "/gates/1/": true,
+		"/gates/12345678901": true, "/units/-1": true, "/units/1.5": true, "/p/": true, "/p/Guide": true, "/p/-x": true,
+		"/p/contact": true, "/p/a/b": true, "/p/" + strings.Repeat("a", 41): true,
+		"/inexistant": false, "/Status": false, "/Units/abc": false, "/unitsx": false, "/bounty/": false,
 		"/img/unit/10017.jpg": false, "/img/unit/../x.png": false, "/img/unit/x-full.png": false, "/img/10017.png": false,
-		"/static/x.css": false, "/bf/web/terms.htm": false, "/healthz": false, "//": false, "": false, "/content/unit/img/x.png": false,
+		"/img/unit/10017.png/": false, "/static/x.css": false, "/bf/web/terms.htm": false, "/healthz": false, "//": false, "": false,
+		"/content/unit/img/x.png": false,
 	} {
 		if got := f.site.Match(path); got != want {
 			t.Errorf("Match(%q) = %v", path, got)
@@ -206,6 +210,9 @@ func TestRenderCache(t *testing.T) {
 	f.now = time.Date(2026, 11, 16, 8, 0, 1, 0, time.UTC)
 	body := f.body("/gates", 200)
 	i, j := strings.Index(body, `id="featured"`), strings.Index(body, `id="open"`)
+	if k := strings.Index(body, `class="sealed-row"`); k > i && k < j {
+		j = k // next week's gates, still sealed, follow the featured ones
+	}
 	if i < 0 || j < i || !strings.Contains(body[i:j], "VA4 Thunder") || strings.Contains(body[i:j], "Uprising") {
 		t.Error("featured items after the switch")
 	}
@@ -408,7 +415,7 @@ func TestImages(t *testing.T) {
 	}
 	body := g.body("/gates/16920", 200)
 	refuses(t, "without content", body, "<img", "/img/unit/")
-	wants(t, "without content", body, "thumb-fallback el-fire", `class="gate-stage light-7"`)
+	wants(t, "without content", body, "thumb-fallback el-fire", `<div class="gate-stage is-rare" aria-hidden="true"><span class="gate-door stone-door"></span>`)
 	refuses(t, "unit page without content", g.body("/units/860217", 200), "<img")
 	// Whether a file exists is kept in memory: no lookup on every render.
 	f.site.Invalidate()
@@ -434,7 +441,9 @@ func TestEmptySite(t *testing.T) {
 	}
 	f := &fixture{t: t, site: s, now: now}
 	wants(t, "empty home", f.body("/", 200), "No featured gates this week.", "No featured event this week.", "Brave Frontier", "Private server",
-		"Get the patched app", "The latest announcements from the game will appear here.", "Weekly reset in")
+		"Get the patched app", "Weekly reset in")
+	// Without any post the news block is left out, not shown empty.
+	refuses(t, "empty home", f.body("/", 200), `id="news-title"`)
 	wants(t, "empty week", f.body("/week", 200), "No featured gates this week.", "No dungeon rotates in the Vortex this week.")
 	wants(t, "empty gates", f.body("/gates", 200), "The server has no summon gate yet.")
 	wants(t, "empty units", f.body("/units", 200), "No unit matches")
@@ -472,7 +481,7 @@ func TestCachedPagesAreFast(t *testing.T) {
 func TestStatusCache(t *testing.T) {
 	f := newFixture(t, "en", nil)
 	body := f.body("/status", 200)
-	wants(t, "status", body, "1,234", "283", "abc1234", "data-countdown", "9 units, 6 gates, 2 events.", "Next daily reset", "Wed 11 Nov, 11:11 UTC")
+	wants(t, "status", body, "1,234", "283", "abc1234", "data-countdown", "7 units, 6 gates, 2 events.", "Next daily reset", "Wed 11 Nov, 11:11 UTC")
 	f.now = f.now.Add(29 * time.Second)
 	f.get("/status")
 	f.get("/")
@@ -490,4 +499,74 @@ func TestStatusCache(t *testing.T) {
 	})
 	wants(t, "unknown status", g.body("/status", 200), `<span class="stat-value">—</span>`)
 	refuses(t, "home, unknown status", g.body("/", 200), "summoners")
+}
+
+// The game server's paths are never the site's: the game client gets no page it did not get
+// before (internal/server registers these, plus /bf/web/*, /content/*, /mst/*, /app/*).
+func TestMatchLeavesGamePaths(t *testing.T) {
+	f := newFixture(t, "en", nil)
+	for _, path := range []string{"/bf/gme/action.php", "/bf/gme/featureCheck.php", "/bf/gme/action/getServerTime.php",
+		"/bf/gme/action/getServerTimeZone.php", "/bf/gme/action/Daily_login.php", "/bf/gme/maintenanceClient.php",
+		"/bf/gme/summonRotation.php", "/bf/gme/summonUnits.php", "/bf/gme/eventRotation.php", "/bf/gme/forgeStatus.php",
+		"/bf/gme/forgeClears.php", "/bf/gme/languageCheck.php", "/accounts/guest/login/", "/accounts/game_user/update/",
+		"/accounts/guest/get/", "/accounts/facebook/login/", "/dls", "/offline_mod/fps_cap", "/bf/web/account", "/bf/web/shop",
+		"/bf/web/shop/img/unit/1.png", "/bf/web/terms.htm", "//bf/web/terms.htm", "/content/unit/img/unit_ills_full_10017.png",
+		"//content/x", "/mst/x", "/contentevent_exchange_0001_label1.png", "/app/key", "/bf/pusher/pres-auth.php", "/bf/push/config",
+		"/healthz", "/favicon.ico", "/index.html"} {
+		if f.site.Match(path) {
+			t.Errorf("Match(%q): a game server path taken by the site", path)
+		}
+	}
+}
+
+// A malformed path under the site's prefixes gets the site's 404 page (no cookie); a page with
+// one trailing slash is redirected to the page, its query kept.
+func TestSiteNotFoundAndSlash(t *testing.T) {
+	f := newFixture(t, "en", nil)
+	for _, path := range []string{"/units/abc", "/units/0", "/units/-1", "/gates/abc", "/p/", "/p/Bad%20Slug", "/p/contact",
+		"/missions/abc", "/missions/", "/week/x", "/units/compare/x"} {
+		w := f.get(path)
+		if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), `<main id="content"`) {
+			t.Errorf("%s: %d, want the site's 404 page", path, w.Code)
+		}
+		if w.Header().Get("Set-Cookie") != "" {
+			t.Errorf("%s: a cookie", path)
+		}
+		if !strings.Contains(w.Header().Get("Content-Type"), "text/html") {
+			t.Errorf("%s: %q", path, w.Header().Get("Content-Type"))
+		}
+	}
+	for target, want := range map[string]string{"/week/": "/week", "/units/": "/units", "/units/10017/": "/units/10017",
+		"/units/compare/?id=10017": "/units/compare?id=10017", "/gates/1/?lang=fr": "/gates/1?lang=fr", "/p/transfer/": "/p/transfer"} {
+		w := f.get(target)
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != want {
+			t.Errorf("%s: %d → %q, want 301 → %q", target, w.Code, w.Header().Get("Location"), want)
+		}
+	}
+	// A slash after a file is not a page: not the site's.
+	if f.site.Match("/robots.txt/") {
+		t.Error("/robots.txt/ taken by the site")
+	}
+}
+
+// Development mode (templates and resources read from disk): no page is kept, so a page never
+// points at a style sheet address that changed since; the default mode keeps them.
+func TestRenderCacheOffInDevMode(t *testing.T) {
+	kept := newFixture(t, "en", nil)
+	kept.body("/units", 200)
+	if kept.site.cache.len() == 0 {
+		t.Fatal("default mode: the page was not kept")
+	}
+	dev := newFixture(t, "en", func(c *Config) {
+		eng, err := web.New(web.Options{Log: quiet, Version: "abc1234", DevDir: "../.."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Engine = eng
+	})
+	dev.body("/units", 200)
+	dev.body("/units", 200)
+	if n := dev.site.cache.len(); n != 0 {
+		t.Fatalf("development mode: %d pages kept", n)
+	}
 }

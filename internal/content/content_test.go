@@ -84,3 +84,47 @@ func TestMissStats(t *testing.T) {
 		t.Fatalf("after the requests: %d paths, %d requests, want 2 and 3", paths, requests)
 	}
 }
+
+// Intended deviation E60: a generated file is served under /content after the roots, before
+// the placeholder; ReadName reads by name; Reindex moves the generation on.
+func TestGeneratedE60(t *testing.T) {
+	s := setup(t)
+	if b, err := s.ReadName("X_64.PNG"); err != nil || string(b) != "png-by-name" {
+		t.Fatalf("ReadName: %q %v", b, err)
+	}
+	if _, err := s.ReadName("missing.png"); err == nil {
+		t.Fatal("ReadName of a missing file: no error")
+	}
+	s.SetGenerated(func(name string) ([]byte, bool) {
+		if name == "bftop84_x_64.png" || name == "x_64.png" {
+			return []byte("generated"), true
+		}
+		return nil, false
+	})
+	if code, body, _ := get(s, "/content/gacha/bftop84_x_64.png"); code != 200 || body != "generated" {
+		t.Fatalf("generated: %d %q", code, body)
+	}
+	if code, body, _ := get(s, "/content/sam/X/x_64.png"); code != 200 || body != "png-by-name" {
+		t.Fatalf("a real file wins: %d %q", code, body)
+	}
+	if code, _, ct := get(s, "/content/gacha/other.png"); code != 200 || ct != "image/png" {
+		t.Fatalf("placeholder: %d %s", code, ct)
+	}
+	if code, body, _ := get(s, "/mst/bftop84_x_64.png"); code == 200 && body == "generated" {
+		t.Fatal("generated file served under /mst")
+	}
+	if misses := s.SortedMisses(); len(misses) != 2 {
+		t.Fatalf("misses: %v", misses)
+	}
+	s.SetGenerated(nil)
+	if code, body, _ := get(s, "/content/gacha/bftop84_x_64.png"); code != 200 || body == "generated" {
+		t.Fatalf("generated files removed: %d %q", code, body)
+	}
+	g := s.Generation()
+	if _, err := s.Reindex(); err != nil {
+		t.Fatal(err)
+	}
+	if s.Generation() != g+1 {
+		t.Fatalf("generation %d after a reindex, expected %d", s.Generation(), g+1)
+	}
+}

@@ -394,5 +394,13 @@ func GachaList(ctx context.Context, session *handlers.Session, json string) (han
 		forge.FilterRail(&resp.GachaCategories, &hidden)
 	}
 
+	// Intended deviation (E60): the first tile the client shows gets the padded variant of
+	// its image when the image lacks the transparent band drawn under the Back bar, and the
+	// variants of the tiles that can become first are announced by tiles that never open
+	// (BF_TILE_PAD). Not during the tutorial, which touches a tile at a fixed place.
+	if tutorialDone {
+		gmesummon.PadFirstTile(&resp.GachaCategories, now)
+	}
+
 	return handlers.SuccessPacket(&resp), nil
 }

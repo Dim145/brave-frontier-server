@@ -25,9 +25,14 @@ import (
 
 // cssBundles lists the style sheets of each space, in concatenation order.
 var cssBundles = map[string][]string{
-	"admin.css":  {"css/tokens.css", "css/fonts.css", "css/base.css", "css/layout.css", "css/components.css", "css/admin.css"},
-	"public.css": {"css/tokens.css", "css/fonts.css", "css/base.css", "css/layout.css", "css/components.css", "css/public.css"},
-	"game.css":   {"css/tokens.css", "css/fonts.css", "css/base.css", "css/components.css", "css/game.css"},
+	"admin.css": {"css/tokens.css", "css/fonts.css", "css/base.css", "css/layout.css", "css/components.css", "css/admin.css"},
+	// The public site has its own token layer (public-tokens.css, after the shared tokens) and
+	// display face (fonts-display.css), then one sheet for the shell and the shared components
+	// (public.css) and one per page family, so that each page can be reworked on its own.
+	"public.css": {"css/tokens.css", "css/public-tokens.css", "css/fonts.css", "css/fonts-display.css", "css/base.css", "css/layout.css",
+		"css/components.css", "css/public.css", "css/public-home.css", "css/public-week.css", "css/public-gates.css",
+		"css/public-unit.css", "css/public-units.css", "css/public-misc.css"},
+	"game.css": {"css/tokens.css", "css/fonts.css", "css/base.css", "css/components.css", "css/game.css"},
 }
 
 // asset is a resource ready to serve.
@@ -174,9 +179,14 @@ func buildAssets(fsys fs.FS, font *GameFont, art *Art, relative bool) (*Assets, 
 	sort.Strings(names)
 	for _, name := range names {
 		var b strings.Builder
-		b.WriteString("/* Brave Frontier, private server: " + name + " (generated at startup from internal/web/static/css) */\n")
 		for _, part := range cssBundles[name] {
 			text, err := fs.ReadFile(fsys, part)
+			if err != nil {
+				return nil, fmt.Errorf("web: stylesheet %s: %w", part, err)
+			}
+			// The comments document the sheets in the repository; the browser has no use for
+			// them (about a quarter of the compressed public bundle).
+			text, err = stripCSSComments(text)
 			if err != nil {
 				return nil, fmt.Errorf("web: stylesheet %s: %w", part, err)
 			}
@@ -196,6 +206,112 @@ func buildAssets(fsys fs.FS, font *GameFont, art *Art, relative bool) (*Assets, 
 		}
 	}
 	return a, nil
+}
+
+// stripCSSComments removes the /* … */ comments of a style sheet and nothing else: the content
+// of "…" and '…' strings (with their escapes) and of unquoted url(…) is copied as is, a comment
+// that starts with /*! (licence notice) is kept, and a line left blank by a removal is dropped
+// with its trailing spaces. A comment between two name characters becomes one space, so that
+// "1px/**/2px" stays two tokens. An unterminated comment is an error (with its line): a browser
+// would ignore the rest of the sheet without a word.
+func stripCSSComments(src []byte) ([]byte, error) {
+	isName := func(c byte) bool {
+		return c == '-' || c == '_' || c >= 0x80 || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+	}
+	isHSpace := func(c byte) bool { return c == ' ' || c == '\t' }
+	out := make([]byte, 0, len(src))
+	// copyQuoted copies the string that starts at src[i] (a quote) and returns the index after it.
+	// A string ends at its closing quote or, unterminated, at the end of the line (CSS syntax).
+	copyQuoted := func(i int) int {
+		q := src[i]
+		out = append(out, q)
+		for i++; i < len(src); i++ {
+			c := src[i]
+			out = append(out, c)
+			switch {
+			case c == '\\' && i+1 < len(src):
+				i++
+				out = append(out, src[i])
+			case c == q:
+				return i + 1
+			case c == '\n':
+				return i + 1
+			}
+		}
+		return i
+	}
+	for i := 0; i < len(src); {
+		c := src[i]
+		switch {
+		case c == '"' || c == '\'':
+			i = copyQuoted(i)
+		case (c == 'u' || c == 'U') && i+4 <= len(src) && strings.EqualFold(string(src[i:i+4]), "url(") &&
+			(i == 0 || !isName(src[i-1])):
+			out = append(out, src[i:i+4]...)
+			i += 4
+			for i < len(src) && (isHSpace(src[i]) || src[i] == '\n') {
+				out = append(out, src[i])
+				i++
+			}
+			if i < len(src) && (src[i] == '"' || src[i] == '\'') {
+				continue // a quoted url(): its string is copied by the case above
+			}
+			for i < len(src) && src[i] != ')' {
+				if src[i] == '\\' && i+1 < len(src) {
+					out = append(out, src[i])
+					i++
+				}
+				out = append(out, src[i])
+				i++
+			}
+		case c == '/' && i+1 < len(src) && src[i+1] == '*':
+			end := bytes.Index(src[i+2:], []byte("*/"))
+			if end < 0 {
+				line := 1 + bytes.Count(src[:i], []byte("\n"))
+				return nil, fmt.Errorf("unterminated comment at line %d", line)
+			}
+			end += i + 4 // index after "*/"
+			if i+2 < len(src) && src[i+2] == '!' {
+				out = append(out, src[i:end]...)
+				i = end
+				continue
+			}
+			// The rest of the line after the comment: only blanks up to the line end?
+			j := end
+			for j < len(src) && isHSpace(src[j]) {
+				j++
+			}
+			if j == len(src) || src[j] == '\n' {
+				for len(out) > 0 && isHSpace(out[len(out)-1]) {
+					out = out[:len(out)-1]
+				}
+				if len(out) == 0 || out[len(out)-1] == '\n' {
+					// The comment filled its line(s): drop the line with its end, and the blank
+					// lines after it when it already follows one (or starts the sheet).
+					if j < len(src) {
+						j++
+					}
+					if len(out) == 0 || bytes.HasSuffix(out, []byte("\n\n")) {
+						for k := j; k < len(src) && (isHSpace(src[k]) || src[k] == '\n'); k++ {
+							if src[k] == '\n' {
+								j = k + 1
+							}
+						}
+					}
+				}
+				i = j
+				continue
+			}
+			if len(out) > 0 && isName(out[len(out)-1]) && isName(src[end]) {
+				out = append(out, ' ')
+			}
+			i = end
+		default:
+			out = append(out, c)
+			i++
+		}
+	}
+	return out, nil
 }
 
 // relativeCSS returns the sheet with its /static/… addresses made relative to /static/, where

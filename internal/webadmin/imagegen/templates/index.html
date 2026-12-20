@@ -1,0 +1,99 @@
+{{template "layout/admin" .}}
+{{/* Image generation: key, models, the month's spending against the cap, the latest jobs. */}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Image generation") "level" 1)}}
+  <div class="page-head-actions">
+    {{- if .CanGenerate}}<a class="btn btn-gold btn-sm" href="{{url "/imagegen/generate"}}">{{icon "sparkles"}}{{tr "Generate"}}</a>{{end}}
+    {{- if .CanSettings}}<a class="btn btn-ghost btn-sm" href="{{url "/imagegen/settings"}}">{{icon "settings"}}{{tr "Settings"}}</a>{{end}}
+  </div>
+</div>
+<p class="lead">{{tr "Images drawn by an AI provider from a text and reference images, for the creation workshop. Each job costs money: its estimated cost is checked against the monthly cap before it is sent. The images it brings back are kept under the overlay, never served to the game."}}</p>
+{{- if not .Key.Set}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p></div>{{end}}
+{{- if not .Root}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "No overlay root (BF_BALANCE_ROOT): the images have nowhere to go, every job is refused."}}</p></div>{{end}}
+{{- if not .Running}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The generation worker is not running: jobs are refused."}}</p></div>{{end}}
+
+<section class="section stack-sm" aria-labelledby="title-state">
+  <h2 id="title-state">{{icon "key-round"}} {{tr "State"}}</h2>
+  <div class="grid-2">
+    <div class="panel">
+      <dl class="kv">
+        <dt>{{tr "API key"}}</dt>
+        <dd>{{if .Key.Set}}{{template "c-pill" (dict "kind" "ok" "text" (trs "set") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "warn" "text" (trs "not set") "icon" "triangle-alert")}}{{end}}
+          {{- if .Key.FromFile}} <span class="subtle">{{tr "from the file %s (BF_IMAGEGEN_FAL_KEY_FILE)" .Key.File}}</span>{{else if .Key.FromDB}} <span class="subtle">{{tr "stored in the database"}}</span>{{end}}</dd>
+        {{- if .Key.StoredIdle}}<dt>{{tr "Stored key"}}</dt><dd class="subtle">{{tr "set, but not used while the key file is configured"}}</dd>{{end}}
+        <dt>{{tr "Provider"}}</dt><dd>fal.ai</dd>
+        {{- if .UpdatedAt}}<dt>{{tr "Settings saved"}}</dt><dd>{{dt lang .UpdatedAt}}</dd>{{end}}
+      </dl>
+    </div>
+    <div class="panel stack-sm">
+      <h3>{{tr "This month"}}</h3>
+      {{- if .Spend.Zero}}
+      <p>{{tr "The monthly cap is 0: every job is refused."}}</p>
+      {{- else}}
+      {{template "c-rate" (dict "label" (trs "Estimated spending") "value" .Spend.Pct "text" (tr "%s of %s" .Spend.Spent .Spend.Cap))}}
+      <p class="hint">{{if .Spend.Over}}{{tr "The cap is reached: jobs are refused until the next month or a higher cap."}}{{else}}{{tr "%s left before the cap. The month follows the server's time zone (TZ)." .Spend.Left}}{{end}}</p>
+      {{- end}}
+      <p class="hint">{{tr "Estimates from the price per image of each model; the provider's dashboard shows what was really billed."}}</p>
+    </div>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-models">
+  <h2 id="title-models">{{icon "palette"}} {{tr "Models"}}</h2>
+  <div class="table-wrap" role="region" aria-labelledby="title-models" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Model"}}</th><th scope="col">{{tr "Family"}}</th><th scope="col">{{tr "Endpoint"}}</th><th scope="col">{{tr "Price per image"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
+      <tbody>
+      {{- range .Models}}
+        <tr>
+          <th scope="row" data-label="{{tr "Model"}}">{{.Label}}{{if .Default}} {{if .Cutout}}{{template "c-pill" (dict "kind" "info" "text" (trs "background removal"))}}{{else}}{{template "c-pill" (dict "kind" "info" "text" (trs "default"))}}{{end}}{{end}}</th>
+          <td data-label="{{tr "Family"}}">{{.Family}}</td>
+          <td data-label="{{tr "Endpoint"}}" class="mono">{{.Endpoint}}</td>
+          <td data-label="{{tr "Price per image"}}">{{.Price}}{{if not .Listed}} <span class="subtle">{{tr "(estimate)"}}</span>{{end}}</td>
+          <td data-label="{{tr "State"}}">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "enabled"))}}{{else}}{{template "c-pill" (dict "kind" "ended" "text" (trs "disabled"))}}{{end}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-jobs">
+  <h2 id="title-jobs">{{icon "history"}} {{if .Draft}}{{tr "Jobs of workshop draft #%d" .Draft.ID}}{{else}}{{tr "Latest jobs"}}{{end}}</h2>
+  {{- with .Draft}}
+  <p class="cluster cluster-sm">{{if .Gone}}<span class="subtle">{{tr "This draft no longer exists."}}</span>{{else}}<a href="{{url .Href}}">{{.Kind}}{{with .Name}} · {{.}}{{end}}</a>{{end}} <a class="btn btn-ghost btn-sm" href="{{url .All}}">{{tr "All the jobs"}}</a></p>
+  {{- end}}
+  {{- if .Jobs}}
+  <div class="table-wrap" role="region" aria-labelledby="title-jobs" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Job"}}</th><th scope="col">{{tr "Created"}}</th><th scope="col">{{tr "Model"}}</th><th scope="col">{{tr "Text"}}</th><th scope="col">{{tr "Estimated cost"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Images"}}</th></tr></thead>
+      <tbody>
+      {{- range .Jobs}}
+        <tr>
+          <th scope="row" data-label="{{tr "Job"}}"><a href="{{url .Href}}">#{{.ID}}</a></th>
+          <td data-label="{{tr "Created"}}">{{dt lang .CreatedAt}}{{with .By}} · {{.}}{{end}}</td>
+          <td data-label="{{tr "Model"}}">{{.Model}}{{if .Cutout}} <span class="subtle">({{.Op}})</span>{{end}}{{if .DraftID}}<br><a href="{{url .DraftHref}}">{{tr "draft #%d" .DraftID}}</a> <span class="subtle">{{if .Alt}}{{tr "alternate artwork"}}{{else}}{{tr "artwork"}}{{end}}</span>{{end}}</td>
+          <td data-label="{{tr "Text"}}">{{.Short}}</td>
+          <td data-label="{{tr "Estimated cost"}}">{{.Cost}}{{if not .Counted}} <span class="subtle">{{tr "(not counted)"}}</span>{{end}}</td>
+          <td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" .Pill "text" .State)}}</td>
+          <td data-label="{{tr "Images"}}">
+            {{- if .Candidates}}<span class="ig-strip">{{range .Candidates}}<a href="{{url .Image}}"><img class="ig-mini" src="{{url .Thumb}}" alt="{{tr "Candidate %s" (slice .SHA 0 8)}}" loading="lazy"></a>{{end}}</span>
+            {{- else if .Deleted}}<span class="subtle">{{tr "deleted"}}</span>
+            {{- else}}<span class="subtle">—</span>{{end}}
+          </td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "c-pagination" .Pager}}
+  {{- else}}
+  {{- if .CanGenerate}}
+  {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No job yet") "text" (trs "Send a first job from the trial form.") "href" "/imagegen/generate" "link" (trs "Generate"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No job yet") "text" (trs "The jobs and their images show here."))}}
+  {{- end}}
+  {{- end}}
+</section>
+{{end}}{{end}}

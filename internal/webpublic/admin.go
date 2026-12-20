@@ -49,6 +49,13 @@ type Overview struct {
 	BattleBytes    int
 	BattleMax      int
 	BattleComposed int
+	// Downscaled artwork: copies kept (SmallPinned of them pinned by the warm-up), their
+	// bytes, the bound of the copies not pinned, and the builds made since startup.
+	SmallImages int
+	SmallPinned int
+	SmallBytes  int
+	SmallMax    int
+	SmallBuilt  int
 
 	// Obtain: the "where to get it" index of captures and rewards (size, cost).
 	Obtain catalog.ObtainStats
@@ -72,7 +79,7 @@ func (s *Site) Overview(ctx context.Context) Overview {
 	c := &pageCtx{s: s, w: w, lang: s.cfg.Lang, now: now}
 	o := Overview{Lang: s.cfg.Lang, BaseURL: s.cfg.BaseURL, Indexing: c.indexing(), IndexingForced: s.cfg.Indexing,
 		Units: w.namedUnits(), UnitsTotal: len(w.snap.Units()), Posts: len(w.posts), Cached: s.cache.len(), CacheMax: maxCached,
-		BattleMax: maxBattleBytes}
+		BattleMax: maxBattleBytes, SmallMax: maxSmallBytes}
 	states := w.gateStates()
 	for _, g := range w.snap.Gates() {
 		if st, ok := states[g.ID]; ok {
@@ -87,6 +94,11 @@ func (s *Site) Overview(ctx context.Context) Overview {
 	if s.battles != nil {
 		o.BattleMax = s.battles.maxBytes
 		o.BattleImages, o.BattleBytes, o.BattleComposed = s.battles.stats()
+	}
+	if s.small != nil {
+		o.SmallMax = s.small.maxBytes
+		o.SmallImages, o.SmallBytes, o.SmallBuilt = s.small.stats()
+		o.SmallPinned, _ = s.small.pinStats()
 	}
 	o.Obtain = w.snap.ObtainStats(now)
 	if w.bounties != nil {
@@ -118,14 +130,16 @@ func PageSlugs(keys []string) []string {
 
 // Flush empties everything the site keeps in memory: the world, the texts, the state
 // counters, the rendered pages (Invalidate), and also what it knows of the content images,
-// the composed battle animations and the "where to get it" index of the catalog. The next
+// the composed battle animations, the downscaled artwork and the "where to get it" index of the catalog. The next
 // request reloads everything: a change (text, announcement, replaced file, hand-made
 // battle) shows at once. The files are not touched.
 func (s *Site) Flush() {
 	s.Invalidate()
 	s.images.reset()
 	s.battles.reset()
+	s.small.reset()
 	catalog.ResetObtain()
+	s.kickWarm() // the party's sprites and the pinned copies, built again at once
 }
 
 // reset forgets the recorded files (presence, dimensions).
@@ -146,8 +160,6 @@ func (b *battles) reset() {
 	}
 	b.mu.Lock()
 	b.memo = map[int32]battleInfo{}
-	for b.order.Len() > 0 {
-		b.drop(b.order.Back())
-	}
 	b.mu.Unlock()
+	b.clear()
 }

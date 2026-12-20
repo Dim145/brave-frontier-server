@@ -274,8 +274,9 @@ func (m *module) flush(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 	before := site.Overview(r.Context())
 	site.Flush()
 	m.mux.Auth().WriteAudit(r.Context(), c.Account, c.IP, audit.Entry{Action: "public_site.cache.clear", TargetKind: "site", TargetID: "public",
-		Summary: i18n.Encode(tr.M("public site cache flushed: %d rendered page(s), %d battle animation(s)", before.Cached, before.BattleImages)),
-		Before:  map[string]any{"pages": before.Cached, "animations": before.BattleImages, "animation_bytes": before.BattleBytes}})
+		Summary: i18n.Encode(tr.M("public site cache flushed: %d rendered page(s), %d battle animation(s), %d downscaled artwork(s)", before.Cached, before.BattleImages, before.SmallImages)),
+		Before: map[string]any{"pages": before.Cached, "animations": before.BattleImages, "animation_bytes": before.BattleBytes,
+			"artworks": before.SmallImages, "artwork_bytes": before.SmallBytes}})
 	http.Redirect(w, r, "/public-site?done=cache#state", http.StatusSeeOther)
 }
 
@@ -283,7 +284,21 @@ func (m *module) flush(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 
 // settingKeys lists the site settings gathered on the page, in order.
 var settingKeys = []string{"site.name", "site.tagline", "site.discord_url", "site.source_url", "site.indexing",
-	keyBounty, keyBountyAuto, "home.hero", "home.howto", "footer.disclaimer"}
+	keyBounty, keyBountyAuto, "home.hero", keyParty, "home.howto", "footer.disclaimer"}
+
+// keyParty is the party of the home page: like a switch, a single value for the whole site
+// (unit ids have no language), but typed in a line.
+const keyParty = "home.party"
+
+// singles lists the settings that are not switches but of which only the value of the
+// site's default language counts.
+var singles = map[string]bool{keyParty: true}
+
+// single reports whether only the value of the site's default language counts for key.
+func single(key string) bool {
+	_, toggle := toggles[key]
+	return toggle || singles[key]
+}
 
 // The switches: yes-no settings for which only the value of the site's default language
 // counts (robots.txt has no language; a page exists or does not).
@@ -427,9 +442,9 @@ func (m *module) settings(lang string, st storedSet, form url.Values) []setting 
 		}
 		s := setting{TextKey: k}
 		langs := news.Langs
-		if t, ok := toggles[key]; ok {
+		if single(key) {
 			langs = []string{m.cfg.Lang}
-			s.Toggle = t
+			s.Toggle = toggles[key]
 			s.Note = tr.T(lang, "A single value for the whole site: the one of its default language (%s).", m.cfg.Lang)
 		}
 		for _, l := range langs {
@@ -453,7 +468,7 @@ func (m *module) settings(lang string, st storedSet, form url.Values) []setting 
 
 // isCell reports whether (key, lang) is a setting of the page.
 func (m *module) isCell(key, lang string) bool {
-	if _, single := toggles[key]; !web.ValidLang(lang) || (single && lang != m.cfg.Lang) {
+	if !web.ValidLang(lang) || (single(key) && lang != m.cfg.Lang) {
 		return false
 	}
 	for _, k := range settingKeys {

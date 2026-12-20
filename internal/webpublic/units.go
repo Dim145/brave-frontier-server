@@ -52,9 +52,23 @@ type statView struct {
 }
 
 type skillView struct {
+	Key  string // leader, bb, sbb, ubb, es: the plate's accent
 	Kind string
 	Name string
 	Desc string
+	// DescLang: "en" when the description is the catalog's English in a page of another
+	// language (its lang attribute); "": in the page language.
+	DescLang string
+}
+
+// gameTextLang returns the lang attribute of a game text: "" when it is in the page language
+// (an English page, or a translated text), "en" when the catalog's English stands in for a
+// missing translation.
+func (c *pageCtx) gameTextLang(translated bool) string {
+	if c.lang == "en" || translated {
+		return ""
+	}
+	return "en"
 }
 
 type evoView struct {
@@ -80,11 +94,12 @@ type artView struct {
 	H   int
 }
 
-// powerView is the power rating of a unit (power.go), "Power rating 77 / 100 · tier A", the
-// rating and the tier in bold; Source and SourceURL: the source cited under the rating
+// powerView is the power rating of a unit (power.go): the rating out of 100 and the tier, two
+// key figures of the hero; Source and SourceURL: the source cited under the figures
 // (Config.PowerSource, Config.PowerSourceURL), empty: no source line.
 type powerView struct {
-	Text      template.HTML
+	Score     string
+	Tier      string
 	Source    string
 	SourceURL string
 }
@@ -93,6 +108,7 @@ type unitView struct {
 	Lang   string
 	Crumbs []crumb
 	Light  string
+	Tint   string // tint-<element>: the element colour of the hero's halo
 	Art    *artView
 	// AltArt: the alternate artwork (nil: none, or no ordinary artwork to switch from);
 	// AltWays: how a player unlocks it now; AltNone: it has one, nothing sells or pays it.
@@ -122,6 +138,7 @@ type unitView struct {
 	EvoTitle    string
 	Evo         []evoView
 	Lore        string
+	LoreLang    string // "en": the lore is untranslated in a page of another language
 	// Cross links (batch 132): compare the unit, compare its evolution line, the list filtered
 	// on its rarity and element, and on its tier (empty without a rating).
 	Compare    string
@@ -129,6 +146,10 @@ type unitView struct {
 	Similar    string
 	TierHref   string
 	TierName   string
+	// CalHref: the calendar with the first rotating gate that has the unit marked (CalGate:
+	// its name); empty: no rotating gate.
+	CalHref string
+	CalGate string
 }
 
 // altArtWays returns how a player unlocks the unit's alternate artwork now: the Merit Shop
@@ -147,7 +168,7 @@ func (c *pageCtx) altArtWays(id int32, el string) []sourceView {
 		if o.Kind == catalog.AltArtMerit {
 			v.Title, v.Value = c.t("unit.altart.merit"), c.t("unit.altart.price", c.num(o.Price))
 		} else {
-			v.Title, v.Value = o.Title, c.t("unit.altart.achievement")
+			v.Title, v.Value = c.frText(o.Title), c.t("unit.altart.achievement")
 		}
 		out = append(out, v)
 	}
@@ -190,7 +211,7 @@ func (c *pageCtx) sourceOf(src catalog.UnitSource, self int32) sourceView {
 			v.Href, state = c.href("/calendar"), c.t("unit.src.rotation")
 		}
 		if src.Limit > 0 {
-			state += " · " + c.t("unit.src.limit", c.num(src.Limit))
+			state += dot + c.t("unit.src.limit", c.num(src.Limit))
 		}
 	}
 	c.formLine(&v, src, self, form.Rarity, state)
@@ -201,7 +222,10 @@ func (c *pageCtx) sourceOf(src catalog.UnitSource, self int32) sourceView {
 // unit itself ("as Vargas 5★"), then the state.
 func (c *pageCtx) formLine(v *sourceView, src catalog.UnitSource, self, rarity int32, state string) {
 	if src.Unit != self {
-		v.Form = template.HTML(esc(c.t("unit.as", c.unitName(src.Unit)))+" ") + c.rarity(rarity) + template.HTML(" · "+esc(state))
+		// The rarity and the dot after it stay together: a line may break after the rarity's
+		// hidden name, never before the dot.
+		v.Form = template.HTML(esc(c.t("unit.as", c.unitName(src.Unit)))+` <span class="nowrap">`) + c.rarity(rarity) +
+			template.HTML("\u00a0·</span> "+esc(state))
 	} else {
 		v.Form = template.HTML(esc(state))
 	}
@@ -219,13 +243,13 @@ func (c *pageCtx) missionLine(src catalog.UnitSource) string {
 	case src.Vortex:
 		parts = append(parts, c.t("unit.src.vortex.today"))
 	}
-	if place := c.names().Place(src.Mission, src.Place); place != "" {
+	if place := c.place(src.Mission, src.Place); place != "" {
 		parts = append(parts, place)
 	}
 	if src.Energy > 0 {
 		parts = append(parts, c.t("unit.src.energy", c.num(src.Energy)))
 	}
-	return strings.Join(parts, " · ")
+	return strings.Join(parts, dot)
 }
 
 // captureOf returns a mission where the unit is captured, and the chance per encounter.
@@ -255,7 +279,7 @@ func (c *pageCtx) rewardOf(src catalog.UnitSource, self int32) sourceView {
 		v.Href = c.missionHref(src.Mission) // batch 132b
 		state = c.t("unit.src.clear")
 		if line := c.missionLine(src); line != "" {
-			state += " · " + line
+			state += dot + line
 		}
 	case catalog.RewardLogin:
 		v.Title, state = c.t("calendar.login"), c.t("unit.src.login", c.num(src.Day))
@@ -281,9 +305,10 @@ func (c *pageCtx) unit(id int32) built {
 	// per-key fallback (catalog.Names). u.Name is then used wherever the name is shown.
 	u.Name = c.names().Unit(id, u.Name)
 	d = c.names().Detail(id, d)
-	v := unitView{Lang: c.lang, Light: "el-" + elClass(u.Element), Eyebrow: c.t("unit.eyebrow", strconv.Itoa(int(u.ID))), Name: u.Name,
-		Stars: c.starsRow(u.Rarity), Rarity: c.rarity(u.Rarity), Cost: c.num(u.Cost), MaxLevel: c.num(u.MaxLevel), Lore: d.Lore,
-		Crumbs: []crumb{{c.t("nav.home"), c.href("/")}, {c.t("nav.units"), c.href("/units")}, {u.Name, ""}}}
+	v := unitView{Lang: c.lang, Light: "el-" + elClass(u.Element), Tint: "tint-" + elClass(u.Element), Eyebrow: c.t("unit.eyebrow", strconv.Itoa(int(u.ID))), Name: u.Name,
+		Stars: c.starsRowOf(u.Rarity, true), Rarity: c.rarity(u.Rarity), Cost: c.num(u.Cost), MaxLevel: c.num(u.MaxLevel), Lore: d.Lore,
+		LoreLang: c.gameTextLang(c.names().LoreTranslated(id)),
+		Crumbs:   []crumb{{c.t("nav.home"), c.href("/")}, {c.t("nav.units"), c.href("/units")}, {u.Name, ""}}}
 	if validElement(u.Element) {
 		v.Element = template.HTML(`<span class="element element-` + u.Element + `"><span class="element-mark" aria-hidden="true"></span>` +
 			esc(c.t("el."+u.Element)) + `</span>`)
@@ -302,7 +327,7 @@ func (c *pageCtx) unit(id int32) built {
 	}
 	v.Battle = c.battle(id, u.Name)
 	if score, tier, ok := c.s.power.rating(id); ok {
-		v.Power = &powerView{Text: c.rich("unit.power", strconv.Itoa(score), tier),
+		v.Power = &powerView{Score: strconv.Itoa(score), Tier: tier,
 			Source: c.s.cfg.PowerSource, SourceURL: c.s.cfg.PowerSourceURL}
 		v.TierHref, v.TierName = c.hrefIn(c.lang, "/units", url.Values{"tier": {tier}}), tier
 	}
@@ -319,7 +344,7 @@ func (c *pageCtx) unit(id int32) built {
 		}
 		v.Stats = append(v.Stats, statView{Key: s.key, Label: c.t("stat." + s.key), Num: c.num(s.val), Value: strconv.FormatFloat(part, 'f', 1, 64)})
 	}
-	v.StatsHint = c.t("unit.stats.hint", c.num(len(c.w.snap.Units())))
+	v.StatsHint = c.t("unit.stats.hint", c.num(c.w.namedUnits()))
 
 	// Where to get it: what is available first (the catalog order); gates and Bazaar, then
 	// the missions where it is captured, then the rewards.
@@ -338,6 +363,10 @@ func (c *pageCtx) unit(id int32) built {
 				v.Rewards = append(v.Rewards, c.rewardOf(src, id))
 			}
 		default:
+			if src.Kind == catalog.SourceKindGate && src.State.Rotating && v.CalHref == "" {
+				v.CalHref = c.hrefIn(c.lang, "/calendar", url.Values{"gate": {strconv.Itoa(int(src.Gate))}})
+				v.CalGate = src.Title
+			}
 			if gates++; gates <= maxSources {
 				v.Sources = append(v.Sources, c.sourceOf(src, id))
 			}
@@ -365,12 +394,15 @@ func (c *pageCtx) unit(id int32) built {
 
 	for _, s := range []struct {
 		kind  string
+		table catalog.SkillKind
 		skill *catalog.Skill
-	}{{"skill.leader", d.Leader}, {"skill.bb", d.Burst}, {"skill.sbb", d.Super}, {"skill.ubb", d.Ultimate}, {"skill.es", d.Extra}} {
+	}{{"leader", catalog.SkillLeader, d.Leader}, {"bb", catalog.SkillBurst, d.Burst}, {"sbb", catalog.SkillBurst, d.Super},
+		{"ubb", catalog.SkillBurst, d.Ultimate}, {"es", catalog.SkillExtra, d.Extra}} {
 		if s.skill == nil {
 			continue
 		}
-		sk := skillView{Kind: c.t(s.kind), Name: s.skill.Name, Desc: cleanDesc(s.skill.Desc)}
+		sk := skillView{Key: s.kind, Kind: c.t("skill." + s.kind), Name: s.skill.Name, Desc: cleanDesc(s.skill.Desc),
+			DescLang: c.gameTextLang(c.names().SkillDescTranslated(s.table, s.skill.ID))}
 		if catalog.PlaceholderName(sk.Name) {
 			sk.Name = ""
 		}

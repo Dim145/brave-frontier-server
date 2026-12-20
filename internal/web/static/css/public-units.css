@@ -1,0 +1,444 @@
+/* Public site, unit list (/units) and comparison (/units/compare): cards framed by the
+   element, names in the display serif, a calmer filter panel. */
+
+/* ---- The filter panel: one glass panel, the facets as toggle chips ---- */
+search.filters-wrap { display: block; }
+.units-filters {
+  gap: 10px;
+  margin-top: var(--space-5);
+  padding: var(--space-4) clamp(var(--space-3), 2.5vw, var(--space-5));
+  border-color: var(--color-divider);
+  background: var(--grad-panel);
+  box-shadow: var(--shadow-2);
+}
+.units-filters .chip-group-label { color: var(--bf-gold); letter-spacing: 0.14em; }
+/* A facet: a hairline pill; checked, it fills (gold, or the element's colour) and shows a check. */
+.units-filters .chip-face {
+  min-height: 34px;
+  padding: 0 12px;
+  border-color: var(--edge-bone-soft);
+  background: var(--tint-bone);
+  color: var(--color-text);
+  font-weight: 400;
+}
+.units-filters .chip input:checked + .chip-face {
+  border-color: var(--el-hi, var(--bf-gold));
+  background: color-mix(in srgb, var(--el, var(--bf-gold)) 30%, transparent);
+  box-shadow: 0 0 14px -4px var(--el-hi, var(--bf-gold));
+  color: var(--bf-bone);
+  font-weight: 700;
+}
+.units-filters .chip input:checked + .chip-face::before { color: var(--el-hi, var(--bf-gold)); }
+/* The element chips take their element's tint (the value of the box names it). */
+.units-filters .chip:has(> input[name="element"][value="fire"]) { --el: var(--el-fire); --el-hi: var(--el-fire-hi); }
+.units-filters .chip:has(> input[name="element"][value="water"]) { --el: var(--el-water); --el-hi: var(--el-water-hi); }
+.units-filters .chip:has(> input[name="element"][value="earth"]) { --el: var(--el-earth); --el-hi: var(--el-earth-hi); }
+.units-filters .chip:has(> input[name="element"][value="thunder"]) { --el: var(--el-thunder); --el-hi: var(--el-thunder-hi); }
+.units-filters .chip:has(> input[name="element"][value="light"]) { --el: var(--el-light); --el-hi: var(--el-light-hi); }
+.units-filters .chip:has(> input[name="element"][value="dark"]) { --el: var(--el-dark); --el-hi: var(--el-dark-hi); }
+.units-filters .chip:has(> input[name="element"]) .chip-face { border-color: color-mix(in srgb, var(--el-hi) 38%, transparent); }
+/* The count of an option: discreet tabular figures; at zero the chip stays checkable, dotted. */
+.chip-count { color: var(--color-text-subtle); font-family: var(--font-num); font-size: var(--text-xs); font-variant-numeric: tabular-nums; font-weight: 400; }
+.chip input:checked + .chip-face .chip-count { color: inherit; }
+.chip-zero .chip-face, .units-filters .chip-zero .chip-face { border-style: dotted; background: none; color: var(--color-text-subtle); }
+@media (pointer: coarse) { .units-filters .chip-face { min-height: 44px; } }
+
+/* "More filters": a native <details>, opened by the server when one of its filters is active. */
+.filters-more { border-top: 1px solid var(--color-divider); }
+.filters-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding-top: 10px;
+  color: var(--color-text);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.filters-more > summary::-webkit-details-marker { display: none; }
+.filters-more > summary:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-field); }
+.filters-more > summary > .icon { width: 1.1em; height: 1.1em; color: var(--color-accent); transition: rotate var(--dur-hover) var(--ease-out); }
+.filters-more[open] > summary > .icon { rotate: 180deg; }
+.filters-more-label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.filters-more-label .icon { width: 1em; height: 1em; color: var(--color-accent); }
+.filters-more-n {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--tint-gold);
+  color: var(--color-accent);
+  font-size: var(--text-xs);
+}
+.filters-more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 0 var(--space-2); }
+@media (pointer: coarse) { .filters-more > summary { min-height: 44px; } }
+.power-range { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.power-field { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; color: var(--color-text-muted); font-size: var(--text-sm); }
+.power-field .input { flex: 0 1 6.5rem; width: 6.5rem; min-width: 4.5ch; min-height: 44px; font-family: var(--font-num); font-size: max(1rem, 1em); font-variant-numeric: tabular-nums; }
+.filters-foot .filters-sort { margin-right: 0; }
+.filters-order { flex: 0 1 12rem; min-width: 0; margin-right: auto; }
+.filters-order .select { min-width: 0; }
+/* Phone: sort and order each on a full row (their longest option, "Sort: total stats" or
+   "Sens par défaut", is cut at half a phone's width), then "Apply" and "Reset" side by side. */
+@media (max-width: 559.98px) {
+  .units-filters .filters-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .units-filters .filters-foot > * { max-width: none; margin: 0; }
+  .units-filters .filters-foot > div { grid-column: 1 / -1; }
+  .units-filters .filters-foot .btn { justify-content: center; }
+}
+
+/* ---- Active filters: one gold pill per filter, each a link that removes it ---- */
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
+.active-title {
+  margin: 0;
+  color: var(--color-text-subtle);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.active-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--tint-gold-strong);
+  color: var(--bf-bone);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--dur-hover) var(--ease-out), scale var(--dur-press) var(--ease-out);
+}
+.active-chip .icon { width: 1em; height: 1em; color: var(--bf-gold); }
+.active-chip .rarity, .active-chip .el-label { color: inherit; }
+.active-chip:active { scale: 0.97; }
+.active-clear { display: inline-flex; align-items: center; min-height: 34px; padding: 0 var(--space-2); font-size: var(--text-sm); }
+@media (pointer: coarse) { .active-chip, .active-clear { min-height: 44px; } }
+
+/* ---- The results bar: the count, then the choice of view (cards or table) ---- */
+.result-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-5) 0 var(--space-4); }
+.result-bar .result-count { margin: 0; }
+.result-count strong { color: var(--bf-gold); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.view-links { display: flex; flex-wrap: wrap; gap: 2px; max-width: 100%; margin: 0; padding: 3px; border-radius: var(--radius-pill); background: var(--tint-bone); box-shadow: inset 0 0 0 1px var(--color-divider); list-style: none; }
+.view-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.view-links .icon { width: 1em; height: 1em; }
+.view-links a[aria-current] { background: var(--grad-gold); color: var(--bf-gold-ink); }
+@media (pointer: coarse) { .view-links a { min-height: 44px; } }
+
+/* ---- Cards: the thumbnail in a frame lit by the element, the name in the display serif ---- */
+.unit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(166px, 100%), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.unit-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  overflow: clip;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-panel);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--el, var(--bf-teal)) 38%, transparent) 0%, transparent 64%),
+    var(--grad-panel);
+  text-align: center;
+  transition: translate var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out),
+    box-shadow var(--dur-hover) var(--ease-out), scale var(--dur-press) var(--ease-out);
+}
+/* Rarity: a thin line of light at the top of the card, in addition to the text. */
+.unit-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: linear-gradient(90deg, transparent, var(--edge, var(--bf-rarity-silver)), transparent); }
+.edge-gold { --edge: var(--bf-rarity-gold); }
+.edge-6 { --edge: var(--bf-rarity-6); }
+.edge-7 { --edge: var(--bf-rarity-7); }
+.edge-omni::before { background: var(--grad-omni); }
+/* The frame: a round-cornered well of the element's colour behind the thumbnail. */
+.unit-card-art {
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  margin-bottom: var(--space-1);
+  border-radius: 18px;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--el-hi, var(--bf-mist)) 50%, transparent) 0%, color-mix(in srgb, var(--el, var(--bf-teal)) 34%, transparent) 50%, transparent 74%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-hi, var(--bf-mist)) 40%, transparent);
+}
+.unit-card .thumb { width: 88px; height: 88px; border-radius: 12px; box-shadow: 0 8px 18px -6px var(--shade); }
+.unit-card-name {
+  margin: 2px 0 0;
+  color: var(--bf-bone);
+  font-family: var(--font-display);
+  font-size: 1.22rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.unit-card-name a { color: inherit; text-decoration: none; }
+.unit-card-name a::after { content: ""; position: absolute; inset: 0; }
+.unit-card-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px var(--space-2); margin: 0; font-size: var(--text-xs); }
+/* The rating, named, in the meta line; the tier, a gold seal in the frame's top-left corner. */
+.unit-card-rating { color: var(--color-text-muted); font-family: var(--font-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.unit-card-power {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-num);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.tier-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.85em;
+  height: 1.85em;
+  padding: 0 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  background: var(--grad-plate);
+  color: var(--bf-gold);
+  font-family: var(--font-num);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: var(--glow-gold);
+}
+.unit-card-metric { margin: 2px 0 0; color: var(--color-text-muted); font-size: var(--text-xs); }
+.unit-card-metric strong { color: var(--bf-gold); font-family: var(--font-num); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.unit-card-where { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--bf-cyan); font-size: var(--text-xs); font-weight: 600; }
+.unit-card-where .icon { width: 1em; height: 1em; }
+/* The footer (number, "Compare") stays at the bottom, at the same height from card to card. */
+.unit-card-foot {
+  display: flex;
+  flex-wrap: wrap; /* the "Compare" box goes under the number in a narrow card (320 px) */
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  gap: var(--space-2);
+  margin: auto 0 0;
+  padding: var(--space-1) 0 0;
+  border-top: 1px solid var(--color-divider);
+  font-size: var(--text-xs);
+}
+.unit-card-name + .unit-card-meta { margin-top: 0; }
+.unit-card > :nth-last-child(2) { margin-bottom: var(--space-2); }
+.unit-card-id { color: var(--color-text-subtle); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+@supports selector(:has(a)) {
+  .unit-card:has(a:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  .unit-card a:focus-visible { outline: none; }
+  .unit-card:has(.unit-card-name a:active) { scale: 0.97; }
+  .unit-card:has(input:checked) { border-color: var(--color-border); box-shadow: var(--glow-gold); }
+}
+/* A name without spaces wraps rather than overflowing its box. */
+.unit-card-name, .compare-name, .unit-table-name span, .active-chip { overflow-wrap: anywhere; }
+@media (max-width: 479px) {
+  .unit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .unit-card { padding-inline: var(--space-2); }
+  .unit-card-art { width: 88px; height: 88px; }
+  .unit-card .thumb { width: 76px; height: 76px; }
+  .unit-card-name { font-size: 1.12rem; }
+  .unit-card-power { top: 6px; left: 6px; }
+}
+
+/* The checkbox goes above the card's link, which covers the whole card. */
+.compare-pick, .compare-box { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--color-text-muted); cursor: pointer; }
+.compare-box { justify-content: center; min-width: 32px; }
+.compare-pick input, .compare-box input { width: 18px; height: 18px; margin: 0; accent-color: var(--bf-gold); cursor: pointer; }
+.compare-pick input:checked + span { color: var(--bf-gold); font-weight: 600; }
+@media (pointer: coarse) { .compare-pick, .compare-box { min-height: 44px; } .compare-box { min-width: 44px; } }
+
+/* ---- Compare bar: below the list; with :has(), it appears once a box is checked, stuck to the
+   bottom of the screen (above the phone's tab bar) ---- */
+.compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.compare-hint { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.compare-hint .icon { flex: none; width: 1.2em; height: 1.2em; color: var(--color-accent); }
+/* The selection kept from one page to the next: its count, the units from other pages. */
+.compare-count { white-space: nowrap; color: var(--color-text-subtle); }
+.compare-count strong { color: var(--bf-gold); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.compare-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); margin-left: auto; }
+.pick-tray { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.pick-tray li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 3px 3px 4px; border: 1px solid var(--color-border-soft); border-radius: var(--radius-pill); background: var(--tint-gold); font-size: var(--text-sm); }
+.pick-tray .thumb { flex: none; width: 28px; height: 28px; border-radius: 50%; }
+.pick-name { min-width: 0; overflow-wrap: anywhere; }
+.pick-remove { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: var(--color-text-muted); }
+.pick-remove .icon { width: 1em; height: 1em; }
+@media (pointer: coarse) { .pick-remove { width: 44px; height: 44px; } }
+@supports selector(:has(a)) {
+  .compare-bar { display: none; }
+  .public-main:has(input[form="compare-form"]:checked) .compare-bar, .public-main .compare-bar.has-picks {
+    position: sticky;
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--space-2));
+    z-index: var(--z-sticky);
+    display: flex;
+    box-shadow: var(--shadow-2), var(--glow-gold);
+  }
+}
+/* Phone and short screens: the chosen units come first, as avatars each with its own remove
+   button, in a strip that scrolls sideways (the next avatar peeks out at the edge); the count and
+   the button below, under the thumb. The sentence and the names stay for screen readers. */
+@media (max-width: 44.99em), (max-height: 30em) {
+  .compare-bar { gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); }
+  .compare-hint-text, .pick-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pick-tray { flex-wrap: nowrap; gap: 6px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .pick-tray::-webkit-scrollbar { display: none; }
+  .pick-tray li { position: relative; flex: none; gap: 0; padding: 2px; scroll-snap-align: start; } /* keeps the hidden names inside the strip */
+  .pick-tray .thumb { width: 32px; height: 32px; }
+  .pick-tray .pick-remove { width: 36px; height: 36px; }
+  .compare-actions { flex: none; flex-wrap: nowrap; }
+}
+@media (max-width: 44.99em) {
+  .compare-bar { flex-wrap: wrap; row-gap: 6px; }
+  .pick-tray { flex: 1 0 100%; order: -1; margin-right: calc(-1 * var(--space-2)); padding-right: var(--space-2); }
+}
+@media (max-height: 30em) and (min-width: 33em) {
+  .compare-bar { flex-wrap: nowrap; padding-block: 6px; }
+  .compare-hint { flex: none; }
+  .pick-tray { flex: 1 1 auto; }
+}
+@media (min-width: 56.25em) {
+  @supports selector(:has(a)) { .public-main:has(input[form="compare-form"]:checked) .compare-bar, .public-main .compare-bar.has-picks { bottom: var(--space-4); } }
+}
+
+/* ---- Table view: the name column stays in view when the table scrolls sideways ---- */
+.unit-table-wrap { margin-top: 0; }
+.unit-table { min-width: 860px; font-variant-numeric: tabular-nums; }
+.unit-table td.num { font-family: var(--font-num); }
+/* Tight number columns and a name column that wraps: the whole table, "Compare" included,
+   fits a 1024 px screen; below that it scrolls sideways under the sticky names, its edge faded. */
+.public .unit-table :is(th, td) { padding-inline: 7px; }
+.public .unit-table :is(th, td):first-child { padding-left: var(--space-3); }
+.unit-table th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--bf-deep); box-shadow: inset -1px 0 0 var(--color-divider); font-weight: 600; }
+.unit-table thead th:first-child { left: 0; z-index: 2; }
+.unit-table thead th { font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.unit-table thead th a { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: inherit; text-decoration: none; white-space: nowrap; }
+.unit-table thead th a .icon { width: 0.9em; height: 0.9em; opacity: 0.55; }
+.unit-table thead th[aria-sort] a { text-decoration: underline; text-underline-offset: 3px; }
+.unit-table thead th[aria-sort] a .icon { opacity: 1; }
+.unit-table thead .num a { justify-content: flex-end; }
+.unit-table abbr { text-decoration: none; }
+.unit-table-name { display: flex; align-items: center; gap: var(--space-2); min-width: 11rem; color: var(--bf-bone); font-family: var(--font-display); font-size: 1.12rem; font-weight: 700; line-height: 1.1; text-decoration: none; }
+.unit-table-name .thumb { flex: none; width: 38px; height: 38px; border-radius: 8px; }
+@media (max-width: 639px) { .unit-table-name { min-width: 8.5rem; font-size: 1.02rem; } .unit-table-name .thumb { width: 28px; height: 28px; } }
+.unit-table .rarity, .unit-table .el-label { white-space: nowrap; }
+.unit-table tbody tr:has(input:checked) > * { background: var(--tint-gold-strong); }
+
+/* ---- Compare units: each unit a banner at the head of its column ---- */
+search.compare-add-wrap { display: block; margin-top: var(--space-5); }
+.compare-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); max-width: 40rem; margin: 0 auto; }
+.compare-add .filters-search { flex: 1 1 15rem; min-width: 0; }
+.compare-notice { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: var(--space-3) 0 0; color: var(--color-text-muted); text-align: center; }
+.compare-notice .icon { flex: none; color: var(--color-info); }
+.compare-notice > span { min-width: 0; overflow-wrap: anywhere; }
+.compare-wrap { margin-top: var(--space-5); }
+.compare-table { table-layout: fixed; }
+.compare-2 { min-width: 21rem; }
+.compare-3 { min-width: 32rem; }
+.compare-4 { min-width: 42rem; }
+.compare-table th, .compare-table td { vertical-align: top; }
+.public .compare-table thead th { padding: var(--space-4) var(--space-2) var(--space-3); color: var(--color-text); font-weight: 600; text-align: center; white-space: normal; }
+.public .compare-table thead th[scope="col"] {
+  background: radial-gradient(110% 80% at 50% 0%, color-mix(in srgb, var(--el, var(--bf-teal)) 34%, transparent) 0%, transparent 70%), var(--bf-deep);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--el-hi, var(--bf-mist)) 55%, transparent);
+}
+.compare-corner, .compare-table tbody th[scope="row"] { position: sticky; left: 0; width: 7.5rem; background: var(--bf-deep); }
+.compare-corner { z-index: 2; }
+/* Row labels wrap between words only (never "PUISSAN-CE"): the column is wide enough for the longest word. */
+.compare-table tbody th[scope="row"] { z-index: 1; color: var(--color-text-muted); font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; overflow-wrap: normal; hyphens: manual; }
+.compare-unit { display: grid; justify-items: center; gap: var(--space-2); color: var(--bf-bone); text-decoration: none; }
+.compare-unit .unit-card-art { width: 92px; height: 92px; margin: 0; }
+.compare-unit .thumb { width: 76px; height: 76px; border-radius: 12px; }
+.compare-name { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; line-height: 1.08; text-wrap: balance; }
+.compare-tags { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px var(--space-2); margin-top: var(--space-1); font-size: var(--text-xs); font-weight: 400; }
+.compare-tags .tier-mark { margin-right: 2px; }
+.compare-id { display: block; color: var(--color-text-subtle); font-family: var(--font-num); font-size: var(--text-xs); font-weight: 400; }
+.compare-remove { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--color-link); font-size: var(--text-xs); font-weight: 400; }
+.compare-remove .icon { width: 1em; height: 1em; }
+.compare-table td.num { text-align: center; }
+/* The first body row (rank, number, "Remove") continues each column's banner. */
+.public .compare-table thead th[scope="col"] { padding-bottom: var(--space-2); }
+.compare-meta td { padding-top: 0; background: var(--bf-deep); text-align: center; }
+.compare-meta .compare-tags { margin-top: 0; }
+.compare-value { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-num); font-size: var(--text-md); font-variant-numeric: tabular-nums; font-weight: 800; }
+.is-best { background: var(--tint-gold); }
+.is-best .compare-value { color: var(--bf-gold); }
+.best-mark { display: inline-flex; }
+.best-mark .icon { width: 1em; height: 1em; }
+.compare-bar-g { display: block; width: 100%; height: 6px; margin-top: 6px; border-radius: 3px; }
+.compare-skill td { font-size: var(--text-sm); }
+.compare-skill .skill-name { margin: 0 0 2px; color: var(--bf-bone); font-family: var(--font-display); font-size: 1.12rem; font-weight: 700; line-height: 1.15; }
+.compare-skill .skill-desc { margin: 0; color: var(--color-text-muted); }
+.compare-hint-line { margin-top: var(--space-3); }
+@media (pointer: coarse) { .compare-remove { min-height: 44px; } }
+@media (min-width: 900px) { .compare-corner, .compare-table tbody th[scope="row"] { width: 9.5rem; } }
+@media (max-width: 639px) {
+  .compare-corner, .compare-table tbody th[scope="row"] { width: 6.5rem; }
+  .compare-table tbody th[scope="row"] { letter-spacing: 0.03em; }
+  .compare-name { font-size: 1.1rem; }
+  .compare-unit .unit-card-art { width: 72px; height: 72px; }
+  .compare-unit .thumb { width: 60px; height: 60px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .unit-card:hover { border-color: color-mix(in srgb, var(--el-hi, var(--bf-mist)) 55%, var(--color-border)); box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--el, var(--bf-teal)) 70%, transparent); translate: 0 -3px; }
+  .unit-table-name:hover span { text-decoration: underline; text-decoration-color: var(--bf-gold); text-underline-offset: 0.18em; }
+  .compare-unit:hover .compare-name { color: var(--bf-gold); }
+  .active-chip:hover { background: var(--tint-gold); }
+  .units-filters .chip:hover .chip-face { border-color: var(--el-hi, var(--color-border)); }
+  .view-links a:hover:not([aria-current]), .compare-pick:hover, .filters-more > summary:hover .filters-more-label { color: var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unit-card, .active-chip, .filters-more > summary > .icon { transition: none; }
+  .unit-card:hover { translate: none; }
+}
+@media (prefers-contrast: more) {
+  .unit-card, .units-filters .chip-face { border-color: var(--color-border); }
+}
+@media (forced-colors: active) {
+  .units-filters .chip input:checked + .chip-face { border-width: 2px; }
+  .view-links a[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .compare-bar { background: Canvas; } /* its glass would keep its transparency: the list showed through */
+}

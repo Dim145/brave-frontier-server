@@ -24,17 +24,17 @@ type ArtFinder interface {
 
 // artInventory lists the skin images (key -> file under content/).
 var artInventory = []struct{ key, rel string }{
-	{"base", "common/base.jpg"},                           // background, sword emblem
-	{"base2", "common/base2.jpg"},                         // background, summoning circle
-	{"plate", "common/handle_name_frame.png"},             // title plate (9-slice border)
-	{"panel", "summoner_journal/journalpoints_frame.png"}, // ornate panel
-	{"btn-red", "arena_top/arena_red_btn1.png"},           // red button, normal
-	{"btn-red-pressed", "arena_top/arena_red_btn2.png"},   // red button, pressed
-	{"separator", "battle/battle_dungeon_name_deco.png"},  // separator
-	{"elements", "common/attribute_mark.png"},             // element marks (sheet of 6)
-	{"caption-notice", "notice/caption_notice.png"},       // announcements caption
-	{"caption-credit", "notice/caption_credit.png"},       // credits caption
-	{"caption-terms", "notice/webview_title_kiyaku.png"},  // terms caption
+	{"base2", "common/base2.jpg"},             // background, summoning circle
+	{"plate", "common/handle_name_frame.png"}, // title plate (9-slice border)
+	{"elements", "common/attribute_mark.png"}, // element marks (sheet of 6)
+	// Public site redesign (direction D): scenery and ornaments of the page sheets.
+	{"stage", "dungeon/dungeon_battle_80055.jpg"}, // battle backdrop (home hero)
+	{"circle", "gacha/magic_circle_s.png"},        // summoning circle, small
+	{"circle-n", "gacha/magic_circle_n.png"},      // summoning circle, normal
+	{"door", "gacha/gacha_normal_door.png"},       // summon door
+	{"door-rare", "gacha/gacha_rare_door.png"},    // rare summon door
+	{"gem", "common/gem_thum.png"},                // gem (prices)
+	{"star", "common/star_rare.png"},              // rarity star
 }
 
 // Art holds the skin images that are present.

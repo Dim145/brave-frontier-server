@@ -97,10 +97,10 @@ func TestUnitsFacets(t *testing.T) {
 	body := check("/units?element=fire", "Vargas, Fire God", "Vargas")
 	// The count of each element ignores the element filter; that of the rarities keeps it.
 	wants(t, "counts", body,
-		`<input type="checkbox" name="element" value="fire" checked><span class="chip-face"><span class="el-mark el-fire" aria-hidden="true"></span>Fire<span class="chip-count"><span class="visually-hidden">: </span>2</span>`,
-		`value="water"><span class="chip-face"><span class="el-mark el-water" aria-hidden="true"></span>Water<span class="chip-count"><span class="visually-hidden">: </span>1</span>`,
+		`<input type="checkbox" name="element" value="fire" checked><span class="chip-face"><span class="chip-label"><span class="el-mark el-fire" aria-hidden="true"></span>Fire<span class="sr-inline">: </span></span><span class="chip-count">2</span>`,
+		`value="water"><span class="chip-face"><span class="chip-label"><span class="el-mark el-water" aria-hidden="true"></span>Water<span class="sr-inline">: </span></span><span class="chip-count">1</span>`,
 		`<label class="chip chip-zero"><input type="checkbox" name="rarity" value="8">`,
-		`value="7"><span class="chip-face">7★<span class="chip-count"><span class="visually-hidden">: </span>1</span>`,
+		`value="7"><span class="chip-face"><span class="chip-label"><span aria-hidden="true">7★</span><span class="sr-inline">7 stars</span><span class="sr-inline">: </span></span><span class="chip-count">1</span>`,
 		// Active filters: the link that removes fire, the one that clears everything.
 		`<nav class="active-filters" aria-label="Active filters">`, `<a class="active-chip" href="/units"><span class="visually-hidden">Remove filter: </span><span class="el-label">`,
 		`<a class="active-clear" href="/units">Clear filters</a>`,
@@ -113,7 +113,7 @@ func TestUnitsFacets(t *testing.T) {
 	// opens by itself when one of its filters is active, and says so.
 	body = check("/units?kit=sbb&kit=ubb", "Vargas, Fire God")
 	wants(t, "skills", body, `<details class="filters-more" open>`, `<span class="visually-hidden">, </span>2 active</span>`,
-		`name="kit" value="es"><span class="chip-face">Extra Skill<span class="chip-count"><span class="visually-hidden">: </span>1</span>`)
+		`name="kit" value="es"><span class="chip-face"><span class="chip-label">Extra Skill<span class="sr-inline">: </span></span><span class="chip-count">1</span>`)
 	check("/units?final=1&element=fire", "Vargas, Fire God")
 	check("/units?type=battle&gender=other&rarity=7", "Vargas, Fire God")
 	check("/units?type=fusion")
@@ -123,7 +123,7 @@ func TestUnitsFacets(t *testing.T) {
 	// The sort: its value on each card, the direction, the number.
 	body = check("/units?sort=atk&element=fire", "Vargas, Fire God", "Vargas")
 	wants(t, "sort value", body, `<p class="unit-card-metric">ATK <strong>2,600</strong></p>`, `<span class="unit-card-id">#860217</span>`,
-		`<option value="atk" selected>Sort: ATK</option>`, `<option value="" selected>Usual order</option>`)
+		`<option value="atk" selected>Sort: ATK</option>`, `<option value="" selected>Default direction</option>`)
 	check("/units?sort=atk&order=asc&element=fire", "Vargas", "Vargas, Fire God")
 	check("/units?sort=number&rarity=5", "Vargas", "Selena &lt;b&gt;")
 	check("/units?sort=total&rarity=5", "Selena &lt;b&gt;", "Vargas")
@@ -146,7 +146,7 @@ func TestUnitsFacets(t *testing.T) {
 	// The pool of a gate: only if it is shown; it follows the form.
 	body = check("/units?gate=16920", "Vargas, Fire God", "Vargas")
 	wants(t, "gate", body, `<input type="hidden" name="gate" value="16920">`, "Gate: Uprising<svg")
-	wants(t, "gate link", f.body("/gates/16920", 200), `<a class="more-link" href="/units?gate=16920">`)
+	wants(t, "gate link", f.body("/gates/16920", 200), `<a class="btn btn-gold" href="/units?gate=16920">`)
 	if a, b := f.body("/units?gate=4000", 200), f.body("/units", 200); a != b {
 		t.Errorf("gate without a pool: the list changes")
 	}
@@ -158,7 +158,8 @@ func TestUnitsFacets(t *testing.T) {
 	// In French: the labels, the language kept in each link.
 	body = f.body("/units?element=fire&kit=sbb&lang=fr", 200)
 	wants(t, "fr", body, "Plus de filtres", "Filtres actifs", `href="/units?kit=sbb&amp;lang=fr"`, `href="/units?element=fire&amp;lang=fr"`,
-		`<input type="hidden" name="lang" value="fr">`, "Dernières formes seulement", "Unités de combat")
+		`<input type="hidden" name="lang" value="fr">`, "Dernières formes seulement", "Unités de combat",
+		`<span aria-hidden="true">7★</span><span class="sr-inline">7 étoiles</span><span class="sr-inline"> : </span></span><span class="chip-count">`)
 }
 
 // With a rating file: the tier (with its counts) and the rating bounds, the sort by rating,
@@ -172,10 +173,11 @@ func TestUnitsPower(t *testing.T) {
 	f, _ := powerFixture(t, writePower(t, powerJSON), "", "")
 	body := f.body("/units", 200)
 	wants(t, "tier facet", body, `<span class="chip-group-label" id="f-tier">Tier</span>`,
-		`name="tier" value="A"><span class="chip-face">A<span class="chip-count"><span class="visually-hidden">: </span>1</span>`,
+		`name="tier" value="A"><span class="chip-face"><span class="chip-label">A<span class="sr-inline">: </span></span><span class="chip-count">1</span>`,
 		`<label class="chip chip-zero"><input type="checkbox" name="tier" value="S">`, `name="pmin"`, `name="pmax"`,
 		`<option value="power">Sort: power rating</option>`,
-		`<p class="unit-card-power"><span class="tier-mark"><span class="visually-hidden">Tier </span>A</span><span><span class="visually-hidden">Power rating </span>71</span></p>`)
+		`<span class="unit-card-rating">Power 71</span></p>`,
+		`<p class="unit-card-power"><span class="tier-mark"><span class="visually-hidden">Tier </span>A</span></p>`)
 	if got := cardNames(f.body("/units?tier=A&tier=C", 200)); strings.Join(got, "|") != "Vargas, Fire God|Vargas" {
 		t.Errorf("tiers A and C: %v", got)
 	}

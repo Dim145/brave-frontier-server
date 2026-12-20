@@ -130,7 +130,9 @@ func newEnv(t *testing.T) *env {
 	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
 		DB: d, Log: quiet, Now: now})
 	mod := Module(Config{Engine: eng, Service: e.svc, Catalog: func() *catalog.Snapshot { return snap },
-		HasContent: func(rel string) bool { return present[rel] }, Log: quiet, Now: now})
+		HasContent: func(rel string) bool { return present[rel] }, Log: quiet, Now: now,
+		// E60: every tile image measured, frame at row 0 (a small banner).
+		TileBand: func(string) (int, int, bool) { return 0, 84, true }})
 	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{mod}})
 	if err != nil {
 		t.Fatal(err)
@@ -291,7 +293,7 @@ func TestPages(t *testing.T) {
 	checkPage(t, "/rotation", b.get("/rotation"), "Slot 21", "Fire", "Water", "up:1", "Add at the end",
 		`name="add_image" list="images-gacha" data-pick="images:gacha"`, `id="default_art" name="default_art" value="`)
 	checkPage(t, "/gates/tiles", b.get("/gates/tiles"), `name="tile_id" value="1"`, "protected", "New tile",
-		`name="new_image" value="" list="images-gacha" data-pick="images:gacha"`)
+		`name="new_image" value="" list="images-gacha" data-pick="images:gacha"`, "Top band", "frame from row 0", "padded when first")
 	checkPage(t, "/gates/tickets?id=1", b.get("/gates/tickets?id=1"), `name="name" value="Spring"`, "Ticket 1",
 		`data-pick="images:summon_ticket_v2"`)
 	checkPage(t, "/gates/import", b.get("/gates/import"), "Import a gate")

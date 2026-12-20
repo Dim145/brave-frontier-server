@@ -22,29 +22,45 @@ func TestHome(t *testing.T) {
 		`<h1 id="hero-title" class="hero-title gold-text">Brave Frontier</h1>`, `<small>Private server</small>`, "<title>Brave Frontier</title>",
 		`<p class="hero-kicker">Welcome back, Summoner</p>`, "A fan server for the Global client.",
 		`<div class="hero-text"><p>The towers of Grand Gaia are <strong>open</strong> again.</p>`,
-		`<a class="btn btn-red btn-game btn-lg btn-cta" href="#how">How to play</a>`,
-		`href="/status"`, "<strong>Online</strong>", "<span>1,234 summoners</span>", "<span>283 active in 24 h</span>",
+		// Calls to action: the guide (the page exists) and the week.
+		`<a class="btn btn-gold btn-lg" href="/p/guide">Start playing</a>`, `<a class="btn btn-ghost btn-lg" href="/week">See the week</a>`,
+		`href="/status"`, "<strong>Online</strong>", "<span>1,234 summoners registered</span>", "<span>283 active in 24 h</span>",
 		// This week.
 		"Week of 9 – 16 November 2026", "Weekly reset in", `data-countdown="2026-11-16T08:00:00Z">4d 20h 49m</time>`,
-		`<time datetime="2026-11-16T08:00:00Z" data-local data-offset="-28800">Mon 16 Nov, 00:00 -08</time>`, `stroke-dasharray="113.6 163.4"`,
-		`<li class="gate-card is-featured">`, `<div class="gate-stage light-7" aria-hidden="true">`,
-		`<img class="cast-near" src="/img/unit/10017.png" alt="" width="102" height="102" loading="lazy" decoding="async"><img class="cast-lead" src="/img/unit/860217.png"`,
-		`<h3 class="gate-title"><a href="/gates/16920">Uprising</a></h3>`, "<span>5 gems</span>", "<span>3 units</span>",
-		`<p class="gate-names">Vargas, Fire God, Vargas, Mystery</p>`, "12.5%", "37.5%", `<span class="visually-hidden">7 stars</span>`,
-		`<a href="/week#event">Gods</a>`, "Token: God Token. Paying missions: 1. Bazaar offers: 2.",
-		`<a href="/week#vortex">Metal Parade</a>`, "Every day: Temple.", `<a href="/week#next">VA4 Thunder</a>`, "Featured event: Summer (Sun Coin).",
+		// The week as a route: day 0, today (Wednesday, with the Vortex of the day), the selector,
+		// the rollover; the gold line runs to today.
+		`<ol class="route at-2" aria-label="The days of this game week">`,
+		"<a href=\"/week#gates\">New week</a></b><span class=\"stop-text\">1 featured gate\u00a0· Gods</span>",
+		`<li class="stop today" aria-current="date"><span class="stop-who"><span class="stop-tag">Today</span></span>`,
+		`<a href="/week#vortex">Metal Parade</a></b><span class="stop-text">Vortex of the day</span>`,
+		`<a href="/week#resets">6★ selector changes</a>`, `<li class="stop done quiet">`,
+		`<li class="stop next"><span class="stop-door stone-door" aria-hidden="true"></span>`, `<a href="/week#next">VA4 Thunder</a></b><span class="stop-text">Summer</span>`,
+		`<li class="daily-chip">Temple</li>`, `The game day changes in <b><time class="countdown" datetime="2026-11-12T00:00:00Z"`,
+		`<a href="/week#event">Gods</a>`, "Token: God Token. Paying missions: 1. Bazaar offers: 2.", `<a href="/week#resets">Changes Fri 13 Nov</a>`,
 		`href="/week">See the whole week`, `href="/calendar"><span>Full calendar</span>`,
+		// Featured gates as versus columns: one link per column, the best rarity's rate, the pool
+		// out of the tab order; the sealed row for next week.
+		`<ul class="versus n-1" aria-label="Gates">`, `<li class="vs tint-fire has-art">`,
+		`<img class="vs-art" src="/img/unit/860217-full.png" alt="" width="640" height="480" loading="lazy" decoding="async">`,
+		`<h3 class="vs-title"><a class="vs-link" href="/gates/16920">Uprising</a></h3>`, `<b>12.5%</b> <span class="rate-per">per summon</span><small>3 units</small>`, `<span class="sr-inline">7 stars</span>`,
+		`<p class="vs-cost is-gems">`, "<span>5 gems</span>", `<ul class="vs-pool" aria-hidden="true">`,
+		`<p class="sealed-from">Still sealed, until Mon 16 Nov</p>`, `<h3 class="sealed-names">VA4 Thunder</h3>`,
+		"1 unit in the first one, including Eze, opened with a ticket. Featured event: Summer (Sun Coin).",
+		// Find a unit: the catalog count, the shelf of this week's featured units.
+		`<h2 id="find-title" class="section-title">7 units, each with its page</h2>`,
+		`<li><a href="/units/860217"><img src="/img/unit/860217.png" alt="Vargas, Fire God" width="102" height="102" loading="lazy" decoding="async"></a></li>`,
 		// Announcements: escaped title, summary as text.
 		`<a href="/news#post-7">Maintenance &lt;b&gt;</a>`, "<p>The server stops for 30 minutes &amp; restarts.</p>",
 		`datetime="2026-11-09"><span class="news-day">09</span><span class="news-month">Nov</span>`, `href="/news"><span>All news</span>`,
 		// How to play: the numbered list of the editable text.
 		`<div class="howto"><ol>`, `<li>Install the patched client: the <a href="/p/guide">install guide</a> has the steps.</li>`,
-		`<a class="btn btn-gold btn-game" href="/p/guide">Install guide</a>`, `<a class="more-link" href="/p/transfer"><span>Account transfer</span>`,
-		`<p class="section-more more-row more-row-center">`,
+		`<a class="btn btn-gold" href="/p/guide">Install guide</a>`, `<a class="more-link" href="/p/transfer"><span>Account transfer</span>`,
 		// Footer.
 		"Unofficial fan server, not affiliated with gumi or Alim.", `<a href="/p/guide">Install guide</a>`, `<a href="/p/terms">Terms of use</a>`, `<a href="/p/credits">Credits</a>`,
 		"Server version abc1234", `aria-current="page">`)
-	refuses(t, "home", body, "Discord", "Source code", "0★", "banner_16920", "Get the patched app", "/p/contact")
+	refuses(t, "home", body, "Discord", "Source code", "0★", "banner_16920", "Get the patched app", "/p/contact", "37.5%",
+		// The fixture's default party has fewer than three units with a sprite and a BB: no party.
+		`class="party"`, `class="hud"`, "has-party")
 
 	// Links and texts entered by the operator; an address that is not http(s) is ignored.
 	f.stored = []StoredText{
@@ -59,11 +75,10 @@ func TestHome(t *testing.T) {
 	f.site.Invalidate()
 	body = f.body("/", 200)
 	wants(t, "edited home", body, `gold-text">Gaia Reborn</h1>`, "<title>Gaia Reborn</title>", "Back to &lt;Elgaia&gt;.", `<small>Private server</small>`,
-		`<a class="btn btn-ghost btn-lg" href="https://discord.gg/abc" rel="noopener noreferrer">`, "Join the Discord",
 		`<a href="https://discord.gg/abc" rel="noopener noreferrer">Discord</a>`, `class="section-title">Join us</h2>`,
 		`<a href="/p/guide">guide</a>`, "<li>One.</li>", `<a href="/p/guide">Install guide</a>`,
-		// Discord is only mentioned under the steps because its address is set.
-		`<a class="more-link" href="https://discord.gg/abc" rel="noopener noreferrer">`, "<span>Questions? Ask on our Discord</span>")
+		// Discord is only offered beside the guide because its address is set.
+		`<a class="btn btn-ghost" href="https://discord.gg/abc" rel="noopener noreferrer">`, "Join the Discord")
 	refuses(t, "edited home", body, "javascript:", "Source code", "Contact us")
 	f.stored = append(f.stored, StoredText{Key: "site.source_url", Lang: "en", Body: "https://git.example.com/bf"})
 	f.site.Invalidate()
@@ -72,10 +87,11 @@ func TestHome(t *testing.T) {
 	// In French: the language's default texts, numbers and percentages in French style.
 	fr := f.body("/?lang=fr", 200)
 	wants(t, "home (fr)", fr, `gold-text">Brave Frontier</h1>`, "<small>Serveur privé</small>", "Bon retour, invocateur", "Semaine du 9 au 16 novembre 2026",
-		"4 j 20 h 49 min", "lun. 16 nov., 00:00 -08", "<span>5 gemmes</span>", "<span>3 unités</span>", "12,5 %", "1 234 invocateurs", "283 actifs sur 24 h",
-		`<span class="visually-hidden">7 étoiles</span>`, "Vedette", "Jeton : God Token. Missions qui paient : 1. Offres du Bazar : 2.",
-		// The internal links of an editable text keep the language.
-		`<li>Installez le client modifié : le <a href="/p/guide?lang=fr">guide d&#39;installation</a> donne les étapes.</li>`,
+		"4 j 20 h 49 min", "Encore scellés, jusqu&#39;au lun. 16 nov.", "<span>5 gemmes</span>", "<small>3 unités</small>", "12,5 %", "1 234 invocateurs", "283 actifs sur 24 h",
+		`<span class="sr-inline">7 étoiles</span>`, "mer. 11", "Jeton\u00a0: God Token. Missions qui paient\u00a0: 1. Offres du Bazar\u00a0: 2.",
+		// The internal links of an editable text keep the language; its ordinary space before ":"
+		// becomes a no-break one (web.FrenchSpaces).
+		"<li>Installez le client modifié\u00a0: le <a href=\"/p/guide?lang=fr\">guide d&#39;installation</a> donne les étapes.</li>",
 		`href="/p/guide?lang=fr">Guide d&#39;installation</a>`, `href="/p/transfer?lang=fr"><span>Transfert de compte</span>`, `<span>Semaine</span>`, "nov.</span>")
 	refuses(t, "home (fr)", fr, "Discord")
 }
@@ -85,9 +101,13 @@ func TestWeek(t *testing.T) {
 	useCppZone(t)
 	f := newFixture(t, "en", nil)
 	body := f.body("/week", 200)
-	wants(t, "week", body, `gold-text">This week</h1>`, "9 – 16 November 2026. Featured gates and the featured event change every Monday at midnight, server time.",
-		`<div class="seal seal-lg">`, `<a href="#gates">`, `<a href="/calendar">`, "Until Mon 16 Nov, 00:00 -08",
-		`<h3 class="gate-title"><a href="/gates/16920">Uprising</a></h3>`, ">Featured</p>",
+	wants(t, "week", body, `gold-text">This week</h1>`, "Featured gates and the featured event change every Monday at midnight, server time.",
+		// The route: each day leads to its part of the Vortex, the rollover to next week.
+		`<p class="eyebrow">Week of 9 – 16 November 2026</p>`, `<span class="plate-label">Weekly reset in</span><b class="plate-value"><time`,
+		`<ol class="route at-2 route-lg" aria-label="The days of this game week">`, `<a href="#vx-0">New week</a>`, `<a href="#vx-2">Metal Parade</a>`,
+		`<a href="#next">VA4 Thunder</a>`, `<p class="daily-label">Open every day</p>`, `<li class="daily-chip">Temple</li>`,
+		`<a href="#gates">`, `<a href="/calendar">`, "Until Mon 16 Nov, 00:00 -08",
+		`<ul class="versus n-1" aria-label="Gates">`, `<h3 class="vs-title"><a class="vs-link" href="/gates/16920">Uprising</a></h3>`,
 		// Featured event.
 		`class="section-title">Gods</h2>`, "pays its token, the <strong>God Token</strong>, and opens its Bazaar",
 		`<caption id="payout-caption" class="visually-hidden">God Token paid by each mission</caption>`,
@@ -95,9 +115,10 @@ func TestWeek(t *testing.T) {
 		`<span class="count">2 offers</span>`, `<span class="offer-name">Vargas</span><span class="offer-price">2,000<span class="visually-hidden"> God Token</span></span><span class="offer-limit">×1</span>`,
 		`<span class="offer-name">Cure</span>`, "Prices are in the token of the event (God Token).",
 		// Vortex: Wednesday is today.
-		"The day changes at midnight, server time (-08).", `<th scope="col" class="is-today">Wed<span class="visually-hidden"> (today)</span></th>`,
-		`<tr><th scope="row">Metal Parade</th><td class="off">`, `<tr><th scope="row">Jewel Parade</th>`, `<td class="on is-today">`,
-		`<ul class="tag-list"><li>Temple</li></ul>`,
+		"The day changes at midnight, server time (-08).", `<ol class="vx-days" aria-label="Vortex dungeons by day of the week">`,
+		`<li class="vx-day today" id="vx-2" aria-current="date">`, `<time datetime="2026-11-11">Wed 11</time> <span class="vx-today">Today</span></h3>`,
+		`<ul class="vx-list" role="list"><li>Metal Parade</li></ul>`, `<li class="vx-day done quiet" id="vx-0">`, `<li><a href="#gates">New week</a></li>`,
+		`<li><a href="#daily">3 daily tasks</a></li>`, `<li><a href="#resets">6★ selector changes</a></li>`,
 		// Clocks.
 		">Weekly</p>", ">Daily</p>", ">Vortex day</p>", ">6★ selector</p>", ">Frontier Hunter cycle</p>", ">Colosseum season</p>", "November 2026",
 		// Resets: daily tasks, Vortex (test time zone), 6★ selector (Friday at midnight, server
@@ -106,12 +127,14 @@ func TestWeek(t *testing.T) {
 		`<a class="unit-row-name" href="/units/50605">Lucius</a>`,
 		// Next week.
 		"From Mon 16 Nov, 00:00 -08", "Featured event: <strong>Summer</strong> (<strong>Sun Coin</strong>).",
+		`<p class="sealed-from">Still sealed, until Mon 16 Nov</p>`,
 		`<p class="gate-flag gate-flag-next">`, "From Mon 16 Nov</p>", `<a href="/gates/11300">VA4 Thunder</a>`, `href="/calendar"><span>Full calendar</span>`)
-	if n := strings.Count(body, `<td class="on`); n != 2 {
-		t.Errorf("%d open slots in the Vortex", n)
+	if n := strings.Count(body, `<ul class="vx-list"`); n != 2 {
+		t.Errorf("%d days with a Vortex dungeon", n)
 	}
+	refuses(t, "week", body, `<div class="seal"`, `<div class="seal seal-lg"`, `class="btn btn-ghost" href="/week#next"`)
 	fr := f.body("/week?lang=fr", 200)
-	wants(t, "week (fr)", fr, `gold-text">Cette semaine</h1>`, "9 au 16 novembre 2026", "à chaque victoire", "mer.<span", "Jusqu&#39;au lun. 16 nov., 00:00 -08",
+	wants(t, "week (fr)", fr, `gold-text">Cette semaine</h1>`, "9 au 16 novembre 2026", "à chaque victoire", `>mer. 11</time>`, "Jusqu&#39;au lun. 16 nov., 00:00 -08",
 		"Dès le lun. 16 nov.", "×1")
 }
 
@@ -137,7 +160,7 @@ func TestWeekDailyTasks(t *testing.T) {
 	}
 	fr := f.body("/week?lang=fr", 200)
 	wants(t, "daily tasks (fr)", fr, `class="section-title">Tâches du jour</h2>`, `Tâches d&#39;aujourd&#39;hui <span class="count">3 tâches</span>`,
-		"Quest Explorer", "Le jeu choisit deux zones pour chaque joueur", "1\u202f500 Brave Points", "Toutes finies : 10 Brave Points de plus.",
+		"Quest Explorer", "Le jeu choisit deux zones pour chaque joueur", "1\u202f500 Brave Points", "Toutes finies\u00a0: 10 Brave Points de plus.",
 		">Nouvelles tâches</p>", "Jusqu&#39;au jeu. 12 nov., 00:00 -08")
 	// No request per page: the status is not read, the texts were read once.
 	if f.status != 0 || f.texts != 1 {
@@ -161,7 +184,7 @@ func TestGates(t *testing.T) {
 	f := newFixture(t, "en", nil)
 	body := f.body("/gates", 200)
 	wants(t, "gates", body, `gold-text">Gates</h1>`, `<a href="#featured">`, `<a href="#open">`, `<a href="#rotation">`,
-		`id="featured-title" class="section-title">Featured this week</h2>`, `id="open-title" class="section-title">Always open</h2>`,
+		`id="featured-title" class="section-title">Featured gates</h2>`, `id="open-title" class="section-title">Always open</h2>`,
 		`id="rotation-title" class="section-title">In rotation</h2>`,
 		"<span>200 honor points</span>", "<span>1 unit</span>", "Back on Mon 16 Nov</p>")
 	// What the game hides (off the rail and the rotation) is not listed.
@@ -177,7 +200,18 @@ func TestGates(t *testing.T) {
 		}
 		return rest
 	}
-	for id, titles := range map[string][]string{"featured": {"Uprising"}, "open": {"Rare Summon", "Honor Summon"}, "rotation": {"VA4 Thunder"}} {
+	// The week's featured gates: versus columns above the search, not repeated in the list;
+	// next week's still sealed after them.
+	wants(t, "featured", body, `<section class="section gate-showcase" id="featured" aria-labelledby="featured-title">`,
+		`<h3 class="vs-title"><a class="vs-link" href="/gates/16920">Uprising</a></h3>`, `<p class="sealed-from">Still sealed, until Mon 16 Nov</p>`)
+	if i, j := strings.Index(body, `id="featured"`), strings.Index(body, `<search class="filters-wrap"`); i < 0 || j < i {
+		t.Error("the featured gates come before the search")
+	}
+	refuses(t, "gates", body, `<section class="section gate-group" id="featured"`)
+	wants(t, "filtered: featured as cards", f.body("/gates?state=featured", 200), `<section class="section gate-group" id="featured"`,
+		`<h3 class="gate-title"><a href="/gates/16920">Uprising</a></h3>`, `<p class="gate-rate">`)
+	refuses(t, "filtered", f.body("/gates?state=featured", 200), `gate-showcase`, `sealed-row`)
+	for id, titles := range map[string][]string{"open": {"Rare Summon", "Honor Summon"}, "rotation": {"VA4 Thunder"}} {
 		s := section(id)
 		if n := strings.Count(s, `<li class="gate-card`); n != len(titles) {
 			t.Errorf("group %s: %d cards", id, n)
@@ -193,18 +227,19 @@ func TestGate(t *testing.T) {
 	body := f.body("/gates/16920", 200)
 	wants(t, "featured gate", body, "<title>Uprising · Brave Frontier</title>",
 		`<li><a href="/">Home</a></li><li><a href="/gates">Gates</a></li><li aria-current="page">Uprising</li>`,
-		`<p class="eyebrow">Summon gate · Featured</p>`, `<h1 id="gate-title" class="gate-name">Uprising</h1>`,
+		"<p class=\"eyebrow\">Summon gate\u00a0· Featured</p>", `<h1 id="gate-title" class="gate-name">Uprising</h1>`,
 		`<p class="gate-note">Rates up for heroes!</p>`, "<strong>5</strong> gems per summon", "<strong>3</strong> units",
 		`<span class="pill pill-gold">`, "Featured this week</span>", `Ends in <strong><time class="countdown"`,
-		// The scene: five figures at most, without lazy loading.
-		`<img class="cast-near" src="/img/unit/10017.png" alt="" width="102" height="102" decoding="async">`,
+		// The hero: the featured unit's artwork before the circle, the best rarity as the figure.
+		`<section class="gate-hero tint-fire has-art" aria-labelledby="gate-title">`, `<img class="gh-art" src="/img/unit/860217-full.png"`,
+		`<b>12.5%</b><small>chance of the top rarity</small>`, `<a class="btn btn-gold" href="/units?gate=16920">`,
 		// Segmented gauge and legend.
 		`<rect class="seg seg-7" x="0.0" width="124.0" height="16"/>`, `<rect class="seg seg-gold" x="128.0" width="372.0" height="16"/>`,
 		`<rect class="seg seg-silver2" x="504.0" width="496.0" height="16"/>`,
 		`<strong class="rate-legend-value">12.5%</strong><span class="rate-legend-units">1 unit</span>`, `<span class="visually-hidden">Unknown rarity</span>`,
 		// Groups by rarity.
 		`<a href="#r7">`, `<section class="rarity-group" id="r7" aria-labelledby="r7-title">`, `<header class="rarity-head light-7">`,
-		`<p class="rarity-count">1 unit · 12.50% each</p>`, `<span class="visually-hidden">Total for this rarity </span><strong>37.5%</strong>`,
+		"<p class=\"rarity-count\">1 unit\u00a0· 12.50% each</p>", `<span class="visually-hidden">Total for this rarity </span><strong>37.5%</strong>`,
 		`<img class="thumb" src="/img/unit/860217.png" alt="" width="102" height="102" loading="lazy" decoding="async">`,
 		`<a class="unit-row-name" href="/units/860217">Vargas, Fire God</a>`, `<span class="el-mark el-fire" aria-hidden="true"></span>Fire</span>`,
 		`<span class="unit-row-chance">12.50%</span>`, `<span class="unit-row-chance">50.00%</span>`,
@@ -214,7 +249,7 @@ func TestGate(t *testing.T) {
 
 	body = f.body("/gates/2000", 200)
 	wants(t, "fixed gate", body, `<span class="pill pill-active">`, "Open now</span>", "Always open: it does not rotate.",
-		`<a class="unit-row-name" href="/units/20017">Selena &lt;b&gt;</a>`, `<p class="rarity-count">1 unit · 50.00% each</p>`, `id="r4"`, `id="r3"`, `id="r5"`,
+		`<a class="unit-row-name" href="/units/20017">Selena &lt;b&gt;</a>`, "<p class=\"rarity-count\">1 unit\u00a0· 50.00% each</p>", `id="r4"`, `id="r3"`, `id="r5"`,
 		// A pull name left as a translation key: the unit_mst name in its place.
 		`<a class="unit-row-name" href="/units/60017">Magress</a>`,
 		`<p class="eyebrow">Summon gate</p>`)
@@ -223,7 +258,7 @@ func TestGate(t *testing.T) {
 	}
 	wants(t, "honor gate", f.body("/gates/1000", 200), "<strong>200</strong> honor points per summon", "1 unit</span>", "100.00%")
 	wants(t, "rotating gate", f.body("/gates/11300", 200), `<span class="pill pill-info">`, "In rotation</span>",
-		`Back on <time datetime="2026-11-16T08:00:00Z" data-local data-offset="-28800">Mon 16 Nov, 00:00 -08</time>`, `class="gate-stage light-omni"`, `<span class="rarity rarity-omni">Omni</span>`)
+		`Back on <time datetime="2026-11-16T08:00:00Z" data-local data-offset="-28800">Mon 16 Nov, 00:00 -08</time>`, `<span class="rarity rarity-omni">Omni</span>`)
 	wants(t, "gate not listed: not found", f.body("/gates/3000", 404), "Page not found")
 	empty := f.body("/gates/4000", 200)
 	wants(t, "empty gate", empty, "Closed</span>", "This gate has no unit to summon right now.")
@@ -265,8 +300,8 @@ func TestUnitCapturesAndRewards(t *testing.T) {
 	body := f.body("/units/60017", 200)
 	wants(t, "captures", body, "Chance for one summon, price at the Bazaar, chance of capture for one encounter.",
 		`<a class="source-gate" href="/gates/2000">Rare Summon</a>`, `Capture in a mission</h3>`,
-		`<a class="source-gate" href="/missions/9100">Metal Slimes</a>`, `<span class="source-form">Vortex, open today · Metal Parade · 10 energy</span>`, `<span class="source-chance">80%</span>`,
-		`<a class="source-gate" href="/missions/1001">Leaving Home</a>`, `<span class="source-form">Mistral · Adventurer&#39;s Prairie · 3 energy</span>`, `<span class="source-chance">40%</span>`)
+		`<a class="source-gate" href="/missions/9100">Metal Slimes</a>`, "<span class=\"source-form\">Vortex, open today\u00a0· Metal Parade\u00a0· 10 energy</span>", `<span class="source-chance">80%</span>`,
+		`<a class="source-gate" href="/missions/1001">Leaving Home</a>`, "<span class=\"source-form\">Mistral\u00a0· Adventurer&#39;s Prairie\u00a0· 3 energy</span>", `<span class="source-chance">40%</span>`)
 	refuses(t, "captures", body, "Rewards</h3>", "more mission")
 	if i, j := strings.Index(body, "Metal Slimes"), strings.Index(body, `href="/missions/1001">Leaving Home`); i < 0 || j < i {
 		t.Error("order of the captures")
@@ -280,18 +315,18 @@ func TestUnitCapturesAndRewards(t *testing.T) {
 	}
 	// Vargas, Fire God: its earlier form is captured.
 	wants(t, "capture of an earlier form", f.body("/units/860217", 200), `<a class="source-gate" href="/missions/1001">Leaving Home</a>`,
-		`<span class="source-form">as Vargas <span class="rarity rarity-gold">`, ` · Mistral · Adventurer&#39;s Prairie · 3 energy</span>`, `<span class="source-chance">15%</span>`)
+		`<span class="source-form">as Vargas <span class="nowrap"><span class="rarity rarity-gold">`, "\u00a0·</span> Mistral\u00a0· Adventurer&#39;s Prairie\u00a0· 3 energy</span>", `<span class="source-chance">15%</span>`)
 	// Lucius: the first-clear reward, with no gate or Bazaar open.
 	body = f.body("/units/50605", 200)
 	wants(t, "mission reward", body, "Rewards</h3>", `<a class="source-gate" href="/missions/1001">Leaving Home</a>`,
-		`<span class="source-form">first-clear reward · Mistral · Adventurer&#39;s Prairie · 3 energy</span>`, `<span class="source-chance">×1</span>`)
+		"<span class=\"source-form\">first-clear reward\u00a0· Mistral\u00a0· Adventurer&#39;s Prairie\u00a0· 3 energy</span>", `<span class="source-chance">×1</span>`)
 	// Lance: the Brave Points tiers; the login campaign is not running here.
 	body = f.body("/units/30017", 200)
 	wants(t, "Brave Points prizes", body, `<span class="source-name">Brave Points reward</span>`, `<span class="source-form">milestone at 650 Brave Points earned</span>`,
 		`<span class="source-form">for 1,200 Brave Points</span>`, `<span class="source-chance">×3</span>`)
 	refuses(t, "Brave Points prizes", body, "Login campaign", "of the campaign")
 	fr := f.body("/units/60017?lang=fr", 200)
-	wants(t, "captures (fr)", fr, "Capture en mission</h3>", "Vortex, ouvert aujourd&#39;hui · Metal Parade · 10 d&#39;énergie", "80\u202f%",
+	wants(t, "captures (fr)", fr, "Capture en mission</h3>", "Vortex, ouvert aujourd&#39;hui\u00a0· Metal Parade\u00a0· 10 d&#39;énergie", "80\u202f%",
 		"la chance de capture pour une rencontre")
 
 	// The list: filters and labels.
@@ -321,7 +356,7 @@ func TestUnitCapturesAndRewards(t *testing.T) {
 	// is open.
 	f.now = f.now.Add(24 * time.Hour)
 	body = f.body("/units/60017", 200)
-	wants(t, "Vortex closed", body, "Vortex, not open today · Metal Parade · 10 energy")
+	wants(t, "Vortex closed", body, "Vortex, not open today\u00a0· Metal Parade\u00a0· 10 energy")
 	if i, j := strings.Index(body, `href="/missions/1001">Leaving Home`), strings.Index(body, "Metal Slimes"); i < 0 || j < i {
 		t.Error("order of the captures on Thursday")
 	}
@@ -390,12 +425,12 @@ func TestUnits(t *testing.T) {
 		return body
 	}
 	body := check("/units", "Eze", "Vargas, Fire God", "Lucius", "Vargas", "Selena &lt;b&gt;", "Magress", "Lance")
-	wants(t, "list", body, `gold-text">Units</h1>`, "7 units, with their stats", `<search class="filters-wrap" aria-label="Filter units">`, `<form class="filters" method="get" action="/units">`,
+	wants(t, "list", body, `gold-text">Units</h1>`, "7 units, with their stats", `<search class="filters-wrap" aria-label="Filter units">`, `<form class="filters units-filters" method="get" action="/units">`,
 		`<input class="input" type="search" id="q" name="q" value=""`, `<input type="checkbox" name="element" value="fire">`,
-		`<input type="checkbox" name="rarity" value="8"><span class="chip-face">Omni<span class="chip-count"><span class="visually-hidden">: </span>1</span></span>`, `<input type="radio" name="where" value="" checked>`,
+		`<input type="checkbox" name="rarity" value="8"><span class="chip-face"><span class="chip-label">Omni<span class="sr-inline">: </span></span><span class="chip-count">1</span></span>`, `<input type="radio" name="where" value="" checked>`,
 		`<option value="rarity" selected>Sort: rarity</option>`, `<button class="btn btn-blue" type="submit">`,
 		`<p class="result-count" role="status"><strong>7</strong> units · showing <strong>1</strong> to <strong>7</strong></p>`,
-		`<li class="unit-card edge-omni">`, `<a href="/units/860217">Vargas, Fire God</a>`, `<span class="visually-hidden">Summonable now in </span>1 gate</span>`,
+		`<li class="unit-card tint-thunder edge-omni">`, `<a href="/units/860217">Vargas, Fire God</a>`, `<span class="visually-hidden">Summonable now in </span>1 gate</span>`,
 		"2 gates</span>", `<img class="thumb" src="/img/unit/10017.png"`, "thumb-fallback el-thunder")
 	refuses(t, "list", body, `name="lang"`, "pagination", `value="match"`)
 
@@ -420,7 +455,7 @@ func TestUnits(t *testing.T) {
 	wants(t, "empty search", body, "No unit matches", "Try another name, or remove a filter.", `value="&lt;script&gt;"`)
 	refuses(t, "empty search", body, "<script>", "result-count")
 	body = f.body("/units?where=bazaar&lang=fr", 200)
-	wants(t, "list (fr)", body, `<input type="hidden" name="lang" value="fr">`, "<strong>1 unité</strong>", "Tri : rareté", "Bazar", `href="/units?lang=fr">Réinitialiser</a>`)
+	wants(t, "list (fr)", body, `<input type="hidden" name="lang" value="fr">`, "<strong>1 unité</strong>", "Tri\u00a0: rareté", "Bazar", `href="/units?lang=fr">Réinitialiser</a>`)
 }
 
 // Pagination: 48 units per page, the filters kept from one page to the next.
@@ -454,18 +489,18 @@ func TestUnit(t *testing.T) {
 	body := f.body("/units/860217", 200)
 	wants(t, "unit page", body, "<title>Vargas, Fire God · Brave Frontier</title>",
 		`<li><a href="/units">Units</a></li><li aria-current="page">Vargas, Fire God</li>`, `<div class="unit-stage light-el-fire">`,
-		`<img src="/img/unit/860217-full.png" alt="Vargas, Fire God, full illustration" width="640" height="480" loading="lazy" decoding="async">`,
+		`<img class="unit-art" src="/img/unit/860217-full.png" alt="Vargas, Fire God, full illustration" width="640" height="480" decoding="async" fetchpriority="high">`,
 		`<p class="eyebrow">Unit 860217</p>`, `<h1 id="unit-title" class="unit-name">Vargas, Fire God</h1>`,
-		`<span class="stars-row stars-row-7" role="img" aria-label="7 stars">★★★★★★★</span>`, `<span class="element element-fire">`,
-		"Cost <strong>30</strong>", "Max level <strong>120</strong>",
+		`<span class="stars-row stars-row-7" role="img" aria-label="7 stars"><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i><i>★</i></span>`, `<span class="element element-fire">`,
+		`<dt>Cost</dt><dd>30</dd>`, `<dt>Max level</dt><dd>120</dd>`,
 		// Gauges: measured at the 99th percentile (here the maximum, for lack of
 		// samples), capped.
 		`<dt>HP</dt><dd><span class="stat-num">7,000</span>`, `<rect class="fill" width="92.1" height="12"/>`, `<rect class="fill" width="21.0" height="12"/>`,
-		"99th percentile of the 9 units of the game",
+		"99th percentile of the 7 units of the game",
 		// Where to get it: itself, then its earlier form, the Bazaar of the week.
 		`<a class="source-gate" href="/gates/16920">Uprising</a>`, `<span class="source-form">featured until Mon 16 Nov</span>`, `<span class="source-chance">12.50%</span>`,
-		`<span class="source-form">as Vargas <span class="rarity rarity-gold">`, ` · featured until Mon 16 Nov</span>`, `<span class="source-chance">37.50%</span>`,
-		`<a class="source-gate" href="/week#event">Bazaar: Gods</a>`, " · open now · limit 1</span>", `<span class="source-chance">2,000 God Token</span>`,
+		`<span class="source-form">as Vargas <span class="nowrap"><span class="rarity rarity-gold">`, "\u00a0·</span> featured until Mon 16 Nov</span>", `<span class="source-chance">37.50%</span>`,
+		`<a class="source-gate" href="/week#event">Bazaar: Gods</a>`, "\u00a0·</span> open now\u00a0· limit 1</span>", `<span class="source-chance">2,000 God Token</span>`,
 		"Chance for one summon, price at the Bazaar, chance of capture for one encounter.",
 		// Skills.
 		`<p class="skill-kind">Leader Skill</p><h3 class="skill-name">Eidolon</h3><p class="skill-desc">50% boost</p>`,
@@ -474,6 +509,16 @@ func TestUnit(t *testing.T) {
 		// Evolution line and lore.
 		`<p class="eyebrow">2 forms</p>`, `<a class="evo-step" href="/units/10017">`, `<span class="evo-step is-current" aria-current="true">`,
 		`<blockquote class="lore-quote"><p>A swordsman of &lt;Agni&gt;.</p></blockquote>`)
+	// The hero: under the header, tinted by the element; the actions jump to
+	// where to get it and compare; the sheet: skill plates, groups of sources, cross links.
+	wants(t, "unit page hero", body, `<section class="unit-hero under-header tint-fire" aria-labelledby="unit-title">`,
+		`<a class="btn btn-gold" href="#where">`, `<a class="btn btn-ghost" href="/units/compare?id=860217">`,
+		`<section class="unit-section where" id="where" aria-labelledby="where-title">`, "Gates and Bazaar</h3>",
+		`<li class="skill skill-leader">`, `<li class="skill skill-es">`, `<linearGradient id="stat-fill"`,
+		`<nav class="unit-section unit-links-nav" aria-labelledby="links-title">`)
+	if n := strings.Count(body, "<h1"); n != 1 {
+		t.Errorf("%d h1", n)
+	}
 	// Among what is open, the best chance first: here the earlier form.
 	if i, j := strings.Index(body, `<span class="source-chance">37.50%</span>`), strings.Index(body, `<span class="source-chance">12.50%</span>`); i < 0 || i > j {
 		t.Error("order of the sources")
@@ -490,12 +535,14 @@ func TestUnit(t *testing.T) {
 	wants(t, "Lance", body, `<span class="stat-num">9,999</span>`, `<rect class="fill" width="100.0" height="12"/>`,
 		`<a class="source-gate" href="/gates/1000">Honor Summon</a>`, `<span class="source-chance">100.00%</span>`)
 	// Rotating, not featured: the return date; at the Bazaar of an upcoming event too.
-	wants(t, "Eze", f.body("/units/40017", 200), `<span class="source-form">back on Mon 16 Nov</span>`, `aria-label="Omni, 7 stars"`, "rarity-omni")
+	wants(t, "Eze", f.body("/units/40017", 200), `<span class="source-form">back on Mon 16 Nov</span>`, `aria-label="Omni, 7 stars"`, "rarity-omni",
+		`<a class="more-link" href="/calendar?gate=`)
+	refuses(t, "no rotating gate", f.body("/units/30017", 200), `href="/calendar?gate=`)
 	body = f.body("/units/50605", 200)
 	// Its only gate is off the rail and the rotation: hidden in the game, so absent here.
 	refuses(t, "Lucius", body, "not on the gate list", "Ticket Gate", `href="/gates/3000"`)
 	wants(t, "Lucius", body, `<a class="source-gate" href="/calendar">Bazaar: Summer</a>`,
-		"back on Mon 16 Nov · limit 2</span>", "1,500 Sun Coin")
+		"back on Mon 16 Nov\u00a0· limit 2</span>", "1,500 Sun Coin")
 	// Gates only (Selena has no capture or reward): the intro only talks about them.
 	wants(t, "gates only", f.body("/units/20017", 200), "Chance for one summon, or price at the Bazaar.")
 	// Without a source: said in plain words.
@@ -504,13 +551,13 @@ func TestUnit(t *testing.T) {
 			Units: []packets.UnitMst{{ID: 5, UnitName: "Loner", Rarity: 2, Element: 6}}})
 		c.Catalog = func() *catalog.Snapshot { return snap }
 	})
-	wants(t, "without source", g.body("/units/5", 200), "Not in any gate or Bazaar right now, and no mission or reward gives it.", `aria-label="2 stars">★★</span>`)
+	wants(t, "without source", g.body("/units/5", 200), "Not in any gate or Bazaar right now, and no mission or reward gives it.", `aria-label="2 stars"><i>★</i><i>★</i></span>`)
 	// Unknown, or without a name: not found.
 	f.body("/units/5", 404)
 	f.body("/units/77", 404)
 	f.body("/units/70017", 404)
-	wants(t, "unit page (fr)", f.body("/units/860217?lang=fr", 200), "Niveau max <strong>120</strong>", "Compétence de meneur", "vedette jusqu&#39;au lun. 16 nov.",
-		"Bazar : Gods", "en Vargas ", "7 000", `href="/units/10017?lang=fr"`, "99e centile")
+	wants(t, "unit page (fr)", f.body("/units/860217?lang=fr", 200), `<dt>Niveau max</dt><dd>120</dd>`, "Compétence de meneur", "vedette jusqu&#39;au lun. 16 nov.",
+		"Bazar\u00a0: Gods", "en Vargas ", "7 000", `href="/units/10017?lang=fr"`, "99e centile")
 }
 
 // Calendar: four past weeks, the current week, twelve upcoming.
@@ -518,18 +565,18 @@ func TestCalendar(t *testing.T) {
 	useCppZone(t)
 	f := newFixture(t, "en", nil)
 	body := f.body("/calendar", 200)
-	if n := strings.Count(body, `<th scope="row">`); n != 17 {
+	if n := strings.Count(body, `<th scope="row" role="rowheader">`); n != 17 {
 		t.Fatalf("%d weeks", n)
 	}
 	if n := strings.Count(body, `class="is-past"`); n != 4 {
 		t.Errorf("%d past weeks", n)
 	}
 	wants(t, "calendar", body, `gold-text">Calendar</h1>`,
-		`<tr id="now" class="is-current">`, `<a href="/week"><time datetime="2026-11-09T08:00:00Z">9 – 16 November 2026</time></a> <span class="calendar-now">this week</span>`,
+		`<tr role="row" id="now" class="is-current">`, `<a href="/week"><time datetime="2026-11-09T08:00:00Z">9 – 16 Nov 2026</time></a> <span class="calendar-now">This week</span>`,
 		`<li><a href="/gates/16920">Uprising</a></li>`, `<li><a href="/gates/11300">VA4 Thunder</a></li>`, `Gods<span class="calendar-token">God Token</span>`,
-		`Summer<span class="calendar-token">Sun Coin</span>`, "12 – 19 October 2026", "28 December 2026 – 4 January 2027", "1 – 8 February 2027",
+		`Summer<span class="calendar-token">Sun Coin</span>`, "12 – 19\u00a0Oct\u00a02026", "28\u00a0Dec\u00a02026 – 4\u00a0Jan\u00a02027", "1 – 8\u00a0Feb\u00a02027",
 		">Frontier Hunter cycle</p>", ">Colosseum season</p>", `<p class="reset-title">November 2026</p>`, `data-countdown="2026-12-01T08:00:00Z"`)
-	wants(t, "calendar (fr)", f.body("/calendar?lang=fr", 200), "9 au 16 novembre 2026", "28 décembre 2026 au 4 janvier 2027", "cette semaine", `href="/week?lang=fr"`)
+	wants(t, "calendar (fr)", f.body("/calendar?lang=fr", 200), "9 – 16\u00a0nov.\u00a02026", "28\u00a0déc.\u00a02026 – 4\u00a0janv.\u00a02027", "Cette semaine", `href="/week?lang=fr"`)
 }
 
 // Announcements: the game's, safe body as provided.
@@ -567,10 +614,10 @@ func TestFreePages(t *testing.T) {
 	body := f.body("/p/guide", 200)
 	wants(t, "free page", body, `gold-text">Install guide</h1>`, "<h3>Android</h3>", "<li>Download.</li>", "&lt;script&gt;alert(1)&lt;/script&gt;",
 		`<a href="https://discord.gg/abc"`, `<a href="/p/guide">Install guide</a>`)
-	refuses(t, "free page", body, "<script>alert", `href="javascript:`, "<article lang=")
+	refuses(t, "free page", body, "<script>alert", `href="javascript:`, `free-page" lang=`)
 	// Written in one language only: served as is to the other, its language declared.
-	wants(t, "free page (fr)", f.body("/p/faq?lang=fr", 200), `<article lang="en">`, "FAQ", `<a href="/p/faq?lang=fr">FAQ</a>`)
-	refuses(t, "free page (en)", f.body("/p/faq", 200), "<article lang=")
+	wants(t, "free page (fr)", f.body("/p/faq?lang=fr", 200), `<article class="free-page" lang="en">`, "FAQ", `<a href="/p/faq?lang=fr">FAQ</a>`)
+	refuses(t, "free page (en)", f.body("/p/faq", 200), `free-page" lang=`)
 	// A text modified in one language does not change the other.
 	wants(t, "edited terms (fr)", f.body("/p/terms?lang=fr", 200), "Règles", `Soyez <strong>sympas</strong>, lisez le <a href="/p/guide?lang=fr">guide</a>.`)
 	wants(t, "terms (en)", f.body("/p/terms", 200), "<li>Play fair.</li>")

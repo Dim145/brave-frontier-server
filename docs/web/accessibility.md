@@ -17,7 +17,7 @@ scripts/web-e2e-all.sh w14-a11y          # fresh stack, the oracle's player data
 
 It also runs through `scripts/web-e2e.sh` on a stack that is already up (`BF_E2E_SCRIPT=docker/e2e/w14_a11y.py`, `BF_E2E_ONLY=admin`, `public` or `game` for a single area). The full report, page by page, is `data/web/screens/w14-a11y-report.json` (outside git). Since the bounties, the admin area runs first: it enables the `/bounty` page (disabled on a fresh stack) and imports three bounties, which the public site audit then finds through its links; with `BF_E2E_ONLY=public`, `/bounty` is therefore not audited.
 
-**Which pages.** The audit follows the links of each area and keeps one example per address shape (`/players/{id}`, `/gates/{n}`, a tab…), three at most per path. So each admin module is covered by its real pages, with no list to keep up to date. The in-game pages start from the ten addresses the client opens, then from their links (tabs, detail of a gate). The public site is followed in English and in French; its not-found pages (`/units/…`, `/gates/…`, `/p/…`) are audited too. A path the site does not recognise keeps the response of the origin server and is not audited.
+**Which pages.** The audit follows the links of each area and keeps one example per address shape (`/players/{id}`, `/gates/{n}`, a tab…), three at most per path. So each admin module is covered by its real pages, with no list to keep up to date. The in-game pages start from the ten addresses the client opens, then from their links (tabs, detail of a gate). The public site is followed in English and in French; its not-found pages (a malformed path under one of its prefixes, such as `/units/…`, `/gates/…`, `/p/…`) are audited too. A path outside the site's prefixes keeps the response of the origin server and is not audited ([public-site.md](public-site.md#pages), "Routing on the game port").
 
 **What is checked on each page.**
 
@@ -126,6 +126,44 @@ Computed on the background of the surfaces (`--bf-navy-800`, `#0d1330`) by a Go 
 What the pages expose, checked by the run: one `main`, one `h1`, headings without a skip; navigation, breadcrumb and pagination as named landmarks; tables with column and row headers; status badges in text, not only in colour; decorative icons hidden; messages in `role="status"` or `role="alert"`; countdowns without an announcement every second.
 
 What a screen reader says about them has not been listened to.
+
+## Public site redesign (December 2026)
+
+The public site was redrawn in December 2026 ([public-site.md](public-site.md#look-and-style-sheets-redesign-direction-d)), then reviewed and fixed. Its final pass replayed the public part of this audit (`BF_E2E_ONLY=public`) and the browser flow `docker/e2e/w12.py` with its item 11 (the new pieces). The results of that run are given under [Summary of the redesign run](#summary-of-the-redesign-run).
+
+**What the new pieces expose.**
+
+- **HUD plates** (home page): one native radio button per unit of the party, in one group (`role="radiogroup"`, named "Launch a Brave Burst"). Each plate is the radio's label; its accessible name says the unit and its Brave Burst ("<unit>, launch <Brave Burst>"). Tab reaches the group once, the arrows move the choice, and the caption under the HUD (`aria-live="polite"`) names the chosen burst, describes it and links to the unit page. Without `:has()`, every caption stays visible; with reduced motion, nothing moves and the caption still changes.
+- **Route of the week**: an ordered list named after the week; today's stop carries `aria-current="date"`; each stop is a link, 24 px high at least on a phone.
+- **Versus columns**: the whole column is a link through its title (`.vs-link`); its focus ring is an outline round the title, offset, plus the column's sides in the focus colour. The pool's thumbnails are decorative.
+- **Sealed doors** (next week's gates, error page): drawn, `aria-hidden`; the text says what is behind.
+- **Unit view pills**: native radio buttons in a `fieldset`, 44 px high.
+- **Home page party for a screen reader**: the party in the scene is `aria-hidden` (its sprites have `alt=""`), so it is not announced twice; each plate's radio is named "<full unit name>, launch <Brave Burst>", then the plate reads its HP and "BB ready"; the short name and the gauges are hidden. The hero's status link is named "… — Server status" (hidden text, `TestHomeStatusLinkName`).
+- **Language of parts** (3.1.2): in a French page, a game text that exists only in English (a skill or Brave Burst description, a unit's lore, a compare cell, the Brave Burst caption of the home page) carries `lang="en"`. The catalogue says which texts fell back to English; the site never guesses.
+- **`aria-current`**: `page` on the navigation link of the page itself, `true` on the section's link from one of its child pages (a unit page or the comparison under "Units", a gate page under "Gates"), `date` on today's stop of the route, `page` on the current page number of a list, `true` on the current language (`TestNavCurrent`).
+- **Outcome of a search in the title** (4.1.3, 2.4.2): on `/units`, `/gates` and the comparison's notice, the outcome leads the page `<title>` ("No unit matches · Units · …", "523 units found · Units · …", in each language), and the result line is a `role="status"` region (`TestOutcomeTitles`).
+- **Focus rings**: the current navigation pill, gold on gold before, has a focus ring offset outside it with a dark gap (2.4.7); a versus column's title ring sits on a dark halo, so that it holds on bright artwork, and the column's sides are drawn in the focus colour; keyboard focus does not widen the column. A note of the home page's week section (event, Vortex, daily tasks) outlines its whole card when its link has the focus (`:focus-within`). On a gate page at 859 px and below, a dark scrim sits behind the hero's text, so that the gold eyebrow no longer falls under 4.5:1 over the artwork. The "Pause animations" control has its own ring.
+- **Rarity filter chips** on `/units`: the star glyph is hidden from screen readers, which hear "7 stars" ("7 étoiles"), not "7 black star".
+- **"Pause animations"** (2.2.2): a native checkbox in the header on the pages with a looping battle sprite; see [public-site.md](public-site.md#look-and-style-sheets-redesign-direction-d), "Motion".
+- **Forced colours** (Windows high contrast): buttons keep a border, the current navigation link and the current unit view link (`.view-links a[aria-current]`) are outlined, the checked unit view is filled with `Highlight`, the checked sequence and a checked filter chip are edged with it, the checked pause control is outlined; the versus columns lose their slant and their overlap and get a plain border.
+- **Text at 200 %**: the header's breakpoints are in `em` (56.25em, 71.25em, 32.5em, 22.49em), so a larger default text size brings the phone layout in sooner and the header never overflows (1.4.4). The hero title shrinks for a long word of the server name; at 150 to 200 % on a 320 to 375 px phone a very long word may still break, by design (its size floor is in `rem`).
+- **Short viewports** (a phone held sideways, 400 % zoom, 1.4.10): below 30em of height the tab bar is compact (44 px); below 18.75em it is no longer fixed and becomes a row under the header that scrolls away, so it never takes most of the screen.
+- **Comparison table**: each column head holds only the unit's link; tier, rarity, element, number and "Remove" are in a first body row (`tr.compare-meta`), so a cell's header is the unit's name alone.
+
+### Summary of the redesign run
+
+Run of 2026-12-20 on a test stack of the redesign (oracle data, game art present):
+
+- `docker/e2e/w14_a11y.py`, `BF_E2E_ONLY=public`: 53 pages (the site's two not-found shapes and the bounties page, switched on with two bounties, included), no axe violation, no error. Best practice only: `landmark-unique` on `/calendar` (three variants), the weeks section and its scrolling region share a name, as before the redesign.
+- `docker/e2e/w12.py` in full, on a server rebuilt from the final code: 132 screenshots, no failure, its guards included (pause control, endless animations, long server name, text at 200 %, forced colours, routing, markup, phone layout, artwork copies at 1x and 2x, the bounties page and the header on one row from 900 to 1400 px). The stack runs in dev mode (`BF_WEB_DEV_DIR`), which keeps no rendered page: the run sets `BF_E2E_KEPT_MS=80`, the pages taking 46 to 53 ms there against the 50 ms bound of a kept page.
+
+**Changes to the audit itself.**
+
+- The reflow check (no content cut off at 320 px) skips an element inside a visually hidden ancestor (`clip-path: inset(50%)`, 1 px wide): the calendar's table head, kept for screen readers when the table turns into blocks on a phone, was reported as cut off.
+- Axe runs once the page's entrance animations have ended (3 s at most; the endless ones are left running), in this audit and in `docker/e2e/w12.py`: measured during the home page's fade-in, the hero's text was reported at 1.4:1, or the "See the week" button at 3.2:1, about one run in six.
+- The focus check counts only an `outline` as a visible ring; the home page's search field, which only had a shadow, now has an outline.
+
+**Fixed during the final pass.** The versus links had their focus outline removed (2.4.7): restored. Targets under 24 px (2.5.8) on a phone: the week route's day links, the calendar's stacked gate links and the Vortex notes: 24 px. The unit view and sequence pills had fallen to 40 px, and, on a touch screen, the "Reset" link of the filters and the home page's status link to 24 and 36 px: 44 px again, as on the rest of the public site. At 768 px, the lone last card of a two-column gate list (next week's gates) no longer filled its row: restored with a container query. At 320 px, the compare checkbox of a unit card overflowed by 2 px: the card's foot wraps.
 
 ## What remains
 

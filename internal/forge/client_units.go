@@ -289,6 +289,9 @@ type ClientUnitsStatus struct {
 	// file adds to the server's item_mst (rows.item_mst.json).
 	Items      []string
 	ItemsAdded int
+	// AltFrames: the units the client knows whose row is republished with the alternate frames
+	// of the file (extension X38).
+	AltFrames []string
 
 	// Workshop, WorkshopSha256: server/client_units_workshop.json was there (extension X17).
 	Workshop       bool
@@ -340,15 +343,32 @@ var imageFrames = map[string]struct {
 	"7hLR6pDN": {4, false}, // Brave Burst cut-in
 }
 
+// altImageFrames are the frames of a unit's alternate artwork (unit_ills_full_<id>_2), each with
+// the ordinary frame whose shape it has (internal/packets: ExtHomeImgPos…; the game's 60
+// alternate artworks). Extension X38 (alternate artworks study, lot AA5, 2026-12-19): a row
+// of a unit the client knows may set those that are empty in the server's row; the client's
+// row is then republished with them (withAltFrames).
+var altImageFrames = map[string]string{
+	"jyj6bl9P": "1W9CxaFK", // home
+	"QHhOLCuk": "6z54rgb3", // unit details
+	"S0BjxW1F": "MYK1fq6c", // confirmation
+	"psOjpTAv": "KC3Jk8Br", // summon
+	"9y1vaEJk": "7hLR6pDN", // Brave Burst cut-in
+}
+
 // unitRowFixableText returns the columns that a unit row can correct, for rejections.
 func unitRowFixableText() string {
-	return colExtra + " (its extra skill) and the image frames (" + strings.Join(slices.Sorted(maps.Keys(imageFrames)), ", ") + ")"
+	return colExtra + " (its extra skill), the image frames (" + strings.Join(slices.Sorted(maps.Keys(imageFrames)), ", ") +
+		") and the empty alternate frames (" + strings.Join(slices.Sorted(maps.Keys(altImageFrames)), ", ") + ")"
 }
 
 // checkImageFrame returns "" if the value of frame col (in row raw) reads like those of the
 // game; otherwise why.
 func checkImageFrame(raw json.RawMessage, col string) string {
-	spec := imageFrames[col]
+	spec, ok := imageFrames[col]
+	if !ok {
+		spec = imageFrames[altImageFrames[col]] // extension X38: an alternate frame
+	}
 	var m map[string]any
 	if json.Unmarshal(raw, &m) != nil {
 		return "the row cannot be read"
@@ -384,6 +404,47 @@ func checkImageFrame(raw json.RawMessage, col string) string {
 		}
 	}
 	return ""
+}
+
+// rowText returns the text of column col of row raw ("" when absent or not text).
+func rowText(raw json.RawMessage, col string) string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return ""
+	}
+	var v string
+	_ = json.Unmarshal(m[col], &v)
+	return v
+}
+
+// withAltFrames returns the client's unit row client with the alternate frames cols of row set
+// (extension X38); otherwise why not: the client's row lacks a column, or already has an
+// alternate artwork (it is never replaced).
+func withAltFrames(client, row json.RawMessage, cols []string) (json.RawMessage, string) {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(client, &m) != nil || m == nil {
+		return nil, "the client's row cannot be read"
+	}
+	for _, c := range cols {
+		old, ok := m[c]
+		if !ok {
+			return nil, "the client's row has no column " + c
+		}
+		var v string
+		if json.Unmarshal(old, &v) != nil || strings.TrimSpace(v) != "" {
+			return nil, "the client's row already has an alternate artwork (" + c + " = " + string(old) + "); it is never replaced"
+		}
+		b, err := json.Marshal(rowText(row, c))
+		if err != nil {
+			return nil, "the frame cannot be written"
+		}
+		m[c] = b
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return nil, "the row cannot be written"
+	}
+	return out, ""
 }
 
 func textColumnsText(file string) string {
@@ -430,6 +491,9 @@ type clientUnits struct {
 	// items: the items published to the client; itemsAdded: those that the file adds to the
 	// server's item_mst (2026-11-14).
 	items, itemsAdded []string
+	// altFrames: the units the client knows whose row is republished with alternate frames
+	// (extension X38).
+	altFrames []string
 }
 
 var clientUnitsState struct {
@@ -735,8 +799,9 @@ func parseClientUnitsFormOf(b []byte, workshop bool) (*clientUnitsFile, error) {
 			seen[it] = true
 		}
 	}
-	if workshop && len(f.units) == 0 && len(f.items) == 0 {
-		return nil, refuse("The file lists no unit and no item: units or items must name at least one.")
+	if workshop && len(f.units) == 0 && len(f.items) == 0 && len(f.rows["unit_mst.json"]) == 0 {
+		return nil, refuse("The file lists no unit and no item: units or items must name at least one " +
+			"(or rows.unit_mst.json set the alternate frames of a unit the client knows).")
 	}
 	return f, nil
 }
@@ -1212,6 +1277,10 @@ func judgeClientUnitsForm(f *clientUnitsFile, src ClientUnitsSource) (*clientUni
 	fromFile := map[string]map[string]bool{} // table -> keys given by the file
 	nrows := 0
 	var unitsAdded []string // units added to the server's unit_mst by the file (2026-11-14)
+	// Extension X38: the units the client knows whose empty alternate frames the file sets
+	// (unit -> the columns set), in file order.
+	altFix := map[string][]string{}
+	var altOrder []string
 	for _, spec := range clientTableSpecs {
 		base, names, err := cuServerTable(src, spec)
 		if err != nil {
@@ -1259,7 +1328,29 @@ func judgeClientUnitsForm(f *clientUnitsFile, src ClientUnitsSource) (*clientUni
 				if !ok || len(cols) == 0 {
 					return nil, refuse(label + " (unit " + k + ") changes nothing in the server's row.")
 				}
+				var alt []string
 				for _, c := range cols {
+					if _, frame := altImageFrames[c]; frame {
+						alt = append(alt, c)
+					}
+				}
+				for _, c := range cols {
+					if _, frame := altImageFrames[c]; frame {
+						// Extension X38: an empty alternate frame set; the game's alternate
+						// artworks stay as they are.
+						if old := rowText(base[i].raw, c); strings.TrimSpace(old) != "" {
+							return nil, refuse(label + " (unit " + k + ") changes its alternate frame " + c + " (\"" + old +
+								"\"); only an empty one can be set: the game's alternate artworks are never replaced.")
+						}
+						if why := checkImageFrame(row.raw, c); why != "" {
+							return nil, refuse(label + " (unit " + k + "): " + why + ".")
+						}
+						continue
+					}
+					if !listed[k] && len(alt) > 0 {
+						return nil, refuse(label + " (unit " + k + ") changes column " + c + "; a unit that is not in units can only get its empty alternate frames (" +
+							strings.Join(slices.Sorted(maps.Keys(altImageFrames)), ", ") + ").")
+					}
 					if !unitRowFixable[c] {
 						return nil, refuse(label + " (unit " + k + ") changes column " + c + "; only " + unitRowFixableText() + " can be corrected.")
 					}
@@ -1268,6 +1359,11 @@ func judgeClientUnitsForm(f *clientUnitsFile, src ClientUnitsSource) (*clientUni
 							return nil, refuse(label + " (unit " + k + "): " + why + ".")
 						}
 					}
+				}
+				if len(alt) > 0 && !listed[k] {
+					slices.Sort(alt)
+					altFix[k] = alt
+					altOrder = append(altOrder, k)
 				}
 			}
 			if i, ok := index[k]; ok {
@@ -1411,6 +1507,9 @@ func judgeClientUnitsForm(f *clientUnitsFile, src ClientUnitsSource) (*clientUni
 	// A row of the file that belongs to none of its units: rejected.
 	for _, spec := range clientTableSpecs {
 		for k := range fromFile[spec.File] {
+			if spec.File == "unit_mst.json" && altFix[k] != nil {
+				continue // extension X38: the alternate frames of a unit the client knows
+			}
 			if !owned[spec.File][k] {
 				return nil, refuse("Row " + keyLabel(k) + " of rows." + spec.File + " belongs to no unit of this file.")
 			}
@@ -1567,7 +1666,8 @@ func judgeClientUnitsForm(f *clientUnitsFile, src ClientUnitsSource) (*clientUni
 				wanted = append(wanted, r)
 			}
 		}
-		if len(wanted) == 0 {
+		altRows := spec.File == "unit_mst.json" && len(altFix) > 0 // extension X38
+		if len(wanted) == 0 && !altRows {
 			continue
 		}
 		var files []string
@@ -1663,6 +1763,35 @@ func judgeClientUnitsForm(f *clientUnitsFile, src ClientUnitsSource) (*clientUni
 			sum.Write(r.raw)
 			sum.Write([]byte{0})
 		}
+		if altRows {
+			// Extension X38: the client's row of each unit, its alternate frames set, in place.
+			rows := map[string]json.RawMessage{}
+			for _, r := range merged[spec.File] {
+				if altFix[r.key(spec.Key)] != nil {
+					rows[r.key(spec.Key)] = r.raw
+				}
+			}
+			for _, k := range altOrder {
+				at, ok := where[k]
+				if !known[k] || !ok {
+					return nil, refuse("Row " + k + " of rows.unit_mst.json sets alternate frames of a unit the client does not know; " +
+						"list it in units to publish it whole.")
+				}
+				raw, why := withAltFrames(parts[at[0]][at[1]], rows[k], altFix[k])
+				if why != "" {
+					return nil, refuse("Row " + k + " of rows.unit_mst.json sets alternate frames, but " + why + ".")
+				}
+				if replaced[at[0]] == nil {
+					replaced[at[0]] = map[int]json.RawMessage{}
+				}
+				replaced[at[0]][at[1]] = raw
+				nreplaced++
+				sum.Write([]byte("~"))
+				sum.Write(raw)
+				sum.Write([]byte{0})
+				out.altFrames = append(out.altFrames, k)
+			}
+		}
 		if len(added) == 0 && nreplaced == 0 {
 			continue
 		}
@@ -1722,6 +1851,9 @@ type ClientUnitsVerdict struct {
 	// item_mst (2026-11-14).
 	Items      []string
 	ItemsAdded int
+	// AltFrames: the units the client knows whose row is republished with alternate frames
+	// (extension X38).
+	AltFrames []string
 }
 
 func (c *clientUnits) infos() []ClientTableInfo {
@@ -1758,7 +1890,7 @@ func verdictOf(c *clientUnits, err error) ClientUnitsVerdict {
 		return ClientUnitsVerdict{Error: "The file could not be judged: " + err.Error()}
 	}
 	return ClientUnitsVerdict{Units: c.units, Rows: c.nrows, Tables: c.infos(), Archive: len(c.archive), EvoLeft: len(c.evoLeft),
-		Added: len(c.unitsAdded), Items: c.items, ItemsAdded: len(c.itemsAdded)}
+		Added: len(c.unitsAdded), Items: c.items, ItemsAdded: len(c.itemsAdded), AltFrames: c.altFrames}
 }
 
 // ---- startup ----
@@ -1844,11 +1976,14 @@ func LoadClientUnitsAtBoot(mstRoot string) {
 	applied = v
 	status.Applied, status.Units, status.Rows, status.Tables = true, v.units, v.nrows, v.infos()
 	status.Archive, status.EvoLeft, status.Added = len(v.archive), len(v.evoLeft), len(v.unitsAdded)
-	status.Items, status.ItemsAdded = v.items, len(v.itemsAdded)
+	status.Items, status.ItemsAdded, status.AltFrames = v.items, len(v.itemsAdded), v.altFrames
 	var names []string
 	for _, t := range status.Tables {
 		n := t.ID + " v" + strconv.Itoa(int(t.Version)) + " (+" + strconv.Itoa(t.Added)
-		if t.Replaced > 0 {
+		switch {
+		case t.Replaced > 0 && t.ID == "F_UNIT_MST":
+			n += ", " + strconv.Itoa(t.Replaced) + " row(s) with alternate frames"
+		case t.Replaced > 0:
 			n += ", " + strconv.Itoa(t.Replaced) + " text(s) replaced"
 		}
 		names = append(names, n+")")

@@ -1,7 +1,6 @@
-// Public site: the visitor's local time next to the server's, the countdowns to the
-// switchovers, and the view chosen on a unit page, kept from one unit page to the next.
-// Nothing else; the site reads without JavaScript.
-// The language of the page: every text the script shows exists in English and in French.
+// Public site: local times, countdowns, choices kept from page to page, a few motion touches.
+// Every piece is optional: the site works without JavaScript or without any API used here.
+// Every text the script shows exists in English and in French.
 const fr = document.documentElement.lang === "fr";
 const t = (en, french) => (fr ? french : en);
 const pad = (n) => String(n).padStart(2, "0");
@@ -42,11 +41,9 @@ if (counters.length) {
   setInterval(tick, 60_000);
 }
 
-// Unit page: "Artwork", "Alternate art" or "Battle" is chosen without script (radio buttons and
-// CSS). The script remembers the choice for the next unit pages of the tab (a page without that
-// view keeps "Artwork") and, once the "Battle" view
-// is chosen, preloads the other sequences (otherwise requested when they are chosen), unless
-// the visitor wants less motion or less data.
+// Unit page: the view (radio buttons and CSS) is kept for the next unit pages of the tab; once
+// "Battle" is chosen, the other sequences are preloaded, unless the visitor wants less motion
+// or less data.
 const views = document.querySelectorAll('input[name="unit-view"]');
 if (views.length) {
   const preload = () => {
@@ -73,7 +70,7 @@ if (views.length) {
   }
 }
 
-// Unit list: the links, the filters and the address follow the "Compare" boxes (batch 132b).
+// Unit list: the links, the filters and the address follow the "Compare" boxes.
 const cf = document.getElementById("compare-form");
 if (cf) {
   const sel = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -101,3 +98,68 @@ if (cf) {
     cf.classList.toggle("has-picks", picks.length > 0);
   });
 }
+
+// "Pause animations" (header): the checkbox works on its own for the page at hand (CSS); the
+// choice is kept in local storage (no cookie) and given back to the next pages.
+const calm = document.getElementById("calm");
+const store = (k, v) => {
+  try {
+    return v === undefined ? localStorage.getItem(k) : v ? localStorage.setItem(k, v) : localStorage.removeItem(k);
+  } catch {
+    // storage refused: the choice lasts for this page only
+  }
+};
+if (calm) {
+  if (store("bf-calm")) calm.checked = true;
+  calm.addEventListener("change", () => store("bf-calm", calm.checked ? "1" : ""));
+}
+const still = () => calm?.checked || matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Home page, Brave Burst: the burst's images are fetched when a plate is about to be chosen
+// (pointer over it, or focus), not on the click, unless the visitor saves data or wants less
+// motion (on a touch screen, the first plate's after the page); choosing the plate already
+// chosen plays the burst again.
+const hud = document.querySelector(".hud");
+if (hud) {
+  let last = hud.querySelector("input:checked");
+  const warm = (e) => {
+    const n = e.target.closest?.(".unit-plate")?.querySelector("input")?.id.slice(3);
+    if (!n || still() || navigator.connection?.saveData) return;
+    for (const img of document.querySelectorAll(`.c-${n} img, .k-${n} img`)) img.loading = "eager";
+  };
+  hud.addEventListener("pointerover", warm);
+  hud.addEventListener("focusin", warm);
+  onload = () => matchMedia("(pointer:coarse)").matches && warm({ target: hud.querySelector("label") });
+  hud.addEventListener("click", (e) => {
+    const i = e.target;
+    if (i.name !== "bb") return;
+    if (i === last) {
+      i.checked = false;
+      void i.offsetWidth; // the burst's rules stop applying, then start again
+      i.checked = true;
+    }
+    last = i;
+  });
+}
+
+// Cross-document view transitions (CSS, without reduced motion): none between two addresses of
+// the same page (filters, sorting, pages, language) nor while animations are paused; from a unit
+// card, its picture grows into the unit page's artwork.
+addEventListener("pageswap", (e) => {
+  const vt = e.viewTransition, to = e.activation?.entry?.url;
+  if (!vt || !to) return;
+  const u = new URL(to);
+  if (still() || u.pathname === location.pathname) return vt.skipTransition();
+  const img = u.origin === location.origin && document.querySelector(`.unit-card:has(a[href="${u.pathname + u.search}"]) .thumb`);
+  if (img) {
+    img.style.viewTransitionName = "unit-art";
+    vt.finished.finally(() => (img.style.viewTransitionName = ""));
+  }
+});
+
+// A picture that fails to load (the battle images are rate-limited) is hidden: the CSS stand-in
+// under it shows, not the browser's broken-image glyph.
+// The images that failed before this script ran are found by their state.
+const broken = (i) => i.matches?.(".unit-stage img, img.px") && i.classList.add("broken");
+addEventListener("error", (e) => broken(e.target), true);
+for (const i of document.images) if (i.complete && i.currentSrc && !i.naturalWidth) broken(i);

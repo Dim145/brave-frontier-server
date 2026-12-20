@@ -123,10 +123,13 @@ func acceptsGzip(r *http.Request) bool {
 	return false
 }
 
-// renderCache holds the rendered pages, by key.
+// renderCache holds the rendered pages, by key. An off cache keeps nothing: in development
+// mode (BF_WEB_DEV_DIR) a page kept for a minute would still point at the address of a style
+// sheet or script that changed on disk since, which then answers 404.
 type renderCache struct {
 	mu  sync.Mutex
 	max int
+	off bool
 	m   map[string]*entry
 }
 
@@ -136,6 +139,9 @@ func newRenderCache(max int) *renderCache {
 
 // get returns the page kept under key, if it is of generation gen and still fresh.
 func (c *renderCache) get(key string, gen uint64, now time.Time) *entry {
+	if c.off {
+		return nil
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e := c.m[key]
@@ -151,6 +157,9 @@ func (c *renderCache) get(key string, gen uint64, now time.Time) *entry {
 
 // put keeps the page. Table full: the stale entries go first, then an eighth of the others.
 func (c *renderCache) put(key string, e *entry, now time.Time) {
+	if c.off {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := c.m[key]; !ok && len(c.m) >= c.max {

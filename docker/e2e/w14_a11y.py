@@ -270,13 +270,15 @@ REFLOW_JS = """() => {
         if (r.width === 0 || r.height === 0 || r.right <= innerWidth + 1) continue;
         const s = getComputedStyle(el);
         if (s.position === 'fixed' || s.visibility === 'hidden' || el.closest('.visually-hidden, [hidden], dialog:not([open])')) continue;
-        let scroller = false, clipped = false;
+        let scroller = false, clipped = false, unseen = false;
         for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
             const ps = getComputedStyle(p);
+            // Hidden for the eye only, as .visually-hidden is (a table's header row on a phone).
+            if (ps.clipPath === 'inset(50%)' && p.getBoundingClientRect().width <= 1) { unseen = true; break; }
             if (/(auto|scroll)/.test(ps.overflowX)) { scroller = true; break; }
             if (/(hidden|clip)/.test(ps.overflowX) && p.getBoundingClientRect().right <= innerWidth + 1) { clipped = true; break; }
         }
-        if (scroller) continue;
+        if (scroller || unseen) continue;
         if (clipped && !(el.textContent || '').trim()) continue;
         let d = el.tagName.toLowerCase();
         if (el.id) d += '#' + el.id;
@@ -433,6 +435,11 @@ def tab_walk(page, space, limit=70):
 def audit_page(page, space, label, widths, keyboard=True, motion=None):
     """All the checks of an open page; returns its report entry."""
     entry = {"page": label, "url": page.url, "title": page.title(), "axe": [], "practice": [], "findings": []}
+    # Entrance animations (the home page's hero fades in) end before the contrast is measured;
+    # the endless ones (a slowly turning summon circle) are left running.
+    page.evaluate("""() => Promise.race([new Promise(r => setTimeout(r, 3000)), Promise.all(document.getAnimations()
+        .filter(a => a.effect && a.effect.getComputedTiming().iterations !== Infinity)
+        .map(a => a.finished.catch(() => null)))])""")
     if os.path.exists(AXE):
         page.add_script_tag(path=AXE)
         result = page.evaluate(AXE_JS)
@@ -688,10 +695,10 @@ def public_space(browser, context):
         resp = goto(mp, GAME + href)
         if resp is not None and resp.status == 200:
             record("public site", audit_page(mp, "public", f"{form} (375 px)", [], keyboard=False))
-    # The not-found pages of the site (an unknown unit, gate or text page): pages of the site,
-    # with their landmarks. A path the site does not recognise keeps the original server's
-    # answer: it is not audited.
-    for missing in ("/units/999999999", "/gates/999999999", "/p/not-found"):
+    # The not-found pages of the site (an unknown unit, gate or text page, a malformed path under
+    # one of the site's prefixes): pages of the site, with their landmarks. Paths outside the
+    # site's prefixes keep the game server's answer and are not audited.
+    for missing in ("/units/999999999", "/gates/999999999", "/p/not-found", "/units/abc", "/p/"):
         resp = goto(page, GAME + missing)
         check(resp is not None and resp.status == 404, f"{missing}: status {resp.status if resp else '?'}")
         if resp is not None and "text/html" in resp.headers.get("content-type", ""):

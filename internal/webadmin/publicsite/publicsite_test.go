@@ -301,17 +301,17 @@ func TestPage(t *testing.T) {
 		// out of three.
 		"1 featured, 1 on the rail, 0 rotating", "Ticket Gate", "neither on the rail nor rotating", "out of 3 unit_mst rows",
 		// Caches and action.
-		"Rendered pages", "Battle animations", `action="/public-site/cache"`, "Flush the site cache",
+		"Rendered pages", "Battle animations", "Downscaled artwork", "of them pinned for the home page", `action="/public-site/cache"`, "Flush the site cache",
 		// Settings: the eight keys, the two languages, the default value alongside.
 		`name="site.name@en"`, `name="site.name@fr"`, `name="site.tagline@en"`, `name="site.discord_url@fr"`, `name="site.source_url@en"`,
 		`name="site.indexing@en"`, `name="home.hero@en:title"`, `name="home.hero@fr"`, `name="home.howto@en"`, `name="footer.disclaimer@fr"`,
-		"Default: <span lang=\"en\">Brave Frontier private server</span>", "Default: no address", "Bon retour, invocateur",
+		"Default: <span lang=\"en\">Brave Frontier private server</span>", "Default: no address", "Invocateurs, Grand Gaia vous attend",
 		`value="save"`, `formaction="/public-site#preview"`,
 		// Free pages: the four fixed pages, their editing and their public address.
 		`/p/guide`, `href="/pages/page.guide?lang=fr"`, `href="https://bf.example.org/p/terms?lang=fr"`,
 		// Preview: each public page as an absolute address, and the rendered texts.
 		`href="https://bf.example.org/week"`, `href="https://bf.example.org/units?lang=fr"`, `href="https://bf.example.org/status"`,
-		"English texts", "Welcome back, Summoner", `href="https://bf.example.org/p/guide"`, `href="https://bf.example.org/p/guide?lang=fr"`)
+		"English texts", "Summoners, Grand Gaia awaits", `href="https://bf.example.org/p/guide"`, `href="https://bf.example.org/p/guide?lang=fr"`)
 	refuse(t, "/public-site", r, `name="site.indexing@fr"`, "not saved yet", `href="/p/guide"`)
 	if n := strings.Count(r.body, `data-preview="`); n != 2 {
 		t.Errorf("previews per language: %d", n)
@@ -436,9 +436,9 @@ func formOf(t *testing.T, body string) url.Values {
 			form.Set(m[1], s[1])
 		}
 	}
-	// Seven settings in two languages, two of them with a title, and the three switches
-	// (indexing, bounties page, its automatic section).
-	if len(form) != 21 {
+	// Seven settings in two languages, two of them with a title, the three switches
+	// (indexing, bounties page, its automatic section) and the party of the home page.
+	if len(form) != 22 {
 		t.Fatalf("form: %d fields\n%v", len(form), form)
 	}
 	return form
@@ -715,4 +715,54 @@ func TestBountySwitches(t *testing.T) {
 	// Public site disabled: the switches stay adjustable.
 	off := newEnv(t, options{off: true})
 	checkPage(t, "site off", off.owner().get("/public-site"), http.StatusOK, `name="bounty.enabled@en"`, `name="bounty.auto@en"`)
+}
+
+// TestHomeParty checks the party of the home page: a single line for the whole site (that of
+// the default language), unit numbers checked on save, an empty value allowed.
+func TestHomeParty(t *testing.T) {
+	e := newEnv(t, options{})
+	b := e.owner()
+	r := b.get("/public-site")
+	checkPage(t, "/public-site", r, http.StatusOK, `name="home.party@en" value="10017 20017 30017 40017 50017 60017"`,
+		"Party of the home page", "A single value for the whole site: the one of its default language (en).")
+	refuse(t, "/public-site", r, `name="home.party@fr"`)
+
+	for _, c := range []struct{ name, value, msg string }{
+		{"not a number", "10017 abc", "&#34;abc&#34; is not a unit number."},
+		{"leading zero", "010017", "&#34;010017&#34; is not a unit number."},
+		{"too long", "1234567890", "&#34;1234567890&#34; is not a unit number."},
+		{"seven units", "1 2 3 4 5 6 7", "6 units at most."},
+		{"duplicate", "10017, 20017,10017", "Unit 10017 appears twice."},
+	} {
+		form := formOf(t, b.get("/public-site").body)
+		form.Set("home.party@en", c.value)
+		form.Set("op", "save")
+		r := b.post("/public-site", "/public-site", form)
+		checkPage(t, c.name, r, http.StatusUnprocessableEntity, "nothing was written", c.msg, `href="#home-party-en"`, `id="home-party-en-err"`)
+	}
+	if _, ok := e.stored("home.party", "en"); ok {
+		t.Fatal("a refused party was written")
+	}
+
+	// Commas and spaces: saved as typed.
+	form := formOf(t, b.get("/public-site").body)
+	form.Set("home.party@en", "10017, 20017 30017,40017")
+	form.Set("op", "save")
+	if r := b.post("/public-site", "/public-site", form); r.code != http.StatusSeeOther {
+		t.Fatalf("valid party: %d\n%s", r.code, r.body)
+	}
+	if got, ok := e.stored("home.party", "en"); !ok || got.Body != "10017, 20017 30017,40017" {
+		t.Fatalf("home.party: %+v %v", got, ok)
+	}
+
+	// Empty: no party, stored as such (not the default value).
+	form = formOf(t, b.get("/public-site").body)
+	form.Set("home.party@en", "")
+	form.Set("op", "save")
+	if r := b.post("/public-site", "/public-site", form); r.code != http.StatusSeeOther {
+		t.Fatalf("empty party: %d\n%s", r.code, r.body)
+	}
+	if got, ok := e.stored("home.party", "en"); !ok || got.Body != "" {
+		t.Fatalf("empty home.party: %+v %v", got, ok)
+	}
 }

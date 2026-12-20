@@ -248,6 +248,32 @@ func TestSettingsGachaPreload(t *testing.T) {
 	}
 }
 
+// Intended deviation E60: BF_TILE_PAD, active by default, shown by the Configuration page.
+func TestSettingsTilePad(t *testing.T) {
+	clearEnv(t)
+	c, err := loadSettings()
+	if err != nil || !c.TilePad {
+		t.Fatalf("default: %v %v", c.TilePad, err)
+	}
+	for v, want := range map[string]bool{"false": false, "0": false, "true": true, "1": true} {
+		t.Setenv("BF_TILE_PAD", v)
+		if c, err = loadSettings(); err != nil || c.TilePad != want {
+			t.Errorf("%q: %v %v", v, c.TilePad, err)
+		}
+		shown := false
+		for _, s := range webSettingsView(c) {
+			shown = shown || (s.Name == "BF_TILE_PAD" && s.Value == strconv.FormatBool(want))
+		}
+		if !shown {
+			t.Errorf("%q: BF_TILE_PAD missing from the Configuration page", v)
+		}
+	}
+	t.Setenv("BF_TILE_PAD", "oui")
+	if _, err := loadSettings(); err == nil || !strings.Contains(err.Error(), "BF_TILE_PAD") {
+		t.Errorf("invalid value: %v", err)
+	}
+}
+
 // Go extension (X12, languages of the patched client): BF_LANGUAGES, default es,pt,th,id,vi
 // (French at 0), "none", rejected values.
 func TestSettingsLanguages(t *testing.T) {

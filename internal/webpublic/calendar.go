@@ -89,7 +89,7 @@ func (c *pageCtx) calendar(gate int32) built {
 	var next int64
 	weeks := 0
 	for _, w := range c.w.snap.Weeks(m.Number-weeksBefore, m.Number+weeksAfter) {
-		row := calendarRow{Range: c.weekRange(w.Starts, w.Ends), ISO: time.Unix(w.Starts, 0).UTC().Format(time.RFC3339),
+		row := calendarRow{Range: c.weekRangeShort(w.Starts, w.Ends), ISO: time.Unix(w.Starts, 0).UTC().Format(time.RFC3339),
 			Current: w.Number == m.Number, Past: w.Number < m.Number}
 		for _, g := range w.Featured {
 			marked := gate != 0 && g.ID == gate
@@ -243,7 +243,7 @@ func (c *pageCtx) news(month string) built {
 		if pm := postMonth(p); pm != show && !(pm == "" && month == "") {
 			continue
 		}
-		post := postView{Anchor: "post-" + itoa(int(p.ID)), Title: p.Title, Body: p.Body}
+		post := postView{Anchor: "post-" + itoa(int(p.ID)), Title: c.frText(p.Title), Body: p.Body}
 		if p.Start > 0 {
 			t := web.InZone(p.Start)
 			post.ISO, post.Day, post.Month, post.When = t.Format("2006-01-02"), t.Format("02"), c.monthShort(t.Month()), c.when(p.Start)
@@ -283,7 +283,8 @@ func (c *pageCtx) statusPage(ctx context.Context) built {
 		v.Active = c.num(st.Active24h)
 	}
 	if n := c.w.snap.Counts(); n.Units > 0 || n.Gates > 0 {
-		v.Catalog = c.t("status.catalog.text", c.num(n.Units), c.num(n.Gates), c.num(n.Events))
+		// The units a visitor can browse, the figure of the home page and of the list.
+		v.Catalog = c.t("status.catalog.text", c.num(c.w.namedUnits()), c.num(n.Gates), c.num(n.Events))
 	}
 	p := c.page("status", c.t("status.title"), c.t("status.intro"), nil)
 	p.Data = v

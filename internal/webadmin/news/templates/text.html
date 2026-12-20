@@ -38,8 +38,8 @@
   </div>
   {{- else}}
   <div class="field">
-    <label for="body">{{if eq .Key.Kind "url"}}{{tr "Address (empty: none)"}}{{else}}{{tr "Text"}}{{end}}</label>
-    <input class="input{{if eq .Key.Kind "url"}} mono{{end}}" id="body" name="body" value="{{.Body}}"{{if eq .Key.Kind "url"}} type="url" spellcheck="false"{{end}} maxlength="512" autocomplete="off" lang="{{.Lang}}"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+    <label for="body">{{if eq .Key.Kind "url"}}{{tr "Address (empty: none)"}}{{else if eq .Key.Kind "units"}}{{tr "Unit numbers (empty: none)"}}{{else}}{{tr "Text"}}{{end}}</label>
+    <input class="input{{if or (eq .Key.Kind "url") (eq .Key.Kind "units")}} mono{{end}}" id="body" name="body" value="{{.Body}}"{{if eq .Key.Kind "url"}} type="url" spellcheck="false" maxlength="512"{{else if eq .Key.Kind "units"}} spellcheck="false" maxlength="80"{{else}} maxlength="{{.Key.MaxLen}}"{{end}} autocomplete="off" lang="{{.Lang}}"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>
     {{template "an-field-error" (dict "id" "body-err" "text" ($v.ErrFor "body"))}}
   </div>
   {{- end}}

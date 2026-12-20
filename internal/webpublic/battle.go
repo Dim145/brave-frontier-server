@@ -11,26 +11,22 @@ package webpublic
 //	/img/unit/<id>-battle-move.png     the movement
 //	/img/unit/<id>-battle-still.png    the still image: the first step of the idle
 //
-// Composition is costly (decoding the sheet, dozens of frames): the result is kept in
-// memory, bounded in bytes; the same image is composed only once at a time, and the number
-// of simultaneous compositions is capped, so that the site never takes the processor from
-// the game. A unit page cites the animation only if its files can be read.
+// Composition is costly (decoding the sheet, dozens of frames): the result is kept in an
+// imageStore (imgstore.go), bounded in bytes; the same image is composed only once at a time,
+// and the compositions take the site's few build turns, so that the site never takes the
+// processor from the game. A unit page cites the animation only if its files can be read.
 
 import (
 	"bytes"
-	"container/list"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"bfserver/internal/storage"
@@ -73,11 +69,7 @@ const (
 	maxBattleSheet = 16 << 20
 )
 
-var (
-	errNoBattle   = errors.New("animation missing")
-	errBattleBusy = errors.New("too many compositions in progress")
-	errBattleRate = errors.New("too many compositions requested by this address")
-)
+var errNoBattle = errors.New("animation missing")
 
 func animeRel(id int32) string { return "unit/img/unit_anime_" + strconv.Itoa(int(id)) + ".png" }
 func cggRel(id int32) string   { return "unit/cgg/unit_cgg_" + strconv.Itoa(int(id)) + ".csv" }
@@ -124,53 +116,19 @@ type battleInfo struct {
 	sig    string // identity of the files: a composed image is valid only for it
 }
 
-type battleKey struct {
-	id   int32
-	kind int
-}
-
-// battleImage is a composed image.
-type battleImage struct {
-	key  battleKey
-	sig  string
-	body []byte
-	etag string
-}
-
-// battleJob is a composition in progress; those who ask for the same image wait for it.
-type battleJob struct {
-	done   chan struct{}
-	images []*battleImage
-	err    error
-}
-
-// battles holds the composed battle animations, kept in memory.
+// battles holds the composed battle animations, kept in its store (bounds maxBattleBytes,
+// maxBattleEntry, battleWait; budget battleRate, battleBurst), under keys {unit, kind}.
 type battles struct {
+	*imageStore
 	finder web.ArtFinder
 	log    *slog.Logger
-	sem    chan struct{} // simultaneous compositions
-	budget *limiter      // new compositions per address (battleRate, battleBurst)
-	// Bounds (maxBattleBytes, maxBattleEntry, battleWait); the tests tighten them.
-	maxBytes, maxEntry int
-	wait               time.Duration
-
-	mu    sync.Mutex
-	memo  map[int32]battleInfo
-	cache map[battleKey]*list.Element // value: *battleImage
-	order *list.List                  // from the most recently served to the oldest
-	bytes int
-	jobs  map[battleKey]*battleJob
-
-	composed int // compositions made (tests, log)
+	memo   map[int32]battleInfo // guarded by the store's mu
 }
 
-func newBattles(f web.ArtFinder, log *slog.Logger) *battles {
-	slots := 1
-	if runtime.GOMAXPROCS(0) >= 4 {
-		slots = 2
-	}
-	return &battles{finder: f, log: log, sem: make(chan struct{}, slots), budget: newLimiter(battleRate, battleBurst), maxBytes: maxBattleBytes, maxEntry: maxBattleEntry, wait: battleWait,
-		memo: map[int32]battleInfo{}, cache: map[battleKey]*list.Element{}, order: list.New(), jobs: map[battleKey]*battleJob{}}
+// newBattles: sem is the site's build turns.
+func newBattles(f web.ArtFinder, log *slog.Logger, sem chan struct{}) *battles {
+	return &battles{imageStore: newImageStore(sem, newLimiter(battleRate, battleBurst), maxBattleBytes, maxBattleEntry, battleWait),
+		finder: f, log: log, memo: map[int32]battleInfo{}}
 }
 
 // readSmall reads a file of the content if it does not exceed max bytes.
@@ -271,46 +229,16 @@ func (b *battles) forget(id int32, now time.Time) {
 	b.mu.Unlock()
 }
 
-// lookup returns the image kept under key, if it is still valid for these files.
-func (b *battles) lookup(key battleKey, sig string) *battleImage {
-	el := b.cache[key]
-	if el == nil {
-		return nil
-	}
-	img := el.Value.(*battleImage)
-	if img.sig != sig {
-		b.drop(el)
-		return nil
-	}
-	b.order.MoveToFront(el)
-	return img
-}
-
-func (b *battles) drop(el *list.Element) {
-	img := b.order.Remove(el).(*battleImage)
-	delete(b.cache, img.key)
-	b.bytes -= len(img.body)
-}
-
-// keep keeps the image; the least recently served ones go to stay under maxBattleBytes.
-func (b *battles) keep(img *battleImage) {
-	if len(img.body) > b.maxEntry {
-		return
-	}
-	if el := b.cache[img.key]; el != nil {
-		b.drop(el)
-	}
-	b.cache[img.key] = b.order.PushFront(img)
-	b.bytes += len(img.body)
-	for b.bytes > b.maxBytes {
-		b.drop(b.order.Back())
-	}
-}
-
 // get returns the image kind of the unit: from the cache, otherwise composed (only once,
 // even when asked for by several). ip: the key of the client's address, whose budget of new
 // compositions is debited (errBattleRate beyond it).
-func (b *battles) get(ctx context.Context, ip string, id int32, kind int, now time.Time) (*battleImage, error) {
+func (b *battles) get(ctx context.Context, ip string, id int32, kind int, now time.Time) (*builtImage, error) {
+	return b.fetch(ctx, ip, id, kind, now, true)
+}
+
+// fetch is get; charge: debit the address's budget for a new composition (the warm-up of the
+// home page's party does not: it composes on behalf of no visitor).
+func (b *battles) fetch(ctx context.Context, ip string, id int32, kind int, now time.Time, charge bool) (*builtImage, error) {
 	v := b.info(id, now)
 	seq := kind
 	if kind == kindStill {
@@ -319,77 +247,20 @@ func (b *battles) get(ctx context.Context, ip string, id int32, kind int, now ti
 	if !v.ok || v.cgs[seq] == "" {
 		return nil, errNoBattle
 	}
-	key, jobKey := battleKey{id, kind}, battleKey{id, seq}
-	b.mu.Lock()
-	if img := b.lookup(key, v.sig); img != nil {
-		b.mu.Unlock()
-		return img, nil
-	}
-	job := b.jobs[jobKey]
-	lead := job == nil
-	if lead {
-		if !b.budget.allow(ip, now) {
-			b.mu.Unlock()
-			return nil, errBattleRate
-		}
-		job = &battleJob{done: make(chan struct{})}
-		b.jobs[jobKey] = job
-	}
-	b.mu.Unlock()
-
-	if lead {
-		func() {
-			// Whatever happens, those waiting are released: a game file that the composition
-			// would not support must not block anyone.
-			defer func() {
-				if p := recover(); p != nil {
-					job.images, job.err = nil, fmt.Errorf("composition interrupted: %v", p)
-				}
-				b.mu.Lock()
-				delete(b.jobs, jobKey)
-				for _, img := range job.images {
-					b.keep(img)
-				}
-				b.mu.Unlock()
-				if job.err != nil && !errors.Is(job.err, errBattleBusy) {
-					b.forget(id, now)
-					if b.log != nil {
-						b.log.Warn("public site: unreadable battle animation, discarded", "unit", id, "sequence", seqNames[seq], "error", job.err)
-					}
-				}
-				close(job.done)
-			}()
-			job.images, job.err = b.compose(id, seq, v)
-		}()
-	} else {
-		select {
-		case <-job.done:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	if job.err != nil {
-		return nil, job.err
-	}
-	for _, img := range job.images {
-		if img.key == key {
-			return img, nil
-		}
-	}
-	return nil, errNoBattle
+	return b.imageStore.get(ctx, ip, imageKey{id, kind}, imageKey{id, seq}, v.sig, charge, b.wait, now,
+		func() ([]*builtImage, error) { return b.compose(id, seq, v) },
+		// A game file that the composition does not support: not retried before imageTTL.
+		func(err error) {
+			b.forget(id, now)
+			if b.log != nil {
+				b.log.Warn("public site: unreadable battle animation, discarded", "unit", id, "sequence", seqNames[seq], "error", err)
+			}
+		})
 }
 
 // compose reads the files of the unit and returns the sequence seq (and the still image,
-// with the idle), in its turn.
-func (b *battles) compose(id int32, seq int, v battleInfo) ([]*battleImage, error) {
-	wait := time.NewTimer(b.wait)
-	defer wait.Stop()
-	select {
-	case b.sem <- struct{}{}:
-		defer func() { <-b.sem }()
-	case <-wait.C:
-		return nil, errBattleBusy
-	}
+// with the idle); run in a build turn.
+func (b *battles) compose(id int32, seq int, v battleInfo) ([]*builtImage, error) {
 	start := time.Now()
 	sheet, err := storage.ReadFile(v.sheet)
 	if err != nil {
@@ -414,17 +285,10 @@ func (b *battles) compose(id int32, seq int, v battleInfo) ([]*battleImage, erro
 	if seq == seqAtk {
 		q.Pause(attackPause)
 	}
-	image := func(kind int, body []byte) *battleImage {
-		sum := sha256.Sum256(body)
-		return &battleImage{key: battleKey{id, kind}, sig: v.sig, body: body, etag: `"` + hex.EncodeToString(sum[:8]) + `"`}
-	}
-	out := []*battleImage{image(seq, q.APNG())}
+	out := []*builtImage{newBuiltImage(imageKey{id, seq}, v.sig, q.APNG())}
 	if seq == seqIdle {
-		out = append(out, image(kindStill, q.Still()))
+		out = append(out, newBuiltImage(imageKey{id, kindStill}, v.sig, q.Still()))
 	}
-	b.mu.Lock()
-	b.composed++
-	b.mu.Unlock()
 	if b.log != nil {
 		b.log.Debug("public site: battle animation composed", "unit", id, "sequence", seqNames[seq], "steps", q.Len(),
 			"width", q.Layout.W, "height", q.Layout.H, "bytes", len(out[0].body), "ms", time.Since(start).Milliseconds())
@@ -446,13 +310,13 @@ func (b *battles) serve(w http.ResponseWriter, r *http.Request, ip string, id in
 	img, err := b.get(r.Context(), ip, id, kind, now)
 	switch {
 	case err == nil:
-	case errors.Is(err, errBattleRate):
+	case errors.Is(err, errBuildRate):
 		h.Set("Content-Type", "text/plain; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
 		h.Set("Retry-After", "1")
 		w.WriteHeader(http.StatusTooManyRequests)
 		return
-	case errors.Is(err, errBattleBusy), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, errBuildBusy), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		h.Set("Content-Type", "text/plain; charset=utf-8")
 		h.Set("Cache-Control", "no-store")
 		h.Set("Retry-After", "2")
@@ -470,17 +334,92 @@ func (b *battles) serve(w http.ResponseWriter, r *http.Request, ip string, id in
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(img.body))
 }
 
-// stats returns images kept, their bytes, compositions made (tests).
-func (b *battles) stats() (images, bytes, composed int) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.cache), b.bytes, b.composed
+// ---- Warm-up of the home page's party ----
+//
+// The battle hero of the home page cites up to six idle sprites at once: on a cold cache, the
+// first visitor would ask for six new compositions and the per-address budget would answer
+// 429. The site composes them itself, in the background: at start, then whenever the home page
+// is rendered again (a new party, a new content generation) and every warmEvery. One
+// composition at a time, outside any address budget, never blocking a request; stopped with
+// the context given to Start.
+
+// warmEvery is the period of the background check of the party's sprites.
+const warmEvery = imageTTL
+
+// warm composes the idle (and its still image) and the attack of each unit that are not kept
+// yet; returns how many it composed. A unit without animation is skipped.
+func (b *battles) warm(ctx context.Context, ids []int32, now func() time.Time) int {
+	if b == nil || b.finder == nil {
+		return 0
+	}
+	n := 0
+	for _, id := range ids {
+		for _, kind := range []int{seqIdle, seqAtk} {
+			if ctx.Err() != nil {
+				return n
+			}
+			at := now()
+			v := b.info(id, at)
+			if !v.ok || v.cgs[kind] == "" {
+				continue
+			}
+			if b.kept(imageKey{id, kind}, v.sig) {
+				continue
+			}
+			if _, err := b.fetch(ctx, "", id, kind, at, false); err == nil {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// Start runs the warm-up of the party's sprites and of the downscaled artwork the home page
+// and the featured gates cite (artsmall.go) until ctx ends, and returns a channel closed
+// when it has stopped. Called by the server after New; a site never started simply composes
+// on demand. A second call starts nothing and returns the same channel.
+func (s *Site) Start(ctx context.Context) <-chan struct{} {
+	s.startOnce.Do(func() {
+		s.warmDone = make(chan struct{})
+		go func() {
+			defer close(s.warmDone)
+			tick := time.NewTicker(warmEvery)
+			defer tick.Stop()
+			for {
+				w := s.world(ctx, s.cfg.Now())
+				ids := s.partyIDs(w)
+				if len(ids) > 0 {
+					if n := s.battles.warm(ctx, ids, s.cfg.Now); n > 0 {
+						s.log.Debug("public site: party sprites composed in advance", "images", n)
+					}
+				}
+				if n := s.small.warm(ctx, s.artIDs(w, ids), s.cfg.Now); n > 0 {
+					s.log.Debug("public site: artwork downscaled in advance", "units", n)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-s.warmKick:
+				case <-tick.C:
+				}
+			}
+		}()
+	})
+	return s.warmDone
+}
+
+// kickWarm asks the warm-up to check the party again (without waiting).
+func (s *Site) kickWarm() {
+	select {
+	case s.warmKick <- struct{}{}:
+	default:
+	}
 }
 
 // ---- The unit page ----
 
 // Reference widths of the stage of a unit page (its content box, border removed), in
-// pixels: those of the container queries of public.css ("@container unit-stage
+// pixels: those of the container queries of public-unit.css ("@container unit-stage
 // (min-width: …)"), in the same order. The first one is the assumed floor (a 320 px phone);
 // the following ones fall just under the common stages: phones of 360, 375 and 430 px, two
 // columns, 1280 px screen, 768 px tablet.
@@ -493,7 +432,7 @@ const (
 	// maxSpriteZoom: the strongest enlargement.
 	maxSpriteZoom = 5
 	// stageMini: the share of the stage that the small sprite, placed on the artwork, does
-	// not exceed ("max-width: 46cqw" in public.css).
+	// not exceed ("max-width: 46cqw" in public-unit.css).
 	stageMini = 0.46
 )
 

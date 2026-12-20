@@ -169,6 +169,7 @@ Existing variables reused: `BF_TRANSFER_PBKDF2_ITERATIONS` (admin password deriv
 | `internal/workshop`, `internal/webadmin/workshop` | content creation workshop (batches AT1 to AT8b): kinds of content (`Kind`: form, template, requested files, contributions to the overlay; delivered: the item, the event token, the summon ticket), drafts and revisions, files uploaded or copied from the game (upload area `<balance_root>/workshop/uploads/`; `atelier/depot/` before 2026-12-06, still read), dry-run validation, all-or-nothing publication (overlay, files published under `<balance_root>/atelier/contenu/`, `server/client_units_atelier.json` of extension X17, `server/client_places.json` of extension X20, `server/client_raids.json` of extension X21 and the entries of its quests in `server/raids.json`); `admin_workshop_*` tables (`16112026_Atelier` migration; `admin_atelier_*` before `06122026_TablesEnglish`); "Workshop" module; [web/workshop.md](web/workshop.md) |
 | `internal/push`, `internal/pushevents`, `internal/webadmin/notifications` | push notifications through UnifiedPush and ntfy: module, scheduled announcements, "Notifications" module; [push-notifications.md](push-notifications.md), [web/notifications.md](web/notifications.md) |
 | `internal/backup`, `internal/webadmin/backups` | off-machine backups made by the bfbackup agent: `backup_*` tables (`12122026_Backups` migration), settings validation, generated repository password, requests, runs and heartbeat of the agent, monitor behind the `bf_backup_*` metrics and the dashboard warnings; "Backups" module (settings, recovery sheet, requests, history); [web/backups.md](web/backups.md) |
+| `internal/imagegen`, `internal/webadmin/imagegen` | AI image generation for the workshop, with `BF_IMAGEGEN=true` (batches IG1, IG2, IG3, IG6): provider interface and fal.ai, settings with the write-only key, models, background removal model and monthly cap (`imagegen_*` tables, `20122026_ImageGen` migration), jobs and their worker, candidates under `workshop/generated/`, `bf_imagegen_*` metrics; "Image generation" module (state, settings, form, jobs); jobs bound to a workshop draft's artwork or alternate artwork, background removal, "Use as artwork"; [web/imagegen.md](web/imagegen.md) |
 | `internal/themes`, `internal/webadmin/themes` | seasonal themes (extension X19): the service (batch T1: rules, switches, files served at the game's paths, `F_RELOAD_FILE_MST`, `/dls`); "Themes" module (batches T2 to T4): served state, twelve-month timeline with the game (events, windows, gates, announcements), what goes with a theme (links), switch log, manual switch, forced reload, archive themes, files per slot, footer sprite sheet and its frame layout, composed home screen, export and import; [web/themes.md](web/themes.md) |
 
 Changed: `internal/server` (hooking of the pages, below), `internal/content` (`Find`, `Has`: does a file really exist?), `internal/gme/boot` (`NewsBoard`: visible announcements, read-only), `internal/db` (`09112026_AdminWeb` migration), `cmd/bfserver` (variables, `web.go`, `admin-reset-password` command).
@@ -181,7 +182,7 @@ Changed: `internal/server` (hooking of the pages, below), `internal/content` (`F
 2. the public site, if `Match` recognises it;
 3. otherwise, the C++ server's path (`BfWebController`, files, drogon's 404).
 
-These routes bypass the drogon emulation: no `JSESSIONID` cookie, no `server` header. The paths are **exact**; a path that nobody recognises keeps the C++ server's response.
+These routes bypass the drogon emulation: no `JSESSIONID` cookie, no `server` header. The in-game pages' paths are **exact**. The public site also claims a page with one trailing slash (301 to the page, query kept) and any other path under its own prefixes (`/units/`, `/gates/`, `/missions/`, `/p/`, `/week/`, `/calendar/`, `/news/`, `/status/`), which gets its 404 page; none of these is a path of the game client ([web/public-site.md](web/public-site.md#pages), `TestMatchLeavesGamePaths`). A path that nobody recognises keeps the C++ server's response.
 
 The player's shop (batch B3, `server.Deps.Shop`, switch `BF_SHOP`) follows the Account page's model instead: exact routes `/bf/web/shop`, `/bf/web/shop/confirm` and `/bf/web/shop/buy` (and their `//` form), with the drogon emulation; its thumbnails `/bf/web/shop/img/{unit,item}/<id>.png` go just before the `BfWebController` routes. It does not depend on `BF_WEB_GAME_PAGES` ([web/shop.md](web/shop.md#6-the-player-page) § 6).
 
@@ -228,7 +229,7 @@ The player's shop (batch B3, `server.Deps.Shop`, switch `BF_SHOP`) follows the A
 | `/backups`, `/backups/settings`, `/backups/request` | view: `configuration`; settings and requests: `backups` (owner); settings in sensitive mode | backups by the bfbackup agent: state, agent, last successes, requests, history; settings and the one-time recovery sheet ([web/backups.md](web/backups.md)) |
 | `POST /mcp` | bearer token (MCP key), outside sessions and CSRF | admin MCP server, with `BF_MCP=true`; otherwise 404 ([web/mcp.md](web/mcp.md)) |
 
-**Public site**: `/`, `/week`, `/calendar`, `/gates`, `/gates/{id}`, `/units`, `/units/{id}`, `/news`, `/status`, `/p/{page}`, `/robots.txt`, `/img/unit/…` (artworks and battle animations), `/static/…` (batch W12, [web/public-site.md](web/public-site.md)); `/bounty` and `/bounty/lists/{avis}.txt` (bounties) only when the admin enables the page: no environment variable, the switch lives in the database (`bounty.enabled`, like `site.indexing`).
+**Public site**: `/`, `/week`, `/calendar`, `/gates`, `/gates/{id}`, `/units`, `/units/compare`, `/units/{id}`, `/missions/{id}`, `/news`, `/status`, `/p/{page}`, `/robots.txt`, `/img/unit/…` (artworks, their 480 and 720 px copies, battle animations), `/static/…` (batch W12, [web/public-site.md](web/public-site.md)); a page with one trailing slash redirects to the page, and any other path under one of its prefixes gets its 404 page ([Hooking into the game port](#hooking-into-the-game-port)); `/bounty` and `/bounty/lists/{avis}.txt` (bounties) only when the admin enables the page: no environment variable, the switch lives in the database (`bounty.enabled`, like `site.indexing`).
 
 **In-game pages** (`/bf/web/…` and `//bf/web/…`):
 
@@ -293,10 +294,10 @@ A module registered under the id of a core placeholder page (`players`, `gates`�
 ### Rendering, assets, offline
 
 - Server-side rendering with `html/template` (contextual escaping), into a buffer: an error gives a 500 page with the request id (header `X-Request-Id`, repeated in the log). HTML templates parsed at startup: an error stops the server.
-- The pages work **without JavaScript** (forms, POST then redirect). The script (`admin.js`, about 15 KiB compressed; `public.js`, less than 1 KiB) adds confirmation through `<dialog>`, sorting and filtering of lists, local time, countdowns, copying, the JSON editor, the entity picker, showing passwords; since batch 133, the pop-up picker for every id field with the entity preview, the mission rewards editor, the command palette (`Ctrl+K`) and filters that follow typing; since batch 135, the same picker for image fields ([web/catalog.md](web/catalog.md)). The in-game pages have none.
-- Assets of `internal/web/static/`: stylesheets concatenated per space (`admin`, `public`, `game`), content fingerprint in the name, gzip in memory, `Cache-Control: immutable`, ETag. Budgets: [below](#performance-budgets).
-- No request to the outside; the fonts and icons are in the repository with their licences: Fira Sans, Fira Code, M PLUS 1 (SIL OFL 1.1, `static/fonts/OFL-*.txt`, Latin subsets from fontsource 5.3), Lucide icons (ISC, `static/icons/LICENSE.txt`). The icons are copied into the page (nothing to load).
-- Game images: read from the content (`BF_ASSETS_DIRS`), never embedded. The skin images that are present (background `base2.jpg`, red arena button, element marks…) are announced by classes on `<html>` and served under `/static/art/…`; without them, the rendering stays entirely CSS.
+- The pages work **without JavaScript** (forms, POST then redirect). The script (`admin.js`, about 22 KiB compressed; `public.js`, about 3 KiB, whose pieces are listed in [web/public-site.md](web/public-site.md#pages)) adds confirmation through `<dialog>`, sorting and filtering of lists, local time, countdowns, copying, the JSON editor, the entity picker, showing passwords; since batch 133, the pop-up picker for every id field with the entity preview, the mission rewards editor, the command palette (`Ctrl+K`) and filters that follow typing; since batch 135, the same picker for image fields ([web/catalog.md](web/catalog.md)). The in-game pages have none.
+- Assets of `internal/web/static/`: stylesheets concatenated per space (`admin`, `public`, `game`), content fingerprint in the name, gzip in memory, `Cache-Control: immutable`, ETag. Each sheet is served without its comments (`stripCSSComments`, `internal/web/assets.go`, embedded and `BF_WEB_DEV_DIR` modes alike): strings and unquoted `url(…)` are left alone, a `/*! … */` comment (a licence) is kept, a comment between two name characters becomes one space, and the lines it leaves blank are dropped; an unterminated comment is an error naming its line, so the bundle fails to build instead of serving a sheet the browser would cut short (`TestStripCSSComments`, `TestCSSBundlesWithoutComments`). Budgets: [below](#performance-budgets).
+- No request to the outside; the fonts and icons are in the repository with their licences: Fira Sans, Fira Code, M PLUS 1 (SIL OFL 1.1, `static/fonts/OFL-*.txt`, Latin subsets from fontsource 5.3), Cormorant Garamond 600, 700 and 600 italic, the display face of the public site only (SIL OFL 1.1, `static/fonts/OFL-cormorant-garamond.txt`, Latin subset from `@fontsource/cormorant-garamond` 5.3.1, declared in `css/fonts-display.css`, which only the public bundle loads), Lucide icons (ISC, `static/icons/LICENSE.txt`). The icons are copied into the page (nothing to load).
+- Game images: read from the content (`BF_ASSETS_DIRS`), never embedded. The skin images that are present are announced by classes on `<html>` (`art-<key>`) and served under `/static/art/<key>.<ext>`; without them, the rendering stays entirely CSS. The inventory (`internal/web/gameart.go`): `base2` (background of the admin and in-game pages), `plate` (name frame, 9-slice), `elements` (element marks), and, for the public redesign, `stage` (battle backdrop `dungeon/dungeon_battle_80055.jpg`), `circle` and `circle-n` (summoning circles), `door` and `door-rare` (summon doors), `gem` and `star`. A sheet uses one only behind its class: `html.art-circle .x { background-image: url(/static/art/circle.png); }`; `TestArt` checks that each key of the inventory is used by a sheet. The keys no sheet used any more were removed with the public redesign: `base`, `panel`, `btn-red`, `btn-red-pressed`, `separator` and the three notice captions (`caption-notice`, `caption-credit`, `caption-terms`).
 
 ### Language of the admin
 
@@ -310,17 +311,17 @@ The admin is bilingual: **English by default, French kept**.
 
 ### Performance budgets
 
-Enforced by Go tests: exceeding a budget breaks the suite. The budgets come from the plan (§ 2.5); those of the scripts are tighter since batch W14. Measurements of 2026-11-11.
+Enforced by Go tests: exceeding a budget breaks the suite. The budgets come from the plan (§ 2.5); those of the scripts are tighter since batch W14. Measurements of 2026-11-11 unless dated otherwise; the assets were measured again on 2026-12-20, as served (comments stripped, gzip at best compression).
 
 | Embedded asset | Budget | Measurement |
 |---|---|---|
-| `admin.css` | 40 KiB compressed | 16.9 KiB (80,403 bytes raw; measured on 2026-11-17, batch 135) |
-| `public.css` | 40 KiB compressed | 26.8 KiB (133,883 bytes raw; measured on 2026-11-12, with the bounty page) |
-| `game.css` | 40 KiB compressed | 14.0 KiB (65,392 bytes raw) |
-| `admin.js` | 20 KiB compressed (15 until batch 133) | 18.6 KiB (63,023 bytes raw; measured on 2026-11-28, batch UN1: grouped upload in the workshop; 15.5 KiB at batch 135: image picker; 14.7 KiB at batch 133: pop-up picker, palette, rewards editor) |
-| `public.js` | 2 KiB compressed | 1.5 KiB (3,076 bytes raw) |
+| `admin.css` | 40 KiB compressed | 17.0 KiB (98,945 bytes raw; 2026-12-20) |
+| `public.css` | 40 KiB compressed (raised for a while during the public redesign of December 2026; back to 40 once the comments were stripped from the served sheets) | 36.8 KiB (213,135 bytes raw; 2026-12-20: battle hero, week route, versus columns, gate cards, one sheet per page family; 30.3 KiB before the redesign) |
+| `game.css` | 40 KiB compressed | 11.2 KiB (60,470 bytes raw; 2026-12-20) |
+| `admin.js` | 22 KiB compressed (15 until batch 133, 20 until batch UN2, 21 until the admin became bilingual) | 21.7 KiB (73,737 bytes raw; 2026-12-20; 18.6 KiB at batch UN1: grouped upload in the workshop; 15.5 KiB at batch 135: image picker; 14.7 KiB at batch 133: pop-up picker, palette, rewards editor) |
+| `public.js` | 3 KiB compressed (2 until the public redesign) | 2.9 KiB (2,970 bytes; 7,269 bytes raw; 2026-12-20: what it does is listed in [web/public-site.md](web/public-site.md#pages)) |
 | in-game page scripts | none | none |
-| fonts (woff2) | 330 KiB | 291.7 KiB |
+| fonts (woff2) | 380 KiB (330 until the public redesign, which adds Cormorant Garamond: three faces, 68 KiB) | 359.6 KiB (368,264 bytes; 2026-12-20) |
 
 | Rendered page | Budget | Measurement |
 |---|---|---|
@@ -331,7 +332,7 @@ Enforced by Go tests: exceeding a budget breaks the suite. The budgets come from
 On a Docker stack, real data and 2,000 players seeded:
 
 - **Admin** (132 pages): the heaviest is `/gates/new`, 24.2 KiB compressed (296 KiB raw), 20 ms; the slowest, a mission sheet, 48 ms. Mission tree 8.2 KiB in 3.5 ms; player list 8.0 KiB in 5 ms; log 6.1 KiB in 1.4 ms.
-- **Public site**: home 5.0 KiB; `/units` 4.7 KiB; `/week` 7.0 KiB; `/gates` 5.4 KiB; a unit sheet with its captures 5.2 KiB at most; `/bounty` with the ten example bounties 8.1 KiB (a hundred well-filled bounties stay within budget: `TestBountyBudget`).
+- **Public site**: home 5.0 KiB; `/units` 4.7 KiB; `/week` 7.0 KiB; `/gates` 5.4 KiB; a unit sheet with its captures 5.2 KiB at most; `/bounty` with the ten example bounties 8.1 KiB (a hundred well-filled bounties stay within budget: `TestBountyBudget`). These figures predate the public redesign; measured again on 2026-12-20 on the redesign's test stack (oracle data, game art present, `curl -H 'Accept-Encoding: gzip'`), the page alone, without its style sheet, script, fonts or images: home 7.4 KiB (37,049 bytes raw), `/week` 7.1 KiB (41,742), `/gates` 6.4 KiB (61,331), `/units` 7.6 KiB, the unit page of 10017 5.7 KiB, the gate `/gates/11960` 16.9 KiB.
 - Nothing exceeds a budget: nothing was fixed.
 
 Tests: `TestAssetsBudgetsAndFingerprints` (`internal/web`); `TestPageBudgets`, `TestOraclePageBudgets`, `TestCachedPagesAreFast` (`internal/webpublic`); `TestPageBudgets` (`internal/webadmin/missions`, oracle data); `TestListBudget` (`internal/webadmin/players`); `TestAuditLogBudget` (`internal/webadmin`).
@@ -344,6 +345,7 @@ Direction "the Summoner's grimoire": the game's night sky and gold, gilded plate
 - **Contrasts**: WCAG, computed by a test on `--bf-navy-800`.
 - **Components** (`components.css`, templates `c-…`): buttons (blue, red, gold, ghost, link; sizes; disabled, loading), plate, panel and ornate panel, cards (unit by rarity, gate), state, rarity and element badges, messages, banners, notifications, breadcrumb, pagination, empty state, tables (dense, sortable, selection, action bar, cards at narrow width), forms (error under the field, error summary, switch, choice cards, date in server time, time slots, entity picker), ordered list, JSON editor, rate bars (width in SVG: no inline style), diffs, calendar, weekly matrix, tabs, dialog, phone frame, number tiles, countdown.
 - **Gallery**: `/styleguide` in the admin shows each component, its variants and its states.
+- **Public site**: its own direction since the public redesign of December 2026 (night teal and molten gold, a display serif, a battle on the home page): `public-tokens.css` redefines these tokens for the public bundle only, and the admin and in-game pages keep the grimoire. See [web/public-site.md](web/public-site.md#look-and-style-sheets-redesign-direction-d).
 
 ## Admin security
 

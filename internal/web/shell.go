@@ -10,7 +10,10 @@ type NavItem struct {
 	Icon    string
 	Soon    bool // module of an upcoming batch: "coming soon" page
 	Current bool
-	Wide    bool // public site: entry of the large-screen header, absent from the phone tab bar
+	// Aria is the aria-current value of a Current item: "" for "page" (the page itself), "true"
+	// for a page inside the section (public site).
+	Aria string
+	Wide bool // public site: entry of the large-screen header, absent from the phone tab bar
 }
 
 // NavGroup is a group of the admin menu (empty Title: untitled).

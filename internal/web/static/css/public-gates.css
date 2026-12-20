@@ -1,0 +1,315 @@
+/* Public site, gates: the gate scene and card (/gates, next week on /week), the list of gates
+   and the gate page (/gates/{id}); then the versus columns and the sealed row (home page,
+   /week, /gates). A card or a scene takes the tint of its featured unit's element
+   (.tint-<element> sets --el and --el-hi). */
+
+/* The light of a rarity or an element, used by the rarity headers here and the unit stage. */
+:where(.unit-stage, .rarity-head) { --light: var(--bf-rarity-gold); }
+.light-silver { --light: var(--bf-rarity-silver); }
+.light-gold { --light: var(--bf-rarity-gold); }
+.light-6 { --light: var(--bf-rarity-6); }
+.light-7 { --light: var(--bf-rarity-7); }
+.light-omni { --light: var(--bf-rarity-omni); }
+.light-el-fire { --light: var(--bf-el-fire); }
+.light-el-water { --light: var(--bf-el-water); }
+.light-el-earth { --light: var(--bf-el-earth); }
+.light-el-thunder { --light: var(--bf-el-thunder); }
+.light-el-light { --light: var(--bf-el-light); }
+.light-el-dark { --light: var(--bf-el-dark); }
+
+/* ---- The gate scene: the door (the game's art, gold for a gem gate, else drawn), the first
+   units of the pool in front of it ---- */
+.gate-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background:
+    radial-gradient(70% 58% at 50% 38%, color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 34%, transparent), transparent 72%),
+    linear-gradient(172deg, color-mix(in srgb, var(--el, var(--bf-teal)) 55%, var(--bf-deep)), var(--bf-deep) 62%, var(--bf-abyss));
+}
+.gate-door { position: absolute; left: 50%; bottom: 17%; z-index: -1; width: 58%; translate: -50% 0; transition: scale var(--dur-hover) var(--ease-out); transform-origin: 50% 100%; }
+html.art-door-rare .is-rare .stone-door { border-radius: 0; background: url(/static/art/door-rare.png) center bottom / contain no-repeat; box-shadow: none; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--bf-gold) 45%, transparent)); }
+.gate-cast { position: absolute; inset: auto 0 6%; display: flex; align-items: flex-end; justify-content: center; }
+.gate-cast img { position: relative; width: 26%; height: auto; margin: 0 -2%; border-radius: 12%; filter: drop-shadow(0 5px 8px var(--shade)); }
+.gate-cast .cast-lead { z-index: 1; width: 34%; margin-bottom: 3%; }
+.gate-cast .cast-far { width: 19%; }
+
+/* ---- Gate card: the scene on the left, the text on the right; its title link covers it ---- */
+.gate-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+/* Two columns (a grid 696 to 1051 px wide) and an odd number of cards: the last one takes its whole row. */
+.section:has(> .gate-grid) { container: gate-list / inline-size; }
+@container gate-list (min-width: 696px) and (max-width: 1051.98px) {
+  .gate-grid > .gate-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.gate-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  margin: 0;
+  overflow: clip;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: var(--grad-panel);
+  box-shadow: var(--shadow-2);
+  transition: translate var(--dur-hover) var(--ease-out), scale var(--dur-press) var(--ease-out), border-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+.gate-card::before { content: ""; position: absolute; inset: 0 0 auto; z-index: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--el-hi, var(--bf-gold)), transparent); }
+.gate-card.is-featured { border-color: var(--color-border); }
+.gate-card .gate-stage { min-height: 156px; }
+.gate-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); }
+.gate-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid var(--edge-gold-btn);
+  border-radius: var(--radius-pill);
+  background: var(--grad-gold);
+  color: var(--color-on-gold);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+.gate-flag .icon { width: 12px; height: 12px; }
+.gate-flag:not(.gate-flag-next) .icon { fill: currentColor; }
+.gate-flag-next { border-color: var(--color-divider); background: color-mix(in srgb, var(--bf-night-950) 70%, transparent); color: var(--color-text-muted); }
+.gate-flag-closed { background: var(--color-bg-deep); }
+.gate-title { margin: 0; font: 600 1.4375rem / 1.1 var(--font-display); text-wrap: balance; overflow-wrap: anywhere; }
+.gate-title a { color: var(--color-text); text-decoration: none; }
+.gate-title a::after { content: ""; position: absolute; inset: 0; z-index: 2; }
+.gate-rate, .vs-rate, .gh-rate { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; margin: 0; color: var(--bf-gold); }
+.gate-rate b { font: 800 1.5rem / 1 var(--font-num); white-space: nowrap; }
+.gc-rarity, .vs-rarity, .gh-rarity { font-family: var(--font-num); font-weight: 800; line-height: 1; white-space: nowrap; }
+.gc-rarity { font-size: 1.0625rem; }
+/* What the share is ("per summon"), next to the figure on cards and columns. */
+.rate-per { flex-basis: 100%; margin-top: 4px; color: var(--color-text-muted); font-size: var(--text-sm); font-weight: 600; } /* always under the figure, so parallel columns keep their lines level */
+.gate-card .rarity, :is(.vs-rarity, .gh-rarity) .rarity { color: inherit; }
+.gate-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-4); margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.gate-price { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text); font-weight: 600; }
+.gate-price .icon { color: var(--color-info); }
+html.art-gem :is(.gate-price, .gh-price, .vs-cost).is-gems .icon { display: none; }
+html.art-gem :is(.gate-price, .gh-price, .vs-cost).is-gems::before { content: ""; flex: none; width: 22px; height: 22px; background: url(/static/art/gem.png) center / contain no-repeat; }
+.gate-names { margin: 0; color: var(--color-text-subtle); font-size: var(--text-sm); }
+.gate-names-more { white-space: nowrap; }
+@supports selector(:has(a)) {
+  .gate-card:has(.gate-title a:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  .gate-card .gate-title a:focus-visible { outline: none; }
+  .gate-card:has(.gate-title a:active) { scale: 0.985; }
+}
+@media (max-width: 420px) {
+  .gate-card { grid-template-columns: 96px minmax(0, 1fr); }
+  .gate-title { font-size: 1.25rem; }
+}
+
+/* ---- All gates (/gates): the week's featured gates above the search, then one group per
+   state ---- */
+.versus-rows { display: grid; gap: clamp(20px, 3vw, 36px); }
+.gate-showcase .sealed-row { margin-top: clamp(24px, 4vw, 44px); }
+.gate-showcase + .filters-wrap .units-filters { margin-top: clamp(var(--space-6), 5vw, var(--space-8)); }
+.gate-group + .gate-group { margin-top: clamp(var(--space-6), 5vw, var(--space-8)); }
+
+/* ---- Gate page: the hero (artwork before the turning circle, tinted by its element) ---- */
+.gate-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  overflow: clip;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background:
+    radial-gradient(55% 75% at 26% 42%, color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 30%, transparent), transparent 72%),
+    linear-gradient(160deg, color-mix(in srgb, var(--el, var(--bf-teal)) 48%, var(--bf-deep)), var(--bf-deep) 52%, var(--bf-abyss));
+  box-shadow: var(--glow-gold), var(--shadow-2);
+}
+.gate-hero > * { min-width: 0; }
+.gh-stage { position: relative; display: grid; place-items: center; min-height: clamp(300px, 70vw, 380px); overflow: clip; }
+.gh-circle { position: absolute; left: 50%; top: 50%; z-index: -1; width: min(110%, 600px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 35%, transparent), inset 0 0 0 46px transparent, inset 0 0 0 48px color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 22%, transparent); opacity: 0.7; }
+html.art-circle-n .gh-circle { box-shadow: none; background: url(/static/art/circle-n.png) center / contain no-repeat; opacity: 0.32; mix-blend-mode: screen; }
+.gh-art { position: absolute; left: 50%; bottom: 0; width: auto; max-width: none; height: 104%; translate: -50% 2%; filter: drop-shadow(0 18px 28px color-mix(in srgb, var(--ink-shadow) 55%, transparent)); }
+.gh-stage .gate-stage { position: absolute; inset: 0; background: none; }
+.gh-stage .gate-door { bottom: 14%; width: 40%; }
+.gh-stage .gate-cast { inset: auto 4% 5%; }
+.gh-body { display: grid; align-content: center; gap: var(--space-3); padding: var(--space-4) clamp(var(--space-4), 3vw, var(--space-6)) var(--space-5); }
+.gh-body > * { margin: 0; }
+.gate-name { font: 700 clamp(2.25rem, 3vw + 1rem, 3.5rem) / 1.04 var(--font-display); text-shadow: var(--shadow-text); text-wrap: balance; overflow-wrap: anywhere; }
+.gate-note { color: var(--color-text-muted); font-size: var(--text-lg); overflow-wrap: anywhere; }
+.gate-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.gate-ends { color: var(--color-text-muted); font-size: var(--text-sm); }
+.gate-ends strong { color: var(--color-accent); font-family: var(--font-num); }
+.gh-rate b { font: 800 clamp(2.75rem, 5vw, 4rem) / 1 var(--font-num); text-shadow: 0 2px 0 var(--edge-gold-dark); white-space: nowrap; }
+.gh-rarity { font-size: clamp(1.625rem, 2.8vw, 2.25rem); text-shadow: 0 2px 0 var(--edge-gold-dark); }
+.gh-rate small { flex-basis: 100%; margin-top: 6px; color: var(--color-text-muted); font-size: var(--text-sm); }
+.fact-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; color: var(--color-text-muted); }
+.fact-row li { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
+.fact-row .icon { color: var(--color-accent); }
+.fact-row strong { color: var(--color-text); font-family: var(--font-num); font-size: var(--text-lg); font-weight: 800; }
+.gh-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
+@media (min-width: 860px) {
+  .gate-hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  .gh-stage { min-height: 460px; }
+}
+/* Stacked under the stage, the text sits on the brightest part of the tint: a veil keeps the
+   gold eyebrow and the muted lines above 4.5:1 whatever the element. */
+@media (max-width: 859.98px) {
+  .gh-body { background: color-mix(in srgb, var(--bf-abyss) 62%, transparent); }
+}
+/* The rates by rarity: the split bar in its own panel. */
+.gate-rarity { margin-top: var(--space-5); padding: var(--space-4) clamp(var(--space-4), 3vw, var(--space-5)); }
+.gate-rarity-title { margin: 0 0 var(--space-3); font: 600 1.5rem / 1.15 var(--font-display); }
+.gate-rarity .rate-split { height: 14px; }
+.gate-rarity .rate-legend-value { font-family: var(--font-num); }
+/* Every unit and its chance, by rarity; a rarity's header stays in view while its units are
+   scrolled through. */
+.pool-head { display: grid; gap: var(--space-3); margin-top: clamp(var(--space-6), 5vw, var(--space-8)); }
+@media (min-width: 860px) { .pool-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; } }
+.jump-nav ul { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.jump-nav li { margin: 0; }
+.jump-nav a { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--edge-bone-soft); border-radius: var(--radius-pill); background: var(--tint-bone); font-family: var(--font-num); font-weight: 800; text-decoration: none; touch-action: manipulation; }
+.jump-count { color: var(--color-text-subtle); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.rarity-group { margin-top: var(--space-5); }
+.rarity-head {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin: 0 calc(var(--gutter) * -1) var(--space-3);
+  padding: var(--space-2) var(--gutter);
+  border-bottom: 1px solid color-mix(in srgb, var(--light) 45%, var(--bf-night-950));
+  background: color-mix(in srgb, var(--bf-night-900) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.rarity-title { margin: 0; font: 800 var(--text-2xl) / 1.2 var(--font-num); }
+.rarity-count { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.rarity-total { margin: 0 0 0 auto; font-family: var(--font-num); font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+.rarity-total strong { font-weight: 800; }
+.rarity-group .unit-row-name { font: 600 1.1875rem / 1.15 var(--font-display); overflow-wrap: anywhere; }
+.rarity-group .unit-row-sub .rarity { margin-right: 4px; font-family: var(--font-num); font-weight: 800; }
+
+@media (hover: hover) and (pointer: fine) {
+  .gate-card:hover { border-color: color-mix(in srgb, var(--el-hi, var(--bf-mist)) 55%, var(--color-border)); box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--el, var(--bf-teal)) 70%, transparent); translate: 0 -3px; }
+  .gate-card:hover .gate-door { scale: 1.05; }
+  .jump-nav a:hover { border-color: var(--color-border); color: var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gate-card, .gate-door { transition: none; }
+  .gate-card:hover { translate: none; }
+  .gate-card:hover .gate-door { scale: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .rarity-head { background: var(--color-bg-deep); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .rarity-head { background: var(--color-bg-deep); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .gate-card { border-color: var(--color-border); }
+}
+
+/* ==== Versus columns and sealed row: templates "p-versus" and "p-sealed" (_versus.html),
+   shown on the home page, /week and /gates. A column leans, edged in gold, tinted by the
+   element of its featured unit; its title link covers it.
+   The lean is one length for every column of the page (a share of the columns' height, capped by
+   the viewport's width), never a share of a column's own width: the edges stay parallel while a
+   hovered column widens, and between rows of one, two or three columns. Neighbours overlap by
+   the lean less the gap, so the gap between two edges is constant too. ==== */
+.versus { --vs-h: clamp(440px, 62svh, 600px); --lean: min(var(--vs-h) * 0.14, 5.4vw); --vs-gap: 12px; display: flex; height: var(--vs-h); margin: 0; padding: 0 calc((var(--lean) - var(--vs-gap)) / 2); list-style: none; }
+.vs { position: relative; flex: 1 1 0; min-width: 0; margin: 0 calc((var(--vs-gap) - var(--lean)) / 2); filter: drop-shadow(1.5px 0 0 var(--bf-gold)) drop-shadow(-1.5px 0 0 var(--bf-gold)) drop-shadow(0 18px 30px color-mix(in srgb, var(--ink-shadow) 50%, transparent)); transition: flex-grow 250ms var(--ease-out); }
+.n-1 .vs { flex-basis: 60%; flex-grow: 0; margin-inline: auto; }
+.vs-in {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+  background:
+    radial-gradient(70% 46% at 50% 28%, color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 50%, transparent), transparent 72%),
+    linear-gradient(172deg, color-mix(in srgb, var(--el, var(--bf-teal)) 62%, var(--bf-deep)), var(--bf-deep) 62%, var(--bf-abyss));
+}
+.vs-in::after { content: ""; position: absolute; inset: 30% 0 0; z-index: -1; background: linear-gradient(0deg, var(--bf-abyss) 36%, color-mix(in srgb, var(--bf-abyss) 60%, transparent) 62%, transparent); }
+.vs-circle { position: absolute; left: 50%; top: 2%; z-index: -3; width: 118%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 35%, transparent), inset 0 0 0 40px transparent, inset 0 0 0 42px color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 25%, transparent); opacity: 0.6; }
+html.art-circle-n .vs-circle { box-shadow: none; background: url(/static/art/circle-n.png) center / contain no-repeat; opacity: 0.3; mix-blend-mode: screen; }
+/* The artwork: anchored by its top centre, as high as most of the column; a wide canvas is
+   cropped by the column, never squeezed. */
+.vs-art { position: absolute; left: 50%; top: 0; z-index: -2; width: auto; max-width: none; height: 80%; translate: -50% 3%; transform-origin: 50% 0; filter: drop-shadow(0 16px 26px color-mix(in srgb, var(--ink-shadow) 55%, transparent)); transition: scale var(--dur-hover) var(--ease-out); }
+.vs-txt { position: absolute; left: calc(var(--lean) * 0.72); right: calc(var(--lean) * 1.08); bottom: 26px; }
+/* With two or three columns, the text is as wide as in a column narrowed by its hovered
+   neighbour (a share of 1 in 2.5 or 3.5): it never rewraps while the columns resize. */
+@supports (width: 1cqi) {
+  .versus:is(.n-2, .n-3) { container-type: inline-size; }
+  .n-2 .vs-txt { right: auto; width: calc(100cqi / 2.5 - var(--lean) * 0.8 - var(--vs-gap)); }
+  .n-3 .vs-txt { right: auto; width: calc(100cqi / 3.5 - var(--lean) * 0.8 - var(--vs-gap)); }
+}
+.vs-title { margin: 0 0 var(--space-2); font: 700 clamp(1.375rem, 2.1vw, 1.875rem) / 1.08 var(--font-display); text-shadow: var(--shadow-text); text-wrap: balance; }
+.vs-link { color: var(--color-text); text-decoration: none; }
+.vs-link::after { content: ""; position: absolute; inset: -100vh; z-index: 1; }
+/* Focus: a ring round the title (the link stretched over the column has no box of its own to
+   ring), on a dark halo so that it holds on bright artwork, on top of the column's sides drawn
+   in the focus colour (.vs:focus-within). */
+.vs-link:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px; border-radius: 4px; box-shadow: 0 0 0 10px color-mix(in srgb, var(--bf-abyss) 85%, transparent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+/* The headline of a column: "7★ 100%", the rarity and its share on one baseline. */
+.vs-rarity { font-size: clamp(1.125rem, 1.8vw, 1.5rem); text-shadow: 0 2px 0 var(--edge-gold-dark); }
+.vs-rate b { font: 800 clamp(1.75rem, 3vw, 2.5rem) / 1 var(--font-num); text-shadow: 0 2px 0 var(--edge-gold-dark); white-space: nowrap; }
+.vs-rate small { flex-basis: 100%; margin-top: 6px; color: var(--color-text-muted); font-size: var(--text-sm); }
+.vs-cost { display: flex; align-items: center; gap: 6px; margin: var(--space-2) 0 0; font-size: var(--text-sm); white-space: nowrap; }
+.vs-cost .icon { width: 18px; height: 18px; color: var(--bf-cyan); }
+/* The first units of the pool, shown above the title on hover or focus: out of the flow, so
+   that the text under them never moves. */
+.vs-pool { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-3)); display: flex; gap: 5px; margin: 0; padding: 0; overflow: hidden; list-style: none; opacity: 0; translate: 0 6px; pointer-events: none; transition: opacity var(--dur-hover) var(--ease-out), translate var(--dur-hover) var(--ease-out); }
+.vs-pool img { display: block; width: 42px; height: 42px; border-radius: 8px; }
+.vs-more { align-self: center; color: var(--color-text-muted); font: 800 0.8125rem var(--font-num); }
+.vs:focus-within .vs-pool { opacity: 1; translate: 0 0; }
+.vs:focus-within { filter: drop-shadow(3px 0 0 var(--color-focus)) drop-shadow(-3px 0 0 var(--color-focus)) drop-shadow(0 18px 30px color-mix(in srgb, var(--ink-shadow) 50%, transparent)); }
+/* A pointer widens the column it rests on; the keyboard focus only draws its sides. */
+@media (hover: hover) and (pointer: fine) {
+  .vs:hover { flex-grow: 1.5; }
+  .n-1 .vs:hover { flex-grow: 0; }
+  .vs:hover .vs-pool { opacity: 1; translate: 0 0; }
+  .vs:hover .vs-art { scale: 1.05; }
+}
+/* Phone: stacked slanted bands, the artwork on the right. */
+@media (max-width: 820px) {
+  .versus { flex-direction: column; gap: 10px; height: auto; padding: 0; }
+  .vs, .n-1 .vs { flex: none; height: 250px; margin: 0; filter: drop-shadow(0 1.5px 0 var(--bf-gold)) drop-shadow(0 -1.5px 0 var(--bf-gold)); }
+  .vs-in { clip-path: polygon(0 0, 100% 8%, 100% 100%, 0 92%); }
+  .vs-circle { left: 74%; top: -10%; width: 90%; }
+  .vs-in::after { inset: 0; background: linear-gradient(90deg, var(--bf-abyss) 18%, transparent 78%); }
+  .vs-art { left: auto; right: -6%; height: 104%; translate: 0 2%; }
+  .vs-txt, .versus .vs-txt { left: 18px; right: 38%; bottom: 30px; width: auto; }
+  .vs-title { font-size: 1.25rem; }
+  .vs-pool { display: none; }
+}
+
+.stone-door {
+  display: block;
+  aspect-ratio: 3 / 4;
+  border-radius: 50% 50% 4px 4px / 34% 34% 4px 4px;
+  background: linear-gradient(90deg, transparent 49%, color-mix(in srgb, var(--bf-abyss) 80%, transparent) 49% 51%, transparent 51%), linear-gradient(180deg, var(--bf-line-700), var(--bf-deep));
+  box-shadow: inset 0 0 0 2px var(--bf-gold-deep), inset 0 0 18px color-mix(in srgb, var(--ink-shadow) 60%, transparent);
+}
+html.art-door .stone-door { border-radius: 0; background: url(/static/art/door.png) center bottom / contain no-repeat; box-shadow: none; filter: saturate(0.75) brightness(0.92) drop-shadow(0 6px 14px color-mix(in srgb, var(--ink-shadow) 60%, transparent)); }
+.sealed-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-5); align-items: center; margin-top: clamp(32px, 5vw, 56px); padding-top: var(--space-5); border-top: 1px solid var(--color-rule); }
+.sealed-doors { display: flex; }
+.sealed-doors .stone-door { width: 64px; margin-right: -12px; }
+.sealed-from { margin: 0; color: var(--bf-gold); font-size: var(--text-sm); }
+.sealed-names { margin: 2px 0 4px; font: 700 1.5rem / 1.15 var(--font-display); }
+.sealed-lead { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+@media (max-width: 820px) {
+  .sealed-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .sealed-row .btn { justify-self: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs, .vs-art { transition: none; }
+  .vs-pool { translate: none; transition: opacity var(--dur-hover) var(--ease-out); }
+  .vs:hover .vs-art { scale: none; }
+}
+/* Forced colours drop the slant: square columns side by side, the gap between them. */
+@media (forced-colors: active) {
+  .versus { padding: 0; gap: var(--vs-gap); }
+  .vs { margin: 0; filter: none; border: 1px solid CanvasText; }
+  .vs-in { clip-path: none; }
+}

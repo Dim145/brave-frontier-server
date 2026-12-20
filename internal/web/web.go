@@ -326,6 +326,10 @@ func (e *Engine) Art() *Art { return e.opts.Art }
 // Version returns the displayed commit.
 func (e *Engine) Version() string { return e.opts.Version }
 
+// Dev reports whether templates and resources are reloaded from disk (BF_WEB_DEV_DIR): the
+// resources' fingerprinted addresses can then change at any request.
+func (e *Engine) Dev() bool { return e.opts.DevDir != "" }
+
 // AdminPrefix returns the admin path prefix ("": none).
 func (e *Engine) AdminPrefix() string { return e.opts.AdminPrefix }
 

@@ -204,7 +204,8 @@ func workshopPlanView(p *workshop.Plan) map[string]any {
 	tables := []map[string]any{}
 	for _, t := range p.Tables {
 		tables = append(tables, map[string]any{"table": t.ID, "version_before": t.Before, "version_after": t.After,
-			"bytes_per_player": t.Bytes, "rows_added": t.RowsAdded, "newly_published": t.NewlyPublished})
+			"bytes_per_player": t.Bytes, "rows_added": t.RowsAdded, "newly_published": t.NewlyPublished,
+			"reverted": t.Reverted})
 	}
 	changes := []map[string]any{}
 	for _, c := range p.Changes {
@@ -222,6 +223,16 @@ func workshopPlanView(p *workshop.Plan) map[string]any {
 			out["raids_kept"] = map[string]any{"quests": p.Kept.RaidQuests, "boss": p.Kept.RaidBosses, "maps": p.Kept.RaidMaps,
 				"locks": p.Kept.RaidLocks}
 		}
+	}
+	if len(p.Players) > 0 {
+		// Lots AA4 and AA5: the alternate artworks the publication takes from the players.
+		players := []map[string]any{}
+		for _, n := range p.Players {
+			players = append(players, map[string]any{"content": n.Draft.ID, "unit": n.Change.Unit, "offer": n.Change.Offer,
+				"holders": n.Holders, "buyers": n.Buyers, "refund": n.Change.Refund, "refunded_points": n.Points,
+				"gift_type": n.Change.GiftType, "gift_count": n.Change.GiftCount, "text": n.Text()})
+		}
+		out["players"] = players
 	}
 	if w := p.PlacesWarning(); !w.IsZero() {
 		// Batch AT6: the dungeon and mission tables, heavy, that every phone keeps.
@@ -440,7 +451,8 @@ func (h *Handler) workshopTools() []tool {
 			}),
 		add(h, spec{Name: "workshop_preview", Title: "Publication preview", Scope: mcpkeys.ScopeWorkshopRead, Read: true, Idempotent: true,
 			Desc: "What \"Publish\" would do now (all pending contents): contents, files to write, overlay files, " +
-				"client tables whose version changes and what each player will download again, problems that would block. Nothing is written." + data},
+				"client tables whose version changes and what each player will download again, what it takes from the players (a deleted alternate artwork: " +
+				"holders, buyers refunded, gift), problems that would block. Nothing is written." + data},
 			func(ctx context.Context, c *call, _ noInput) (any, error) {
 				s, err := h.workshop()
 				if err != nil {

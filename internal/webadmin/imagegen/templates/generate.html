@@ -1,0 +1,138 @@
+{{template "layout/admin" .}}
+{{/* Form of the image generation (workshop.generate): one job, its references, its estimate; opened from a workshop draft's slot (batches IG3 and IG6), it is bound to it: the draft's header, the references the workshop proposes, a prompt skeleton. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Generate images") "level" 1)}}</div>
+{{- if not .Key.Set}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p></div>{{end}}
+{{- if not .Root}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "No overlay root (BF_BALANCE_ROOT): the images have nowhere to go, every job is refused."}}</p></div>{{end}}
+{{- if not .Running}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The generation worker is not running: jobs are refused."}}</p></div>{{end}}
+{{- if .Spend.Over}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The cap is reached: jobs are refused until the next month or a higher cap."}}</p></div>{{end}}
+{{- if not .HasModel}}
+{{template "c-empty" (dict "icon" "sparkles" "title" (trs "No enabled model") "text" (trs "An owner enables a model in the settings."))}}
+{{- else}}
+{{- with .Draft}}
+<section class="panel stack-sm" aria-labelledby="title-draft">
+  <h2 id="title-draft">{{icon "palette"}} {{if .Alt}}{{tr "Alternate artwork for a workshop draft"}}{{else}}{{tr "Artwork for a workshop draft"}}{{end}}</h2>
+  <dl class="kv">
+    <dt>{{tr "Draft"}}</dt><dd><a href="{{url .Href}}">#{{.ID}}</a> · {{.Kind}} {{.Unit}}{{with .Name}} · {{.}}{{end}}</dd>
+    {{- with .Element}}<dt>{{tr "Element"}}</dt><dd>{{.}}</dd>{{end}}
+    {{- with .Template}}<dt>{{if $v.Draft.Alt}}{{tr "Game unit or template"}}{{else}}{{tr "Template unit"}}{{end}}</dt><dd class="mono">{{.}}</dd>{{end}}
+    <dt>{{tr "Target"}}</dt><dd>{{.SlotLabel}} · <span class="mono">content/{{.Slot}}</span></dd>
+    <dt>{{tr "Reference size"}}</dt><dd>{{tr "%d × %d pixels: a chosen image is fitted to it (trimmed, scaled down, feet on the bottom edge)." .W .H}}</dd>
+  </dl>
+  <p class="hint mb-0"><a href="{{url .JobsHref}}">{{tr "AI generations for this draft"}}</a></p>
+</section>
+{{- end}}
+<p class="lead">{{if .Draft}}{{tr "The provider draws from the text and the references proposed below. Each image costs money; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft."}}{{else}}{{tr "The provider draws from the text and the reference images: the illustrations of game units, your own images, or both. Each image costs money; the images come back on the job's page."}}{{end}}</p>
+
+<form class="panel cluster" method="get" action="{{url "/imagegen/generate"}}" aria-label="{{tr "Model"}}">
+  {{- with .Draft}}<input type="hidden" name="draft" value="{{.ID}}"><input type="hidden" name="slot" value="{{.Slot}}">{{end}}
+  <div class="field">
+    <label for="pick-model">{{tr "Model"}}</label>
+    <select class="select" id="pick-model" name="model">
+      {{- range .Models}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-ghost">{{icon "refresh-cw"}}{{tr "Change model"}}</button>
+  <p class="hint">{{tr "Endpoint"}} <span class="mono">{{.Model.Endpoint}}</span> · {{tr "up to %d references, %d images" .MaxRefs .Family.Caps.MaxImages}}</p>
+</form>
+
+<form class="panel form stack" method="post" enctype="multipart/form-data" action="{{url "/imagegen/generate"}}" data-focus-first-error data-ig-price="{{.PriceMicros}}" data-ig-double="{{.DoubleAt}}" data-ig-lang="{{lang}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="model" value="{{.Model.ID}}">
+  {{- with .Draft}}<input type="hidden" name="draft" value="{{.ID}}"><input type="hidden" name="slot" value="{{.Slot}}">{{end}}
+
+  <div class="field">
+    <label for="prompt">{{tr "Text"}} <span class="req" aria-hidden="true">*</span></label>
+    <textarea class="textarea" id="prompt" name="prompt" rows="6" required minlength="3" maxlength="4000" aria-describedby="prompt-hint{{if index .Errors "prompt"}} prompt-err{{end}}"{{if index .Errors "prompt"}} aria-invalid="true"{{end}}>{{.Prompt}}</textarea>
+    <p class="hint" id="prompt-hint">{{tr "What to draw, in English: the character, the pose, the style of the references, the background. 3 to 4,000 characters."}}</p>
+    {{template "c-field-error" (dict "id" "prompt-err" "text" (index .Errors "prompt"))}}
+  </div>
+
+  <div class="grid-2">
+    <div class="field">
+      <label for="images">{{tr "Images"}}</label>
+      <select class="select" id="images" name="images"{{if index .Errors "images"}} aria-invalid="true" aria-describedby="images-err"{{end}}>
+        {{- range .ImageCounts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      {{template "c-field-error" (dict "id" "images-err" "text" (index .Errors "images"))}}
+    </div>
+    {{- if .Sizes}}
+    <div class="field">
+      <label for="size">{{tr "Size (pixels)"}}</label>
+      <select class="select" id="size" name="size"{{if index .Errors "size"}} aria-invalid="true" aria-describedby="size-err"{{end}}>
+        {{- range .Sizes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      {{template "c-field-error" (dict "id" "size-err" "text" (index .Errors "size"))}}
+    </div>
+    {{- else}}
+    <div class="field">
+      <label for="aspect">{{tr "Aspect ratio"}}</label>
+      <select class="select" id="aspect" name="aspect"{{if index .Errors "aspect"}} aria-invalid="true" aria-describedby="aspect-err"{{end}}>
+        {{- range .Aspects}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      {{template "c-field-error" (dict "id" "aspect-err" "text" (index .Errors "aspect"))}}
+    </div>
+    <div class="field">
+      <label for="resolution">{{tr "Resolution"}}</label>
+      <select class="select" id="resolution" name="resolution"{{if index .Errors "resolution"}} aria-invalid="true" aria-describedby="resolution-err"{{end}}>
+        {{- range .Resolutions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      {{template "c-field-error" (dict "id" "resolution-err" "text" (index .Errors "resolution"))}}
+    </div>
+    {{- end}}
+  </div>
+  {{- if .CanAlpha}}
+  <div class="field">
+    <label class="check"><input type="checkbox" id="transparent" name="transparent" value="1"{{if .Transparent}} checked{{end}}> {{tr "Transparent background (drawn by the model itself)"}}</label>
+    {{template "c-field-error" (dict "id" "transparent-err" "text" (index .Errors "transparent"))}}
+  </div>
+  {{- end}}
+
+  <fieldset class="stack-sm" id="refs">
+    <legend>{{tr "References"}}</legend>
+    <p class="hint">{{tr "At least one. They are reduced to 1,024 pixels and their transparent parts flattened on a dark background before they are sent."}}</p>
+    {{template "c-field-error" (dict "id" "refs-err" "text" (index .Errors "refs"))}}
+    {{- with .Draft}}
+    <fieldset class="stack-sm">
+      <legend>{{tr "Proposed by the workshop"}}</legend>
+      {{- if .Refs}}
+      <ul class="ig-refs" role="list">
+        {{- range $i, $r := .Refs}}
+        <li><label class="check ig-ref" for="ref-{{$i}}"><input type="checkbox" id="ref-{{$i}}" name="ref" value="{{$r.Key}}"{{if $r.Checked}} checked{{end}}><img class="ig-mini" src="{{url $r.Preview}}" alt="" loading="lazy"><span>{{tr "Image %d:" (add $i 1)}} {{$r.Label}}</span></label></li>
+        {{- end}}
+      </ul>
+      <p class="hint">{{tr "In this order, before the units and the images below (the text names them \"image 1\", \"image 2\"…). Untick those you do not want."}}</p>
+      {{- else}}
+      <p class="subtle">{{tr "The workshop has no image to propose for this slot: give unit ids or upload images."}}</p>
+      {{- end}}
+    </fieldset>
+    {{- end}}
+    <div class="field">
+      <label for="units">{{tr "Game units"}}</label>
+      <input class="input mono" id="units" name="units" value="{{.Units}}" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="units-hint{{if index .Errors "units"}} units-err{{end}}"{{if index .Errors "units"}} aria-invalid="true"{{end}}>
+      <p class="hint" id="units-hint">{{tr "Unit ids, separated by commas or spaces (at most %d): their full illustration is sent." .MaxUnits}}</p>
+      {{template "c-field-error" (dict "id" "units-err" "text" (index .Errors "units"))}}
+    </div>
+    <label class="check"><input type="checkbox" name="with_alt" value="1"{{if .WithAlt}} checked{{end}}> {{tr "Also send their alternate art, when they have one"}}</label>
+    <div class="field">
+      <label for="uploads">{{tr "Your images"}}</label>
+      <input class="input" id="uploads" name="uploads" type="file" multiple accept="image/png,image/jpeg" aria-describedby="uploads-hint{{if index .Errors "uploads"}} uploads-err{{end}}"{{if index .Errors "uploads"}} aria-invalid="true"{{end}}>
+      <p class="hint" id="uploads-hint">{{tr "PNG or JPEG, at most %d images of %d MiB." .MaxUploads .MaxUploadMB}}</p>
+      {{template "c-field-error" (dict "id" "uploads-err" "text" (index .Errors "uploads"))}}
+    </div>
+  </fieldset>
+
+  <div class="panel ig-cost stack-sm">
+    <p>{{tr "Price per image: %s" .Price}} <span class="subtle">{{if .Listed}}{{tr "(listed by the provider)"}}{{else}}{{tr "(estimate)"}}{{end}}</span>{{if .DoubleAt}} · {{tr "%s: twice" .DoubleAt}}{{end}}</p>
+    <p><strong>{{tr "Estimated cost of this job:"}} <output data-ig-estimate for="images">{{.Estimate}}</output></strong></p>
+    <p class="hint">{{if .Spend.Zero}}{{tr "The monthly cap is 0: every job is refused."}}{{else}}{{tr "This month: %s of %s spent (estimates)." .Spend.Spent .Spend.Cap}}{{end}}</p>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-gold">{{icon "sparkles"}}{{tr "Generate"}}</button>
+    {{- if .Draft}}<a class="btn btn-ghost" href="{{url .Draft.Href}}">{{tr "Cancel"}}</a>{{else}}<a class="btn btn-ghost" href="{{url "/imagegen"}}">{{tr "Cancel"}}</a>{{end}}
+  </div>
+</form>
+<script type="module" src="{{url .JS}}"></script>
+{{- end}}
+{{end}}{{end}}

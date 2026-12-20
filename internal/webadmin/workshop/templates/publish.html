@@ -47,7 +47,7 @@
   <h2 id="title-tables">{{icon "download"}} {{tr "Client tables"}}</h2>
   {{- if $p.Tables}}
   <p class="hint">{{tr "Each table whose version changes is downloaded again in full by each player, at the next launch of the game."}}</p>
-  <ul class="stack-sm">{{range $p.Tables}}<li><span class="mono">{{.ID}}</span>{{tr ": v%d → v%d" .Before .After}}{{if .NewlyPublished}} {{tr "(published for the first time)"}}{{end}}{{tr ", %d more row(s); about %s bytes per player" .RowsAdded (num lang .Bytes)}}</li>{{end}}</ul>
+  <ul class="stack-sm">{{range $p.Tables}}<li><span class="mono">{{.ID}}</span>{{tr ": v%d → v%d" .Before .After}}{{if .Reverted}} {{tr "(back to the game's own table: a phone that kept it downloads nothing)"}}{{tr "; at most about %s bytes per player" (num lang .Bytes)}}{{else}}{{if .NewlyPublished}} {{tr "(published for the first time)"}}{{end}}{{tr ", %d more row(s); about %s bytes per player" .RowsAdded (num lang .Bytes)}}{{end}}</li>{{end}}</ul>
   {{- with trs $p.PlacesWarning}}
   <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>
   {{- end}}
@@ -58,6 +58,14 @@
   <p class="subtle">{{tr "None: these contents go through tables that the server sends itself; the players download nothing again."}}</p>
   {{- end}}
 </section>
+
+{{- with $p.Players}}
+<section class="section stack-sm" aria-labelledby="title-players">
+  <h2 id="title-players">{{icon "users"}} {{tr "Players"}}</h2>
+  <p class="hint">{{tr "Applied in the publication's transaction, at once (the tables wait for the restart): the client learns it at the next unit dictionary and the next login. Written to the log."}}</p>
+  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<ul class="stack-sm mb-0">{{range .}}<li>{{trs .Text}}</li>{{end}}</ul></div>
+</section>
+{{- end}}
 
 {{- if $p.Kept.Any}}{{with $p.Kept}}
 <section class="section stack-sm" aria-labelledby="title-guards">

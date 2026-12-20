@@ -20,7 +20,8 @@ func unitRowFix(id, name, rarity, element, bb, sbb, ubb, ls, es string) map[stri
 		"iEFZ6H19": sbb, "cb0P4mp1": ubb, "5SUvj4tM": "", "XuJL4pc5": "1", "QwN4hqJ2": "", "QqfI9mM4": "unit_cgg_" + id + ".csv",
 		"1W9CxaFK": "311,-39,174,475", "6z54rgb3": "-34,146,808,630", "MYK1fq6c": "128,356,337,263,0", "7hLR6pDN": "52,-53,808,630",
 		"KC3Jk8Br": "128,356,337,263.5,0", "3BpHN6VD": "0,-3", "Lkh6gYkT": "5,5", "Gd4NS7H6": "0", "PXD4v2KY": "0", "eKtE6k0n": "300",
-		"6yHMXYv1": "3", "y4jAZ9nI": "0", "S4ezp6uK": "1", "qp37xTDh": "1"}
+		"6yHMXYv1": "3", "y4jAZ9nI": "0", "S4ezp6uK": "1", "qp37xTDh": "1",
+		"jyj6bl9P": "", "QHhOLCuk": "", "S0BjxW1F": "", "psOjpTAv": "", "9y1vaEJk": ""}
 }
 
 // writeTable writes server/mst/<table> of the image (dir/mst), with the wrapper wrapper.

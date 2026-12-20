@@ -66,6 +66,7 @@
   <div class="grid-tiles">
     <div class="stat"><span class="stat-label">{{icon "layers"}}{{tr "Rendered pages"}}</span><span class="stat-value">{{num lang .Cached}}</span><span class="stat-hint">{{tr "out of %s at most; kept 60 s, 30 s for the home page and the status page" (num lang .CacheMax)}}</span></div>
     <div class="stat"><span class="stat-label">{{icon "image"}}{{tr "Battle animations"}}</span><span class="stat-value">{{num lang .BattleImages}}</span><span class="stat-hint">{{tr "%s of %s; %s composition(s) since startup" $v.BattleSize $v.BattleMax (num lang .BattleComposed)}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "image"}}{{tr "Downscaled artwork"}}</span><span class="stat-value">{{num lang .SmallImages}}</span><span class="stat-hint">{{tr "%s, %s of them pinned for the home page and the featured gates; %s more at most; %s build(s) since startup" $v.SmallSize (num lang .SmallPinned) $v.SmallMax (num lang .SmallBuilt)}}</span></div>
   </div>
   {{- if $v.CanWrite}}
   <form method="post" action="{{url "/public-site/cache"}}" class="stack-sm" aria-label="{{tr "Site cache"}}">
@@ -125,7 +126,7 @@
           {{- else}}
           <div class="field">
             <label for="{{.ID}}">{{tr $s.Label}}, {{.LangWord}}</label>
-            <input class="input{{if eq .Kind "url"}} mono{{end}}" id="{{.ID}}" name="{{.Name}}" value="{{.Body}}"{{if eq .Kind "url"}} type="url" spellcheck="false" maxlength="512"{{else}} maxlength="300"{{end}} autocomplete="off" lang="{{.Lang}}" aria-describedby="{{if .BodyErr}}{{.ID}}-err {{end}}{{.ID}}-state"{{if $ro}} readonly{{end}}{{if .BodyErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
+            <input class="input{{if or (eq .Kind "url") (eq .Kind "units")}} mono{{end}}" id="{{.ID}}" name="{{.Name}}" value="{{.Body}}"{{if eq .Kind "url"}} type="url" spellcheck="false" maxlength="512"{{else if eq .Kind "units"}} spellcheck="false" maxlength="80"{{else}} maxlength="{{$s.MaxLen}}"{{end}} autocomplete="off" lang="{{.Lang}}" aria-describedby="{{if .BodyErr}}{{.ID}}-err {{end}}{{.ID}}-state"{{if $ro}} readonly{{end}}{{if .BodyErr}} aria-invalid="true" data-server-invalid="1"{{end}}>
             {{template "c-field-error" (dict "id" (printf "%s-err" .ID) "text" .BodyErr)}}
           </div>
           {{- end}}

@@ -151,11 +151,15 @@ var builtin = []Module{
 	{ID: "styleguide", Group: GroupSystem, Label: tr.N("Gallery"), Icon: "palette", Path: "/styleguide", Order: 50},
 }
 
-// mergeModules returns the planned modules, replaced by the registered ones.
+// mergeModules returns the planned modules, replaced by the registered ones. A registered
+// zero Module (no ID) is dropped: a factory returns it when its feature is switched off.
 func mergeModules(registered []Module) []Module {
 	byID := map[string]Module{}
 	var order []string
 	for _, m := range append(append([]Module(nil), planned...), registered...) {
+		if m.ID == "" {
+			continue // the zero Module: a factory whose feature is off (BF_IMAGEGEN…)
+		}
 		if _, seen := byID[m.ID]; !seen {
 			order = append(order, m.ID)
 		}

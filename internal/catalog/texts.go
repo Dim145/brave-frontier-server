@@ -130,6 +130,17 @@ func (n Names) Skill(kind SkillKind, sk *Skill) *Skill {
 	return &out
 }
 
+// SkillDescTranslated reports whether the description of a skill has a text in the language
+// (false: the English one stands in for it).
+func (n Names) SkillDescTranslated(kind SkillKind, id int32) bool {
+	return n.Has(mstKey(kind.prefix(), id, "DESCRIPTION"))
+}
+
+// LoreTranslated reports whether a unit's lore has a text in the language.
+func (n Names) LoreTranslated(unit int32) bool {
+	return n.Has(mstKey("UNITCOMMENT", unit, "DESCRIPTION"))
+}
+
 // Detail returns a unit's page in the language: its skills and its lore.
 func (n Names) Detail(unit int32, d UnitDetail) UnitDetail {
 	if len(n.t) == 0 {

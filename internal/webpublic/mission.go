@@ -12,9 +12,11 @@ import (
 	"bfserver/internal/catalog"
 )
 
+// missionFactView is a figure of the mission sheet: its value and what it counts.
 type missionFactView struct {
-	Icon string
-	Text string
+	Icon  string
+	Value string
+	Label string
 }
 
 type missionView struct {
@@ -42,7 +44,7 @@ func (c *pageCtx) mission(id int32) built {
 	if title == "" || catalog.PlaceholderName(title) {
 		title = "#" + strconv.Itoa(int(id))
 	}
-	v := missionView{Lang: c.lang, Title: title, Place: c.names().Place(id, info.Place), Eyebrow: c.t("mission.eyebrow", strconv.Itoa(int(id))),
+	v := missionView{Lang: c.lang, Title: title, Place: c.place(id, info.Place), Eyebrow: c.t("mission.eyebrow", strconv.Itoa(int(id))),
 		Crumbs: []crumb{{c.t("nav.home"), c.href("/")}, {c.t("nav.units"), c.href("/units")}, {title, ""}}}
 	switch {
 	case info.Vortex && info.Keyed:
@@ -55,10 +57,10 @@ func (c *pageCtx) mission(id int32) built {
 	for _, f := range []struct {
 		icon, key string
 		n         int32
-	}{{"activity", "unit.src.energy", m.Energy}, {"swords", "mission.battles", m.Battles}, {"arrow-up", "mission.exp", m.Exp},
-		{"gem", "mission.zel", m.Zel}, {"sparkles", "mission.karma", m.Karma}} {
+	}{{"activity", "mission.sheet.energy", m.Energy}, {"swords", "mission.sheet.battles", m.Battles}, {"arrow-up", "mission.sheet.exp", m.Exp},
+		{"gem", "mission.sheet.zel", m.Zel}, {"sparkles", "mission.sheet.karma", m.Karma}} {
 		if f.n > 0 {
-			v.Facts = append(v.Facts, missionFactView{Icon: f.icon, Text: c.t(f.key, c.num(f.n))})
+			v.Facts = append(v.Facts, missionFactView{Icon: f.icon, Value: c.num(f.n), Label: c.t(f.key)})
 		}
 	}
 	for _, u := range info.Captures {

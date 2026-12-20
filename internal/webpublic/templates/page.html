@@ -1,10 +1,13 @@
 {{template "layout/public" .}}
 {{define "content"}}{{with .Data}}
 <div class="container">
-  <article{{with .TextLang}} lang="{{.}}"{{end}}>
+  {{/* A free page (/p/{slug}): long-form prose under the title and a gold rule; an ordered list
+       of the text (the guide's steps) reads as numbered steps. */ -}}
+  <article class="free-page"{{with .TextLang}} lang="{{.}}"{{end}}>
     <header class="page-head page-head-center">
       <div class="plate"><h1 class="plate-title gold-text">{{.Title}}</h1></div>
     </header>
+    <hr class="rule free-rule">
     <div class="prose page-prose">{{.Body}}</div>
   </article>
 </div>

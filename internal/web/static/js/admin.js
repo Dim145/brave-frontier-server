@@ -1283,14 +1283,17 @@ function foldFollow() {
 // The portrait square and the squad strip (data-crop-box) are dragged over the artwork, their
 // handle changes the size; with the keyboard, arrows (Shift: 10) and + or −, Enter or Space
 // switching the arrows from moving to sizing (toggle button, aria-pressed). The fields (x, y,
-// height: data-crop-in) go with the form; the server previews follow the square.
+// height: data-crop-in) go with the form; the server previews follow the square. A page can have
+// two editors (lots AA4 and AA5: the alternate artwork's square), each in its own section.
 function crops() {
-  const root = $("[data-crop]");
-  if (!root) return;
+  for (const root of $$("[data-crop]")) crop(root);
+}
+function crop(root) {
   const svg = $("svg", root), sec = root.closest("section"), form = root.closest("form"), d = root.dataset;
   const W = +d.w, H = +d.h, P = +d.pad, status = $("[data-crop-status]", sec), el = form && form.elements.namedItem("element");
   const set = (e, a) => { for (const k in a) e.setAttribute(k, a[k]); };
   let timer, said;
+  const help = $("[data-crop-help]", sec);
   const boxes = $$("[data-crop-box]", svg).map((g) => ({ g, k: g.dataset.cropBox, r: g.firstElementChild, grip: g.lastElementChild,
     ratio: parseFloat(g.dataset.ratio.replace(",", ".")), f: ["x", "y", "h"].map((p) => $(`[data-crop-in="${g.dataset.cropBox}:${p}"]`, sec)) }));
   const val = (b) => b.f.map((i) => parseInt(i && i.value, 10));
@@ -1331,7 +1334,7 @@ function crops() {
   }
   for (const b of boxes) {
     if (b.f.some((i) => !i)) continue;
-    set(b.g, { role: "button", tabindex: "0", "aria-pressed": "false", "aria-label": b.g.dataset.aria, "aria-describedby": "crop-help" });
+    set(b.g, { role: "button", tabindex: "0", "aria-pressed": "false", "aria-label": b.g.dataset.aria, "aria-describedby": help.id });
     b.g.addEventListener("pointerdown", (e) => {
       if (e.button) return;
       e.preventDefault();
@@ -1368,7 +1371,7 @@ function crops() {
     for (const i of b.f) i.addEventListener("input", () => { draw(b); if (b.k == "square") preview(); });
   }
   el?.addEventListener("change", preview);
-  $("[data-crop-help]", sec).hidden = false;
+  help.hidden = false;
   root.classList.add("is-live");
   new ResizeObserver(() => boxes.forEach(draw)).observe(svg);
 }

@@ -33,6 +33,11 @@ Flow (real test):
 Variables: BF_E2E_HOST, BF_E2E_ADMIN_PASSWORD, BF_E2E_NEW_PASSWORD, BF_E2E_PREFIX (bounties-),
 BF_E2E_OUT (/out), BF_E2E_BASE_URL (the stack's value of BF_WEB_BASE_URL). Exit code 0
 if everything passes.
+
+BF_E2E_ONLY=public runs step 5 alone, read-only, on a stack whose page is already on (no admin,
+no password needed): the bounties expected are those of the document BF_E2E_EXPECT (a path under
+/e2e, sent with BF_E2E_FILES; default the shipped example), the automatic section is expected
+when BF_E2E_AUTO=true.
 """
 import json
 import os
@@ -56,6 +61,9 @@ OUT = os.environ.get("BF_E2E_OUT", "/out")
 BASE_URL = os.environ.get("BF_E2E_BASE_URL", "").rstrip("/")
 AXE = "/vendor/axe.min.js"
 EXAMPLE = "/e2e/docs/web/examples/bounties.json"
+ONLY = os.environ.get("BF_E2E_ONLY", "")
+EXPECT = os.environ.get("BF_E2E_EXPECT", "") or EXAMPLE
+AUTO = os.environ.get("BF_E2E_AUTO", "") == "true"
 MAX_PAGE_GZIP = 60 << 10
 
 failures = []
@@ -186,8 +194,131 @@ def text(path):
     return status, body.decode("utf-8", "replace")
 
 
+def public_page(context, codes, states, listed, auto=False):
+    """Step 5: the public page with the given bounties (codes in page order, count by state, a
+    bounty whose list has more than twelve lines); auto: the automatic section is on."""
+    status, headers, raw = public("/bounty", {"Accept-Encoding": "gzip"})
+    weight = len(raw)
+    report["measures"]["bounty_gzip_bytes"] = weight
+    check(headers.get("Content-Encoding") == "gzip" and weight <= MAX_PAGE_GZIP, f"/bounty: {weight} compressed bytes (budget {MAX_PAGE_GZIP})")
+    note(f"/bounty with the example: {weight} compressed bytes")
+    etag = headers.get("ETag", "")
+    status304, _, _ = public("/bounty", {"If-None-Match": etag})
+    check(etag.startswith('W/"') and status304 == 304, f"ETag {etag!r}, If-None-Match: {status304}")
+    check(headers.get("Cache-Control") == "public, max-age=60" and headers.get("Set-Cookie") is None
+          and "default-src 'none'" in headers.get("Content-Security-Policy", ""), "/bounty: headers")
+    status, list_headers, list_body = public(f"/bounty/lists/{listed['code'].lower()}.txt")
+    check(status == 200 and list_headers.get("Content-Type") == "text/plain; charset=utf-8"
+          and list_body.decode("utf-8").split("\n")[:-1] == listed["list"], f"text list of {listed['code']}: {status}")
+    status, _, _ = public("/bounty/lists/nope-1.txt")
+    check(status == 404, f"unknown list: {status}")
+
+    for (w, h, mobile, label) in [(1280, 900, False, "1280"), (768, 1024, False, "768"), (375, 812, True, "375")]:
+        for lang, suffix in (("en", ""), ("fr", "?lang=fr")):
+            pctx = context(w, h, mobile)
+            p = pctx.new_page()
+            errors, refused = [], []
+            p.on("console", lambda m, errors=errors: errors.append(m.text) if m.type == "error" and "Cross-Origin-Opener-Policy" not in m.text else None)
+            p.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+            p.on("requestfailed", lambda r, refused=refused: refused.append(r.url))
+            resp = p.goto(GAME + "/bounty" + suffix, wait_until="networkidle")
+            name = f"/bounty {lang} {label}"
+            check(resp.status == 200, f"{name}: status {resp.status}")
+            check(p.locator("h1").count() == 1 and p.locator("h1").inner_text().strip().lower() == ("bounty hunting" if lang == "en" else "avis de recherche"),
+                  f"{name}: main title")
+            check(p.get_attribute("html", "lang") == lang, f"{name}: language of the page")
+            check(p.locator(".bounty-card").count() == len(codes), f"{name}: {p.locator('.bounty-card').count()} bounties")
+            for state, n in states.items():
+                check(p.locator(f".bounty-card.is-{state}").count() == n, f"{name}: bounties in state {state}")
+            check(p.locator(".rate-split .seg").count() == sum(1 for n in states.values() if n), f"{name}: parts of the gauge")
+            check(p.locator("main form, main input, main textarea, main button").count() == 0, f"{name}: a form on the page")
+            check(p.locator("#send").count() == 1 and p.locator("#have").count() == 1 and p.locator("#auto").count() == (1 if auto else 0), f"{name}: sections")
+            send = p.inner_text("#send")
+            check(("login" in send) if lang == "en" else ("identifiant de connexion" in send), f"{name}: \"how to send\" does not mention the login details")
+            no_horizontal_scroll(p, name)
+            if mobile:
+                tiny = small_targets(p, PUBLIC_TARGETS)
+                check(not tiny, f"{name}: targets under 44 px: {tiny}")
+            current = p.locator(".site-nav a[aria-current=page]")
+            check(current.count() == 1 and current.get_attribute("href").startswith("/bounty"), f"{name}: current menu entry")
+            shown = p.locator(".site-nav li >> visible=true").count()
+            if w >= 900:
+                # Header of large screens: every entry, including the page's, on one row.
+                rows = p.evaluate("() => new Set([...document.querySelectorAll('.site-nav li')].map(l => Math.round(l.getBoundingClientRect().top))).size")
+                check(current.is_visible() and shown == 7 and rows == 1, f"{name}: {shown} entries in the header, on {rows} row(s)")
+            else:
+                # Tab bar: five entries within thumb reach; the page is reached through the footer.
+                check(not current.is_visible() and shown == 5, f"{name}: {shown} entries in the tab bar")
+                check(p.locator(".site-footer a[href^='/bounty']").count() == 1, f"{name}: the footer does not link the page")
+            # Every internal link keeps the language.
+            hrefs = p.eval_on_selector_all("main a[href^='/'], .site-nav a, .site-footer a[href^='/']", "els => els.map(e => e.getAttribute('href'))")
+            lost = [x for x in hrefs if lang == "fr" and "lang=fr" not in x and not x.startswith("/bounty/lists/")]
+            check(not lost, f"{name}: links that lose the language: {lost[:4]}")
+            shot(p, f"public-{lang}-{label}")
+            # The anchor of a bounty: the targeted card is highlighted, without going under the header.
+            anchor = codes[1].lower()
+            p.goto(GAME + "/bounty" + suffix + "#" + anchor, wait_until="networkidle")
+            top = p.evaluate("id => Math.round(document.getElementById(id).getBoundingClientRect().top)", anchor)
+            targeted = p.evaluate("id => document.getElementById(id).matches(':target')", anchor)
+            check(targeted and 0 <= top <= 200, f"{name}: anchor #{anchor} at {top} px from the top")
+            shot(p, f"public-{lang}-{label}-anchor", full=False)
+            check(not errors, f"{name}: console {errors[:3]}")
+            check(not refused, f"{name}: refused requests {refused[:3]}")
+            pctx.close()
+
+    # axe-core, English and French, large screen and phone.
+    for (w, h, mobile, label) in [(1280, 900, False, "1280"), (375, 812, True, "375")]:
+        for lang, suffix in (("en", ""), ("fr", "?lang=fr")):
+            actx = context(w, h, mobile, bypass=True)
+            p = actx.new_page()
+            p.goto(GAME + "/bounty" + suffix, wait_until="networkidle")
+            axe(p, f"/bounty {lang} {label}")
+            actx.close()
+
+    # Without JavaScript: the same page.
+    nctx = context(1280, 900, js=False)
+    p = nctx.new_page()
+    p.goto(GAME + "/bounty")
+    check(p.locator(".bounty-card").count() == len(codes) and p.locator("#send").count() == 1, "without JavaScript: the page is not whole")
+    with p.expect_navigation():
+        p.click(f".bounty-card a.more-link[href='/bounty/lists/{listed['code'].lower()}.txt']")
+    check(listed["list"][0] in p.content(), "without JavaScript: the text list does not open")
+    nctx.close()
+
+
+def expected(path):
+    """The codes in page order, the count by state and a bounty with a long list, of a document."""
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    order = {c: i for i, c in enumerate(("battles", "ai", "raids", "modes", "units", "effects", "art", "story", "tables", "other"))}
+    notices = sorted(doc["bounties"], key=lambda b: order.get(b["category"], 99))
+    codes = [b["code"] for b in notices]
+    states = {s: sum(1 for b in notices if b["state"] == s) for s in ("wanted", "partial", "found")}
+    return codes, states, next(b for b in notices if len(b.get("list", [])) > 12)
+
+
+def public_only():
+    """Step 5 alone, on a stack whose page is on."""
+    codes, states, listed = expected(EXPECT)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+
+        def context(width, height, mobile=False, state=None, bypass=False, js=True):
+            return browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2 if mobile else 1,
+                                       is_mobile=mobile, has_touch=mobile, bypass_csp=bypass, locale="fr-FR",
+                                       timezone_id="Europe/Paris", storage_state=state, java_script_enabled=js)
+        public_page(context, codes, states, listed, AUTO)
+        browser.close()
+    with open(os.path.join(OUT, f"{PREFIX}report.json"), "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=1)
+    print(f"{len(report['pages'])} captures, {len(failures)} failure(s)", flush=True)
+    return 1 if failures else 0
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    if ONLY == "public":
+        return public_only()
     relay(9091, HOST, 9091)
     with open(EXAMPLE, encoding="utf-8") as f:
         example = json.load(f)
@@ -303,92 +434,7 @@ def main():
         check(not console, f"admin console: {console[:3]}")
 
         # 5. The public page.
-        status, headers, raw = public("/bounty", {"Accept-Encoding": "gzip"})
-        weight = len(raw)
-        report["measures"]["bounty_gzip_bytes"] = weight
-        check(headers.get("Content-Encoding") == "gzip" and weight <= MAX_PAGE_GZIP, f"/bounty: {weight} compressed bytes (budget {MAX_PAGE_GZIP})")
-        note(f"/bounty with the example: {weight} compressed bytes")
-        etag = headers.get("ETag", "")
-        status304, _, _ = public("/bounty", {"If-None-Match": etag})
-        check(etag.startswith('W/"') and status304 == 304, f"ETag {etag!r}, If-None-Match: {status304}")
-        check(headers.get("Cache-Control") == "public, max-age=60" and headers.get("Set-Cookie") is None
-              and "default-src 'none'" in headers.get("Content-Security-Policy", ""), "/bounty: headers")
-        status, list_headers, list_body = public(f"/bounty/lists/{listed['code'].lower()}.txt")
-        check(status == 200 and list_headers.get("Content-Type") == "text/plain; charset=utf-8"
-              and list_body.decode("utf-8").split("\n")[:-1] == listed["list"], f"text list of {listed['code']}: {status}")
-        status, _, _ = public("/bounty/lists/nope-1.txt")
-        check(status == 404, f"unknown list: {status}")
-
-        for (w, h, mobile, label) in [(1280, 900, False, "1280"), (768, 1024, False, "768"), (375, 812, True, "375")]:
-            for lang, suffix in (("en", ""), ("fr", "?lang=fr")):
-                pctx = context(w, h, mobile)
-                p = pctx.new_page()
-                errors, refused = [], []
-                p.on("console", lambda m, errors=errors: errors.append(m.text) if m.type == "error" and "Cross-Origin-Opener-Policy" not in m.text else None)
-                p.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
-                p.on("requestfailed", lambda r, refused=refused: refused.append(r.url))
-                resp = p.goto(GAME + "/bounty" + suffix, wait_until="networkidle")
-                name = f"/bounty {lang} {label}"
-                check(resp.status == 200, f"{name}: status {resp.status}")
-                check(p.locator("h1").count() == 1 and p.locator("h1").inner_text().strip().lower() == ("bounty hunting" if lang == "en" else "avis de recherche"),
-                      f"{name}: main title")
-                check(p.get_attribute("html", "lang") == lang, f"{name}: language of the page")
-                check(p.locator(".bounty-card").count() == len(codes), f"{name}: {p.locator('.bounty-card').count()} bounties")
-                for state, n in states.items():
-                    check(p.locator(f".bounty-card.is-{state}").count() == n, f"{name}: bounties in state {state}")
-                check(p.locator(".rate-split .seg").count() == sum(1 for n in states.values() if n), f"{name}: parts of the gauge")
-                check(p.locator("main form, main input, main textarea, main button").count() == 0, f"{name}: a form on the page")
-                check(p.locator("#send").count() == 1 and p.locator("#have").count() == 1 and p.locator("#auto").count() == 0, f"{name}: sections")
-                send = p.inner_text("#send")
-                check(("login" in send) if lang == "en" else ("identifiant de connexion" in send), f"{name}: \"how to send\" does not mention the login details")
-                no_horizontal_scroll(p, name)
-                if mobile:
-                    tiny = small_targets(p, PUBLIC_TARGETS)
-                    check(not tiny, f"{name}: targets under 44 px: {tiny}")
-                current = p.locator(".site-nav a[aria-current=page]")
-                check(current.count() == 1 and current.get_attribute("href").startswith("/bounty"), f"{name}: current menu entry")
-                shown = p.locator(".site-nav li >> visible=true").count()
-                if w >= 900:
-                    # Header of large screens: every entry, including the page's.
-                    check(current.is_visible() and shown == 7, f"{name}: {shown} entries in the header")
-                else:
-                    # Tab bar: five entries within thumb reach; the page is reached through the footer.
-                    check(not current.is_visible() and shown == 5, f"{name}: {shown} entries in the tab bar")
-                    check(p.locator(".site-footer a[href^='/bounty']").count() == 1, f"{name}: the footer does not link the page")
-                # Every internal link keeps the language.
-                hrefs = p.eval_on_selector_all("main a[href^='/'], .site-nav a, .site-footer a[href^='/']", "els => els.map(e => e.getAttribute('href'))")
-                lost = [x for x in hrefs if lang == "fr" and "lang=fr" not in x and not x.startswith("/bounty/lists/")]
-                check(not lost, f"{name}: links that lose the language: {lost[:4]}")
-                shot(p, f"public-{lang}-{label}")
-                # The anchor of a bounty: the targeted card is highlighted, without going under the header.
-                anchor = codes[1].lower()
-                p.goto(GAME + "/bounty" + suffix + "#" + anchor, wait_until="networkidle")
-                top = p.evaluate("id => Math.round(document.getElementById(id).getBoundingClientRect().top)", anchor)
-                targeted = p.evaluate("id => document.getElementById(id).matches(':target')", anchor)
-                check(targeted and 0 <= top <= 200, f"{name}: anchor #{anchor} at {top} px from the top")
-                shot(p, f"public-{lang}-{label}-anchor", full=False)
-                check(not errors, f"{name}: console {errors[:3]}")
-                check(not refused, f"{name}: refused requests {refused[:3]}")
-                pctx.close()
-
-        # axe-core, English and French, large screen and phone.
-        for (w, h, mobile, label) in [(1280, 900, False, "1280"), (375, 812, True, "375")]:
-            for lang, suffix in (("en", ""), ("fr", "?lang=fr")):
-                actx = context(w, h, mobile, bypass=True)
-                p = actx.new_page()
-                p.goto(GAME + "/bounty" + suffix, wait_until="networkidle")
-                axe(p, f"/bounty {lang} {label}")
-                actx.close()
-
-        # Without JavaScript: the same page.
-        nctx = context(1280, 900, js=False)
-        p = nctx.new_page()
-        p.goto(GAME + "/bounty")
-        check(p.locator(".bounty-card").count() == len(codes) and p.locator("#send").count() == 1, "without JavaScript: the page is not whole")
-        with p.expect_navigation():
-            p.click(f".bounty-card a.more-link[href='/bounty/lists/{listed['code'].lower()}.txt']")
-        check(listed["list"][0] in p.content(), "without JavaScript: the text list does not open")
-        nctx.close()
+        public_page(context, codes, states, listed)
 
         # 6. The automatic section.
         page.goto(ADMIN + "/public-site")

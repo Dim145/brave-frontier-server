@@ -6,12 +6,12 @@
     <p class="page-lead">{{.Lead}}</p>
   </header>
 
-  {{/* Formulaire GET : la liste se filtre sans script, et une recherche se partage par son adresse.
-       Les filtres principaux restent en vue ; les autres sous « Plus de filtres », ouvert d'office
-       quand l'un d'eux est actif. Le compte d'une option : les unités qu'on obtiendrait en la
-       cochant, les autres filtres gardés. */ -}}
+  {{/* A GET form: the list filters without script, and a search is shared by its address.
+       The main filters stay in view; the others under "More filters", open by default when one
+       of them is active. The count of an option: the units you would get by checking it, the
+       other filters kept. */ -}}
   <search class="filters-wrap" aria-label="{{t .Lang "units.filter"}}">
-  <form class="filters" method="get" action="{{.Action}}">
+  <form class="filters units-filters" method="get" action="{{.Action}}">
     {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
     {{- with .View}}<input type="hidden" name="view" value="{{.}}">{{end}}
     {{- with .Gate}}<input type="hidden" name="gate" value="{{.}}">{{end}}
@@ -99,12 +99,12 @@
   {{- else}}
   <ul class="unit-grid" role="list">
     {{- range .Cards}}
-    <li class="unit-card edge-{{.Edge}}">
-      {{template "p-thumb" .Thumb}}
+    <li class="unit-card tint-{{.Thumb.El}} edge-{{.Edge}}">
+      <span class="unit-card-art">{{template "p-thumb" .Thumb}}</span>
       <h2 class="unit-card-name"><a href="{{.Href}}">{{.Name}}</a></h2>
-      <p class="unit-card-meta">{{.Rarity}}{{.El}}</p>
+      <p class="unit-card-meta">{{.Rarity}}{{.El}}{{if .Tier}}<span class="unit-card-rating">{{t $.Lang "units.power.card" .Power}}</span>{{end}}</p>
       {{- if .Tier}}
-      <p class="unit-card-power"><span class="tier-mark"><span class="visually-hidden">{{t $.Lang "units.tier"}} </span>{{.Tier}}</span><span><span class="visually-hidden">{{t $.Lang "units.power"}} </span>{{.Power}}</span></p>
+      <p class="unit-card-power"><span class="tier-mark"><span class="visually-hidden">{{t $.Lang "units.tier"}} </span>{{.Tier}}</span></p>
       {{- end}}
       {{- with .Metric}}
       <p class="unit-card-metric">{{.Label}} <strong>{{.Value}}</strong></p>
@@ -152,16 +152,16 @@
 </div>
 {{end}}{{end}}
 
-{{/* Comparer : les cases des cartes et du tableau appartiennent à ce formulaire (attribut form).
-     Les unités cochées sur d'autres pages y sont en champs cachés, rappelées dans la barre avec un
-     lien qui les retire (lot 132b). Sans script, « Garder la sélection » renvoie à la même page de
-     la liste avec les cases dans l'adresse ; avec lui, chaque lien de la liste les suit à mesure.
-     Avec :has(), la barre reste en vue dès qu'une case est cochée ou qu'une unité est gardée. */}}
+{{/* Compare: the boxes of the cards and of the table belong to this form (form attribute).
+     The units checked on other pages are hidden fields, recalled in the bar with a link that
+     removes them. Without script, "Keep the selection" returns to the same list page
+     with the boxes in the address; with it, every link of the list follows them as they change.
+     With :has(), the bar stays in view as soon as a box is checked or a unit is kept. */}}
 {{define "compare-bar"}}<form class="compare-bar{{if .Picks}} has-picks{{end}}" id="compare-form" method="get" action="{{.Compare}}">
     {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
     {{- range .Picks}}<input type="hidden" name="pick" value="{{.ID}}">{{end}}
     {{- range .Keep}}<input type="hidden" name="{{.Name}}" value="{{.Value}}" data-keep>{{end}}
-    <p class="compare-hint">{{icon "git-compare"}}<span>{{t .Lang "units.compare.hint"}} <span class="compare-count">{{t .Lang "units.compare.count"}} <strong data-pick-count>{{.PickN}}</strong>/4</span></span></p>
+    <p class="compare-hint">{{icon "git-compare"}}<span><span class="compare-hint-text">{{t .Lang "units.compare.hint"}}</span> <span class="compare-count">{{t .Lang "units.compare.count"}} <strong data-pick-count>{{.PickN}}</strong>/4</span></span></p>
     {{- if .Picks}}
     <ul class="pick-tray" role="list" aria-label="{{t .Lang "units.compare.others"}}">
       {{- range .Picks}}

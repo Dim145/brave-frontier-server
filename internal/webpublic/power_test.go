@@ -79,9 +79,9 @@ func TestPowerRating(t *testing.T) {
 	path := writePower(t, powerJSON)
 	f, log := powerFixture(t, path, source, link)
 	wants(t, "unit page with rating", f.body("/units/860217", 200),
-		`<span>Power rating <strong>71</strong> / 100 · tier <strong>A</strong></span></li>`,
+		`<dt>Power rating</dt><dd>71<span class="unit-fact-unit">/100</span></dd>`, `<dt>Tier</dt><dd>A</dd>`,
 		`<p class="hint">Power rating computed by <a href="https://ratings.example.org/units" rel="noopener noreferrer">Sample ratings</a>.</p>`)
-	wants(t, "other unit", f.body("/units/10017", 200), `<span>Power rating <strong>22</strong> / 100 · tier <strong>C</strong></span>`)
+	wants(t, "other unit", f.body("/units/10017", 200), `<dt>Power rating</dt><dd>22<span class="unit-fact-unit">/100</span></dd>`, `<dt>Tier</dt><dd>C</dd>`)
 	wants(t, "log", log.String(), "units=2")
 	// Read once, when the site is created: the file changed afterwards does not change a unit
 	// page rendered later (the French page is not yet in the render cache).
@@ -89,7 +89,7 @@ func TestPowerRating(t *testing.T) {
 		t.Fatal(err)
 	}
 	wants(t, "unit page with rating (fr)", f.body("/units/860217?lang=fr", 200),
-		`<span>Cote de puissance <strong>71</strong> / 100 · rang <strong>A</strong></span></li>`,
+		`<dt>Cote de puissance</dt><dd>71<span class="unit-fact-unit">/100</span></dd>`,
 		`<p class="hint">Cote calculée par <a href="https://ratings.example.org/units" rel="noopener noreferrer">Sample ratings</a>.</p>`)
 	// A unit missing from the file: byte-for-byte (the list gains the tier and the rating:
 	// TestUnitsPower; the home page, the best-tier shortcut: TestHomeFind).
@@ -107,7 +107,7 @@ func TestPowerRating(t *testing.T) {
 // a source line; a source without a link, as text; a source escaped like any text.
 func TestPowerSource(t *testing.T) {
 	path := writePower(t, powerJSON)
-	rating := `<span>Power rating <strong>71</strong> / 100 · tier <strong>A</strong></span></li>`
+	rating := `<dt>Power rating</dt><dd>71<span class="unit-fact-unit">/100</span></dd>`
 
 	f, _ := powerFixture(t, path, "", "")
 	page := f.body("/units/860217", 200)

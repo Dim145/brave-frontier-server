@@ -378,6 +378,8 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		"index idx_guild_guardians_guild",
 		"index idx_guild_raid_battle_log_room",
 		"index idx_guild_raid_room_guardians_room", "index idx_guild_raid_rooms_match",
+		// AI image generation (20122026_ImageGen).
+		"index imagegen_jobs_created", "index imagegen_jobs_draft", "index imagegen_jobs_state",
 		"index player_accounts_username",
 		// Shop (14112026_Shop, batch B1).
 		"index shop_purchases_offer", "index shop_purchases_user",
@@ -429,6 +431,8 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		"table guild_raid_state",
 		"table guild_raid_unit_hp",
 		"table guild_research", "table guild_research_user",
+		// AI image generation (20122026_ImageGen).
+		"table imagegen_jobs", "table imagegen_settings",
 		"table player_accounts",
 		"table player_languages",
 		"table push_endpoints", "table push_milestones",

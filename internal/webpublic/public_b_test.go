@@ -74,7 +74,7 @@ func TestCalendarGate(t *testing.T) {
 			t.Errorf("%s: the calendar changes", target)
 		}
 	}
-	wants(t, "rotating gate page", f.body("/gates/11300", 200), `<a class="more-link" href="/calendar?gate=11300">`)
+	wants(t, "rotating gate page", f.body("/gates/11300", 200), `<a class="btn btn-ghost" href="/calendar?gate=11300">`)
 	refuses(t, "fixed gate page", f.body("/gates/2000", 200), "/calendar?gate=")
 	wants(t, "fr", f.body("/calendar?gate=16920&lang=fr", 200), `<input type="hidden" name="lang" value="fr">`, "Surligner un portail")
 }
@@ -99,7 +99,7 @@ func TestHomeFind(t *testing.T) {
 func TestGatesFilter(t *testing.T) {
 	f := newFixture(t, "en", nil)
 	all := f.body("/gates", 200)
-	wants(t, "form", all, `<form class="filters" method="get" action="/gates">`, `name="state" value="featured"`, `name="price" value="honor"`)
+	wants(t, "form", all, `<form class="filters units-filters" method="get" action="/gates">`, `name="state" value="featured"`, `name="price" value="honor"`)
 	refuses(t, "without filter", all, `class="active-filters"`, `class="result-count"`)
 	body := f.body("/gates?price=honor", 200)
 	wants(t, "honor", body, `href="/gates/1000"`, `<a class="active-chip" href="/gates">`, "1 gate")
@@ -130,7 +130,7 @@ func TestNewsMonths(t *testing.T) {
 	}
 	body := f.body("/news", 200)
 	wants(t, "default", body, "November news", "Undated news", `<h2 class="news-month-title">November 2026</h2>`,
-		`<span class="archive-link" aria-current="page">November 2026`, `<a class="archive-link" href="/news?month=2026-10">October 2026<span class="chip-count"><span class="visually-hidden">: </span>2</span>`,
+		`<span class="archive-link" aria-current="page"><span>November 2026`, `<a class="archive-link" href="/news?month=2026-10"><span>October 2026<span class="sr-inline">: </span></span><span class="chip-count">2</span>`,
 		`<a class="btn btn-ghost btn-sm" href="/news?month=2026-10" rel="next">`)
 	refuses(t, "default", body, "October news", "rel=\"prev\"")
 	body = f.body("/news?month=2026-10", 200)
@@ -150,15 +150,15 @@ func TestNewsMonths(t *testing.T) {
 func TestMissionPage(t *testing.T) {
 	f := newFixture(t, "en", nil)
 	body := f.body("/missions/1001", 200)
-	wants(t, "mission", body, `<h1 class="mission-name">Leaving Home</h1>`, "Mission 1001", "Mistral · Adventurer&#39;s Prairie", "3 energy",
+	wants(t, "mission", body, `<h1 class="mission-name">Leaving Home</h1>`, "Mission 1001", "Mistral\u00a0· Adventurer&#39;s Prairie", "Energy</dt><dd>3</dd>",
 		`<a class="unit-row-name" href="/units/60017">Magress</a>`, `<a class="unit-row-name" href="/units/50605">Lucius</a>`, "×1")
 	if i, j := strings.Index(body, "/units/60017"), strings.Index(body, "/units/10017"); i < 0 || j < i {
 		t.Error("order of the captures")
 	}
 	wants(t, "Vortex", f.body("/missions/9100", 200), "Vortex, open today", "Metal Parade")
 	f.body("/missions/424242", http.StatusNotFound)
-	if f.site.Match("/missions/0") || f.site.Match("/missions/abc") || f.site.Match("/missions/") {
-		t.Error("malformed mission path taken by the site")
+	for _, path := range []string{"/missions/0", "/missions/abc", "/missions/"} { // the site's 404 page
+		f.body(path, http.StatusNotFound)
 	}
 	wants(t, "unit page", f.body("/units/60017", 200), `<a class="source-gate" href="/missions/9100">Metal Slimes</a>`)
 	wants(t, "fr", f.body("/missions/1001?lang=fr", 200), "Capture en mission")

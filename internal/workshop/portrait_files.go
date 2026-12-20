@@ -63,30 +63,39 @@ type frameCache struct {
 // request from up to 120 game thumbnails of this element (frameOfThumbs), then kept. Nil: none
 // (fewer than eight game thumbnails).
 func (s *Service) elementFrame(env *Env, element string) *thumbFrame {
+	return s.elementFrameOf(env, element, "")
+}
+
+// elementFrameOf is elementFrame for the thumbnails whose name ends with suffix before ".png":
+// "" (unit_ills_thum_<id>.png), or "_100" (the second thumbnail of some units, its frame lighter;
+// lot AA5: the alternate artwork of such a unit has one too).
+func (s *Service) elementFrameOf(env *Env, element, suffix string) *thumbFrame {
 	if !validElement(element) {
 		return nil
 	}
 	c := &s.frames
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if fr, ok := c.frames[element]; ok {
+	if fr, ok := c.frames[element+suffix]; ok {
 		return fr
 	}
 	if c.frames == nil {
 		c.frames = map[string]*thumbFrame{}
 	}
-	fr := s.extractFrame(env, element)
-	c.frames[element] = fr
+	fr := s.extractFrame(env, element, suffix)
+	c.frames[element+suffix] = fr
 	if fr == nil {
-		s.log.Info("atelier: no element frame (too few game thumbnails)", "element", element)
+		s.log.Info("atelier: no element frame (too few game thumbnails)", "element", element, "suffix", suffix)
 	} else {
-		s.log.Info("atelier: element frame taken from the game thumbnails", "element", element)
+		s.log.Info("atelier: element frame taken from the game thumbnails", "element", element, "suffix", suffix)
 	}
 	return fr
 }
 
-// extractFrame returns the frame of element element (see elementFrame).
-func (s *Service) extractFrame(env *Env, element string) *thumbFrame {
+// extractFrame returns the frame of element element (see elementFrameOf). The ordinary frame is
+// taken from the units below 100000 (the oldest, all framed alike); the "_100" one from every unit
+// that has such a thumbnail.
+func (s *Service) extractFrame(env *Env, element, suffix string) *thumbFrame {
 	t, err := env.unitTable(unitTable)
 	if err != nil || element == "" {
 		return nil
@@ -96,7 +105,7 @@ func (s *Service) extractFrame(env *Env, element string) *thumbFrame {
 		if r.Text(colUnitElement) != element {
 			continue
 		}
-		if n, err := strconv.Atoi(r.Text(colUnitID)); err == nil && n > 0 && n < 100000 {
+		if n, err := strconv.Atoi(r.Text(colUnitID)); err == nil && n > 0 && (n < 100000 || suffix != "") {
 			ids = append(ids, n)
 		}
 	}
@@ -106,7 +115,7 @@ func (s *Service) extractFrame(env *Env, element string) *thumbFrame {
 		if len(stack) >= frameSamples {
 			break
 		}
-		p, ok := s.gamePath("unit/img/unit_ills_thum_" + strconv.Itoa(id) + ".png")
+		p, ok := s.gamePath("unit/img/unit_ills_thum_" + strconv.Itoa(id) + suffix + ".png")
 		if !ok {
 			continue
 		}
@@ -277,18 +286,69 @@ type CropPreview struct {
 	Frozen bool
 }
 
+// cropSpec is what a framing works on: the ordinary artwork of a workshop unit (batch UN2), or
+// an alternate artwork (lots AA4 and AA5): its slot, the form field of its square, and the slots
+// taken from the square (once one is published, the square no longer changes).
+type cropSpec struct {
+	full, square string
+	generated    []string
+}
+
+var (
+	unitCropSpec = cropSpec{"ills-full", "square", []string{"ills-battle", "ills-thum"}}
+	altCropSpec  = cropSpec{"alt-full", "alt_square", []string{"alt-battle", "alt-thum", "alt-thum100"}}
+)
+
+// cropSpecOf returns the framing of draft d (alt: its alternate artwork's); false: it has none
+// (not a unit, no alternate artwork).
+func cropSpecOf(d *Draft, alt bool) (cropSpec, bool) {
+	if !alt {
+		return unitCropSpec, d.Kind == unitKindID
+	}
+	return altCropSpec, (d.Kind == unitKindID || d.Kind == altArtKindID) && altIsOn(d.Form)
+}
+
+// cropElement returns the element whose frame goes on the thumbnails of draft d: element when
+// valid, otherwise the form's; for an alternate artwork of a game unit (AA5), always the unit's.
+func cropElement(env *Env, d *Draft, element string) string {
+	if d.Kind == altArtKindID {
+		if row := (altArtKind{}).gameRow(env, d.Form.Get("id")); row != nil {
+			return row.Text(colUnitElement)
+		}
+		return ""
+	}
+	if !validElement(element) {
+		element = d.Form.Get("element")
+	}
+	return element
+}
+
 // UnitCrop returns the framing of unit d (false: it is not one, or it does not have its artwork
 // yet).
 func (s *Service) UnitCrop(ctx context.Context, d *Draft) (CropPreview, bool) {
-	k, ok := s.Kind(d.Kind)
-	if !ok || d.Kind != unitKindID {
+	return s.crop(ctx, d, false)
+}
+
+// AltCrop returns the framing of the alternate artwork of d, a workshop unit (AA4) or an
+// alternate artwork of a game unit (AA5): false without an alternate artwork, or before its file.
+func (s *Service) AltCrop(ctx context.Context, d *Draft) (CropPreview, bool) {
+	return s.crop(ctx, d, true)
+}
+
+func (s *Service) crop(ctx context.Context, d *Draft, alt bool) (CropPreview, bool) {
+	spec, ok := cropSpecOf(d, alt)
+	if !ok {
 		return CropPreview{}, false
 	}
-	if _, has := d.File("ills-full"); !has {
+	k, ok := s.Kind(d.Kind)
+	if !ok {
+		return CropPreview{}, false
+	}
+	if _, has := d.File(spec.full); !has {
 		return CropPreview{}, false
 	}
 	env := s.env(ctx)
-	full, ok := s.slotData(env, k, d, false)("ills-full")
+	full, ok := s.slotData(env, k, d, false)(spec.full)
 	if !ok {
 		return CropPreview{}, false
 	}
@@ -307,8 +367,8 @@ func (s *Service) UnitCrop(ctx context.Context, d *Draft) (CropPreview, bool) {
 		s.keepProposal(sha, p)
 	}
 	cp.W, cp.H, cp.Proposal, cp.Proposed = p.W, p.H, p, !p.Square.Empty()
-	cp.Frame = s.elementFrame(env, d.Form.Get("element")) != nil
-	for _, slot := range []string{"ills-battle", "ills-thum"} {
+	cp.Frame = s.elementFrame(env, cropElement(env, d, "")) != nil
+	for _, slot := range spec.generated {
 		if f, has := d.File(slot); has && f.Published() && f.Source == SourceGenerated {
 			cp.Frozen = true
 		}
@@ -341,10 +401,13 @@ func (s *Service) keepProposal(sha string, p Proposal) {
 	}
 }
 
-// Framing previews (UnitCropImage).
+// Framing previews (UnitCropImage, AltCropImage; the alternate ones are also the names of the
+// page's preview route).
 const (
-	PreviewPortrait = "portrait"
-	PreviewThumb    = "thumbnail"
+	PreviewPortrait    = "portrait"
+	PreviewThumb       = "thumbnail"
+	PreviewAltPortrait = "alt-portrait"
+	PreviewAltThumb    = "alt-thumbnail"
 )
 
 // UnitCropImage returns the portrait (what = PreviewPortrait) or the thumbnail (PreviewThumb)
@@ -353,19 +416,34 @@ const (
 // thumbnail frame (empty: the form's). ErrNotFound: no unit, no artwork of its own; a
 // *FileError: an unreadable square.
 func (s *Service) UnitCropImage(ctx context.Context, id int64, what, square, element string) ([]byte, error) {
+	return s.cropImage(ctx, id, false, what, square, element)
+}
+
+// AltCropImage is UnitCropImage on the alternate artwork of a workshop unit (AA4) or of a game
+// unit (AA5, whose thumbnail always takes the unit's element frame); what: PreviewPortrait or
+// PreviewThumb.
+func (s *Service) AltCropImage(ctx context.Context, id int64, what, square, element string) ([]byte, error) {
+	return s.cropImage(ctx, id, true, what, square, element)
+}
+
+func (s *Service) cropImage(ctx context.Context, id int64, alt bool, what, square, element string) ([]byte, error) {
 	d, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	k, ok := s.Kind(d.Kind)
-	if !ok || d.Kind != unitKindID || (what != PreviewPortrait && what != PreviewThumb) {
+	spec, ok := cropSpecOf(d, alt)
+	if !ok || (what != PreviewPortrait && what != PreviewThumb) {
 		return nil, ErrNotFound
 	}
-	if _, has := d.File("ills-full"); !has {
+	k, ok := s.Kind(d.Kind)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if _, has := d.File(spec.full); !has {
 		return nil, ErrNotFound
 	}
 	env := s.env(ctx)
-	full, ok := s.slotData(env, k, d, false)("ills-full")
+	full, ok := s.slotData(env, k, d, false)(spec.full)
 	if !ok {
 		return nil, ErrNotFound
 	}
@@ -374,7 +452,7 @@ func (s *Service) UnitCropImage(ctx context.Context, id int64, what, square, ele
 		return nil, &FileError{errMsg(err)}
 	}
 	if square == "" {
-		square = d.Form.Get("square")
+		square = d.Form.Get(spec.square)
 	}
 	sq, ok := ParseSquare(square)
 	if !ok && square != "" {
@@ -390,11 +468,8 @@ func (s *Service) UnitCropImage(ctx context.Context, id int64, what, square, ele
 	if what == PreviewPortrait {
 		return encodePNG(cropScaled(img, sq, PortraitSide)), nil
 	}
-	if !validElement(element) {
-		element = d.Form.Get("element")
-	}
 	th := cropScaled(img, sq, ThumbSide)
-	overFrame(th, s.elementFrame(env, element))
+	overFrame(th, s.elementFrame(env, cropElement(env, d, element)))
 	return encodePNG(th), nil
 }
 

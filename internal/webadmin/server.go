@@ -745,7 +745,7 @@ func (s *Server) page(r *http.Request, c *Ctx, title string, crumbs ...web.Crumb
 var allPerms = []adminauth.Permission{adminauth.PermView, adminauth.PermConfig, adminauth.PermAudit,
 	adminauth.PermAuditPurge, adminauth.PermPlayersWrite, adminauth.PermPlayersExport, adminauth.PermPlayersDelete,
 	adminauth.PermContentWrite, adminauth.PermImport, adminauth.PermRestart, adminauth.PermAccounts, adminauth.PermMCPKeys,
-	adminauth.PermBackups}
+	adminauth.PermBackups, adminauth.PermImageGen, adminauth.PermWorkshopGenerate}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, p *web.Page) {
 	_ = s.eng.Render(w, r, status, "admin/"+name, p)

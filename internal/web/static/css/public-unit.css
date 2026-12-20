@@ -1,0 +1,518 @@
+/* Public site, unit page (/units/{id}): a ceremonial hero (the unit standing on a
+   summon circle, its name, rank, key figures and stat gauges), then its sheet (description,
+   skills, evolution line, where to get it, cross links). */
+
+/* ---- Hero: the first screen, under the transparent header ---- */
+.unit-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  overflow: clip;
+  padding-bottom: clamp(32px, 5vw, 64px);
+}
+/* The light of the scene: the element glow and a teal floor, faded out before the sheet. */
+.unit-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(46% 56% at 27% 54%, color-mix(in srgb, var(--el, var(--bf-cyan)) 26%, transparent), transparent 72%),
+    radial-gradient(80% 50% at 28% 96%, color-mix(in srgb, var(--bf-teal) 55%, transparent), transparent 70%);
+  -webkit-mask-image: linear-gradient(black 70%, transparent);
+  mask-image: linear-gradient(black 70%, transparent);
+  pointer-events: none;
+}
+.unit-hero-grid { display: grid; gap: var(--space-5); align-items: center; }
+.unit-hero-body { display: grid; gap: var(--space-3); min-width: 0; }
+.unit-hero-body > * { margin: 0; }
+.unit-hero-body .page-crumb { padding: 0; }
+.unit-hero-body .eyebrow { margin: 0; color: var(--color-text-subtle); }
+.unit-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 1rem + 3.4vw, 4rem);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  text-shadow: var(--shadow-text);
+}
+
+/* Rank: the stars (the game's star image when present), Omni in words, the element. */
+.unit-rank { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.unit-rank .rarity:not(.rarity-omni) { display: none; } /* the stars already say it (role="img") */
+.unit-rank .rarity-omni { font-size: var(--text-lg); }
+.unit-rank .stars-row { font-size: 1.5rem; letter-spacing: 0.02em; }
+.unit-rank .stars-row i { font-style: normal; }
+html.art-star .unit-rank .stars-row { background: none; color: transparent; -webkit-text-fill-color: transparent; }
+html.art-star .unit-rank .stars-row i {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: -0.14em;
+  overflow: hidden;
+  background: url(/static/art/star.png) center / contain no-repeat;
+  vertical-align: -0.15em;
+}
+html.art-star .unit-rank .stars-row-omni i { filter: drop-shadow(0 0 4px var(--bf-cyan)); }
+
+/* Key figures: the figure large in the numeral face, its label under it. */
+.unit-facts { display: flex; flex-wrap: wrap; gap: var(--space-3) clamp(22px, 3vw, 40px); margin: var(--space-2) 0 0; }
+.unit-fact { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; min-width: 0; }
+.unit-fact dt { color: var(--color-text-subtle); font-size: var(--text-sm); line-height: 1.25; }
+.unit-fact dd {
+  margin: 0;
+  color: var(--bf-bone);
+  font-family: var(--font-num);
+  font-size: clamp(1.5rem, 1.15rem + 1.1vw, 2.125rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.unit-fact-unit { margin-left: 2px; color: var(--color-text-subtle); font-size: 0.5em; font-weight: 600; }
+.unit-fact-tier dd { color: var(--bf-gold); }
+
+/* Stats at max level: labelled gauges, gold to ember (the SVG gradient #stat-fill). */
+.unit-stats { margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-rule); }
+.unit-stats-title {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-subtle);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.stat-lines { display: grid; gap: 10px; margin: 0 0 var(--space-2); }
+.stat-line { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.stat-line dt { margin: 0; color: var(--color-text-muted); font-size: var(--text-sm); font-weight: 600; letter-spacing: 0.08em; }
+.stat-line dd { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); align-items: center; gap: var(--space-3); margin: 0; }
+.stat-num { font-family: var(--font-num); font-size: var(--text-lg); font-variant-numeric: tabular-nums; font-weight: 800; text-align: right; }
+.stat-bar { height: 10px; min-width: 0; border-radius: 5px; overflow: hidden; }
+.unit-hero .stat-bar .track { fill: var(--tint-bone); }
+.unit-hero .stat-bar .fill { fill: url(#stat-fill); }
+.unit-hero .stat-bar .shine { fill: var(--highlight); opacity: 0.45; }
+.stat-stop-1 { stop-color: var(--bf-ember); }
+.stat-stop-2 { stop-color: var(--bf-gold); }
+.unit-facts + .hint { margin-top: calc(var(--space-1) * -1); }
+
+.unit-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
+.unit-actions .btn { min-height: 48px; }
+
+/* ---- The scene: the unit on its summon circle ---- */
+.unit-visual { display: grid; justify-items: center; gap: var(--space-3); min-width: 0; }
+.unit-stage {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, max(18rem, 100svh - 13rem));
+  aspect-ratio: 1 / 1;
+  container: unit-stage / size;
+}
+/* The element halo behind the unit. */
+.unit-stage::before {
+  content: "";
+  position: absolute;
+  inset: 4% 6% 12%;
+  z-index: -2;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--el-hi, var(--bf-cyan)) 30%, transparent), color-mix(in srgb, var(--el, var(--bf-teal)) 14%, transparent) 58%, transparent);
+}
+/* The circle laid flat on the floor, under the unit's feet. */
+.unit-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  z-index: -1;
+  width: 94%;
+  aspect-ratio: 1;
+  translate: -50% 50%;
+  transform: perspective(60em) rotateX(72deg);
+  pointer-events: none;
+}
+.unit-ring-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* drawn in CSS: three gold and cyan rings, the rays between them */
+  background:
+    radial-gradient(closest-side, transparent 60%, color-mix(in srgb, var(--bf-gold) 60%, transparent) 61% 62.5%, transparent 63.5% 76%,
+      color-mix(in srgb, var(--bf-cyan) 55%, transparent) 77% 78%, transparent 79% 93%, color-mix(in srgb, var(--bf-gold) 75%, transparent) 94% 96.5%, transparent 97.5%),
+    repeating-conic-gradient(color-mix(in srgb, var(--bf-gold) 34%, transparent) 0deg 1.5deg, transparent 1.5deg 12deg);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 62%, black 63%, black 96%, transparent 97%);
+  mask-image: radial-gradient(closest-side, transparent 62%, black 63%, black 96%, transparent 97%);
+  box-shadow: 0 0 60px color-mix(in srgb, var(--bf-cyan) 30%, transparent);
+}
+html.art-circle .unit-ring-disc {
+  background: url(/static/art/circle.png) center / contain no-repeat;
+  -webkit-mask-image: none;
+  mask-image: none;
+  box-shadow: none;
+  opacity: 0.6;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--bf-gold) 55%, transparent)) drop-shadow(0 0 30px color-mix(in srgb, var(--bf-cyan) 35%, transparent));
+}
+.unit-art {
+  position: absolute;
+  inset: 0 0 8%;
+  width: 100%;
+  height: 92%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  color: transparent; /* a failed image does not print its alt text over the stage */
+  filter: drop-shadow(0 22px 28px var(--shade));
+  view-transition-name: unit-art;
+}
+.unit-stage-fallback {
+  position: absolute;
+  left: 50%;
+  bottom: 22%;
+  display: grid;
+  place-items: center;
+  width: 36%;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border: 2px solid color-mix(in srgb, var(--light, var(--bf-gold)) 60%, transparent);
+  border-radius: 50%;
+  background: var(--glass);
+  color: var(--light, var(--bf-gold));
+}
+.unit-stage-fallback .icon { width: 46%; height: 46%; }
+
+/* ---- Battle sprite, choice of view ----
+   The animated sprite (APNG composed by the server, internal/unitanim) stands beside the
+   artwork, at the bottom right, at its real size. "Battle" shows it alone, enlarged without
+   smoothing at an integer scale: for each reference width of the (square) stage, the server
+   computes the largest one that fits (classes fit-*, internal/webpublic/battle.go: the lower
+   tiers are its own). The radio buttons are native and :has() reads their state: no script.
+   Without :has(), no choice: the sprite stays beside the artwork. */
+.unit-sprite {
+  position: absolute;
+  right: 2%;
+  bottom: 6%;
+  z-index: 1;
+  display: grid;
+  place-items: end;
+  pointer-events: none;
+}
+.unit-sprite picture { display: contents; }
+.unit-sprite img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 46cqw;
+  max-height: 46cqh;
+  image-rendering: var(--mini, pixelated);
+  filter: drop-shadow(0 2px 5px var(--shade));
+}
+.unit-sprite-atk, .unit-sprite-move, .seq-switch, .view-switch, .unit-stage > .unit-art-alt { display: none; }
+
+/* "Battle" view (or a unit without artwork): the sprite takes the stage, over the circle. */
+.unit-visual:is(.battle-only, :has(#unit-view-battle:checked)) .unit-stage > :is(img, .unit-stage-fallback) { display: none; }
+.unit-visual:is(.battle-only, :has(#unit-view-battle:checked)) .unit-sprite {
+  inset: 2%;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+.unit-visual:is(.battle-only, :has(#unit-view-battle:checked)) .unit-sprite img {
+  max-width: 100%;
+  max-height: 100%;
+  zoom: var(--fit, 1);
+  image-rendering: var(--crisp, pixelated);
+  filter: none;
+}
+/* Scale tiers: the stage widths of stageTiers (battle.go), in the same order. */
+.fit-a2 { --fit: 2; } .fit-a3 { --fit: 3; } .fit-a4 { --fit: 4; } .fit-a5 { --fit: 5; }
+.fit-soft { --crisp: auto; } /* too large for scale 1: reduced, hence smoothed */
+.mini-soft { --mini: auto; } /* likewise for the small sprite, larger than its share of the stage */
+@container unit-stage (min-width: 326px) { .fit-b2 { --fit: 2; } .fit-b3 { --fit: 3; } .fit-b4 { --fit: 4; } .fit-b5 { --fit: 5; } .fit-crisp-b { --crisp: pixelated; } .mini-crisp-b { --mini: pixelated; } }
+@container unit-stage (min-width: 340px) { .fit-c2 { --fit: 2; } .fit-c3 { --fit: 3; } .fit-c4 { --fit: 4; } .fit-c5 { --fit: 5; } .fit-crisp-c { --crisp: pixelated; } .mini-crisp-c { --mini: pixelated; } }
+@container unit-stage (min-width: 396px) { .fit-d2 { --fit: 2; } .fit-d3 { --fit: 3; } .fit-d4 { --fit: 4; } .fit-d5 { --fit: 5; } .fit-crisp-d { --crisp: pixelated; } .mini-crisp-d { --mini: pixelated; } }
+@container unit-stage (min-width: 460px) { .fit-e2 { --fit: 2; } .fit-e3 { --fit: 3; } .fit-e4 { --fit: 4; } .fit-e5 { --fit: 5; } .fit-crisp-e { --crisp: pixelated; } .mini-crisp-e { --mini: pixelated; } }
+@container unit-stage (min-width: 516px) { .fit-f2 { --fit: 2; } .fit-f3 { --fit: 3; } .fit-f4 { --fit: 4; } .fit-f5 { --fit: 5; } .fit-crisp-f { --crisp: pixelated; } .mini-crisp-f { --mini: pixelated; } }
+@container unit-stage (min-width: 620px) { .fit-g2 { --fit: 2; } .fit-g3 { --fit: 3; } .fit-g4 { --fit: 4; } .fit-g5 { --fit: 5; } .fit-crisp-g { --crisp: pixelated; } .mini-crisp-g { --mini: pixelated; } }
+@container unit-stage (min-width: 700px) { .fit-h2 { --fit: 2; } .fit-h3 { --fit: 3; } .fit-h4 { --fit: 4; } .fit-h5 { --fit: 5; } .fit-crisp-h { --crisp: pixelated; } .mini-crisp-h { --mini: pixelated; } }
+
+/* Both selectors: pills, native radio buttons under their label. */
+.view-switch, .seq-switch {
+  width: min(100%, 17rem);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+}
+.view-opt, .seq-opt { position: relative; display: grid; cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.view-opt input, .seq-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.view-opt span, .seq-opt span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere; /* large text: a label wraps rather than spills out of its pill */
+  transition: color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out), scale var(--dur-press) var(--ease-out);
+}
+.view-opt input:focus-visible + span, .seq-opt input:focus-visible + span { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.view-opt input:active + span, .seq-opt input:active + span { scale: 0.97; }
+/* Artwork | Battle, under the scene: the gold slider glides under the current choice. */
+.view-switch {
+  position: relative;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.view-switch::before {
+  content: "";
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border-radius: var(--radius-pill);
+  background: var(--grad-gold);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-gold);
+  transition: translate var(--dur-hover) var(--ease-out);
+}
+/* Artwork | Alternate art | Battle: three slots, a wider pill. */
+.view-switch.views-3 { width: min(100%, 26rem); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.view-switch.views-3::before { width: calc((100% - 8px) / 3); }
+.view-opt span { font-size: var(--text-sm); font-weight: 600; }
+.view-opt input:checked + span { color: var(--color-on-gold); }
+/* Idle | Attack | Move, under the view choice, in "Battle" view. */
+.seq-switch {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  background: color-mix(in srgb, var(--bf-night-950) 60%, transparent);
+}
+.seq-opt span { padding: 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; }
+.seq-opt input:checked + span { background: var(--tint-gold-strong); box-shadow: inset 0 0 0 1px var(--color-border); color: var(--color-accent); }
+@supports selector(:has(a)) {
+  .view-switch { display: grid; }
+  .view-switch:has(#unit-view-battle:checked, #unit-view-alt:checked)::before { translate: 100% 0; }
+  .view-switch.views-3:has(#unit-view-battle:checked)::before { translate: 200% 0; }
+  /* "Alternate art" view: the alternate artwork takes the place of the ordinary one; the sprite
+     stays beside it, as in the game. */
+  .unit-visual:has(#unit-view-alt:checked) .unit-stage > img:not(.unit-art-alt) { display: none; }
+  .unit-visual:has(#unit-view-alt:checked) .unit-stage > .unit-art-alt { display: block; }
+  /* The other sequences are animations: they are offered only to those who did not ask for less
+     motion, nor paused the animations (otherwise the still idle image stays alone). */
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not(:has(#calm:checked)) .unit-visual:is(.battle-only, :has(#unit-view-battle:checked)) .seq-switch { display: grid; }
+    :root:not(:has(#calm:checked)) .unit-visual:is(.battle-only, :has(#unit-view-battle:checked)):has(#unit-seq-atk:checked, #unit-seq-move:checked) .unit-sprite-idle { display: none; }
+    :root:not(:has(#calm:checked)) .unit-visual:is(.battle-only, :has(#unit-view-battle:checked)):has(#unit-seq-atk:checked) .unit-sprite-atk,
+    :root:not(:has(#calm:checked)) .unit-visual:is(.battle-only, :has(#unit-view-battle:checked)):has(#unit-seq-move:checked) .unit-sprite-move { display: grid; }
+    /* The sprite arriving on the circle: a brief fade, without movement. */
+    .unit-visual:has(#unit-view-battle:checked) .unit-sprite { animation: sprite-in var(--dur-hover) var(--ease-out); }
+    /* On two columns, the space of the sequence choice is kept: switching views moves nothing. */
+    @media (min-width: 821px) {
+      .seq-switch { display: grid; visibility: hidden; }
+      :root:not(:has(#calm:checked)) .unit-visual:is(.battle-only, :has(#unit-view-battle:checked)) .seq-switch { visibility: visible; }
+    }
+  }
+}
+
+/* ---- The sheet ---- */
+.unit-sheet { display: grid; gap: clamp(56px, 8vw, 104px); padding-block: clamp(40px, 6vw, 80px) clamp(64px, 9vw, 112px); }
+.unit-section { min-width: 0; }
+.unit-sheet .section-head { margin-bottom: clamp(24px, 3vw, 36px); padding-bottom: var(--space-4); background: var(--grad-gold-rule) 0 100% / min(100%, 16rem) 1px no-repeat; }
+
+/* Description: an epigraph under the hero. */
+.lore-quote {
+  max-width: 60ch;
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: clamp(1.1875rem, 1rem + 0.5vw, 1.375rem);
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: pretty;
+}
+.lore-quote::before, .lore-quote::after { content: ""; display: block; width: 4rem; height: 1px; margin: 0 auto var(--space-4); background: var(--grad-gold-rule); }
+.lore-quote::after { margin: var(--space-4) auto 0; }
+.lore-quote p { margin: 0; }
+
+/* Skills: one plate per skill, its kind on the left on large screens. */
+.skill-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.skill {
+  --skill-edge: var(--color-rule);
+  display: grid;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-rule);
+  border-left: 3px solid var(--skill-edge);
+  border-radius: var(--radius-card);
+  background: var(--glass-light);
+}
+.skill-leader { --skill-edge: var(--bf-gold); }
+.skill-sbb, .skill-ubb { --skill-edge: var(--el, var(--bf-ember)); }
+.skill-bb { --skill-edge: color-mix(in srgb, var(--el, var(--bf-ember)) 55%, transparent); }
+.skill-es { --skill-edge: var(--bf-cyan); }
+.skill-kind {
+  margin: 0;
+  color: var(--bf-gold);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.skill-name { margin: 0; font-size: clamp(1.375rem, 1.1rem + 0.8vw, 1.75rem); font-weight: 600; letter-spacing: 0; line-height: 1.15; overflow-wrap: anywhere; }
+.skill-desc { max-width: 70ch; margin: 0; color: var(--color-text-muted); }
+@media (min-width: 821px) {
+  .skill { grid-template-columns: 11rem minmax(0, 1fr); }
+  .skill-kind { grid-row: span 2; padding-top: 0.5em; }
+  .skill-kind:only-child { grid-row: auto; }
+}
+
+/* Evolution line: thumbs and arrows; it wraps rather than scrolls, so the current form stays
+   visible on a phone without a gesture. */
+.evo-chain { display: flex; flex-wrap: wrap; gap: var(--space-4) 24px; margin: 0; padding: 0; list-style: none; }
+.evo-chain li { position: relative; flex: none; margin: 0; }
+.evo-chain li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 42px;
+  right: -17px;
+  width: 9px;
+  height: 9px;
+  border-top: 2px solid var(--bf-gold-deep);
+  border-right: 2px solid var(--bf-gold-deep);
+  rotate: 45deg;
+}
+.evo-step {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-1);
+  width: clamp(92px, 9vw, 116px);
+  height: 100%;
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.evo-step .thumb { width: 72px; height: 72px; border-radius: 10px; }
+.evo-step.is-current { border-color: var(--color-rule); background: var(--tint-gold); color: var(--color-text); }
+.evo-step.is-current .thumb { box-shadow: 0 0 0 2px var(--bf-gold), var(--shadow-gold); }
+.evo-name { font-weight: 600; }
+
+/* Where to get it: one group per way (gates and Bazaar, capture, rewards, alternate art). */
+.where-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-6) clamp(24px, 4vw, 48px); align-items: start; }
+.where-group { min-width: 0; }
+.source-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  color: var(--color-text);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+.source-kind .icon { color: var(--bf-gold); }
+.source-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.source-list + .hint { margin-top: var(--space-2); }
+.source {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 7px var(--space-4) 7px 7px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--glass-light);
+}
+.source-text { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.source-gate { color: var(--color-text); font-weight: 600; line-height: 1.25; text-decoration: none; }
+.source-gate::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.source-name { color: var(--color-text); font-weight: 600; line-height: 1.25; }
+.source-form { color: var(--color-text-subtle); font-size: var(--text-xs); }
+.source-form .rarity { font-size: var(--text-xs); }
+.source-chance { color: var(--bf-gold); font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 800; text-align: right; }
+@supports selector(:has(a)) {
+  .source:has(a:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  .source a:focus-visible { outline: none; }
+}
+
+/* Cross links. */
+.unit-links-nav { padding-top: var(--space-5); border-top: 1px solid var(--color-rule); }
+.unit-links-title { margin: 0 0 var(--space-2); color: var(--color-text-subtle); font-family: var(--font-body); font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.unit-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin: 0; padding: 0; list-style: none; }
+
+/* ---- Large screens: the scene and the text side by side, the hero fills the first screen ---- */
+@media (min-width: 821px) {
+  .unit-hero { min-height: 100svh; }
+  .unit-hero-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); }
+}
+/* ---- Phones: the scene first, then the text; the figures in one row ---- */
+@media (max-width: 820px) {
+  .unit-hero { padding-bottom: var(--space-6); }
+  .unit-stage { width: min(100%, 52svh); }
+  .unit-facts { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--space-3); }
+  .unit-fact dd { font-size: 1.375rem; }
+  .unit-fact dt { font-size: var(--text-xs); }
+  .unit-actions .btn { flex: 1 1 auto; }
+  .skill { padding: var(--space-4); }
+  /* a long description reads better aligned on the left on a narrow screen */
+  .lore-quote { padding: 0; font-size: 1.1875rem; text-align: start; }
+  .lore-quote::before, .lore-quote::after { margin-inline: 0; }
+}
+
+/* ---- Motion: the circle turns slowly, the gauges fill once ---- */
+@keyframes sprite-in { from { opacity: 0; scale: 0.96; } }
+@keyframes unit-ring-spin { to { rotate: 1turn; } }
+@keyframes stat-grow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: no-preference) {
+  .unit-ring-disc { animation: unit-ring-spin 90s linear infinite; }
+  .unit-hero .stat-bar :is(.fill, .shine) { transform-box: fill-box; transform-origin: 0 50%; animation: stat-grow 900ms var(--ease-out) 150ms both; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .source:hover { border-color: var(--color-border); }
+  .source-gate:hover { color: var(--color-accent); }
+  .evo-step:hover { border-color: var(--color-rule); color: var(--color-text); }
+  .view-opt:hover input:not(:checked) + span, .seq-opt:hover input:not(:checked) + span { color: var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-switch::before, .view-opt span, .seq-opt span { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .view-switch, .seq-switch { background: var(--color-bg-deep); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .skill, .source { background: var(--color-bg-deep); }
+}
+@media (prefers-contrast: more) {
+  .source, .skill, .view-switch, .seq-switch { border-color: var(--color-border); }
+  .view-switch, .seq-switch { background: var(--color-bg-deep); }
+  .unit-fact dt, .unit-hero-body .eyebrow { color: var(--color-text-muted); }
+}
+@media (forced-colors: active) {
+  /* The checked choice paints its own system colours: the sliding plate under it does not
+     always survive the forced palette, which left black text on black. */
+  .view-switch::before { display: none; }
+  .view-opt input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .seq-opt input:checked + span { box-shadow: inset 0 0 0 2px Highlight; }
+  .unit-ring { display: none; }
+  html.art-star .unit-rank .stars-row, html.art-star .unit-rank .stars-row i { background: none; color: CanvasText; -webkit-text-fill-color: CanvasText; }
+  .unit-hero .stat-bar .fill { fill: Highlight; }
+  .unit-hero .stat-bar .track { fill: Canvas; }
+  .stat-bar { border: 1px solid CanvasText; }
+}

@@ -1,0 +1,41 @@
+{{/* Gates as versus columns (versus.go). "p-versus" receives a versusRowView: one
+     leaning column per gate, a single link per column (its title, stretched over the column);
+     the pool thumbnails are decoration. "p-sealed" receives a sealedView: next week's gates
+     behind their doors. Style: public-gates.css, "Versus" block. */}}
+{{define "p-versus"}}<ul class="versus {{.Count}}"{{with .Label}} aria-label="{{.}}"{{end}}>
+  {{- range .Cols}}{{$col := .}}
+  <li class="vs{{with .Tint}} {{.}}{{end}}{{if .Art}} has-art{{end}}">
+    <div class="vs-in">
+      <span class="vs-circle" aria-hidden="true"></span>
+      {{- with .Art}}<img class="vs-art" src="{{.Src}}"{{if .Srcset}} srcset="{{.Srcset}}" sizes="{{.Sizes}}"{{end}} alt="" width="{{.W}}" height="{{.H}}"{{if $col.Priority}} fetchpriority="high"{{end}}{{if not $col.Eager}} loading="lazy"{{end}} decoding="async">{{end}}
+      <div class="vs-txt">
+        <h3 class="vs-title"><a class="vs-link" href="{{.Href}}">{{.Title}}</a></h3>
+        {{- if .Rate}}
+        <p class="vs-rate"><span class="vs-rarity">{{.Rarity}}</span> <b>{{.Rate}}</b> <span class="rate-per">{{.RatePer}}</span><small>{{.Note}}</small></p>
+        {{- else}}
+        <p class="vs-rate"><small>{{.Note}}</small></p>
+        {{- end}}
+        <p class="vs-cost{{if .Gems}} is-gems{{end}}">{{icon .Price.Icon}}<span>{{.Price.Text}}</span></p>
+        {{- if .Pool}}
+        <ul class="vs-pool" aria-hidden="true">
+          {{- range .Pool}}<li><img src="{{.Src}}" alt="" width="{{.Size}}" height="{{.Size}}" loading="lazy" decoding="async"></li>{{end}}
+          {{- with .More}}<li class="vs-more">{{.}}</li>{{end}}
+        </ul>
+        {{- end}}
+      </div>
+    </div>
+  </li>
+  {{- end}}
+</ul>{{end}}
+
+{{define "p-sealed"}}<div class="sealed-row">
+  <div class="sealed-doors" aria-hidden="true">{{range .Doors}}<span class="stone-door"></span>{{end}}</div>
+  <div class="sealed-text">
+    <p class="sealed-from">{{.From}}</p>
+    <h3 class="sealed-names">{{.Names}}</h3>
+    {{- with .Text}}<p class="sealed-lead">{{.}}</p>{{end}}
+  </div>
+  {{- with .Link}}
+  <a class="btn btn-ghost" href="{{$.Href}}">{{.}}{{icon "chevron-right"}}</a>
+  {{- end}}
+</div>{{end}}

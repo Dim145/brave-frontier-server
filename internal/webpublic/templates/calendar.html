@@ -6,7 +6,7 @@
     <p class="page-lead">{{t .Lang "calendar.lead"}}</p>
   </header>
 
-  {{/* Le portail choisi (?gate=, lot 132b) : ses semaines marquées d'une étoile ; un formulaire GET. */ -}}
+  {{/* The chosen gate (?gate=): its weeks marked with a star; a GET form. */ -}}
   <search class="cal-filter-wrap" aria-label="{{t .Lang "calendar.gate.label"}}">
   <form class="cal-filter" method="get" action="{{.Action}}">
     {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
@@ -21,16 +21,18 @@
 
   <section class="section" aria-labelledby="weeks-title">
     <h2 id="weeks-title" class="visually-hidden">{{t .Lang "calendar.caption"}}</h2>
-    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="calendar-caption">
-      <table class="table table-airy calendar">
+    {{/* A ledger of weeks: a table on large screens, one block per week on a phone. The explicit
+         roles keep the table semantics when the phone layout changes the display of its parts. */ -}}
+    <div class="table-wrap calendar-wrap" tabindex="0" role="region" aria-labelledby="calendar-caption">
+      <table class="table table-airy calendar" role="table">
         <caption id="calendar-caption" class="visually-hidden">{{t .Lang "calendar.caption"}}</caption>
-        <thead><tr><th scope="col">{{t .Lang "calendar.week"}}</th><th scope="col">{{t .Lang "calendar.gates"}}</th><th scope="col">{{t .Lang "calendar.event"}}</th></tr></thead>
-        <tbody>
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">{{t .Lang "calendar.week"}}</th><th scope="col" role="columnheader">{{t .Lang "calendar.gates"}}</th><th scope="col" role="columnheader">{{t .Lang "calendar.event"}}</th></tr></thead>
+        <tbody role="rowgroup">
           {{- range .Rows}}
-          <tr{{if .Current}} id="now"{{end}}{{if or .Current .Past .Marked}} class="{{if .Current}}is-current{{else if .Past}}is-past{{end}}{{if and .Marked (or .Current .Past)}} {{end}}{{if .Marked}}is-marked{{end}}"{{end}}>
-            <th scope="row">{{if .Current}}<a href="{{$week}}"><time datetime="{{.ISO}}">{{.Range}}</time></a>{{else}}<time datetime="{{.ISO}}">{{.Range}}</time>{{end}}{{if .Current}} <span class="calendar-now">{{t $.Lang "calendar.current"}}</span>{{end}}</th>
-            <td>{{if .Gates}}<ul class="calendar-gates">{{range .Gates}}<li{{if .Marked}} class="cal-marked"{{end}}><a href="{{.Href}}">{{if .Marked}}{{icon "star"}}{{end}}{{.Title}}</a>{{if .Marked}}<span class="visually-hidden"> ({{t $.Lang "calendar.gate.chosen"}})</span>{{end}}</li>{{end}}</ul>{{else}}—{{end}}</td>
-            <td>{{if .Event}}{{.Event}}<span class="calendar-token">{{.Token}}</span>{{else}}—{{end}}</td>
+          <tr role="row"{{if .Current}} id="now"{{end}}{{if or .Current .Past .Marked}} class="{{if .Current}}is-current{{else if .Past}}is-past{{end}}{{if and .Marked (or .Current .Past)}} {{end}}{{if .Marked}}is-marked{{end}}"{{end}}>
+            <th scope="row" role="rowheader">{{if .Current}}<a href="{{$week}}"><time datetime="{{.ISO}}">{{.Range}}</time></a>{{else}}<time datetime="{{.ISO}}">{{.Range}}</time>{{end}}{{if .Current}} <span class="calendar-now">{{t $.Lang "calendar.current"}}</span>{{end}}</th>
+            <td role="cell" class="calendar-cell-gates"><span class="calendar-label" aria-hidden="true">{{t $.Lang "calendar.gates"}}</span>{{if .Gates}}<ul class="calendar-gates">{{range .Gates}}<li{{if .Marked}} class="cal-marked"{{end}}><a href="{{.Href}}">{{if .Marked}}{{icon "star"}}{{end}}{{.Title}}</a>{{if .Marked}}<span class="visually-hidden"> ({{t $.Lang "calendar.gate.chosen"}})</span>{{end}}</li>{{end}}</ul>{{else}}—{{end}}</td>
+            <td role="cell" class="calendar-cell-event"><span class="calendar-label" aria-hidden="true">{{t $.Lang "calendar.event"}}</span>{{if .Event}}{{.Event}}<span class="calendar-token">{{.Token}}</span>{{else}}—{{end}}</td>
           </tr>
           {{- end}}
         </tbody>
@@ -38,7 +40,7 @@
     </div>
   </section>
 
-  <section class="section" aria-labelledby="clocks-title">
+  <section class="section calendar-clocks" aria-labelledby="clocks-title">
     {{template "p-section-head" (dict "ID" "clocks-title" "Eyebrow" (t .Lang "calendar.clocks.eyebrow") "Title" (t .Lang "calendar.clocks") "Lead" (t .Lang "week.resets.lead"))}}
     <div class="reset-grid">
       {{- range .Clocks}}

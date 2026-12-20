@@ -138,6 +138,8 @@ type Section struct {
 	ID          string
 	Title, Hint i18n.Msg
 	Collapsed   bool
+	// OpenWhen: "field=value" that opens a collapsed section at render time (lot AA4).
+	OpenWhen string
 }
 
 // MaxLen returns the maximum length of the field.
@@ -317,12 +319,12 @@ type JudgeChecker interface {
 	JudgeProblems(env *Env, f Form) []i18n.Msg
 }
 
-// DefaultKinds returns the shipped kinds: the unit (AT5), the item (AT4), the event token (batches
-// AT1 and AT2), the summon ticket (AT3), then the Vortex area, dungeon and mission (AT7b), the
-// quest, the boss and the raid map (AT8b).
+// DefaultKinds returns the shipped kinds: the unit (AT5), the alternate artwork of a game unit
+// (AA5), the item (AT4), the event token (batches AT1 and AT2), the summon ticket (AT3), then the
+// Vortex area, dungeon and mission (AT7b), the quest, the boss and the raid map (AT8b).
 func DefaultKinds() []Kind {
-	return []Kind{unitKind{}, itemKind{}, tokenKind{}, ticketKind{}, zoneKind{}, dungeonKind{}, missionKind{}, raidQuestKind{}, bossRaidKind{},
-		raidMapKind{}}
+	return []Kind{unitKind{}, altArtKind{}, itemKind{}, tokenKind{}, ticketKind{}, zoneKind{}, dungeonKind{}, missionKind{}, raidQuestKind{},
+		bossRaidKind{}, raidMapKind{}}
 }
 
 // ---- the environment of a kind ----

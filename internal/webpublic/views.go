@@ -1,13 +1,11 @@
 package webpublic
 
-// Parts shared by the pages: unit thumbnail, gate scene (the door and its figures), gate card,
-// rollover seal, segmented gauge, unit row. Each has its template in templates/_parts.html.
+// Parts shared by the pages: unit thumbnail, segmented gauge, unit row. Each has
+// its template in templates/_parts.html.
 
 import (
 	"html/template"
-	"math"
 	"strconv"
-	"strings"
 
 	"bfserver/internal/catalog"
 )
@@ -30,51 +28,7 @@ func (c *pageCtx) thumb(id int32, el string, lazy bool) thumbView {
 	return v
 }
 
-// faceView is a figure in front of the door.
-type faceView struct {
-	Rank string // lead, near, far
-	Src  string
-}
-
-// stageView is the scene of a gate: the door drawn in CSS, lit in the colour of the highest
-// rarity of the pool, and in front of it the thumbnails of its first units.
-// Decoration only: the page gives the names as text.
-type stageView struct {
-	Light string
-	Faces []faceView
-	Size  int
-	Lazy  bool
-}
-
-// castOrder is the place of each figure, the first unit in the centre.
-var castOrder = map[int][]int{1: {0}, 2: {1, 0}, 3: {1, 0, 2}, 4: {3, 1, 0, 2}, 5: {3, 1, 0, 2, 4}}
-
-func (c *pageCtx) stage(g catalog.Gate, cast int, lazy bool) stageView {
-	v := stageView{Light: "gold", Size: thumbSize, Lazy: lazy}
-	if len(g.ByRarity) > 0 && g.ByRarity[0].Rarity > 0 {
-		v.Light = rarityClass(g.ByRarity[0].Rarity)
-	}
-	var ids []int32
-	for _, p := range g.Pool {
-		if len(ids) == cast {
-			break
-		}
-		if c.s.images.hasThumb(p.UnitID, c.now) {
-			ids = append(ids, p.UnitID)
-		}
-	}
-	for _, i := range castOrder[len(ids)] {
-		rank := "far"
-		switch i {
-		case 0:
-			rank = "lead"
-		case 1, 2:
-			rank = "near"
-		}
-		v.Faces = append(v.Faces, faceView{Rank: rank, Src: thumbSrc(ids[i])})
-	}
-	return v
-}
+// The gate scene and the gate card: gatecard.go.
 
 // flagView is the label of a gate card.
 type flagView struct {
@@ -86,26 +40,6 @@ type flagView struct {
 type priceView struct {
 	Icon string
 	Text string
-}
-
-type rateView struct {
-	Label template.HTML
-	Value float64
-	Text  string
-}
-
-// gateCardView is a gate card.
-type gateCardView struct {
-	Featured bool
-	Stage    stageView
-	Flag     *flagView
-	Title    string
-	Href     string
-	Price    priceView
-	Units    string
-	Names    string
-	More     string
-	Rates    []rateView
 }
 
 // gateHref returns the page of a gate.
@@ -125,34 +59,6 @@ func (c *pageCtx) price(g catalog.Gate) priceView {
 	return priceView{Icon: "key-round", Text: c.t("gate.price.ticket")}
 }
 
-// gateCard returns the card of gate g. flag: its label (nil: none).
-func (c *pageCtx) gateCard(g catalog.Gate, featured bool, flag *flagView) gateCardView {
-	v := gateCardView{Featured: featured, Stage: c.stage(g, 3, true), Flag: flag, Title: g.Title, Href: c.gateHref(g.ID),
-		Price: c.price(g), Units: c.count(len(g.Pool), "gate.unit1", "gate.units")}
-	var names []string
-	for i, p := range g.Pool {
-		if i == 3 {
-			break
-		}
-		name := c.names().Unit(p.UnitID, p.Name)
-		if catalog.PlaceholderName(name) {
-			name = c.unitName(p.UnitID)
-		}
-		names = append(names, name)
-	}
-	v.Names = strings.Join(names, ", ")
-	if more := len(g.Pool) - len(names); more > 0 && len(names) > 0 {
-		v.More = c.t("gate.more", c.num(more))
-	}
-	for i, sh := range g.ByRarity {
-		if i == 2 {
-			break
-		}
-		v.Rates = append(v.Rates, rateView{Label: c.rarity(sh.Rarity), Value: sh.Percent, Text: c.pct1(sh.Percent)})
-	}
-	return v
-}
-
 // stateFlag returns the label that gives the state of a gate in a list.
 func (c *pageCtx) stateFlag(st catalog.GateState) *flagView {
 	switch {
@@ -166,30 +72,6 @@ func (c *pageCtx) stateFlag(st catalog.GateState) *flagView {
 		return &flagView{Icon: "hourglass", Text: c.t("gate.state.rotation"), Class: "gate-flag-next"}
 	}
 	return nil
-}
-
-// sealView is the rollover seal: the ring shows the time left in the game week (seven notches,
-// seven days).
-type sealView struct {
-	Big   bool
-	Label string
-	Left  template.HTML
-	When  template.HTML
-	Dash  string
-	Circ  string
-}
-
-const sealRadius = 26.0
-
-func (c *pageCtx) seal(week catalog.Week, big bool) sealView {
-	circ := 2 * math.Pi * sealRadius
-	frac := 0.0
-	if span := week.Ends - week.Starts; span > 0 {
-		frac = float64(week.Ends-c.now.Unix()) / float64(span)
-	}
-	frac = math.Max(0, math.Min(1, frac))
-	return sealView{Big: big, Label: c.t("seal.weekly"), Left: c.countdown(week.Ends), When: c.when(week.Ends),
-		Dash: strconv.FormatFloat(circ*frac, 'f', 1, 64), Circ: strconv.FormatFloat(circ, 'f', 1, 64)}
 }
 
 // segView and legendView are one part of the segmented gauge and its legend line.
@@ -259,7 +141,7 @@ func (c *pageCtx) rateSplit(by []catalog.RarityShare) splitView {
 	for i, sh := range by {
 		class := shareClass(sh.Rarity)
 		v.Segs = append(v.Segs, segView{Class: class, X: xs[i], W: ws[i]})
-		v.Legend = append(v.Legend, legendView{Class: class, Label: c.rarity(sh.Rarity), Value: c.pct1(sh.Percent),
+		v.Legend = append(v.Legend, legendView{Class: class, Label: c.rarity(sh.Rarity), Value: c.pctHead(sh.Percent),
 			Units: c.count(sh.Units, "gate.unit1", "gate.units")})
 	}
 	return v

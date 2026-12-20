@@ -34,6 +34,7 @@ const (
 	KindLine     = "line"     // a line of text
 	KindURL      = "url"      // an http(s) address, or empty
 	KindBool     = "bool"     // "true" or "false"
+	KindUnits    = "units"    // a list of unit ids, separated by spaces, commas or semicolons
 )
 
 // Langs are the languages of the texts (the first is the fallback one).
@@ -48,21 +49,35 @@ type TextKey struct {
 	Kind  string
 	Help  i18n.Msg
 	Free  bool // free page /p/<slug>
+	// Max is the most characters of a KindLine value (0: maxLine).
+	Max int
+}
+
+// maxLine is the most characters of a line of text.
+const maxLine = 300
+
+// MaxLen returns the most characters of a KindLine value.
+func (k TextKey) MaxLen() int {
+	if k.Max > 0 {
+		return k.Max
+	}
+	return maxLine
 }
 
 var textKeys = []TextKey{
-	{Key: "site.name", Group: grpSite, Label: tr.N("Server name"), Kind: KindLine, Help: tr.N("At the top of the public site and of the in-game pages.")},
+	{Key: "site.name", Group: grpSite, Label: tr.N("Server name"), Kind: KindLine, Max: 40, Help: tr.N("At the top of the public site and of the in-game pages. 40 characters at most: it must fit in the header of a phone.")},
 	{Key: "site.tagline", Group: grpSite, Label: tr.N("Tagline"), Kind: KindLine, Help: tr.N("Under the name, on the home page of the public site.")},
 	{Key: "site.discord_url", Group: grpSite, Label: tr.N("Discord link"), Kind: KindURL, Help: tr.N("\"Join\" button of the home page and contact page; empty: no button.")},
 	{Key: "site.source_url", Group: grpSite, Label: tr.N("Source code (AGPL § 13)"), Kind: KindURL, Help: tr.N("Link to the source code of the server, in the footer everywhere.")},
 	{Key: "site.indexing", Group: grpSite, Label: tr.N("Indexing by search engines"), Kind: KindBool, Help: tr.N("\"true\": the public site lets itself be indexed (otherwise noindex).")},
 	{Key: "home.hero", Group: grpHome, Label: tr.N("Hero"), Kind: KindMarkdown, Help: tr.N("Title and text at the top of the home page of the public site.")},
+	{Key: "home.party", Group: grpHome, Label: tr.N("Party of the home page"), Kind: KindUnits, Help: tr.N("Unit numbers separated by spaces, commas or semicolons, six at most. The home page leaves out a number the catalog does not know and a unit without a battle sprite or a Brave Burst; with fewer than three units left, or an empty value, it shows no party.")},
 	{Key: "home.howto", Group: grpHome, Label: tr.N("How to play"), Kind: KindMarkdown, Help: tr.N("The steps to join the server (numbered list).")},
 	{Key: "page.terms", Group: grpPages, Label: tr.N("Terms of use"), Kind: KindMarkdown, Help: tr.N("terms.htm page of the game (and the acceptance box of the first launch). The AGPL notice of the C++ server stays shown under this text.")},
 	{Key: "page.credits", Group: grpPages, Label: tr.N("Credits"), Kind: KindMarkdown, Help: tr.N("Menu › Credits of the game.")},
 	{Key: "page.contact", Group: grpPages, Label: tr.N("Contact"), Kind: KindMarkdown, Help: tr.N("Help › Contact Us of the game (target of contact_url).")},
 	{Key: "page.friend", Group: grpPages, Label: tr.N("Referral"), Kind: KindMarkdown, Help: tr.N("friend.php page (browser, Friend ID of the player).")},
-	{Key: "page.guide", Group: grpPages, Label: tr.N("Install guide"), Kind: KindMarkdown, Help: tr.N("/p/guide page of the public site, quoted by \"How to play\" (batch W12).")},
+	{Key: "page.guide", Group: grpPages, Label: tr.N("Install guide"), Kind: KindMarkdown, Help: tr.N("/p/guide page of the public site, where \"Start playing\" and \"How to play\" lead. Step 1 should say where players get the patched app: put the link to it there.")},
 	{Key: "page.transfer", Group: grpPages, Label: tr.N("Account transfer"), Kind: KindMarkdown, Help: tr.N("Free page /p/transfer, target of transfer_site_url.")},
 	{Key: "page.slots", Group: grpPages, Label: tr.N("Brave Slots help"), Kind: KindMarkdown, Help: tr.N("Help of the slot machine (the prize table comes from brave_slots.json).")},
 	{Key: "footer.disclaimer", Group: tr.N("Footer"), Label: tr.N("\"Not affiliated\" disclaimer"), Kind: KindLine, Help: tr.N("In the footer of the public site and of the in-game pages.")},
@@ -87,18 +102,19 @@ var (
 // defaults: [key][language] = {title, body}.
 var defaults = map[string]map[string][2]string{
 	"site.name":         {"en": {"", "Brave Frontier private server"}, "fr": {"", "Serveur privé Brave Frontier"}},
-	"site.tagline":      {"en": {"", "A fan server for the Global client: the game, its gates and its events, alive again."}, "fr": {"", "Un serveur de fans pour le client Global : le jeu, ses portails et ses événements, de nouveau vivants."}},
+	"site.tagline":      {"en": {"", "A fan server for the Global client: the game, its gates and its events, alive again."}, "fr": {"", "Un serveur de fans pour le client Global : le jeu, ses portails et ses événements, de nouveau vivants."}},
 	"site.discord_url":  {"en": {"", ""}, "fr": {"", ""}},
 	"site.source_url":   {"en": {"", ""}, "fr": {"", ""}},
 	"site.indexing":     {"en": {"", "false"}, "fr": {"", "false"}},
-	"home.hero":         {"en": {"Welcome back, Summoner", "The towers of Grand Gaia are open again. Install the patched client, create your account and pick up where you left off."}, "fr": {"Bon retour, invocateur", "Les tours de Grand Gaia sont de nouveau ouvertes. Installez le client modifié, créez votre compte et reprenez là où vous vous étiez arrêté."}},
-	"home.howto":        {"en": {"How to play", "1. Install the patched client: the [install guide](/p/guide) has the steps.\n2. Start the game and create your account.\n3. Coming from another device? Bring your account back with Menu › Account."}, "fr": {"Comment jouer", "1. Installez le client modifié : le [guide d'installation](/p/guide) donne les étapes.\n2. Lancez le jeu et créez votre compte.\n3. Vous venez d'un autre appareil ? Reprenez votre compte avec Menu › Account."}},
-	"page.guide":        {"en": {"Install guide", "This server runs the Global version of Brave Frontier. You play with a patched app that connects to it.\n\n1. Get the patched app from the team that runs this server.\n2. On Android, allow the installation of apps from this source, then install it.\n3. Start the game: it downloads its data from this server.\n4. Create your account. To keep it, choose a username and a password in Menu › Account.\n\nAlready playing on another device? See [Account transfer](/p/transfer)."}, "fr": {"Guide d'installation", "Ce serveur fait tourner la version Global de Brave Frontier. On y joue avec une application modifiée qui se connecte à lui.\n\n1. Récupérez l'application modifiée auprès de l'équipe du serveur.\n2. Sur Android, autorisez l'installation d'applications depuis cette source, puis installez-la.\n3. Lancez le jeu : il télécharge ses données depuis ce serveur.\n4. Créez votre compte. Pour le garder, choisissez un pseudo et un mot de passe dans Menu › Account.\n\nVous jouez déjà sur un autre appareil ? Voyez le [transfert de compte](/p/transfer)."}},
-	"page.terms":        {"en": {"Terms of use", "This is a free, non-commercial fan server, not affiliated with gumi or Alim.\n\n- Play fair: no cheats, no exploits, no harassment.\n- An account that breaks these rules may be reset or removed.\n- The service comes with no warranty and may stop at any time."}, "fr": {"Conditions d'utilisation", "Ce serveur de fans est gratuit et non commercial, sans lien avec gumi ni Alim.\n\n- Jouez loyalement : ni triche, ni exploitation de failles, ni harcèlement.\n- Un compte qui enfreint ces règles peut être remis à zéro ou supprimé.\n- Le service est fourni sans garantie et peut s'arrêter à tout moment."}},
-	"page.credits":      {"en": {"Credits", "Brave Frontier © gumi Inc. and © Alim Co., Ltd. Game art and texts belong to their owners.\n\nServer: decompfrontier, joppe2001 and bf-private-server, and this project. Fonts under the SIL Open Font License."}, "fr": {"Crédits", "Brave Frontier © gumi Inc. et © Alim Co., Ltd. Les images et les textes du jeu appartiennent à leurs ayants droit.\n\nServeur : decompfrontier, joppe2001 et bf-private-server, et ce projet. Polices sous licence SIL Open Font License."}},
-	"page.contact":      {"en": {"Contact", "Reach the team on our Discord. Give your Friend ID: it helps us find your account."}, "fr": {"Contact", "Écrivez à l'équipe sur notre Discord. Donnez votre Friend ID : il nous aide à retrouver votre compte."}},
+	"home.hero":         {"en": {"Summoners, Grand Gaia awaits", "The towers of Grand Gaia are open again. Install the patched app, create your account and play, or bring back the account you already have."}, "fr": {"Invocateurs, Grand Gaia vous attend", "Les tours de Grand Gaia sont de nouveau ouvertes. Installez l'application modifiée, créez votre compte et jouez, ou reprenez celui que vous avez déjà."}},
+	"home.party":        {"en": {"", web.DefaultParty}, "fr": {"", web.DefaultParty}},
+	"home.howto":        {"en": {"How to play", "1. Install the patched app: the [install guide](/p/guide) says where to get it.\n2. Start the game and create your account.\n3. Coming from another device? Bring your account back with Menu › Account."}, "fr": {"Comment jouer", "1. Installez l'application modifiée : le [guide d'installation](/p/guide) dit où la trouver.\n2. Lancez le jeu et créez votre compte.\n3. Vous venez d'un autre appareil ? Reprenez votre compte avec Menu › Account."}},
+	"page.guide":        {"en": {"Install guide", "This server runs the Global version of Brave Frontier. You play with a patched app that connects to it.\n\n1. Get the patched app from the team that runs this server: ask for it where they announce the server (their Discord, forum or website).\n2. On Android, allow the installation of apps from this source, then install it.\n3. Start the game: it downloads its data from this server.\n4. Create your account. To keep it, choose a username and a password in Menu › Account.\n\nAlready playing on another device? See [Account transfer](/p/transfer)."}, "fr": {"Guide d'installation", "Ce serveur fait tourner la version Global de Brave Frontier. On y joue avec une application modifiée qui se connecte à lui.\n\n1. Procurez-vous l'application modifiée auprès de l'équipe du serveur : demandez-la là où elle annonce le serveur (son Discord, son forum ou son site).\n2. Sur Android, autorisez l'installation d'applications depuis cette source, puis installez-la.\n3. Lancez le jeu : il télécharge ses données depuis ce serveur.\n4. Créez votre compte. Pour le garder, choisissez un pseudo et un mot de passe dans Menu › Account.\n\nVous jouez déjà sur un autre appareil ? Voyez le [transfert de compte](/p/transfer)."}},
+	"page.terms":        {"en": {"Terms of use", "This is a free, non-commercial fan server, not affiliated with gumi or Alim.\n\n- Play fair: no cheats, no exploits, no harassment.\n- An account that breaks these rules may be reset or removed.\n- The service comes with no warranty and may stop at any time."}, "fr": {"Conditions d'utilisation", "Ce serveur de fans est gratuit et non commercial, sans lien avec gumi ni Alim.\n\n- Jouez loyalement : ni triche, ni exploitation de failles, ni harcèlement.\n- Un compte qui enfreint ces règles peut être remis à zéro ou supprimé.\n- Le service est fourni sans garantie et peut s'arrêter à tout moment."}},
+	"page.credits":      {"en": {"Credits", "Brave Frontier © gumi Inc. and © Alim Co., Ltd. Game art and texts belong to their owners.\n\nServer: decompfrontier, joppe2001 and bf-private-server, and this project. Fonts under the SIL Open Font License."}, "fr": {"Crédits", "Brave Frontier © gumi Inc. et © Alim Co., Ltd. Les images et les textes du jeu appartiennent à leurs ayants droit.\n\nServeur : decompfrontier, joppe2001 et bf-private-server, et ce projet. Polices sous licence SIL Open Font License."}},
+	"page.contact":      {"en": {"Contact", "Reach the team on our Discord. Give your Friend ID: it helps us find your account."}, "fr": {"Contact", "Écrivez à l'équipe sur notre Discord. Donnez votre Friend ID : il nous aide à retrouver votre compte."}},
 	"page.friend":       {"en": {"Invite a friend", "Share your Friend ID. Your friend adds you from Social › Add Friend."}, "fr": {"Inviter un ami", "Partagez votre Friend ID. Votre ami vous ajoute depuis Social › Add Friend."}},
-	"page.transfer":     {"en": {"Account transfer", "Moving to a new device? Choose a username and a password in Menu › Account, then sign in with them on the new device."}, "fr": {"Transfert de compte", "Vous changez d'appareil ? Choisissez un pseudo et un mot de passe dans Menu › Account, puis connectez-vous avec sur le nouvel appareil."}},
+	"page.transfer":     {"en": {"Account transfer", "Moving to a new device? Choose a username and a password in Menu › Account, then sign in with them on the new device."}, "fr": {"Transfert de compte", "Vous changez d'appareil ? Choisissez un pseudo et un mot de passe dans Menu › Account, puis connectez-vous avec sur le nouvel appareil."}},
 	"page.slots":        {"en": {"Brave Slots", "Line up the symbols of a row to win the prize shown for it. Prizes go to your gift box."}, "fr": {"Brave Slots", "Alignez les symboles d'une ligne pour gagner le lot indiqué. Les lots arrivent dans votre boîte de cadeaux."}},
 	"footer.disclaimer": {"en": {"", "Unofficial fan server, not affiliated with gumi or Alim. Brave Frontier is a trademark of its owners."}, "fr": {"", "Serveur de fans non officiel, sans lien avec gumi ni Alim. Brave Frontier est une marque de ses ayants droit."}},
 	"bounty.enabled":    {"en": {"", "false"}, "fr": {"", "false"}},
@@ -119,13 +135,13 @@ var defaults = map[string]map[string][2]string{
 			"- Send only what you are allowed to share."},
 		"fr": {"Comment envoyer", "Ce site ne reçoit aucun fichier. Écrivez à l'équipe du serveur en citant l'avis concerné (son identifiant, par exemple `COMBAT-1`).\n\n" +
 			"**Les bonnes sources**\n\n" +
-			"- des captures réseau du jeu, faites quand les serveurs officiels tournaient ;\n" +
-			"- des fichiers gardés d'une ancienne installation : le dossier de données de l'application, la sauvegarde d'un téléphone ou d'un émulateur ;\n" +
-			"- des vidéos et des captures d'écran où les chiffres se lisent ;\n" +
+			"- des captures réseau du jeu, faites quand les serveurs officiels tournaient ;\n" +
+			"- des fichiers gardés d'une ancienne installation : le dossier de données de l'application, la sauvegarde d'un téléphone ou d'un émulateur ;\n" +
+			"- des vidéos et des captures d'écran où les chiffres se lisent ;\n" +
 			"- des pages archivées (wikis, forums, tableurs), avec leur adresse.\n\n" +
 			"**Avant d'envoyer**\n\n" +
-			"- Dites d'où vient le fichier et de quand il date : un original vaut mieux qu'une copie retouchée.\n" +
-			"- N'envoyez jamais un fichier qui contient un identifiant de connexion : identifiant de compte, mot de passe, jeton, cookie de session. Retirez-les d'abord, ou demandez-nous comment faire.\n" +
+			"- Dites d'où vient le fichier et de quand il date : un original vaut mieux qu'une copie retouchée.\n" +
+			"- N'envoyez jamais un fichier qui contient un identifiant de connexion : identifiant de compte, mot de passe, jeton, cookie de session. Retirez-les d'abord, ou demandez-nous comment faire.\n" +
 			"- N'envoyez que ce que vous avez le droit de partager."}},
 	"bounty.have": {
 		"en": {"We already have", "No need to send these again:\n\n" +
@@ -133,11 +149,11 @@ var defaults = map[string]map[string][2]string{
 			"- the tables of that client: units, skills, items, missions, gates;\n" +
 			"- the mission archive of the community, where 192 missions kept their original battles of 2014;\n" +
 			"- the public datamines of the game: unit, skill and item data, the enemy AI table of May 2017, the mission dumps of 2014."},
-		"fr": {"Nous avons déjà", "Inutile de renvoyer :\n\n" +
-			"- le dernier client Global (2.19.6) et les fichiers qu'il télécharge ;\n" +
-			"- les tables de ce client : unités, compétences, objets, missions, portails ;\n" +
-			"- l'archive des missions de la communauté, où 192 missions ont gardé leurs combats d'origine de 2014 ;\n" +
-			"- les extractions publiques du jeu : données des unités, des compétences et des objets, table d'IA des ennemis de mai 2017, relevés de missions de 2014."}},
+		"fr": {"Nous avons déjà", "Inutile de renvoyer :\n\n" +
+			"- le dernier client Global (2.19.6) et les fichiers qu'il télécharge ;\n" +
+			"- les tables de ce client : unités, compétences, objets, missions, portails ;\n" +
+			"- l'archive des missions de la communauté, où 192 missions ont gardé leurs combats d'origine de 2014 ;\n" +
+			"- les extractions publiques du jeu : données des unités, des compétences et des objets, table d'IA des ennemis de mai 2017, relevés de missions de 2014."}},
 }
 
 var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -253,8 +269,8 @@ func checkText(k TextKey, title, body string) (field string, msg i18n.Msg) {
 			return "body", tr.N("A free page needs a text.")
 		}
 	case KindLine:
-		if strings.ContainsAny(body, "\r\n") || utf8.RuneCountInString(body) > 300 {
-			return "body", tr.N("A single line, 300 characters at most.")
+		if strings.ContainsAny(body, "\r\n") || utf8.RuneCountInString(body) > k.MaxLen() {
+			return "body", tr.M("A single line, %d characters at most.", k.MaxLen())
 		}
 		if strings.TrimSpace(body) == "" {
 			return "body", tr.N("This text cannot be empty (restore the default value instead).")
@@ -269,8 +285,33 @@ func checkText(k TextKey, title, body string) (field string, msg i18n.Msg) {
 		if body != "true" && body != "false" {
 			return "body", tr.N("\"true\" or \"false\".")
 		}
+	case KindUnits:
+		if m := checkUnits(body); !m.IsZero() {
+			return "body", m
+		}
 	}
 	return "", i18n.Msg{}
+}
+
+// checkUnits checks a KindUnits list with the public site's rule (web.SplitUnitList): unit
+// numbers (1 to 9 digits, no leading zero), web.MaxParty at most, each once (a zero message:
+// valid).
+func checkUnits(body string) i18n.Msg {
+	ids := web.SplitUnitList(body)
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if _, ok := web.UnitID(id); !ok {
+			return tr.M("\"%s\" is not a unit number.", id)
+		}
+		if seen[id] {
+			return tr.M("Unit %s appears twice.", id)
+		}
+		seen[id] = true
+	}
+	if len(ids) > web.MaxParty {
+		return tr.M("%d units at most.", web.MaxParty)
+	}
+	return i18n.Msg{}
 }
 
 // CheckText is the "Page texts" validation for another page that writes through Texts.Set

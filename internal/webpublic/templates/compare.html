@@ -7,8 +7,8 @@
     <p class="page-lead">{{t .Lang "compare.lead"}}</p>
   </header>
 
-  {{/* Ajouter une unité : une recherche par nom ou numéro ; les unités déjà comparées suivent en
-       champs cachés. Le serveur prend la meilleure correspondance et redirige. */ -}}
+  {{/* Add a unit: a search by name or number; the units already compared follow as hidden
+       fields. The server takes the best match and redirects. */ -}}
   <search class="compare-add-wrap" aria-label="{{t .Lang "compare.add"}}">
   <form class="compare-add" method="get" action="{{.Action}}">
     {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
@@ -34,15 +34,24 @@
       <thead><tr>
         <td class="compare-corner"></td>
         {{- range .Units}}
-        <th scope="col">
-          <a class="compare-unit" href="{{.Href}}">{{template "p-thumb" .Thumb}}<span class="compare-name">{{.Name}}</span></a>
-          <span class="compare-tags">{{.Rarity}}{{.El}}</span>
-          <span class="compare-id">{{.Number}}</span>
-          <a class="compare-remove" href="{{.Remove}}">{{icon "x"}}<span>{{t $.Lang "compare.remove"}}</span><span class="visually-hidden"> {{.Name}}</span></a>
+        <th scope="col" class="tint-{{.Thumb.El}}">
+          <a class="compare-unit" href="{{.Href}}"><span class="unit-card-art">{{template "p-thumb" .Thumb}}</span><span class="compare-name">{{.Name}}</span></a>
         </th>
         {{- end}}
       </tr></thead>
       <tbody>
+        {{- /* The rank, the number and "Remove" in a first row, so that a column's header (read
+               before each of its cells) is the unit's name alone. */}}
+        <tr class="compare-meta">
+          <th scope="row">{{t .Lang "compare.unit"}}</th>
+          {{- range .Units}}
+          <td class="tint-{{.Thumb.El}}">
+            <span class="compare-tags">{{with .Tier}}<span class="tier-mark"><span class="visually-hidden">{{t $.Lang "units.tier"}} </span>{{.}}</span>{{end}}{{.Rarity}}{{.El}}</span>
+            <span class="compare-id">{{.Number}}</span>
+            <a class="compare-remove" href="{{.Remove}}">{{icon "x"}}<span>{{t $.Lang "compare.remove"}}</span><span class="visually-hidden"> {{.Name}}</span></a>
+          </td>
+          {{- end}}
+        </tr>
         {{- range .Rows}}
         <tr>
           <th scope="row">{{.Label}}</th>
@@ -56,7 +65,7 @@
         <tr class="compare-skill">
           <th scope="row">{{.Label}}</th>
           {{- range .Cells}}
-          <td>{{with .Name}}<p class="skill-name">{{.}}</p>{{end}}{{with .Desc}}<p class="skill-desc">{{.}}</p>{{end}}{{if and (not .Name) (not .Desc)}}—{{end}}</td>
+          <td>{{with .Name}}<p class="skill-name">{{.}}</p>{{end}}{{if .Desc}}<p class="skill-desc"{{with .DescLang}} lang="{{.}}"{{end}}>{{.Desc}}</p>{{end}}{{if and (not .Name) (not .Desc)}}—{{end}}</td>
           {{- end}}
         </tr>
         {{- end}}

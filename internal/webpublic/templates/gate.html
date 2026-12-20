@@ -3,39 +3,53 @@
 <div class="container">
   {{template "p-crumbs" (dict "Label" (t .Lang "a11y.breadcrumb") "Items" .Crumbs)}}
 
-  <section class="gate-hero" aria-labelledby="gate-title">
-    {{template "p-gate-stage" .Stage}}
-    <div class="gate-hero-body">
+  {{- /* The hero: the featured unit's artwork before the summon circle,
+       tinted by its element; without an artwork, the door and the first units. */}}
+  <section class="gate-hero{{with .Hero.Tint}} {{.}}{{end}}{{if .Hero.Art}} has-art{{end}}" aria-labelledby="gate-title">
+    <div class="gh-stage" aria-hidden="true">
+      <span class="gh-circle"></span>
+      {{- with .Hero.Art}}
+      <img class="gh-art" src="{{.Src}}"{{if .Srcset}} srcset="{{.Srcset}}" sizes="{{.Sizes}}"{{end}} alt="" width="{{.W}}" height="{{.H}}" decoding="async" fetchpriority="high">
+      {{- else}}
+      {{template "p-gate-stage" .Stage}}
+      {{- end}}
+    </div>
+    <div class="gh-body">
       <p class="eyebrow">{{.Eyebrow}}</p>
       <h1 id="gate-title" class="gate-name">{{.Title}}</h1>
+      {{- $noteLang := .NoteLang}}
       {{- range .Notes}}
-      <p class="gate-note">{{.}}</p>
+      <p class="gate-note"{{with $noteLang}} lang="{{.}}"{{end}}>{{.}}</p>
+      {{- end}}
+      <p class="gate-status"><span class="pill pill-{{.State.Pill}}">{{icon .State.Icon}}{{.State.Text}}</span>{{with .State.Note}}<span class="gate-ends">{{.}}</span>{{end}}</p>
+      {{- if .Rate}}
+      <p class="gh-rate"><span class="gh-rarity">{{.Rarity}}</span> <b>{{.Rate}}</b><small>{{t .Lang "gate.best"}}</small></p>
       {{- end}}
       <ul class="fact-row" role="list">
-        <li>{{icon .Icon}}<span>{{.Price}}</span></li>
+        <li class="gh-price{{if .Gems}} is-gems{{end}}">{{icon .Icon}}<span>{{.Price}}</span></li>
         <li>{{icon "users"}}<span>{{.Units}}</span></li>
       </ul>
-      <p class="gate-status"><span class="pill pill-{{.State.Pill}}">{{icon .State.Icon}}{{.State.Text}}</span>{{with .State.Note}}<span class="gate-ends">{{.}}</span>{{end}}</p>
-      {{- with .Calendar}}
-      <p class="gate-calendar"><a class="more-link" href="{{.}}">{{icon "calendar-days"}}<span>{{t $.Lang "gate.calendar"}}</span>{{icon "chevron-right"}}</a></p>
-      {{- end}}
-      {{- if .Split.Segs}}
-      <div class="gate-rarity">
-        <h2 class="gate-rarity-title">{{t .Lang "gate.rates"}}</h2>
-        {{template "p-rate-split" .Split}}
-      </div>
+      {{- if or .Filter .Calendar}}
+      <p class="gh-actions">
+        {{- with .Filter}}<a class="btn btn-gold" href="{{.}}">{{icon "funnel"}}{{t $.Lang "gate.pool.filter"}}</a>{{end}}
+        {{- with .Calendar}}<a class="btn btn-ghost" href="{{.}}">{{icon "calendar-days"}}{{t $.Lang "gate.calendar"}}</a>{{end}}
+      </p>
       {{- end}}
     </div>
   </section>
+  {{- if .Split.Segs}}
+
+  <section class="gate-rarity panel" aria-labelledby="rates-title">
+    <h2 class="gate-rarity-title" id="rates-title">{{t .Lang "gate.rates"}}</h2>
+    {{template "p-rate-split" .Split}}
+  </section>
+  {{- end}}
   {{- if .Groups}}
 
   <div class="pool-head">
     <div>
       <h2 class="section-title pool-title" id="pool-title">{{t .Lang "gate.pool.title"}}</h2>
       <p class="section-lead">{{t .Lang "gate.pool.lead"}}</p>
-      {{- with .Filter}}
-      <p class="section-more"><a class="more-link" href="{{.}}">{{icon "funnel"}}<span>{{t $.Lang "gate.pool.filter"}}</span>{{icon "chevron-right"}}</a></p>
-      {{- end}}
     </div>
     <nav class="jump-nav" aria-label="{{t .Lang "a11y.rarities"}}">
       <ul>{{range .Jump}}<li><a href="{{.Href}}">{{.Label}}<span class="jump-count">{{.Count}}</span></a></li>{{end}}</ul>

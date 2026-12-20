@@ -63,6 +63,7 @@ import (
 	"bfserver/internal/playeraccount"
 	"bfserver/internal/realtime"
 	"bfserver/internal/server"
+	"bfserver/internal/tileband"
 )
 
 // gme::SessionError must be recognized by the handler dispatch.
@@ -384,6 +385,9 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	if ws != nil && ws.public != nil {
+		ws.public.Start(ctx) // the home page's party sprites, composed in advance
+	}
 	log.Info("game handlers", "ported", len(handlers.Ported()), "stubs", len(handlers.Stubs()),
 		"requests", len(handlers.Entries()))
 
@@ -415,6 +419,14 @@ func serve() error {
 	// its placeholder.
 	summon.SetPreloadTiles(cfg.GachaPreload)
 	summon.SetPreloadImageCheck(cs.HasName)
+	// First summon tile (intended deviation E60): GachaList sends the padded variant of its
+	// image when the image lacks the band the client draws under the Back bar; the content
+	// store generates it, once per image. BF_TILE_PAD=false: the C++ response.
+	if cfg.TilePad {
+		padder := tileband.New(cs.ReadName, cs.Generation)
+		summon.SetFirstTilePadder(padder.FirstTile)
+		cs.SetGenerated(padder.Serve)
+	}
 	// Go extension X23: ai.json and raids.json checked every 2 s, the storage and the names
 	// relisted every BF_FILES_RELOAD (and on demand), the missing files found again.
 	startFilesReload(ctx, cs, cfg.FilesReload, log)
@@ -579,7 +591,7 @@ func serve() error {
 		_ = srv.Shutdown(shutdown)
 	}()
 	log.Info("server started", "listen", cfg.Listen, "http_idle_timeout", cfg.HTTPIdleTimeout, "database", databaseLabel(cfg), "storage", cfg.Storage,
-		"public_host", cfg.Dls.PublicHost, "web_url", cfg.WebBaseURL, "account_reminder", cfg.AccountReminder, "lock_fixes", cfg.LockFixes, "gacha_preload", cfg.GachaPreload, "scenario_replay", cfg.ScenarioReplay, "vortex_countdown", cfg.VortexCountdown, "vortex_order", cfg.VortexOrder, "files_reload", filesReloadView(cfg.FilesReload), "guild_raids", cfg.GuildRaid, "push", cfg.Push != nil, "langs", strings.Join(cfg.Languages, ","),
+		"public_host", cfg.Dls.PublicHost, "web_url", cfg.WebBaseURL, "account_reminder", cfg.AccountReminder, "lock_fixes", cfg.LockFixes, "tile_pad", cfg.TilePad, "gacha_preload", cfg.GachaPreload, "scenario_replay", cfg.ScenarioReplay, "vortex_countdown", cfg.VortexCountdown, "vortex_order", cfg.VortexOrder, "files_reload", filesReloadView(cfg.FilesReload), "guild_raids", cfg.GuildRaid, "push", cfg.Push != nil, "langs", strings.Join(cfg.Languages, ","),
 		"shop", cfg.Shop)
 	if err := srv.Serve(idleListener{Listener: ln, idle: kIdleTimeout}); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

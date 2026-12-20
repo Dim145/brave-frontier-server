@@ -106,6 +106,12 @@ func newEnv(t *testing.T) *env {
 // module of the selectors, selecteurs_test.go).
 func newEnvWith(t *testing.T, extra func(eng *web.Engine, svc *core.Service) []webadmin.Module) *env {
 	t.Helper()
+	return newEnvGen(t, extra, nil)
+}
+
+// newEnvGen is newEnvWith with the image generation's hook (nil: off).
+func newEnvGen(t *testing.T, extra func(eng *web.Engine, svc *core.Service) []webadmin.Module, hook Generation) *env {
+	t.Helper()
 	e := &env{t: t, db: testDB(t)}
 	e.clock.Store(1_800_000_000)
 	now := func() time.Time { return time.Unix(e.clock.Load(), 0) }
@@ -133,7 +139,7 @@ func newEnvWith(t *testing.T, extra func(eng *web.Engine, svc *core.Service) []w
 	ov := overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
 		DB: e.db, Log: quiet, Now: now, Restart: func() error { return nil }})
 	svc := core.New(core.Config{DB: e.db, Overlay: ov, GameRoots: []string{game}, Log: quiet, Now: now})
-	mods := []webadmin.Module{Module(Config{Engine: eng, Service: func() *core.Service { return svc }, Log: quiet})}
+	mods := []webadmin.Module{Module(Config{Engine: eng, Service: func() *core.Service { return svc }, Log: quiet, Generation: hook})}
 	if extra != nil {
 		mods = append(mods, extra(eng, svc)...)
 	}

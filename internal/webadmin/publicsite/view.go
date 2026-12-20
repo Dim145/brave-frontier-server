@@ -103,6 +103,8 @@ type view struct {
 	Hidden     []gateRow
 	BattleSize string
 	BattleMax  string
+	SmallSize  string
+	SmallMax   string
 
 	Settings []setting
 	Errors   []fieldErr
@@ -202,6 +204,7 @@ func (m *module) view(ctx context.Context, c *webadmin.Ctx, st storedSet, settin
 		v.Running, v.Over = true, &o
 		v.Indexing, v.IndexingForced = o.Indexing, o.IndexingForced
 		v.BattleSize, v.BattleMax = mib(c.Lang, o.BattleBytes), mib(c.Lang, o.BattleMax)
+		v.SmallSize, v.SmallMax = mib(c.Lang, o.SmallBytes), mib(c.Lang, o.SmallMax)
 		for _, g := range o.Gates {
 			switch {
 			case !g.State.Visible():

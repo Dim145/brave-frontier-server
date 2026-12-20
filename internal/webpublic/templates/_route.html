@@ -1,0 +1,15 @@
+{{/* The week as a route (route.go): one stop per day of the game week, then the weekly
+     rollover. Receives a routeView; the gold line runs to today's stop (class at-N on the list);
+     class route-lg on /week.
+     Style: public-week.css, "Week route" block. */}}
+{{define "p-route"}}<ol class="route {{.At}}{{with .Class}} {{.}}{{end}}" aria-label="{{.Label}}">
+  {{- range .Stops}}{{$stop := .}}
+  <li class="stop{{with .Class}} {{.}}{{end}}"{{if .Here}} aria-current="date"{{end}}>
+    {{- if .Here}}<span class="stop-who">{{with .Sprite}}<picture class="px-anim"><source media="(prefers-reduced-motion: reduce)" srcset="{{$stop.Still}}"><img class="px" src="{{.Src}}" alt="" width="{{.W}}" height="{{.H}}" decoding="async" fetchpriority="low"></picture><img class="px px-still" src="{{$stop.Still}}" alt="" width="{{.W}}" height="{{.H}}" loading="lazy" decoding="async">{{end}}<span class="stop-tag">{{.Here}}</span></span>{{end}}
+    {{- if .Door}}<span class="stop-door stone-door" aria-hidden="true"></span>{{end}}
+    <time class="stop-day" datetime="{{.ISO}}">{{.Day}}</time>
+    <b class="stop-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</b>
+    {{- with .Text}}<span class="stop-text">{{.}}</span>{{end}}
+  </li>
+  {{- end}}
+</ol>{{end}}

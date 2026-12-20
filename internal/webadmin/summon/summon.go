@@ -58,7 +58,11 @@ type Config struct {
 	// Published reports whether content/<rel> is published by the content workshop (served at the
 	// next startup). A ticket's icon can come from it. nil: no.
 	Published func(rel string) bool
-	Log       *slog.Logger
+	// TileBand measures a tile image (intended deviation E60): the row where its frame starts
+	// and the transparent rows its padded variant adds when it is the first tile; ok false for
+	// an image the server cannot read. nil: not shown.
+	TileBand func(img string) (frame, missing int, ok bool)
+	Log      *slog.Logger
 	// Now is the clock (tests); nil: time.Now.
 	Now func() time.Time
 }

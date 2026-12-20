@@ -2,10 +2,12 @@ package summon
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	gmesummon "bfserver/internal/gme/summon"
 	"bfserver/internal/util"
 )
 
@@ -116,4 +118,72 @@ func TestGachaAction(t *testing.T) {
 	if used := exec(t, d, "SELECT friend_p_use FROM user_team_archive WHERE user_id = $1;", p.userID).At(0).Int64("friend_p_use"); used != 400 {
 		t.Errorf("friend_p_use: %d", used)
 	}
+}
+
+// Intended deviation (E60): with a padder (BF_TILE_PAD), GachaList changes the image of the
+// first tile the client shows, and only that; during the tutorial, nothing.
+func TestGachaListPadsFirstTileE60(t *testing.T) {
+	useOracle(t)
+	d := newTestDB(t)
+	now := time.Date(2026, 11, 7, 17, 55, 43, 0, time.UTC).Unix()
+	freezeClock(t, now)
+	req, _ := oracleLog(t, "http_log_Uo86DcRh_20261107_175543.log")
+	p := insertPlayer(t, d, "wFbOgVUm", "DfLiCZkV", 0)
+	req = strings.Replace(req, `"<redacted>"`, `"`+p.token+`"`, 1)
+
+	plain := railOf(t, success(t, GachaList, req))
+	gmesummon.SetFirstTilePadder(func(img string) string { return "bftop84_" + img })
+	t.Cleanup(func() { gmesummon.SetFirstTilePadder(nil) })
+	padded := railOf(t, success(t, GachaList, req))
+	if len(padded) <= len(plain) {
+		t.Fatalf("%d tiles, %d without the padder: no variant announced", len(padded), len(plain))
+	}
+	for _, tile := range padded[len(plain):] {
+		if img, _ := tile["In7lGGLn"].(string); !strings.HasPrefix(img, "bftop84_") || num(tile["qA7M9EjP"]) <= now {
+			t.Errorf("announced tile: %s", asJSON(tile))
+		}
+	}
+	first, changed := -1, 0
+	for i := range plain {
+		order, start, end := num(plain[i]["2r4EoNt4"]), num(plain[i]["qA7M9EjP"]), num(plain[i]["SzV0Nps7"])
+		if start <= now && now < end && (first < 0 || order < num(plain[first]["2r4EoNt4"])) {
+			first = i
+		}
+		if asJSON(plain[i]) != asJSON(padded[i]) {
+			changed++
+		}
+	}
+	if first < 0 || changed != 1 || padded[first]["In7lGGLn"] != "bftop84_"+plain[first]["In7lGGLn"].(string) {
+		t.Fatalf("first tile %d, %d tile(s) changed: %s", first, changed, head(asJSON(padded)))
+	}
+
+	exec(t, d, "UPDATE user_info SET tutorial_end_flag = 0 WHERE id = $1;", p.userID)
+	if out := asJSON(success(t, GachaList, req)["IBs49NiH"]); strings.Contains(out, "bftop84_") {
+		t.Error("a padded tile during the tutorial")
+	}
+}
+
+// railOf returns the tiles of a GachaList response.
+func railOf(t *testing.T, out map[string]any) []map[string]any {
+	t.Helper()
+	var rail []map[string]any
+	for _, v := range out["IBs49NiH"].([]any) {
+		rail = append(rail, v.(map[string]any))
+	}
+	if len(rail) == 0 {
+		t.Fatal("GachaList without tiles")
+	}
+	return rail
+}
+
+// num reads a number of a decoded response (number or numeric string).
+func num(v any) int64 {
+	switch x := v.(type) {
+	case float64:
+		return int64(x)
+	case string:
+		n, _ := strconv.ParseInt(x, 10, 64)
+		return n
+	}
+	return 0
 }

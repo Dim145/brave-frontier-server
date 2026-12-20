@@ -138,6 +138,90 @@ func TestTokenContrast(t *testing.T) {
 	}
 }
 
+// WCAG contrasts of the public site's own token layer (public-tokens.css, redesign direction D),
+// which redefines the shared primitives for the public bundle only: the shared ones it leaves
+// alone are taken from tokens.css. Every text colour on every background it sits on, at least
+// 4.5:1; the field border and the focus gold at least 3:1 (non-text); ink on the gold button.
+func TestPublicTokenContrast(t *testing.T) {
+	tokens := map[string]string{}
+	for _, f := range []string{"static/css/tokens.css", "static/css/public-tokens.css"} {
+		css, err := fs.ReadFile(staticFS, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`(--(?:bf|el)-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6});`).FindAllStringSubmatch(string(css), -1) {
+			tokens[m[1]] = m[2]
+		}
+	}
+	if tokens["--bf-night-900"] != tokens["--bf-abyss"] || tokens["--bf-navy-800"] != tokens["--bf-deep"] {
+		t.Fatalf("public backgrounds not remapped: %q, %q", tokens["--bf-night-900"], tokens["--bf-navy-800"])
+	}
+	backs := []string{"--bf-night-950", "--bf-night-900", "--bf-navy-800", "--bf-navy-700", "--bf-navy-600"}
+	texts := []string{"--bf-ink-50", "--bf-ink-200", "--bf-ink-400", "--bf-bone", "--bf-mist", "--bf-gold", "--bf-gold-300",
+		"--bf-gold-400", "--bf-cyan", "--bf-blue-300", "--bf-ok", "--bf-warn", "--bf-err", "--bf-info", "--bf-rarity-silver",
+		"--bf-rarity-gold", "--bf-rarity-6", "--bf-rarity-7", "--bf-rarity-omni", "--bf-omni-1", "--bf-omni-2", "--bf-omni-3",
+		"--bf-omni-4", "--bf-el-fire", "--bf-el-water", "--bf-el-earth", "--bf-el-thunder", "--bf-el-light", "--bf-el-dark"}
+	check := func(fg, bg string, min float64) {
+		c, b := tokens[fg], tokens[bg]
+		if c == "" || b == "" {
+			t.Errorf("token %s or %s missing", fg, bg)
+			return
+		}
+		if r := contrast(c, b); r < min {
+			t.Errorf("%s (%s) on %s (%s): %.2f:1 < %.1f", fg, c, bg, b, r, min)
+		}
+	}
+	for _, back := range backs {
+		for _, tok := range texts {
+			check(tok, back, 4.5)
+		}
+	}
+	for _, back := range backs[:3] {
+		check("--bf-line-500", back, 3)
+		check("--bf-gold", back, 3)
+	}
+	check("--bf-gold-ink", "--bf-gold", 4.5)
+	check("--bf-gold-ink", "--bf-gold-400", 4.5)
+	check("--bf-abyss", "--bf-gold", 4.5)
+	// The top of the rarity ramp: 6★ orange, 7★ rose, Omni ice blue, at least 40° of hue
+	// apart, so that the gate rate bar and the card edges tell them apart (gold and 6★ differ
+	// in lightness as well).
+	ramp := []string{"--bf-rarity-6", "--bf-rarity-7", "--bf-rarity-omni"}
+	for i := 1; i < len(ramp); i++ {
+		d := math.Abs(hue(tokens[ramp[i]]) - hue(tokens[ramp[i-1]]))
+		if d > 180 {
+			d = 360 - d
+		}
+		if d < 40 {
+			t.Errorf("%s and %s: hues %.0f° apart (< 40°)", ramp[i-1], ramp[i], d)
+		}
+	}
+}
+
+// hue returns the hue of a #rrggbb colour in degrees.
+func hue(hex string) float64 {
+	v, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
+	r, g, b := float64(v>>16&0xff)/255, float64(v>>8&0xff)/255, float64(v&0xff)/255
+	hi, lo := math.Max(r, math.Max(g, b)), math.Min(r, math.Min(g, b))
+	if hi == lo {
+		return 0
+	}
+	var h float64
+	switch hi {
+	case r:
+		h = math.Mod((g-b)/(hi-lo), 6)
+	case g:
+		h = (b-r)/(hi-lo) + 2
+	default:
+		h = (r-g)/(hi-lo) + 4
+	}
+	h *= 60
+	if h < 0 {
+		h += 360
+	}
+	return h
+}
+
 func luminance(hex string) float64 {
 	v, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
 	ch := func(c uint64) float64 {
@@ -170,8 +254,30 @@ func TestColorsOnlyInTokens(t *testing.T) {
 		if m := hex.FindString(string(body)); m != "" {
 			t.Errorf("%s: color %q outside the tokens", f, m)
 		}
+		// Named colours too, in every declaration but a mask (its black and white are alpha).
+		css := cssComment.ReplaceAllString(string(body), "")
+		for _, m := range cssDecl.FindAllStringSubmatch(css, -1) {
+			chunk, end := m[1], m[2]
+			prop, val, ok := strings.Cut(chunk, ":")
+			if end == "{" || !ok {
+				continue // a selector or an at-rule
+			}
+			prop = strings.ToLower(strings.TrimSpace(prop))
+			if strings.HasPrefix(prop, "mask") || strings.HasPrefix(prop, "-webkit-mask") {
+				continue
+			}
+			if k := namedColor.FindStringSubmatch(val); k != nil {
+				t.Errorf("%s: named color %q in %q outside the tokens", f, k[1], strings.TrimSpace(chunk))
+			}
+		}
 	}
 }
+
+var (
+	cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	cssDecl    = regexp.MustCompile(`([^{};]*)([{};])`)
+	namedColor = regexp.MustCompile(`(?i)(?:^|[^-\w])(white|black|silver|gr[ae]y|red|green|blue|yellow|orange|purple|pink|gold|navy|teal|aqua|cyan|magenta|fuchsia|lime|maroon|olive|brown|ivory)(?:$|[^-\w])`)
+)
 
 func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 	e := newEngine(t)
@@ -182,8 +288,12 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 			t.Fatalf("%s: address %q", name, u)
 		}
 		raw, gz := a.Size(name)
-		if gz > 40<<10 {
-			t.Errorf("%s: %d compressed bytes (budget 40 KiB)", name, gz)
+		// 40 KiB compressed per bundle, measured as served: the concatenated sheets with their
+		// comments stripped, gzip at best compression. The public bundle (shell, home, week,
+		// gates, units, unit and the other pages) weighs about 37 KiB.
+		budget := 40 << 10
+		if gz > budget {
+			t.Errorf("%s: %d compressed bytes (budget %.1f KiB)", name, gz, float64(budget)/1024)
 		}
 		t.Logf("%s: %d bytes, %d compressed", name, raw, gz)
 	}
@@ -192,7 +302,7 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 	// until batch UN2, which adds the framing of a workshop unit; 21 until the admin became
 	// bilingual, each text of the script now existing in English and in French), almost
 	// nothing for the public site, none for the in-game pages; and no other embedded script.
-	for name, budget := range map[string]int{"js/admin.js": 22 << 10, "js/public.js": 2 << 10} {
+	for name, budget := range map[string]int{"js/admin.js": 22 << 10, "js/public.js": 3 << 10} {
 		raw, gz := a.Size(name)
 		if gz == 0 || gz > budget {
 			t.Errorf("%s: %d compressed bytes (budget %d)", name, gz, budget)
@@ -211,9 +321,11 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 	if scripts != 2 {
 		t.Errorf("%d embedded script(s), want 2 (admin.js, public.js)", scripts)
 	}
-	// Fonts: about 300 KiB, served once (one-year cache).
-	if fonts == 0 || fonts > 330<<10 {
-		t.Errorf("fonts: %d bytes (budget 330 KiB)", fonts)
+	// Fonts: about 360 KiB, served once (one-year cache). 380 KiB since the public redesign,
+	// which adds the display face of the public site (Cormorant Garamond, three Latin faces,
+	// 68 KiB); 330 KiB before.
+	if fonts == 0 || fonts > 380<<10 {
+		t.Errorf("fonts: %d bytes (budget 380 KiB)", fonts)
 	}
 	t.Logf("fonts: %d bytes", fonts)
 	// The in-game pages load no script.
@@ -221,17 +333,25 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 		t.Errorf("game page template: script present, or unreadable template (%v)", err)
 	}
 	// The fonts of the sheets point to fingerprinted resources that exist.
-	css := string(a.files[a.URL("admin.css")].body)
-	for _, m := range regexp.MustCompile(`url\((/static/[^)]+)\)`).FindAllStringSubmatch(css, -1) {
-		if strings.HasPrefix(m[1], "/static/art/") {
-			continue // game images: served at run time if they exist
+	for _, sheet := range []string{"admin.css", "public.css"} {
+		css := string(a.files[a.URL(sheet)].body)
+		for _, m := range regexp.MustCompile(`url\((/static/[^)]+)\)`).FindAllStringSubmatch(css, -1) {
+			if strings.HasPrefix(m[1], "/static/art/") {
+				continue // game images: served at run time if they exist
+			}
+			if !a.Has(m[1]) {
+				t.Errorf("%s: %s not found", sheet, m[1])
+			}
 		}
-		if !a.Has(m[1]) {
-			t.Errorf("style sheet: %s not found", m[1])
+		if regexp.MustCompile(`url\(/static/fonts/[a-z0-9-]+\.woff2\)`).MatchString(css) {
+			t.Errorf("%s: font without a fingerprint", sheet)
 		}
 	}
-	if strings.Contains(css, "url(/static/fonts/fira-sans-latin-400-normal.woff2)") {
-		t.Error("font without a fingerprint in the style sheet")
+	// The display face of the public site stays out of the admin and in-game sheets.
+	for _, sheet := range []string{"admin.css", "game.css"} {
+		if strings.Contains(string(a.files[a.URL(sheet)].body), "Cormorant") {
+			t.Errorf("%s: declares the public display face", sheet)
+		}
 	}
 }
 
@@ -491,6 +611,43 @@ func TestArt(t *testing.T) {
 	if !a.serveable("base2.jpg") || a.serveable("base2.png") || a.serveable("plate.png") || a.serveable("../x.jpg") {
 		t.Fatal("images served")
 	}
+	// The images of the public redesign: keys with a dash, extensions of their file.
+	b := NewArt(fakeFinder{"gacha/magic_circle_n.png": "/x/n.png", "dungeon/dungeon_battle_80055.jpg": "/x/s.jpg",
+		"gacha/gacha_rare_door.png": "/x/d.png"}, quiet)
+	if b.Class() != "art art-circle-n art-door-rare art-stage" || !b.serveable("circle-n.png") || !b.serveable("stage.jpg") ||
+		b.serveable("circle.png") || b.serveable("stage.png") {
+		t.Fatalf("redesign images: %q", b.Class())
+	}
+	keys := map[string]bool{}
+	for _, it := range artInventory {
+		if keys[it.key] {
+			t.Errorf("art key %q listed twice", it.key)
+		}
+		keys[it.key] = true
+	}
+	for _, k := range []string{"stage", "circle", "circle-n", "door", "door-rare", "gem", "star"} {
+		if !keys[k] {
+			t.Errorf("art key %q missing", k)
+		}
+	}
+	// Every key is used by a sheet (html.art-<key> or /static/art/<key>.).
+	var sheets strings.Builder
+	files, _ := fs.Glob(staticFS, "static/css/*.css")
+	for _, f := range files {
+		body, _ := fs.ReadFile(staticFS, f)
+		sheets.Write(body)
+	}
+	for _, it := range artInventory {
+		if !strings.Contains(sheets.String(), "/static/art/"+it.key+".") {
+			t.Errorf("art key %q: no sheet uses it", it.key)
+		}
+	}
+	// Keys no sheet uses any more since the public redesign of December 2026: not read at startup.
+	for _, k := range []string{"base", "panel", "separator", "caption-notice", "caption-credit", "caption-terms", "btn-red", "btn-red-pressed"} {
+		if keys[k] {
+			t.Errorf("art key %q is no longer used by any sheet", k)
+		}
+	}
 }
 
 func TestClientAddr(t *testing.T) {
@@ -537,6 +694,28 @@ func TestRateKey(t *testing.T) {
 	} {
 		if got := RateKey(in); got != want {
 			t.Errorf("RateKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// French typography of the public site's texts: a no-break space (U+00A0 before ":", U+202F
+// before ";", "?", "!", "»" and after "«"), never a breakable one, so that a mark never starts a
+// line. The texts shown inside the game (in-game pages, Account page, shop: keys "game.",
+// "account." and "shop.") keep ordinary spaces: the game's WebView draws them, and a change the
+// client can see is checked on the emulator first.
+func TestFrenchSpacing(t *testing.T) {
+	c := DefaultCatalog()
+	for _, k := range c.Keys("fr") {
+		if strings.HasPrefix(k, "game.") || strings.HasPrefix(k, "account.") || strings.HasPrefix(k, "shop.") {
+			continue
+		}
+		if bad := BreakableFrenchSpace(T("fr", k)); bad != "" {
+			t.Errorf("fr %s: breakable space around %q: %q", k, bad, T("fr", k))
+		}
+	}
+	for s, want := range map[string]string{"Tri\u00a0:": "", "Tri :": ":", "Nouveau ici ?": "?", "« Bazar »": "«", "a\u202f; b": "", "http://x": ""} {
+		if got := BreakableFrenchSpace(s); got != want {
+			t.Errorf("BreakableFrenchSpace(%q) = %q, want %q", s, got, want)
 		}
 	}
 }

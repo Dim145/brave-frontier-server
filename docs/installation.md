@@ -106,6 +106,8 @@ All the configuration goes through environment variables: no configuration file.
 | `BF_WEB_TRUSTED_PROXIES` | networks (CIDR) of the proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` the server reads | behind a proxy (§ 9) |
 | `BF_WEB_RESTART` | "Restart" button of the admin | `true` |
 | `BF_MCP` | admin MCP server at `/mcp` of the admin listener; keys in System › MCP keys ([web/mcp.md](web/mcp.md)) | `false`; `true` to plug in an AI |
+| `BF_IMAGEGEN` | AI image generation of the workshop: "Image generation" module, its worker and its metrics ([web/imagegen.md](web/imagegen.md)); each job is billed by the provider | `false`; `true` to generate images |
+| `BF_IMAGEGEN_FAL_KEY_FILE` | file holding the fal.ai API key (a Docker secret); read at each use, it takes precedence over the key set in the admin | empty: the key set in the admin |
 | `BF_ADMIN_LISTEN`, `BF_ADMIN_TOKEN` | operations listener: `/metrics`, `/healthz`, API `/admin/`; token of 32 characters at least | empty: disabled ([operations.md](operations.md)) |
 | `BF_LOG_LEVEL` | `debug`, `info`, `warn`, `error` | `info` |
 

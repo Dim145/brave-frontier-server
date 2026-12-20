@@ -1,12 +1,18 @@
 {{template "layout/public" .}}
 {{define "content"}}{{with .Data}}
 <div class="container">
+  {{/* The sealed stone door (the game's art "door", or one drawn in CSS), the message and the
+       ways back. The door is scenery only. */ -}}
   <section class="notice-page" aria-labelledby="error-title">
-    {{icon .Icon}}
+    <div class="sealed-door" aria-hidden="true"><span class="sealed-leaf"></span><span class="sealed-leaf"></span></div>
     <div class="plate"><h1 id="error-title" class="plate-title gold-text">{{.Title}}</h1></div>
-    <p class="muted">{{.Text}}</p>
-    <p class="subtle">{{.Status}}{{if $.RequestID}} · ref. <span class="mono">{{$.RequestID}}</span>{{end}}</p>
-    <p><a class="btn btn-gold btn-game" href="{{.Home}}">{{t .Lang "coming.back"}}</a></p>
+    <p class="notice-text">{{icon .Icon}}<span>{{.Text}}</span></p>
+    <nav class="notice-ways" aria-label="{{t .Lang "error.ways"}}">
+      <a class="btn btn-gold btn-game" href="{{.Home}}">{{t .Lang "coming.back"}}</a>
+      <a class="btn btn-ghost" href="{{.Units}}">{{icon "swords"}}{{t .Lang "nav.units"}}</a>
+      <a class="btn btn-ghost" href="{{.Gates}}">{{icon "sparkles"}}{{t .Lang "nav.gates"}}</a>
+    </nav>
+    <p class="notice-ref">{{.Status}}{{if $.RequestID}} · ref. <span class="mono">{{$.RequestID}}</span>{{end}}</p>
   </section>
 </div>
 {{end}}{{end}}

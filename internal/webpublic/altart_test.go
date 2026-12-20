@@ -33,7 +33,7 @@ func TestUnitAltArt(t *testing.T) {
 	body := f.body("/units/860217", 200)
 	wants(t, "unit page", body, `<div class="unit-visual">`, `<fieldset class="view-switch">`,
 		`<input type="radio" name="unit-view" id="unit-view-alt" value="alt"><span>Alternate art</span>`,
-		`<img class="unit-art-alt" src="/img/unit/860217-full-alt.png" alt="Vargas, Fire God, alternate artwork" width="600" height="500" loading="lazy" decoding="async">`,
+		`<img class="unit-art unit-art-alt" src="/img/unit/860217-full-alt.png" alt="Vargas, Fire God, alternate artwork" width="600" height="500" loading="lazy" decoding="async">`,
 		`<h3 class="source-kind">`, "Alternate artwork</h3>", `<img class="thumb" src="/img/unit/860217-alt.png"`,
 		`<span class="source-name">Merit Shop</span>`, `<span class="source-chance">10,000 Merit points</span>`,
 		`<span class="source-name">Cleared in 30 Turns</span>`, `<span class="source-chance">achievement</span>`,

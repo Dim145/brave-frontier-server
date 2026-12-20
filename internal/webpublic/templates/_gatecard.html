@@ -1,0 +1,24 @@
+{{/* A gate as a scene and as a card (gatecard.go). "p-gate-stage" receives a stageView:
+     the door (the game's art, the gold one for a gem gate, else drawn in CSS) and the first
+     units of the pool in front of it; decoration only. "p-gate-card" receives a gateCardView,
+     in a list .gate-grid; its title link covers the card. Style: public-gates.css. */}}
+{{define "p-gate-stage"}}<div class="gate-stage{{if .Rare}} is-rare{{end}}" aria-hidden="true"><span class="gate-door stone-door"></span>
+  {{- if .Faces}}<span class="gate-cast">{{range .Faces}}<img class="cast-{{.Rank}}" src="{{.Src}}" alt="" width="{{$.Size}}" height="{{$.Size}}"{{if $.Lazy}} loading="lazy"{{end}} decoding="async">{{end}}</span>{{end -}}
+</div>{{end}}
+
+{{define "p-gate-card"}}<li class="gate-card{{if .Featured}} is-featured{{end}}{{with .Tint}} {{.}}{{end}}">
+  {{template "p-gate-stage" .Stage}}
+  <div class="gate-body">
+    {{- with .Flag}}
+    <p class="gate-flag{{with .Class}} {{.}}{{end}}">{{icon .Icon}}{{.Text}}</p>
+    {{- end}}
+    <h3 class="gate-title"><a href="{{.Href}}">{{.Title}}</a></h3>
+    {{- if .Rate}}
+    <p class="gate-rate"><span class="gc-rarity">{{.Rarity}}</span> <b>{{.Rate}}</b> <span class="rate-per">{{.RatePer}}</span></p>
+    {{- end}}
+    <p class="gate-meta"><span class="gate-price{{if .Gems}} is-gems{{end}}">{{icon .Price.Icon}}<span>{{.Price.Text}}</span></span><span>{{.Units}}</span></p>
+    {{- if .Names}}
+    <p class="gate-names">{{.Names}}{{with .More}} <span class="gate-names-more">{{.}}</span>{{end}}</p>
+    {{- end}}
+  </div>
+</li>{{end}}

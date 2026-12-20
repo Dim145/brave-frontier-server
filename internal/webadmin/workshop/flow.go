@@ -39,8 +39,9 @@ type stepView struct {
 	Files     *filesView    // Step.Files
 	// Model is "Start from another template" (new content, main form step).
 	Model *modelView
-	// Crop is the crop of a unit (batch UN2), in the step of its files.
-	Crop *cropView
+	// Crop is the crop of a unit (batch UN2), in the step of its files; AltCrop, that of its
+	// alternate artwork (lots AA4 and AA5).
+	Crop, AltCrop *cropView
 }
 
 // railItem is a step in the rail at the top of the page.
@@ -70,6 +71,8 @@ type filesView struct {
 	OfferCopy   bool
 	CopyChecked bool
 	CopyError   string
+	// Gen: the AI image generation of the draft (batches IG3 and IG6); nil: none.
+	Gen *genView
 	// Ways: the ways to make a unit's images (files, sprite, frame by frame, repaint);
 	// Problems: what the validation says about the files together; Warned: the files accepted
 	// with a warning (batch UN3: a sprite sheet over 2,048 pixels on a side).
@@ -99,6 +102,13 @@ type slotRow struct {
 	Copy bool
 	// Preview: the preview of the uploaded file; ModelPreview: that of the template's file.
 	Preview, ModelPreview string
+	// Generate: the AI generation form for this slot (batches IG3 and IG6); "": not offered.
+	Generate string
+	// AISource: the AI candidate the file was made from ("": not generated).
+	AISource string
+	// Alt: a file of the alternate artwork (lots AA4 and AA5); AltCrop: its crop editor is on
+	// the page (a generated portrait or thumbnail then links to it).
+	Alt, AltCrop bool
 }
 
 // acceptOf returns the file types of a slot.
@@ -144,7 +154,7 @@ func foldSections(v *contentView, form core.Form) {
 			}
 		}
 		sec.Fields = keep
-		if !sec.Collapsed {
+		if name, val, ok := strings.Cut(sec.OpenWhen, "="); !sec.Collapsed || (ok && form.Get(name) == val) {
 			sec.Open = true
 		}
 	}
@@ -198,7 +208,7 @@ func (m *module) buildSteps(v *contentView, info core.KindInfo, form core.Form, 
 			sv.Files = m.filesOf(v, info, form, files, fileProblems)
 		}
 		if st.Files {
-			sv.Crop = v.Crop
+			sv.Crop, sv.AltCrop = v.Crop, v.AltCrop
 		}
 		sv.State, sv.StateText = stepState(v, sv)
 		v.Steps = append(v.Steps, sv)
@@ -264,6 +274,9 @@ func stepState(v *contentView, sv stepView) (string, string) {
 	if sv.Crop != nil {
 		errs += sv.Crop.Errs() // batch UN2: the crop fields
 	}
+	if sv.AltCrop != nil {
+		errs += sv.AltCrop.Errs() // lots AA4 and AA5: the alternate square
+	}
 	if sv.Files != nil {
 		errs += v.Frames.Errs() // batch UN4: the frame-by-frame import
 		errs += v.Sprite.Errs() // batch UN5: from a sprite
@@ -325,7 +338,7 @@ func judgedError(v *contentView, name string) bool {
 // filesOf returns the requested files, sorted by group, and what the page offers for them.
 func (m *module) filesOf(v *contentView, info core.KindInfo, form core.Form, files []core.SlotState, problems []string) *filesView {
 	fv := &filesView{Ident: form.Get("id"), Ways: info.ID == "unit", Problems: problems, BulkError: v.ErrFor(core.BulkField),
-		CopyError: v.ErrFor(core.CopyModelField), CopyModel: v.CopyModel}
+		CopyError: v.ErrFor(core.CopyModelField), CopyModel: v.CopyModel, Gen: v.Gen}
 	write := v.CanWrite && v.Enabled
 	// The files provided by an upload field (an item's icon): through it, not through the list.
 	via := map[string]string{}
@@ -356,6 +369,13 @@ func (m *module) filesOf(v *contentView, info core.KindInfo, form core.Form, fil
 		open := st.State != core.FilePublished && st.State != core.FileInGame
 		row.Upload = write && open && row.ViaField == ""
 		row.Copy = write && open && v.Draft != nil && st.Slot.Model != ""
+		if v.Gen != nil && open {
+			row.Generate = v.Gen.Slots[st.Slot.Name]
+		}
+		if st.File != nil {
+			row.AISource = st.File.AICandidate()
+		}
+		row.Alt, row.AltCrop = strings.HasPrefix(st.Slot.Name, "alt-"), v.AltCrop != nil
 		image := st.Slot.Type == core.SlotPNG || st.Slot.Type == core.SlotJPG
 		if image && st.File != nil && v.Draft != nil {
 			row.Preview = "/workshop/" + strconv.FormatInt(v.Draft.ID, 10) + "/file/" + st.Slot.Name

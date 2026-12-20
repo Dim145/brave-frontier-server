@@ -31,6 +31,7 @@
 package workshop
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"io"
@@ -42,6 +43,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/i18n"
@@ -61,6 +63,20 @@ type Config struct {
 	// factories have run: the shared overlay is set).
 	Service func() *core.Service
 	Log     *slog.Logger
+	// Generation links the draft page to the AI image generation (batches IG3 and IG6); nil:
+	// BF_IMAGEGEN off, no link.
+	Generation Generation
+}
+
+// Generation is the AI image generation seen from the draft page (docs/web/imagegen.md § "From
+// a workshop draft"): this module does not import it, cmd/bfserver plugs it in.
+type Generation interface {
+	// DraftJobs returns the number of generation jobs bound to draft id.
+	DraftJobs(ctx context.Context, id int64) (int, error)
+	// GenerateURL returns the generation form for the slot of target path slot of draft id;
+	// JobsURL, the list of the jobs of draft id.
+	GenerateURL(id int64, slot string) string
+	JobsURL(id int64) string
 }
 
 type module struct {
@@ -147,6 +163,11 @@ var done = map[string]i18n.Msg{
 	"created-stored": tr.N("Draft created, its files stored in their slots and renamed to its id: nothing goes into the game before \"Publish\"."),
 	"stored":         tr.N("Draft saved, the attached files stored in their slots: they wait for the publication (the game does not serve them yet)."),
 	"battle":         tr.N("Battle saved in the draft by the wave editor: it goes with the mission at \"Publish\"."),
+	// Batches IG3 and IG6: an AI candidate put into its slot.
+	"imagegen": tr.N("Generated image put into its slot, fitted to the reference size: the files and frames taken from it were redone. It waits for the publication (the game does not serve it yet)."),
+	// Lots AA4 and AA5: the "Withdraw the alternate artwork" dialog.
+	"alt-unpublish": tr.N("Offer of the alternate artwork closed in the draft: the Merit Shop stops selling it after \"Publish\" and the restart; the players keep it."),
+	"alt-delete":    tr.N("Alternate artwork deleted in the draft: at \"Publish\", it is taken from its holders (refund and gift as chosen: see the preview of the publication)."),
 	// Batch UN4: the battle animation imported frame by frame, or adjusted.
 	"created-imported":     tr.N("Draft created, its battle animation imported frame by frame: the sprite sheet, the frame layout and the sequences are stored in their slots, and the preview composes them. Nothing goes into the game before \"Publish\"."),
 	"created-imported-gif": tr.N("Draft created, its battle animation imported frame by frame, with a warning for the GIF: all-or-nothing transparency, and a flattened additive blending loses its light there (see \"Frame by frame\"). Nothing goes into the game before \"Publish\"."),
@@ -321,6 +342,13 @@ type modelView struct {
 	WorkshopPick string
 }
 
+// altWithdrawView is the dialog that withdraws a published alternate artwork.
+type altWithdrawView struct {
+	OfferOpen bool // its published offer is open (sold)
+	Deleting  bool // the draft already deletes it (applied at "Publish")
+	Gifts     []core.Option
+}
+
 type contentView struct {
 	Info   core.KindInfo
 	Draft  *core.Draft // nil: new content
@@ -347,8 +375,14 @@ type contentView struct {
 	CopyModel int
 	// Unit is the preview of a unit (batch AT5); nil for other kinds and for new content.
 	Unit *unitView
+	// AltWithdraw is the "Withdraw the alternate artwork" dialog (lots AA4 and AA5): nil unless
+	// the published content has one and the account may write.
+	AltWithdraw *altWithdrawView
 	// Fight is the battle of a mission (batch AT7b); nil for other kinds and for new content.
 	Fight *core.FightSummary
+	// Gen links the draft to the AI image generation (batches IG3 and IG6); nil: off, or no slot
+	// it can fill.
+	Gen *genView
 	// Children are "New mission in this dungeon", "New dungeon in this area" (batch AT7b): the
 	// link and its text.
 	Children []childLink
@@ -371,6 +405,9 @@ type contentView struct {
 	// Crop is the crop of a unit (batch UN2: square of the portrait and thumbnail, squad strip);
 	// nil for other kinds.
 	Crop *cropView
+	// AltCrop is the crop of the alternate artwork (lots AA4 and AA5: its square); nil without
+	// an alternate artwork file, its text field then in the form.
+	AltCrop *cropView
 	// Frames is the frame-by-frame import of a unit's battle animation (batch UN4); nil for
 	// other kinds.
 	Frames *framesView
@@ -461,6 +498,14 @@ func (v *contentView) addToSection(info core.KindInfo, fv fieldView) {
 	v.Fields = append(v.Fields, fv)
 }
 
+// dropField takes field name out of the form's sections (an editor shows it instead).
+func (v *contentView) dropField(name string) {
+	for i := range v.Sections {
+		v.Sections[i].Fields = slices.DeleteFunc(v.Sections[i].Fields, func(f fieldView) bool { return f.Name == name })
+	}
+	v.Fields = slices.DeleteFunc(v.Fields, func(f fieldView) bool { return f.Name == name })
+}
+
 // ErrFor returns the error of field name.
 func (v contentView) ErrFor(name string) string {
 	for _, e := range v.Errors {
@@ -500,6 +545,11 @@ func (m *module) contentPage(w http.ResponseWriter, r *http.Request, c *webadmin
 		v.WorkshopID = d.ID
 		v.Unit = m.unitPreviewView(r, c, d)
 		v.Fight = m.svc().MissionFightSummary(r.Context(), d)
+		v.Gen = m.genOf(r, c, d, v.Enabled)
+		if d.IsPublished() && d.Published.Get("alt_art") == "1" && v.CanWrite && v.Enabled { // lots AA4 and AA5
+			v.AltWithdraw = &altWithdrawView{OfferOpen: d.Published.Get("alt_offer") == "1", Deleting: form.Get("alt_withdraw") == "delete" && form.Get("alt_art") != "1",
+				Gifts: core.AltGiftOptions()}
+		}
 		switch d.Kind {
 		case "zone":
 			v.Children = []childLink{{"/workshop/new?kind=dungeon&zone=" + d.Ident, c.T("New dungeon in this area")}}
@@ -565,6 +615,9 @@ func (m *module) contentPage(w http.ResponseWriter, r *http.Request, c *webadmin
 		}
 	}
 	v.Crop = m.cropOf(r, &v, d, form)
+	if v.AltCrop = m.altCropOf(r, &v, d, form); v.AltCrop != nil {
+		v.dropField("alt_square") // the editor replaces its text field
+	}
 	if v.Frames = m.framesOf(r, &v, d, form); v.Frames != nil && v.CanWrite {
 		v.Multipart = true // batch UN4: the import images go with the form
 	}
@@ -613,8 +666,10 @@ func formOf(r *http.Request, info core.KindInfo) core.Form {
 	for _, fd := range info.Fields {
 		f[fd.Name] = strings.TrimSpace(r.PostFormValue(fd.Name))
 	}
+	if info.ID == "unit" || info.ID == "altart" {
+		cropInputs(r, f) // batch UN2: the numeric crop fields; lots AA4 and AA5: the alternate square
+	}
 	if info.ID == "unit" {
-		cropInputs(r, f) // batch UN2: the numeric crop fields
 		if tune, ok := spriteTune(r.PostForm); ok {
 			f[core.SpriteTuneField] = tune // batch UN5: the sprite settings
 		}
@@ -798,10 +853,24 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	}
 	rev, _ := strconv.ParseInt(r.PostFormValue("revision"), 10, 64)
 	f := formOf(r, k.Info())
+	// Lots AA4 and AA5: the "Withdraw the alternate artwork" dialog.
+	altAction := r.PostFormValue("alt_action")
+	switch altAction {
+	case "unpublish":
+		core.AltUnpublish(f, time.Now())
+	case "delete":
+		core.AltDelete(f, r.PostFormValue("withdraw_refund") == "1", r.PostFormValue("withdraw_gift_type"), r.PostFormValue("withdraw_gift_count"))
+	}
 	// Batch UN2: "Restore the rule's proposal" (the square and the strip of the crop).
 	if r.PostFormValue("crop") == "rule" {
 		if cp, ok := m.svc().UnitCrop(r.Context(), d); ok && cp.Proposed {
 			f["square"], f["frame_squad"] = cp.Proposal.Square.SquareText(), cp.Proposal.Band.BandText()
+		}
+	}
+	// Lots AA4 and AA5: the same for the square of the alternate artwork.
+	if r.PostFormValue("alt_crop") == "rule" {
+		if cp, ok := m.svc().AltCrop(r.Context(), d); ok && cp.Proposed {
+			f["alt_square"] = cp.Proposal.Square.SquareText()
 		}
 	}
 	sent, err := sentOf(r, k)
@@ -857,6 +926,8 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		}
 	case nd.Revision == before:
 		code = "unchanged"
+	case altAction == "unpublish" || altAction == "delete":
+		code = "alt-" + altAction
 	}
 	http.Redirect(w, r, "/workshop/"+strconv.FormatInt(d.ID, 10)+"?done="+code, http.StatusSeeOther)
 }
@@ -961,6 +1032,9 @@ func (m *module) unitPreview(w http.ResponseWriter, r *http.Request, c *webadmin
 	case core.PreviewPortrait, core.PreviewThumb: // batch UN2: a crop being tried, nothing saved
 		q := r.URL.Query()
 		data, err = m.svc().UnitCropImage(r.Context(), id, name, q.Get("square"), q.Get("element"))
+	case core.PreviewAltPortrait, core.PreviewAltThumb: // lots AA4 and AA5: the alternate square being tried
+		q := r.URL.Query()
+		data, err = m.svc().AltCropImage(r.Context(), id, strings.TrimPrefix(name, "alt-"), q.Get("square"), q.Get("element"))
 	case core.PreviewSprite, core.PreviewSprite + "-idle", core.PreviewSprite + "-move", core.PreviewSprite + "-atk":
 		// Batch UN5: the kept sprite, or an animation generated with the tried settings.
 		tune, _ := spriteTune(r.URL.Query())

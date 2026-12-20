@@ -5,6 +5,7 @@ package workshop
 // squad crop, adjusted by dragging, by keyboard or by the numeric fields; the previews of the
 // portrait, of the thumbnail (its element frame) and of the strip; "generated" or "uploaded"
 // for the portrait and the thumbnail. Without script, the fields and previews work on their own.
+// The alternate artwork (lots AA4 and AA5) has the same editor for its own square, without strip.
 
 import (
 	"fmt"
@@ -19,8 +20,9 @@ import (
 // Numeric crop fields (the page); the form keeps "square" (x,y,side) and "frame_squad"
 // (x,y,width,height).
 var (
-	squareInputs = []string{"square_x", "square_y", "square_side"}
-	bandInputs   = []string{"strip_x", "strip_y", "strip_h"}
+	squareInputs    = []string{"square_x", "square_y", "square_side"}
+	bandInputs      = []string{"strip_x", "strip_y", "strip_h"}
+	altSquareInputs = []string{"alt_square_x", "alt_square_y", "alt_square_side"}
 )
 
 // cropView is the crop editor of a unit.
@@ -47,8 +49,12 @@ type cropView struct {
 	Portrait, Thumbnail    string
 	PortraitSrc, ThumbSrc  string
 	PreviewBase            string
-	Element                string
-	Frame, Frozen          bool
+	// PortraitImg, ThumbImg: the names of the previews (data-crop-img; the script adds the square).
+	PortraitImg, ThumbImg string
+	// Alt: the editor of the alternate artwork (lots AA4 and AA5): its square only.
+	Alt           bool
+	Element       string
+	Frame, Frozen bool
 	// Locked means the unit is published: so are its portrait and thumbnail, and their choice
 	// no longer changes.
 	Locked                    bool
@@ -71,8 +77,9 @@ func (c *cropView) Errs() int {
 }
 
 // cropInputs puts the numeric crop fields, formatted, in the submitted form (f): "square" and
-// "frame_squad" (its width at the game's ratio). Absent (the editor was not shown): nothing
-// changes; the kind then keeps the draft's values.
+// "frame_squad" (its width at the game's ratio), "alt_square" (the alternate artwork's editor,
+// which then replaces its text field). Absent (the editor was not shown): nothing changes; the
+// kind then keeps the draft's values.
 func cropInputs(r *http.Request, f core.Form) {
 	vals := func(names []string) ([]string, bool) {
 		var out []string
@@ -87,6 +94,9 @@ func cropInputs(r *http.Request, f core.Form) {
 	}
 	if v, ok := vals(squareInputs); ok {
 		f["square"] = strings.Join(v, ",")
+	}
+	if v, ok := vals(altSquareInputs); ok {
+		f["alt_square"] = strings.Join(v, ",")
 	}
 	if v, ok := vals(bandInputs); ok {
 		x, ex := strconv.Atoi(v[0])
@@ -124,35 +134,8 @@ func (m *module) cropOf(r *http.Request, v *contentView, d *core.Draft, form cor
 		c.Pending = true
 		return c
 	}
-	id := strconv.FormatInt(d.ID, 10)
-	c.Illus = "/workshop/" + id + "/file/ills-full"
-	c.PreviewBase = "/workshop/" + id + "/preview/"
-	c.W, c.H, c.Proposal, c.Proposed, c.Frame, c.Frozen = cp.W, cp.H, cp.Proposal, cp.Proposed, cp.Frame, cp.Frozen
-	c.Pad = max(cp.W, cp.H) / 5
-	c.ViewBox = fmt.Sprintf("%d %d %d %d", -c.Pad, -c.Pad, cp.W+2*c.Pad, cp.H+2*c.Pad)
-	c.Square, c.SquareOK = core.ParseSquare(form.Get("square"))
-	if !c.SquareOK && form.Get("square") == "" && cp.Proposed {
-		c.Square, c.SquareOK = cp.Proposal.Square, true // the rule, as long as nothing is kept
-	}
+	c.fill(d, cp, "ills-full", form.Get("square"), core.PreviewPortrait, core.PreviewThumb)
 	c.Band, c.BandOK = core.ParseBand(form.Get("frame_squad"))
-	if c.SquareOK {
-		c.SquareX, c.SquareY, c.Side = strconv.Itoa(c.Square.X), strconv.Itoa(c.Square.Y), strconv.Itoa(c.Square.W)
-		// The square first, then the element (the order of the links before the rename).
-		q := "square=" + url.QueryEscape(c.Square.SquareText())
-		c.PortraitSrc = c.PreviewBase + core.PreviewPortrait + "?" + q
-		if c.Element != "" {
-			q += "&element=" + url.QueryEscape(c.Element)
-		}
-		c.ThumbSrc = c.PreviewBase + core.PreviewThumb + "?" + q
-		p := c.Pad
-		c.Dim = fmt.Sprintf("M%d %dH%dV%dH%dZM%d %dh%dv%dh%dZ", -p, -p, cp.W+p, cp.H+p, -p, c.Square.X, c.Square.Y, c.Square.W, c.Square.W, -c.Square.W)
-	} else {
-		parts := strings.Split(form.Get("square"), ",")
-		for len(parts) < 3 {
-			parts = append(parts, "")
-		}
-		c.SquareX, c.SquareY, c.Side = parts[0], parts[1], parts[2]
-	}
 	if c.BandOK {
 		c.BandX, c.BandY, c.BandH, c.BandW = strconv.Itoa(c.Band.X), strconv.Itoa(c.Band.Y), strconv.Itoa(c.Band.H), c.Band.W
 	} else {
@@ -163,4 +146,55 @@ func (m *module) cropOf(r *http.Request, v *contentView, d *core.Draft, form cor
 		c.BandX, c.BandY, c.BandH = parts[0], parts[1], parts[3]
 	}
 	return c
+}
+
+// altCropOf returns the crop editor of the alternate artwork of d (lots AA4 and AA5): its square
+// only (the strip is the ordinary artwork's); nil without an alternate artwork, before its file,
+// or for a new content: its text field then stays in the form.
+func (m *module) altCropOf(r *http.Request, v *contentView, d *core.Draft, form core.Form) *cropView {
+	if d == nil || !v.Enabled || form.Get("alt_art") != "1" {
+		return nil
+	}
+	cp, ok := m.svc().AltCrop(r.Context(), d)
+	if !ok || cp.W <= 0 || cp.H <= 0 {
+		return nil
+	}
+	c := &cropView{Alt: true, Portrait: form.Get("alt_portrait"), Thumbnail: form.Get("alt_thumbnail"), Element: form.Get("element"),
+		SquareErr: v.ErrFor("alt_square")}
+	c.fill(d, cp, "alt-full", form.Get("alt_square"), core.PreviewAltPortrait, core.PreviewAltThumb)
+	return c
+}
+
+// fill sets the artwork, the square and its previews of editor c from framing cp of d: full, the
+// artwork's slot; square, the form's value; portrait, thumb: the names of the previews.
+func (c *cropView) fill(d *core.Draft, cp core.CropPreview, full, square, portrait, thumb string) {
+	id := strconv.FormatInt(d.ID, 10)
+	c.Illus = "/workshop/" + id + "/file/" + full
+	c.PreviewBase = "/workshop/" + id + "/preview/"
+	c.PortraitImg, c.ThumbImg = portrait, thumb
+	c.W, c.H, c.Proposal, c.Proposed, c.Frame, c.Frozen = cp.W, cp.H, cp.Proposal, cp.Proposed, cp.Frame, cp.Frozen
+	c.Pad = max(cp.W, cp.H) / 5
+	c.ViewBox = fmt.Sprintf("%d %d %d %d", -c.Pad, -c.Pad, cp.W+2*c.Pad, cp.H+2*c.Pad)
+	c.Square, c.SquareOK = core.ParseSquare(square)
+	if !c.SquareOK && square == "" && cp.Proposed {
+		c.Square, c.SquareOK = cp.Proposal.Square, true // the rule, as long as nothing is kept
+	}
+	if !c.SquareOK {
+		parts := strings.Split(square, ",")
+		for len(parts) < 3 {
+			parts = append(parts, "")
+		}
+		c.SquareX, c.SquareY, c.Side = parts[0], parts[1], parts[2]
+		return
+	}
+	c.SquareX, c.SquareY, c.Side = strconv.Itoa(c.Square.X), strconv.Itoa(c.Square.Y), strconv.Itoa(c.Square.W)
+	// The square first, then the element (the order of the links before the rename).
+	q := "square=" + url.QueryEscape(c.Square.SquareText())
+	c.PortraitSrc = c.PreviewBase + portrait + "?" + q
+	if c.Element != "" {
+		q += "&element=" + url.QueryEscape(c.Element)
+	}
+	c.ThumbSrc = c.PreviewBase + thumb + "?" + q
+	p := c.Pad
+	c.Dim = fmt.Sprintf("M%d %dH%dV%dH%dZM%d %dh%dv%dh%dZ", -p, -p, cp.W+p, cp.H+p, -p, c.Square.X, c.Square.Y, c.Square.W, c.Square.W, -c.Square.W)
 }

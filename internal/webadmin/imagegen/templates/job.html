@@ -1,0 +1,72 @@
+{{template "layout/admin" .}}
+{{/* A job of the image generation: its state (followed by the script; without it, a Refresh link), its parameters and its images; on each image, "Remove background" (a new job) and, for a job bound to a workshop draft, "Use as artwork" (batches IG3 and IG6); under the grid, apart from the cards, the deletion of all of them. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$p := .}}{{with .J}}{{$j := .}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Job %d" .ID) "level" 1)}}
+  <div class="page-head-actions">{{template "c-pill" (dict "kind" .Pill "text" .State)}}</div>
+</div>
+
+{{- if .Running}}
+<div class="alert alert-info" role="status" data-ig-poll="{{url .StateURL}}" data-ig-state="{{.RawState}}">{{icon "hourglass"}}<p>{{tr "The provider is drawing: it takes from 10 seconds to a few minutes. This page follows the job by itself."}} <a href="{{url .Href}}">{{tr "Refresh"}}</a></p></div>
+{{- else if .Error}}
+<div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Error}}</p></div>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-images">
+  <h2 id="title-images">{{icon "image"}} {{tr "Images"}}</h2>
+  {{- if .Candidates}}
+  <ul class="ig-grid" role="list">
+    {{- range $i, $c := .Candidates}}
+    <li class="ig-card">
+      <a href="{{url $c.Image}}"><img class="ig-thumb" src="{{url $c.Thumb}}" alt="{{tr "Candidate %d of job %d" (add $i 1) $j.ID}}" loading="lazy"></a>
+      <p class="mono subtle ig-sha">{{slice $c.SHA 0 16}}{{if $c.Transparent}} {{template "c-pill" (dict "kind" "ok" "text" (trs "already transparent") "icon" "check")}}{{end}}</p>
+      <p class="cluster cluster-sm"><a class="btn btn-ghost btn-sm" href="{{url $c.Image}}">{{icon "external-link"}}{{tr "Full size"}}</a><a class="btn btn-ghost btn-sm" href="{{url $c.Record}}">{{icon "file-json"}}{{tr "Record"}}</a></p>
+      {{- if and $j.CanCutout (not $c.Transparent)}}
+      <form method="post" action="{{url $j.Href}}/cutout">{{template "c-csrf" $csrf}}<input type="hidden" name="sha" value="{{$c.SHA}}"><button type="submit" class="btn btn-ghost btn-sm">{{icon "layers"}}{{tr "Remove background (%s)" $j.CutoutCost}}<span class="visually-hidden">{{tr ": candidate %d" (add $i 1)}}</span></button></form>
+      {{- end}}
+      {{- if $j.CanUse}}
+      <form class="stack-sm" method="post" action="{{url $j.Href}}/use">{{template "c-csrf" $csrf}}<input type="hidden" name="sha" value="{{$c.SHA}}">
+        {{- if not $c.Transparent}}<label class="check" for="keep-{{$i}}"><input type="checkbox" id="keep-{{$i}}" name="keep_background" value="1"> {{tr "Use it with its background"}}</label>{{end}}
+        <button type="submit" class="btn btn-gold btn-sm">{{icon "image"}}{{if $j.Alt}}{{tr "Use as alternate artwork"}}{{else}}{{tr "Use as artwork"}}{{end}}<span class="visually-hidden">{{tr ": candidate %d" (add $i 1)}}</span></button>
+      </form>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ul>
+  {{- if .DraftID}}{{if not .CanUse}}<p class="hint">{{tr "Putting an image into the draft needs the right to write content."}}</p>{{end}}
+  {{- else}}<p class="hint">{{tr "To put an image into a workshop draft, start from the draft's page: \"Generate with AI\" next to its artwork binds the job to it."}}</p>{{end}}
+  {{- if .CanDelete}}
+  <div class="ig-job-foot">
+    <p class="subtle">{{tr "%d image(s) in this job." .ResultCount}}</p>
+    <form method="post" action="{{url .Href}}/delete" data-confirm="{{tr "Delete the %d image(s) of job %d? They are erased from the overlay; the job stays in the history." .ResultCount .ID}}" data-confirm-title="{{tr "Delete the images"}}" data-confirm-ok="{{tr "Delete"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Delete all the images of the job"}}</button></form>
+  </div>
+  {{- end}}
+  {{- else if .Deleted}}
+  <p class="subtle">{{tr "The images of this job were deleted %s." (ago lang .DeletedAt)}}</p>
+  {{- else if .Running}}
+  <p class="subtle">{{tr "Not yet."}}</p>
+  {{- else}}
+  <p class="subtle">{{tr "No image."}}</p>
+  {{- end}}
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-job">
+  <h2 id="title-job">{{icon "info"}} {{tr "Request"}}</h2>
+  <div class="panel">
+    <dl class="kv">
+      <dt>{{tr "Created"}}</dt><dd>{{dt lang .CreatedAt}}{{with .By}} · {{.}}{{end}}</dd>
+      {{- if .FinishedAt}}<dt>{{tr "Ended"}}</dt><dd>{{dt lang .FinishedAt}}{{with .Duration}} · {{.}}{{end}}</dd>{{end}}
+      <dt>{{tr "Operation"}}</dt><dd>{{.Op}}{{if .Cutout}}{{with .SourceImage}} · <a href="{{url .}}">{{tr "image %s" (slice $j.SourceSHA 0 16)}}</a>{{end}}{{with .SourceJob}} · <a href="{{url .}}">{{tr "the job that drew it"}}</a>{{end}}{{end}}</dd>
+      {{- if .DraftID}}<dt>{{tr "Workshop draft"}}</dt><dd><a href="{{url .DraftHref}}">#{{.DraftID}}</a> · {{if .Alt}}{{tr "alternate artwork"}}{{else}}{{tr "artwork"}}{{end}} · <span class="mono">content/{{.Slot}}</span></dd>{{end}}
+      <dt>{{tr "Model"}}</dt><dd>{{.Model}}</dd>
+      <dt>{{tr "Endpoint"}}</dt><dd class="mono">{{.Endpoint}}</dd>
+      <dt>{{tr "Parameters"}}</dt><dd>{{tr "%d image(s)" .Images}}{{with .Params}}, {{.}}{{end}}</dd>
+      <dt>{{tr "Estimated cost"}}</dt><dd>{{.Cost}}{{if not .Counted}} <span class="subtle">{{tr "(not counted: nothing was drawn)"}}</span>{{end}}</dd>
+      {{- if .Prompt}}<dt>{{tr "Text"}}</dt><dd><pre class="pre-wrap">{{.Prompt}}</pre></dd>{{end}}
+      <dt>{{tr "References"}}</dt><dd>{{if .Refs}}<ul>{{range .Refs}}<li><span class="mono">{{.Source}}</span> <span class="subtle mono">{{slice .SHA 0 16}}</span></li>{{end}}</ul>{{else}}—{{end}}</dd>
+    </dl>
+  </div>
+</section>
+<p><a class="btn btn-ghost" href="{{url "/imagegen"}}">{{icon "history"}}{{tr "Back to the image generation"}}</a></p>
+{{- if .Running}}<script type="module" src="{{url $p.JS}}"></script>{{end}}
+{{end}}{{end}}{{end}}

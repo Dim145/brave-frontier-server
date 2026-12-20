@@ -303,6 +303,7 @@ func webSettingsView(cfg settings) []webadmin.Setting {
 		{Group: tr.N("Game rules"), Name: "BF_VORTEX_WEEKEND_OPENS_ALL", Value: val("BF_VORTEX_WEEKEND_OPENS_ALL", "false"), Help: tr.N("the weekend opens the whole Vortex")},
 		{Group: tr.N("Game rules"), Name: "BF_LOCK_FIXES", Value: strconv.FormatBool(cfg.LockFixes), Help: tr.N("Ishgria after its required mission, text of the Colosseum lock (E27, E28; false: the C++ responses)")},
 		{Group: tr.N("Game rules"), Name: "BF_GACHA_PRELOAD", Value: strconv.FormatBool(cfg.GachaPreload), Help: tr.N("GachaList announces the featured tiles of the next week, closed until Monday: their image is downloaded in advance (E43; false: the C++ response)")},
+		{Group: tr.N("Game rules"), Name: "BF_TILE_PAD", Value: strconv.FormatBool(cfg.TilePad), Help: tr.N("GachaList sends, for the first tile shown, a padded variant of its image when the image lacks the transparent band the game draws under the Back bar (E60; false: the C++ response)")},
 		{Group: tr.N("Game rules"), Name: "BF_SCENARIO_REPLAY", Value: strconv.FormatBool(cfg.ScenarioReplay), Help: tr.N("GetScenarioPlayingInfo declares as seen the scenarios of the won missions and of their dungeons: Randall's Gate of memories lists them (E47; false: the C++ response)")},
 		{Group: tr.N("Game rules"), Name: "BF_VORTEX_COUNTDOWN", Value: strconv.FormatBool(cfg.VortexCountdown), Help: tr.N("The Vortex dungeons that will close (day rotation, rules.json windows) show their time left on their banner (E52; false: the C++ response)")},
 		{Group: tr.N("Game rules"), Name: "BF_VORTEX_ORDER", Value: strconv.FormatBool(cfg.VortexOrder), Help: tr.N("The areas inside a Vortex category are listed in display order, as at the root (E54; false: the C++ table order)")},
@@ -324,6 +325,8 @@ func webSettingsView(cfg settings) []webadmin.Setting {
 		{Group: tr.N("Web interface"), Name: "BF_WEB_DEV_DIR", Value: cfg.Web.DevDir, Help: tr.N("development: templates reread from the disk")},
 		{Group: tr.N("Web interface"), Name: "BF_WEB_RESTART", Value: strconv.FormatBool(cfg.Web.Restart), Help: tr.N("\"Restart\" in the admin (exit 3, restarted by Docker)")},
 		{Group: tr.N("Web interface"), Name: "BF_MCP", Value: strconv.FormatBool(cfg.Web.MCP), Help: tr.N("admin MCP server at /mcp of this listener (keys: System › MCP keys)")},
+		{Group: tr.N("Web interface"), Name: "BF_IMAGEGEN", Value: strconv.FormatBool(cfg.Web.ImageGen), Help: tr.N("AI image generation of the workshop: \"Image generation\" module, its worker and its metrics")},
+		{Group: tr.N("Web interface"), Name: "BF_IMAGEGEN_FAL_KEY_FILE", Value: cfg.Web.ImageGenKey, Help: tr.N("file of the fal.ai API key (Docker secret), used instead of the key set in the admin")},
 		{Group: tr.N("Operations"), Name: "BF_ADMIN_LISTEN", Value: cfg.AdminListen, Help: tr.N("listens on /metrics, /healthz, /admin/ (JSON API)")},
 		{Group: tr.N("Operations"), Name: "BF_ADMIN_TOKEN", ValueText: mask(cfg.AdminToken), Secret: cfg.AdminToken != "", Help: tr.N("token of the JSON API (empty: disabled)")},
 	}

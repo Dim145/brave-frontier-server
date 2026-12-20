@@ -33,8 +33,10 @@ import (
 	"bfserver/internal/audit"
 	"bfserver/internal/db"
 	"bfserver/internal/forge"
+	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
+	"bfserver/internal/push"
 	"bfserver/internal/storage"
 )
 
@@ -814,6 +816,12 @@ type TableDownload struct {
 	// Raid: a raid table (extension X21, batch AT8b: F_RAID_*), which each phone keeps for each
 	// version.
 	Raid bool
+	// Reverted: the table is no longer published (lots AA4 and AA5: the last row of a workshop
+	// file withdrawn, an alternate artwork deleted): the version goes from Before (the published
+	// one) back to After (the client's own). A phone keeps every version it has had (proof of
+	// 2026-11-21), so one that had the game's table downloads nothing (seen on the emulator,
+	// 2026-12-19); Bytes is for a phone that never had it.
+	Reverted bool
 }
 
 // Plan is the preview of a publication.
@@ -827,6 +835,9 @@ type Plan struct {
 	// Kept: the places that server/client_places.json carries without a workshop content providing
 	// them (a file imported by hand), kept as they are (batch AT7b); nil: none.
 	Kept *KeptPlaces
+	// Players: what the publication does to the players (lots AA4 and AA5: an alternate artwork
+	// deleted, taken from its holders), applied in its transaction.
+	Players []PlayerNote
 	// Key: the hash of the plan (contents, revisions, files, changes): the publication rejects
 	// a plan that has changed since its preview.
 	Key string
@@ -834,6 +845,66 @@ type Plan struct {
 
 // Blocked reports whether the publication would be rejected.
 func (p *Plan) Blocked() bool { return len(p.Problems) > 0 }
+
+// PlayerNote is a change of the players that a publication makes (PlayerChange), with what it
+// reaches when previewed.
+type PlayerNote struct {
+	Draft  *Draft
+	Label  i18n.Msg // the content ("Unit 910011")
+	Change PlayerChange
+	// Holders: the players who hold the artwork; Buyers, Points: those who bought it through its
+	// offer, and the Merit points the refund gives back (before the 999,999 cap; 0 without one).
+	Holders, Buyers int
+	Points          int64
+}
+
+// Text returns what the note does, in a sentence.
+func (n PlayerNote) Text() i18n.Msg {
+	what := tr.M("%s: its alternate artwork is deleted: %d player(s) lose it", n.Label, n.Holders)
+	switch {
+	case n.Change.Refund && n.Buyers > 0:
+		what = tr.M("%s; %d buyer(s) get back %d Merit point(s) in all", what, n.Buyers, n.Points)
+	case n.Change.Refund:
+		what = tr.M("%s; no purchase to refund", what)
+	default:
+		what = tr.M("%s; no refund", what)
+	}
+	if g := n.Change.giftLabel(); !g.IsZero() {
+		what = tr.M("%s; each holder receives a gift: %s ×%d", what, g, n.Change.GiftCount)
+	}
+	return tr.M("%s.", what)
+}
+
+// playerNotes returns the player changes of the contents of the plan.
+func (s *Service) playerNotes(ctx context.Context, env *Env, contents []*Draft) ([]PlayerNote, error) {
+	var out []PlayerNote
+	for _, d := range contents {
+		k, ok := s.Kind(d.Kind)
+		if !ok || d.Published == nil {
+			continue
+		}
+		pk, ok := k.(PlayerChanger)
+		if !ok {
+			continue
+		}
+		pc := pk.PlayerChange(env, d.Form, d.Published)
+		if pc == nil {
+			continue
+		}
+		holders, bought, err := gme.AltArtHolders(ctx, s.cfg.DB, pc.Unit, pc.Offer)
+		if err != nil {
+			return nil, err
+		}
+		n := PlayerNote{Draft: d, Label: tr.M("%s %s", k.Info().Label, d.Ident), Change: *pc, Holders: len(holders), Buyers: len(bought)}
+		for _, c := range bought {
+			if pc.Refund {
+				n.Points += c * pc.Price
+			}
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
 
 // TablesBytes returns what each player will download again in total (order of magnitude).
 func (p *Plan) TablesBytes() int64 {
@@ -967,6 +1038,12 @@ func (s *Service) plan(ctx context.Context) (*Plan, error) {
 	if p.Changes, p.Kept, err = s.changesKept(env, drafts, pending); err != nil {
 		p.Problems = append(p.Problems, errMsg(err))
 	}
+	if p.Players, err = s.playerNotes(ctx, env, p.Contents); err != nil {
+		return nil, err
+	}
+	for _, n := range p.Players {
+		fmt.Fprintf(h, "p%d:%d:%t:%s:%d\n", n.Change.Unit, n.Change.Offer, n.Change.Refund, n.Change.GiftType, n.Change.GiftCount)
+	}
 	for _, c := range p.Changes {
 		fmt.Fprintf(h, "c%s:%v:%s:%s\n", c.Path, c.Delete, c.BaseSHA, overlay.SHA(c.Content))
 	}
@@ -1026,14 +1103,17 @@ func (s *Service) tableDownloads(changes []overlay.Change) []TableDownload {
 	return out
 }
 
-// downloads returns the tables of after whose version is not that of before.
+// downloads returns the tables of after whose version is not that of before, then those of before
+// that after no longer publishes (back to the client's own table).
 func downloads(before, after []forge.ClientTableInfo, place bool) []TableDownload {
 	old := map[string]forge.ClientTableInfo{}
 	for _, t := range before {
 		old[t.ID] = t
 	}
+	kept := map[string]bool{}
 	var out []TableDownload
 	for _, t := range after {
+		kept[t.ID] = true
 		o, had := old[t.ID]
 		if had && o.Version == t.Version {
 			continue
@@ -1044,6 +1124,13 @@ func downloads(before, after []forge.ClientTableInfo, place bool) []TableDownloa
 			d.Before = o.Version
 		}
 		out = append(out, d)
+	}
+	for _, t := range before {
+		if !kept[t.ID] && t.Version != t.Base {
+			// For a phone that never had the game's table: about the size of the published one.
+			out = append(out, TableDownload{ID: t.ID, Before: t.Version, After: t.Base, Bytes: forge.ClientTableBytes(t),
+				Place: place, Reverted: true})
+		}
 	}
 	return out
 }
@@ -1065,9 +1152,13 @@ func (s *Service) unitTableDownloads(changes []overlay.Change) []TableDownload {
 	main, hasMain, _ := ov.ReadFile(overlay.PathClientUnits)
 	cur, hasCur, _ := ov.ReadFile(overlay.PathClientUnitsWorkshop)
 	before := ov.ClientUnitsVerdict(main, hasMain, cur, hasCur)
-	after := ov.ClientUnitsVerdict(main, hasMain, next.Content, !next.Delete)
-	if after.Error != "" {
-		return nil // the overlay report says so
+	// Neither file after the change (the workshop file deleted, lots AA4 and AA5): no table
+	// published any more, the client's own come back.
+	var after forge.ClientUnitsVerdict
+	if hasMain || !next.Delete {
+		if after = ov.ClientUnitsVerdict(main, hasMain, next.Content, !next.Delete); after.Error != "" {
+			return nil // the overlay report says so
+		}
 	}
 	var old []forge.ClientTableInfo
 	if before.Error == "" {
@@ -1251,7 +1342,9 @@ func (s *Service) Publish(ctx context.Context, actor Actor, key string) (*Public
 	if pub.Versions == nil {
 		versions = []byte("[]")
 	}
+	var gifted []string
 	err = db.RunInTx(ctx, s.cfg.DB, func(tx *db.Tx) error {
+		gifted = nil
 		res, err := tx.Exec(ctx, "INSERT INTO admin_workshop_publications(created_at, actor_id, actor_login, summary, contents, files, versions)"+
 			" VALUES($1, $2, $3, $4, $5, $6, $7);", pub.CreatedAt, pub.ActorID, pub.ActorLogin, pub.Summary, string(contents),
 			string(files), string(versions))
@@ -1275,6 +1368,23 @@ func (s *Service) Publish(ctx context.Context, actor Actor, key string) (*Public
 			}
 		}
 		after := map[string]any{"contents": pub.Contents, "files": pub.Files, "versions": pub.Versions}
+		// Lots AA4 and AA5: the alternate artworks deleted, taken from their holders.
+		var players []map[string]any
+		for _, n := range p.Players {
+			pc := n.Change
+			w := gme.AltArtWithdrawal{Unit: pc.Unit, Offer: pc.Offer, Price: pc.Price, Refund: pc.Refund, GiftType: pc.giftCode(),
+				GiftCount: int32(pc.GiftCount), GiftText: "Compensation: the alternate artwork of " + n.Draft.Name() + " is withdrawn"}
+			done, err := gme.WithdrawAltArt(ctx, tx, w)
+			if err != nil {
+				return tr.Errorf("deleting the alternate artwork of unit %d: %v", pc.Unit, err)
+			}
+			gifted = append(gifted, done.Gifted...)
+			players = append(players, map[string]any{"unit": pc.Unit, "offer": pc.Offer, "holders": done.Holders, "units_reset": done.Units,
+				"refunded": done.Refunded, "points": done.Points, "gift": pc.GiftType, "gift_count": pc.GiftCount, "gifted": len(done.Gifted)})
+		}
+		if players != nil {
+			after["players"] = players
+		}
 		_, err = audit.Write(ctx, tx, entry(actor, audit.Entry{Action: "workshop.publish", TargetKind: "workshop",
 			TargetID: strconv.FormatInt(pub.ID, 10), Summary: summary, After: after}))
 		return err
@@ -1286,6 +1396,14 @@ func (s *Service) Publish(ctx context.Context, actor Actor, key string) (*Public
 	}
 	s.log.Info("atelier: publication", "publication", pub.ID, "contents", len(pub.Contents), "files written", len(written),
 		"overlay files", len(results), "account", actor.Login)
+	for _, n := range p.Players {
+		s.log.Info("atelier: alternate artwork deleted", "unit", n.Change.Unit, "holders", n.Holders, "refund", n.Change.Refund, "gift", n.Change.GiftType)
+	}
+	// Go extension (push notifications, BF_PUSH): a holder who receives a gift is notified, after
+	// the commit, like a gift from the admin.
+	for _, id := range gifted {
+		push.NotifyGift(id, "Compensation for a withdrawn alternate artwork")
+	}
 	return pub, nil
 }
 

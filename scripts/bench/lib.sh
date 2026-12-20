@@ -72,7 +72,7 @@ esac
 # zone of the C++ server (E44), empty overlay (a new bfbalance volume per project).
 compose_go() {
     BF_TAG="$BENCH_TAG" BF_TZ=Etc/GMT+8 BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false \
-        BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_PUSH=false \
+        BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_TILE_PAD=false BF_PUSH=false \
         docker compose -p "$BENCH_PROJECT" "${BENCH_FILES[@]}" "$@"
 }
 

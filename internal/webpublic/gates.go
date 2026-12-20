@@ -29,7 +29,11 @@ type gateGroupView struct {
 type gatesView struct {
 	Lang    string
 	Anchors []anchorView
-	Groups  []gateGroupView
+	// Showcase: the week's featured gates as versus columns and next week's still sealed,
+	// shown without a search or filter; the list below then leaves them out.
+	Showcase []versusRowView
+	Sealed   *sealedView
+	Groups   []gateGroupView
 	// The search and the filters (batch 132b): a GET form, the active filters, the number of
 	// gates shown.
 	Action   string
@@ -180,8 +184,20 @@ func (c *pageCtx) gates(q gatesQuery) built {
 		v.LangCode = c.lang
 	}
 	c.gateFilters(&v, q, stateCount, priceCount)
+	if !v.Filtered {
+		if v.Showcase = c.versusRows(c.featuredGates(), true); len(v.Showcase) > 0 {
+			// The first row is the first thing under the page head: its artwork is fetched at
+			// once, the first column's first (at 1280 px the widest column is the LCP).
+			for i := range v.Showcase[0].Cols {
+				v.Showcase[0].Cols[i].Eager = true
+			}
+			v.Showcase[0].Cols[0].Priority = true
+			v.Anchors = append(v.Anchors, anchorView{Href: "#featured", Icon: icons[0], Label: groups[0].Title})
+		}
+		v.Sealed = c.sealed(true, true)
+	}
 	for i, group := range groups {
-		if len(lists[i]) == 0 {
+		if len(lists[i]) == 0 || (i == 0 && len(v.Showcase) > 0) {
 			continue
 		}
 		for _, it := range lists[i] {
@@ -190,7 +206,11 @@ func (c *pageCtx) gates(q gatesQuery) built {
 		v.Groups = append(v.Groups, group)
 		v.Anchors = append(v.Anchors, anchorView{Href: "#" + group.ID, Icon: icons[i], Label: group.Title})
 	}
-	p := c.page("gates", c.t("gates.title"), c.t("gates.lead"), q.values())
+	title := c.t("gates.title")
+	if v.Filtered { // the outcome of the search leads the title
+		title = c.outcome(shown, "gates.title.found1", "gates.title.found", "gates.none") + " · " + title
+	}
+	p := c.page("gates", title, c.t("gates.lead"), q.values())
 	p.Data = v
 	return built{name: "gates", page: p, status: 200}
 }
@@ -218,19 +238,26 @@ type gateStateView struct {
 }
 
 type gateView struct {
-	Lang    string
-	Crumbs  []crumb
-	Stage   stageView
-	Eyebrow string
-	Title   string
-	Notes   []string
-	Price   template.HTML
-	Icon    string
-	Units   template.HTML
-	State   gateStateView
-	Split   splitView
-	Jump    []jumpView
-	Groups  []rarityGroupView
+	Lang   string
+	Crumbs []crumb
+	// The hero: the featured unit's artwork before the summon circle, tinted by its
+	// element; without an artwork, the door and the first units (Stage).
+	Hero     featuredView
+	Rarity   template.HTML // the best rarity and its share, the big figure
+	Rate     string
+	Gems     bool
+	Stage    stageView
+	Eyebrow  string
+	Title    string
+	Notes    []string
+	NoteLang string // "en" in a page of another language: the game's caption is English only
+	Price    template.HTML
+	Icon     string
+	Units    template.HTML
+	State    gateStateView
+	Split    splitView
+	Jump     []jumpView
+	Groups   []rarityGroupView
 	// Filter: the unit list restricted to this pool (batch 132); Calendar: its weeks in the
 	// calendar, for a rotating gate (batch 132b).
 	Filter   string
@@ -281,7 +308,7 @@ func (c *pageCtx) gateState(st catalog.GateState, pool int) gateStateView {
 		return v
 	case st.Featured:
 		return gateStateView{Pill: "gold", Icon: "star", Text: c.t("gate.state.featured"),
-			Note: template.HTML(esc(c.t("gate.ends")) + " <strong>" + string(c.countdown(st.Until)) + "</strong> · " + string(c.when(st.Until)))}
+			Note: template.HTML(esc(c.t("gate.ends")) + " <strong>" + string(c.countdown(st.Until)) + "</strong>" + dot + string(c.when(st.Until)))}
 	case st.Open:
 		return gateStateView{Pill: "active", Icon: "circle-check", Text: c.t("gate.state.open"), Note: template.HTML(esc(c.t("gate.always")))}
 	case st.Rotating && st.Next > 0:
@@ -304,11 +331,14 @@ func (c *pageCtx) gate(id int32) built {
 	if !st.Visible() {
 		return c.errorPage(http.StatusNotFound, "notfound") // hidden in the game: not found here
 	}
-	v := gateView{Lang: c.lang, Stage: c.stage(g, 5, false), Eyebrow: c.t("gate.eyebrow"), Title: g.Title, Notes: captionNotes(g.Caption),
+	v := gateView{Lang: c.lang, Hero: c.featured(g, &placeGate), Gems: g.Gems > 0, Stage: c.stage(g, 5, false), Eyebrow: c.t("gate.eyebrow"), Title: g.Title, Notes: captionNotes(g.Caption), NoteLang: c.gameTextLang(false),
 		State: c.gateState(st, len(g.Pool)), Split: c.rateSplit(g.ByRarity),
 		Crumbs: []crumb{{c.t("nav.home"), c.href("/")}, {c.t("nav.gates"), c.href("/gates")}, {g.Title, ""}}}
 	if st.Featured {
-		v.Eyebrow += " · " + c.t("gate.featured")
+		v.Eyebrow += dot + c.t("gate.featured")
+	}
+	if len(g.ByRarity) > 0 {
+		v.Rarity, v.Rate = c.rarity(g.ByRarity[0].Rarity), c.pctHead(g.ByRarity[0].Percent)
 	}
 	switch {
 	case g.Gems > 0:
@@ -343,9 +373,11 @@ func (c *pageCtx) gate(id int32) built {
 			each = c.t("gate.range", c.pct2(lo), c.pct2(hi))
 		}
 		group := rarityGroupView{ID: gid, Light: rarityClass(sh.Rarity), Title: c.rarity(sh.Rarity),
-			Count: c.count(sh.Units, "gate.unit1", "gate.units") + " · " + each, Total: c.pct1(sh.Percent)}
+			Count: c.count(sh.Units, "gate.unit1", "gate.units") + dot + each, Total: c.pctHead(sh.Percent)}
 		for _, p := range units {
-			group.Rows = append(group.Rows, c.unitRow(p.UnitID, p.Name, p.Element, c.pct2(p.Percent)))
+			row := c.unitRow(p.UnitID, p.Name, p.Element, c.pct2(p.Percent))
+			row.Sub = c.rarity(p.Rarity) + " " + row.Sub
+			group.Rows = append(group.Rows, row)
 		}
 		v.Groups = append(v.Groups, group)
 		v.Jump = append(v.Jump, jumpView{Href: "#" + gid, Label: c.rarity(sh.Rarity), Count: c.num(sh.Units)})
@@ -380,6 +412,7 @@ func (c *pageCtx) gateFilters(v *gatesView, q gatesQuery, states, prices map[str
 		check("g-price", c.t("gates.filter.price"), "price", gatePriceKeys, q.Prices, prices,
 			map[string]string{"gems": "gem", "honor": "users", "ticket": "key-round"}),
 	}
+	c.withSeps(v.Facets)
 	href := func(qq gatesQuery) string { return c.hrefIn(c.lang, "/gates", qq.values()) }
 	without := func(list []string, s string) []string {
 		return slices.DeleteFunc(slices.Clone(list), func(x string) bool { return x == s })

@@ -145,6 +145,9 @@ On S3, the file is uploaded to the bucket under the same path (see `docs/s3.md`)
 | `bf_backup_last_success_timestamp_seconds`, `bf_backup_last_failure_timestamp_seconds`, `bf_backup_last_database_bytes` | | latest backup runs of the bfbackup agent (0: none yet) |
 | `bf_backup_restore_test_last_success_timestamp_seconds`, `bf_backup_restore_test_last_failure_timestamp_seconds`, `bf_backup_restore_test_last_users` | | latest restore tests; players found in the restored database |
 | `bf_backup_agent_last_seen_timestamp_seconds` | | heartbeat of the bfbackup agent |
+| `bf_imagegen_enabled`, `bf_imagegen_monthly_cap_usd` | | image generation (`BF_IMAGEGEN=true` only, absent otherwise): 1; the monthly cap of the admin ([web/imagegen.md](web/imagegen.md)) |
+| `bf_imagegen_jobs` | `model`, `state` | image generation jobs |
+| `bf_imagegen_estimated_cost_usd`, `bf_imagegen_month_estimated_cost_usd` | | estimated cost of the counted jobs: all, this month (server time zone) |
 | `go_goroutines`, `go_gomaxprocs`, `go_memory_heap_objects_bytes`, `go_memory_total_bytes`, `go_gc_cycles_total`, `go_heap_allocated_bytes_total`, `process_start_time_seconds` | | Go runtime |
 
 The `bf_backup_*` series are read from the database every 30 seconds (tables of the bfbackup agent, § 4), whether backups are configured or not: on a server without the agent they stay at 0.
@@ -382,6 +385,7 @@ The details are in [web.md](web.md) and in `docs/web/`. What matters for running
 - Two kinds of files: those the game reloads live (`server/rules.json`, hand-made battles: 2 seconds) and those it reads at startup (MST tables, rotations, `server/vortex.json`, `server/frontier_hunter.json`, game links). The admin marks the latter "awaiting restart", on each page and on the dashboard.
 - `BF_WEB_RESTART=true` adds "Restart" for an owner: password asked again, line in the log, clean shutdown, exit with code 3. A Docker `restart` policy is needed (`unless-stopped` in `docker/dev/compose.yaml`): it is what relaunches the server, in 3 seconds at the acceptance test. Without this variable: `docker compose restart bfserver`.
 - `BF_MCP=true` opens the admin MCP server at `/mcp` of the admin listener: an AI (Claude Code) connects to it with a key created in System › MCP keys (owner). Each call is in the log (`mcp.tool.call`, actor `mcp:<name>`); a key expires (30 days by default), can be revoked, and is switched off with its creator. See [web/mcp.md](web/mcp.md).
+- `BF_IMAGEGEN=true` adds the "Image generation" module (System): images drawn by fal.ai for the workshop, billed per image; the key is set by an owner in the admin or given as a Docker secret (`BF_IMAGEGEN_FAL_KEY_FILE`), and a monthly cap (20 USD by default) refuses the jobs that would exceed it. See [web/imagegen.md](web/imagegen.md).
 - During the restart, connected players see a network error for a few seconds; a battle started before the shutdown may not be counted. The restart page shows the number of open sessions.
 - Changing the Frontier Hunter event: on a Monday just after midnight, server time zone ([web/challenges.md](web/challenges.md#event-in-service-extension-x7)).
 
@@ -397,7 +401,7 @@ The details are in [web.md](web.md) and in `docs/web/`. What matters for running
 - A campaign in progress resumes at the next startup, in batches of 200 players, if the admin is active ([web/gifts.md](web/gifts.md)).
 
 **Regression against the oracle**
-- Always with `BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_TZ=Etc/GMT+8` (`BF_LOCK_FIXES` since batch 112, [intended-deviations.md](intended-deviations.md) E27 and E28; `BF_GACHA_PRELOAD` since batch 134b, E43; `BF_SCENARIO_REPLAY` since 2026-11-27, E47; `BF_VORTEX_COUNTDOWN` since 2026-12-12, E52; `TZ=Etc/GMT+8` since 2026-11-21, E44, with the oracle launched in the same time zone) and an empty overlay. Last result: 999/999 on SQLite, PostgreSQL and S3 ([web/acceptance.md](web/acceptance.md)).
+- Always with `BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_TILE_PAD=false BF_TZ=Etc/GMT+8` (`BF_LOCK_FIXES` since batch 112, [intended-deviations.md](intended-deviations.md) E27 and E28; `BF_GACHA_PRELOAD` since batch 134b, E43; `BF_SCENARIO_REPLAY` since 2026-11-27, E47; `BF_VORTEX_COUNTDOWN` since 2026-12-12, E52; `BF_TILE_PAD` since 2026-12-14, E60; `TZ=Etc/GMT+8` since 2026-11-21, E44, with the oracle launched in the same time zone) and an empty overlay. Last result: 999/999 on SQLite, PostgreSQL and S3 ([web/acceptance.md](web/acceptance.md)).
 
 ## 7. Tests
 

@@ -39,7 +39,7 @@ var hrefRe = regexp.MustCompile(`href="(/[^"]*)"`)
 // markdown returns an editable text rendered as safe HTML (restricted Markdown). Its internal
 // links ("/p/guide") keep the page language, like those of the templates.
 func (c *pageCtx) markdown(src string) template.HTML {
-	out := web.Markdown(src)
+	out := web.Markdown(c.frText(src))
 	if c.lang == c.s.cfg.Lang {
 		return out
 	}
@@ -177,7 +177,17 @@ func (c *pageCtx) text(key string) (title, body, lang string, ok bool) {
 }
 
 // textIn returns the text key in the language want.
+// A French text comes with the no-break spaces of French typography (web.FrenchSpaces).
 func (c *pageCtx) textIn(want, key string) (title, body, lang string, ok bool) {
+	title, body, lang, ok = c.rawTextIn(want, key)
+	if lang == "fr" {
+		title, body = web.FrenchSpaces(title), web.FrenchSpaces(body)
+	}
+	return title, body, lang, ok
+}
+
+// rawTextIn is textIn as the operator wrote it.
+func (c *pageCtx) rawTextIn(want, key string) (title, body, lang string, ok bool) {
 	stored := c.w.texts.stored[key]
 	if t, found := stored[want]; found {
 		return t.Title, t.Body, want, true
@@ -193,6 +203,15 @@ func (c *pageCtx) textIn(want, key string) (title, body, lang string, ok bool) {
 		}
 	}
 	return "", "", "", false
+}
+
+// frText returns an operator-written plain text as the page shows it: on a French page, with
+// the no-break spaces of French typography (web.FrenchSpaces); otherwise as is.
+func (c *pageCtx) frText(s string) string {
+	if c.lang == "fr" {
+		return web.FrenchSpaces(s)
+	}
+	return s
 }
 
 // value returns the value of a one-line key (name, address, yes-no), "" if it is missing.

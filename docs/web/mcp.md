@@ -118,7 +118,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `overlay_import` ² | overlay.write and the creator's `import` right | `ParseImport`, `Changes`, `Validate`, `CheckRecords` then `ApplyImport` of what the preview checked |
 | **Batch AT4b** ([workshop.md](workshop.md)) | | |
 | `workshop_kinds`, `workshop_list`, `workshop_view` | workshop.read | `atelier.Service`: `Kinds`, `List`, `Counts`, `Publications`, `Get`, `Judge` (kinds and fields, an item's recipe included; contents and their state; one content, its files and its up-to-date dry-run validation) |
-| `workshop_new_form`, `workshop_validate`, `workshop_preview` | workshop.read | `NewForm` (copy of the template, first free id); `Judge`, `JudgeForm` (a proposed form validated without being saved); `Plan` (nothing is written) |
+| `workshop_new_form`, `workshop_validate`, `workshop_preview` | workshop.read | `NewForm` (copy of the template, first free id); `Judge`, `JudgeForm` (a proposed form validated without being saved); `Plan` (nothing is written; `players`: what a deleted alternate artwork takes from the players, lot AA4; a table with `reverted` goes back to the game's own, lot AA5) |
 | `workshop_save` | workshop.write | `CreateWithIcon`, `SaveWithIcon` (creation: missing fields take those of the template; edit: revision required, missing fields kept; unknown field rejected; optional PNG icon in base64) |
 | `workshop_upload` | workshop.write | `Deposit` (PNG in base64, 2 MiB at most once decoded), `CopyGameFile` (a game file) |
 | `workshop_copy_template` | workshop.write | `CopyModelFiles` (batch AT5): the missing files, copied from the template (eight for a unit, five for a token), like the page's button |

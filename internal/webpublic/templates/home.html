@@ -1,70 +1,131 @@
 {{template "layout/public" .}}
 {{define "content"}}{{with .Data}}
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-bg" aria-hidden="true"><div class="hero-sigil">{{template "p-summon-circle"}}</div></div>
-  <div class="container hero-inner">
-    <p class="hero-kicker">{{.Kicker}}</p>
-    <h1 id="hero-title" class="hero-title gold-text">{{if .Name}}{{.Name}}{{else}}{{t .Lang "site.name"}}{{end}}</h1>
-    <p class="hero-tagline">{{.Tagline}}</p>
-    {{- with .HeroText}}
-    <div class="hero-text">{{.}}</div>
-    {{- end}}
-    <div class="hero-actions">
-      <a class="btn btn-red btn-game btn-lg btn-cta" href="#how">{{t .Lang "hero.cta"}}</a>
-      {{- with .Discord}}
-      <a class="btn btn-ghost btn-lg" href="{{.}}" rel="noopener noreferrer">{{icon "message-circle"}}{{t $.Lang "hero.discord"}}</a>
+{{- /* The battle hero: the party in formation; each HUD plate is the label of a radio
+     that plays its unit's Brave Burst in CSS (:has()). Without :has(), the plates and the
+     captions stay readable; with reduced motion, still frames and no cut-in. */}}
+<section class="battle under-header{{if .Party}} has-party{{end}}" aria-labelledby="hero-title">
+  <div class="arena">
+    <div class="arena-bg" aria-hidden="true"><span class="arena-stage"></span><span class="arena-floor"><span class="arena-ring"></span></span></div>
+    <div class="container arena-inner">
+      <div class="battle-copy">
+        <h1 id="hero-title" class="hero-title gold-text{{with .TitleFit}} {{.}}{{end}}">{{if .Name}}{{.Name}}{{else}}{{t .Lang "site.name"}}{{end}}</h1>
+        <p class="hero-kicker">{{.Kicker}}</p>
+        <p class="hero-tagline">{{.Tagline}}</p>
+        {{- with .HeroText}}
+        <div class="hero-text">{{.}}</div>
+        {{- end}}
+        <div class="hero-actions">
+          <a class="btn btn-gold btn-lg" href="{{.Start}}">{{t .Lang "hero.cta.start"}}</a>
+          <a class="btn btn-ghost btn-lg" href="{{.WeekHref}}">{{t .Lang "hero.cta.week"}}</a>
+        </div>
+        <p class="hero-status-line">
+          <a class="hero-status" href="{{.StatusHref}}"><span class="hero-status-state"><span class="dot-online" aria-hidden="true"></span><strong>{{t .Lang "hero.online"}}</strong></span>
+            {{- with .Players}}<span>{{.}}</span>{{end}}
+            {{- with .Active}}<span>{{.}}</span>{{end}}
+            {{- /* Read after the figures, whichever are shown: a dash, which takes the space that a
+                browser puts between two flex items in the link's name. */}}<span class="visually-hidden"> — {{t .Lang "hero.status"}}</span></a>
+        </p>
+      </div>
+      {{- with .Party}}
+      {{- /* Drawn for the eye only: the plates below name the same units for everyone. */}}
+      <ol class="party" aria-hidden="true">
+        {{- range .Units}}
+        <li class="party-slot {{.Zoom}}"><picture class="px-anim"><source media="(prefers-reduced-motion: reduce)" srcset="{{.Still}}"><img class="px" src="{{.Idle.Src}}" alt="" width="{{.Idle.W}}" height="{{.Idle.H}}" decoding="async"></picture><img class="px px-still" src="{{.Still}}" alt="" width="{{.Idle.W}}" height="{{.Idle.H}}" loading="lazy" decoding="async"></li>
+        {{- end}}
+      </ol>
+      <div class="burst" aria-hidden="true">
+        {{- range .Units}}{{$u := .}}
+        <span class="flash f-{{.N}}"></span>
+        <span class="strike k-{{.N}} {{.Zoom}}">{{with .Atk}}<img class="px" src="{{.Src}}" alt="" width="{{.W}}" height="{{.H}}" loading="lazy" decoding="async">{{else}}<img class="px" src="{{.Idle.Src}}" alt="" width="{{.Idle.W}}" height="{{.Idle.H}}" loading="lazy" decoding="async">{{end}}</span>
+        <div class="cutin c-{{.N}}{{with .Tint}} {{.}}{{end}}">{{with .Full}}<img src="{{.Src}}"{{if .Srcset}} srcset="{{.Srcset}}" sizes="{{.Sizes}}"{{end}} alt="" width="{{.W}}" height="{{.H}}" loading="lazy" decoding="async">{{end}}<p><small>{{t $.Lang "home.party.bb"}}</small>{{.BB}}</p></div>
+        {{- with .Hits}}<p class="hits h-{{$u.N}}"><b>{{.}}</b> {{t $.Lang "home.party.hits"}}</p>{{end}}
+        {{- end}}
+      </div>
       {{- end}}
     </div>
-    <p class="hero-status-line">
-      <a class="hero-status" href="{{.StatusHref}}"><span class="hero-status-state"><span class="dot-online" aria-hidden="true"></span><strong>{{t .Lang "hero.online"}}</strong></span>
-        {{- with .Players}}<span>{{.}}</span>{{end}}
-        {{- with .Active}}<span>{{.}}</span>{{end}}
-        <span class="visually-hidden">, {{t .Lang "hero.status"}}</span></a>
-    </p>
   </div>
+  {{- with .Party}}
+  <div class="container battle-hud">
+    <div class="hud" role="radiogroup" aria-label="{{t $.Lang "home.party.hud"}}">
+      {{- range .Units}}
+      <label class="unit-plate{{with .Tint}} {{.}}{{end}}"><input type="radio" name="bb" id="bb-{{.N}}"><span class="visually-hidden">{{.Launch}}, </span>{{template "p-thumb" .Thumb}}<span class="plate-name" aria-hidden="true">{{.Short}}</span><span class="plate-hp"><span class="visually-hidden">{{t $.Lang "home.party.hp"}} </span><i aria-hidden="true"></i>{{.HP}}</span><span class="plate-bb"><i aria-hidden="true"></i><b>{{t $.Lang "home.party.ready"}}</b></span></label>
+      {{- end}}
+    </div>
+    <div class="call" aria-live="polite">
+      <p class="call-wait">{{t $.Lang "home.party.wait"}}</p>
+      {{- range .Units}}
+      <p class="call-bb d-{{.N}}"><b>{{.BB}}</b>{{if .BBDesc}} <span{{with .DescLang}} lang="{{.}}"{{end}}>{{.BBDesc}}</span>{{end}} <a href="{{.Href}}">{{.Page}}</a></p>
+      {{- end}}
+    </div>
+  </div>
+  {{- end}}
 </section>
 
-<section class="section section-week" aria-labelledby="week-title">
+{{- /* The week as a route: the days, today, the rollover; what it does not say below. */}}
+<section class="section section-week week-route" id="week" aria-labelledby="week-title">
   <div class="container">
-    {{template "p-section-head" (dict "ID" "week-title" "Eyebrow" .WeekEyebrow "Title" (t .Lang "week.title") "Lead" (t .Lang "home.week.lead") "Seal" .Seal)}}
-    {{- if .Gates}}
-    <ul class="gate-grid" role="list">
-      {{- range .Gates}}
-      {{template "p-gate-card" .}}
+    <header class="section-head route-head">
+      <div class="section-head-text">
+        <p class="eyebrow">{{.WeekEyebrow}}</p>
+        <h2 id="week-title" class="section-title">{{t .Lang "route.title"}}</h2>
+        <p class="section-lead">{{.WeekLead}}</p>
+      </div>
+      <div class="plate"><span class="plate-label">{{t .Lang "seal.weekly"}}</span><b class="plate-value">{{.Plate}}</b></div>
+    </header>
+    {{template "p-route" .Route}}
+    <div class="daily-strip">
+      <p class="daily-label">{{t .Lang "route.always"}}</p>
+      {{- if .Always}}
+      <ul class="daily-chips" role="list">{{range .Always}}<li class="daily-chip">{{.}}</li>{{end}}{{with .AlwaysMore}}<li class="daily-more">{{.}}</li>{{end}}</ul>
+      {{- else}}
+      <p class="muted">{{t .Lang "home.week.novortex"}}</p>
+      {{- end}}
+      <p class="daily-left">{{t .Lang "route.daychange"}} <b>{{.DailyLeft}}</b></p>
+    </div>
+    <ul class="week-notes" role="list">
+      {{- range .Facts}}
+      <li class="week-note"><span class="week-note-icon" aria-hidden="true">{{icon .Icon}}</span><span class="eyebrow">{{.Eyebrow}}</span>
+        <b class="week-note-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</b>
+        {{- with .Text}}<span class="week-note-text">{{.}}</span>{{end}}</li>
       {{- end}}
     </ul>
-    {{- else}}
-    <p class="muted">{{t .Lang "home.week.nogates"}}</p>
-    {{- end}}
-    <div class="fact-grid">
-      {{- range .Facts}}
-      <article class="fact">
-        <span class="fact-icon">{{icon .Icon}}</span>
-        <p class="eyebrow">{{.Eyebrow}}</p>
-        <h3 class="fact-title">{{if .Href}}<a href="{{.Href}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
-        {{- with .Text}}<p class="fact-text">{{.}}</p>{{end}}
-        {{- if .Href}}<span class="fact-go" aria-hidden="true">{{icon "chevron-right"}}</span>{{end}}
-      </article>
-      {{- end}}
-    </div>
-    <p class="section-more more-row more-row-center">
-      <a class="btn btn-ghost btn-lg" href="{{.WeekHref}}">{{t .Lang "home.week.all"}}{{icon "chevron-right"}}</a>
+    <p class="section-more more-row">
+      <a class="btn btn-ghost" href="{{.WeekHref}}">{{t .Lang "home.week.all"}}{{icon "chevron-right"}}</a>
       <a class="more-link" href="{{.Calendar}}"><span>{{t .Lang "week.calendar"}}</span>{{icon "chevron-right"}}</a>
     </p>
   </div>
 </section>
 
-{{- /* Chercher une unité (lot 132b) : un formulaire GET vers la liste, et des raccourcis. */}}
+{{- /* The gates as versus columns, then next week's behind their doors. */}}
+<section class="section section-gates" id="gates" aria-labelledby="gates-title">
+  <div class="container">
+    {{template "p-section-head" (dict "ID" "gates-title" "Title" (t .Lang (or (and .Featured "versus.title") "versus.open.title")) "Lead" (t .Lang "versus.lead") "More" (dict "Href" .GatesRef "Text" (t .Lang "versus.all")))}}
+    {{- if .Versus.Cols}}
+    {{template "p-versus" .Versus}}
+    {{- else}}
+    <p class="muted">{{t .Lang "home.week.nogates"}}</p>
+    {{- end}}
+    {{- with .Sealed}}
+    {{template "p-sealed" .}}
+    {{- end}}
+  </div>
+</section>
+
+{{- /* Find a unit: a GET form to the list, shortcuts, a shelf of this week's units. */}}
 <section class="section section-find" aria-labelledby="find-title">
   <div class="container">
-    {{template "p-section-head" (dict "ID" "find-title" "Eyebrow" (t .Lang "home.find.eyebrow") "Title" (t .Lang "home.find.title") "Lead" (t .Lang "home.find.lead"))}}
     {{- with .Find}}
+    <header class="find-head">
+      <p class="eyebrow">{{t $.Lang "home.find.title"}}</p>
+      <h2 id="find-title" class="section-title">{{.Title}}</h2>
+      <p class="section-lead">{{t $.Lang "home.find.lead"}}</p>
+    </header>
     <search class="home-find" aria-label="{{t $.Lang "home.find.title"}}">
     <form class="home-find-form" method="get" action="{{.Action}}">
       {{- with .LangCode}}<input type="hidden" name="lang" value="{{.}}">{{end}}
       <label class="visually-hidden" for="home-q">{{t $.Lang "units.search"}}</label>
       <div class="filters-search"><span class="search-icon">{{icon "search"}}</span><input class="input" type="search" id="home-q" name="q" maxlength="64" placeholder="{{t $.Lang "units.search"}}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search"></div>
-      <button class="btn btn-blue" type="submit">{{icon "search"}}{{t $.Lang "home.find.button"}}</button>
+      <button class="btn btn-gold" type="submit">{{icon "search"}}{{t $.Lang "home.find.button"}}</button>
     </form>
     </search>
     <ul class="shortcut-list" role="list">
@@ -72,14 +133,22 @@
       <li><a class="shortcut" href="{{.Href}}">{{icon .Icon}}<span>{{.Label}}</span>{{with .Count}}<span class="shortcut-count">{{.}}</span>{{end}}</a></li>
       {{- end}}
     </ul>
+    {{- if .Shelf}}
+    <ul class="shelf" role="list" aria-label="{{t $.Lang "home.find.shelf"}}">
+      {{- range .Shelf}}
+      <li><a href="{{.Href}}"><img src="{{.Src}}" alt="{{.Name}}" width="102" height="102" loading="lazy" decoding="async"></a></li>
+      {{- end}}
+    </ul>
+    {{- end}}
     {{- end}}
   </div>
 </section>
 
+{{- /* News and "how to play" side by side; without a post, no news block at all. */}}
 <div class="container home-split">
+  {{- if .News}}
   <section class="section section-news" id="news" aria-labelledby="news-title">
     {{template "p-section-head" (dict "ID" "news-title" "Eyebrow" (t .Lang "home.news.eyebrow") "Title" (t .Lang "home.news.title"))}}
-    {{- if .News}}
     <ol class="news-list" role="list">
       {{- range .News}}
       <li class="news-item">
@@ -89,10 +158,8 @@
       {{- end}}
     </ol>
     <p class="section-more"><a class="more-link" href="{{.NewsHref}}"><span>{{t .Lang "news.all"}}</span>{{icon "chevron-right"}}</a></p>
-    {{- else}}
-    <p class="muted">{{t .Lang "home.news.text"}}</p>
-    {{- end}}
   </section>
+  {{- end}}
 
   <section class="section section-how" id="how" aria-labelledby="how-title">
     {{template "p-section-head" (dict "ID" "how-title" "Eyebrow" (t .Lang "home.how.eyebrow") "Title" .HowTitle)}}
@@ -105,17 +172,17 @@
       <li><h3>{{t .Lang "home.how.3.title"}}</h3><p>{{t .Lang "home.how.3.text"}}</p></li>
     </ol>
     {{- end}}
-    {{- /* Le guide d'installation d'abord ; Discord n'est cité que si son adresse est renseignée. */ -}}
+    {{- /* The install guide first; Discord only when its address is set. */ -}}
     {{- if or .Guide .Transfer .Discord}}
     <p class="section-more more-row">
       {{- with .Guide}}
-      <a class="btn btn-gold btn-game" href="{{.Href}}">{{.Title}}</a>
+      <a class="btn btn-gold" href="{{.Href}}">{{.Title}}</a>
+      {{- end}}
+      {{- with .Discord}}
+      <a class="btn btn-ghost" href="{{.}}" rel="noopener noreferrer">{{icon "message-circle"}}{{t $.Lang "hero.discord"}}</a>
       {{- end}}
       {{- with .Transfer}}
       <a class="more-link" href="{{.Href}}"><span>{{.Title}}</span>{{icon "chevron-right"}}</a>
-      {{- end}}
-      {{- with .Discord}}
-      <a class="more-link" href="{{.}}" rel="noopener noreferrer">{{icon "message-circle"}}<span>{{t $.Lang "home.how.discord"}}</span></a>
       {{- end}}
     </p>
     {{- end}}

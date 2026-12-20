@@ -6,6 +6,7 @@
 //	metrics.Middleware(next)            // wraps the http.Handler of the game port
 //	metrics.ObserveHandler(nom, d, err) // once per game request (dispatch)
 //	metrics.RegisterGauge(...)          // gauges fed by a function (sessions…)
+//	metrics.RegisterGaugeVec(...)       // labeled gauges fed by a function (image jobs…)
 //	metrics.Handler()                   // GET /metrics, on the operations listener
 //
 // Exposed series:

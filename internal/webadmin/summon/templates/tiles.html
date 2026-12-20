@@ -4,6 +4,7 @@
   {{template "c-plate" (dict "text" (trs "Rail tiles") "level" 1)}}
 </div>
 <p class="lead">{{tr "gacha_category_mst: the fixed tiles of the summon rail, in display order, and the gates each one opens (several: the player scrolls through them). The gates of the rotation pool leave the fixed tiles; the featured slots (tiles %s), the selectors and Unit Pick are tiles the server fills itself." .Slots}}</p>
+<p class="hint">{{tr "Top band: the game draws the top 84 rows (of a 600-pixel-wide image) of the first tile of the list under the Back bar. The official large banners leave them transparent; for another image shown first, the server sends a padded copy (E60)."}}</p>
 {{template "pt-tabs" .Tabs}}
 <section class="section" aria-label="{{tr "File of the tiles"}}">{{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}</section>
 {{- with .Problem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
@@ -17,7 +18,7 @@
   <div class="table-wrap" role="region" aria-labelledby="legend-tiles" tabindex="0">
     <table class="table table-stack">
       <caption id="legend-tiles" class="visually-hidden">{{tr "Fixed tiles of the rail: image, order, gates"}}</caption>
-      <thead><tr><th scope="col">{{tr "Tile"}}</th><th scope="col">{{tr "Image"}}</th><th scope="col">{{tr "Order"}}</th><th scope="col">{{tr "Gates"}}</th>{{if not $ro}}<th scope="col">{{tr "Remove"}}</th>{{end}}</tr></thead>
+      <thead><tr><th scope="col">{{tr "Tile"}}</th><th scope="col">{{tr "Image"}}</th><th scope="col">{{tr "Order"}}</th><th scope="col">{{tr "Gates"}}</th><th scope="col">{{tr "Top band"}}</th>{{if not $ro}}<th scope="col">{{tr "Remove"}}</th>{{end}}</tr></thead>
       <tbody>
         {{- range .Lines}}{{$i := print .Index}}
         <tr>
@@ -33,6 +34,7 @@
           <td data-label="{{tr "Gates"}}"><label class="visually-hidden" for="tile-gates-{{$i}}">{{tr "Gates of tile %s" .ID}}</label><input class="input mono" id="tile-gates-{{$i}}" name="tile_gates" value="{{.Gates}}" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}>
             <br><span class="subtle">{{.Titles}}</span>
             {{template "pt-field-error" (dict "id" (print "tile-gates-err-" $i) "text" ($v.ErrFor (print "tile-gates-" $i)))}}</td>
+          <td data-label="{{tr "Top band"}}">{{if .Measured}}{{tr "frame from row %d" .Frame}}{{if .Missing}} {{template "c-pill" (dict "kind" "info" "text" (trs "padded when first"))}}{{end}}{{else}}<span class="subtle">—</span>{{end}}</td>
           {{- if not $ro}}
           <td data-label="{{tr "Remove"}}">{{if .Protected}}<span class="subtle">—</span>{{else}}<label class="check"><input type="checkbox" name="removed" value="{{.ID}}"><span class="visually-hidden">{{tr "Remove tile %s" .ID}}</span></label>{{end}}</td>
           {{- end}}

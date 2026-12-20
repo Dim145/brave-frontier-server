@@ -171,8 +171,30 @@ type bountyLinkView struct {
 // bountyListView is the complete list of a bounty.
 type bountyListView struct {
 	Href  string
-	Count string   // "523 lines"
-	Lines []string // the whole list, when it is short
+	Count string           // "523 lines"
+	Lines []bountyLineView // the whole list, when it is short
+}
+
+// bountyLineView is a line of a short list. A tab-separated line ("F_X_MST<TAB>version 2<TAB>0
+// rows") reads as its first cell, then the others joined by the no-break dot; a line without a
+// tab is Head alone.
+type bountyLineView struct {
+	Head string
+	Rest string
+}
+
+// bountyLine splits a line of a list on its tabs, empty cells left out.
+func bountyLine(line string) bountyLineView {
+	var cells []string
+	for _, cell := range strings.Split(line, "\t") {
+		if cell = strings.TrimSpace(cell); cell != "" {
+			cells = append(cells, cell)
+		}
+	}
+	if len(cells) == 0 {
+		return bountyLineView{Head: strings.TrimSpace(line)}
+	}
+	return bountyLineView{Head: cells[0], Rest: strings.Join(cells[1:], dot)}
 }
 
 type bountyNoticeView struct {
@@ -193,7 +215,8 @@ type bountyGroupView struct {
 	Icon    string
 	Title   string
 	Count   string // "3 notices"
-	Open    string // "2 still wanted"; "": none
+	Open    string // "2 still to find"; "": none
+	Lead    string // Count, then Open after the no-break dot
 	Notices []bountyNoticeView
 }
 
@@ -263,7 +286,7 @@ func linkLabel(l bounty.Link) string {
 
 func (c *pageCtx) bountyNotice(n bounty.Notice) bountyNoticeView {
 	t, lang := n.In(c.lang)
-	v := bountyNoticeView{Anchor: n.Anchor(), Code: n.Code, Title: t.Title, State: c.bountyState(n.State),
+	v := bountyNoticeView{Anchor: n.Anchor(), Code: n.Code, Title: c.frText(t.Title), State: c.bountyState(n.State),
 		Priority: c.t("bounty.priority." + n.Priority), High: n.Priority == bounty.PriorityHigh}
 	if lang != c.lang {
 		v.TextLang = lang
@@ -277,14 +300,14 @@ func (c *pageCtx) bountyNotice(n bounty.Notice) bountyNoticeView {
 		}
 	}
 	for _, l := range n.Links {
-		v.Links = append(v.Links, bountyLinkView{Label: linkLabel(l), Href: l.URL})
+		v.Links = append(v.Links, bountyLinkView{Label: c.frText(linkLabel(l)), Href: l.URL})
 	}
 	if lines := n.ListLines(); lines > 0 {
 		lv := &bountyListView{Href: "/bounty/lists/" + n.Anchor() + ".txt", Count: c.count(lines, "bounty.list.line1", "bounty.list.lines")}
 		if lines <= inlineList {
 			for _, l := range strings.Split(n.List, "\n") {
 				if strings.TrimSpace(l) != "" {
-					lv.Lines = append(lv.Lines, l)
+					lv.Lines = append(lv.Lines, bountyLine(c.frText(l)))
 				}
 			}
 		}
@@ -372,8 +395,10 @@ func (c *pageCtx) bounty() built {
 		}
 		g.Icon, g.Title = cat.Icon, c.t("bounty.cat."+cat.Key)
 		g.Count = c.count(len(g.Notices), "bounty.count1", "bounty.counts")
+		g.Lead = g.Count
 		if n := wanted[cat.Key]; n > 0 {
 			g.Open = c.count(n, "bounty.open1", "bounty.opens")
+			g.Lead += dot + g.Open
 		}
 		v.Groups = append(v.Groups, *g)
 		v.Anchors = append(v.Anchors, anchorView{Href: "#" + g.ID, Icon: cat.Icon, Label: g.Title})

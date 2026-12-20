@@ -40,7 +40,7 @@ func sampleNotices() []bounty.Notice {
 			List: strings.Join(long, "\n"), UpdatedAt: 100},
 		{ID: 2, Code: "COMBAT-2", Category: "battles", Order: 2, State: bounty.StatePartial, Priority: bounty.PriorityMedium,
 			EN:    bounty.Text{Title: "Dumps of 2014 <not> merged", What: "See the [guide](/p/guide)."},
-			List:  "565\n666\n776",
+			List:  "565\n666\t\tversion 2\t0 rows\n776",
 			Links: []bounty.Link{{Label: "A public repository", URL: "https://example.org/dumps?a=1&b=2"}, {URL: "https://archive.example.net/x"}}, UpdatedAt: 100},
 		{ID: 3, Code: "UNIT-1", Category: "units", Order: 3, State: bounty.StateFound, Priority: bounty.PriorityLow,
 			FR: bounty.Text{Title: "Sprites des unités européennes", Found: "Tout est là."}, UpdatedAt: 100},
@@ -108,7 +108,7 @@ func TestBountyMatch(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/bounty": true, "/bounty/lists/combat-1.txt": true, "/bounty/lists/zz-9999.txt": true, "/bounty/lists/auto-files.txt": true,
 		"/bounty/lists/auto-missions.txt": true, "/bounty/lists/auto-units.txt": true,
-		"/bounty/": false, "/Bounty": false, "/bounty/lists": false, "/bounty/lists/": false, "/bounty/lists/COMBAT-1.txt": false,
+		"/bounty/": true, "/Bounty": false, "/bounty/lists": false, "/bounty/lists/": false, "/bounty/lists/COMBAT-1.txt": false,
 		"/bounty/lists/combat-1": false, "/bounty/lists/combat.txt": false, "/bounty/lists/../x.txt": false, "/bounty/lists/a/b-1.txt": false,
 		"/bounty/lists/auto-other.txt": false, "/bounty/lists/combat-1.json": false, "/bounty/new": false, "/bountyhunting": false,
 	} {
@@ -132,7 +132,8 @@ func TestBountyPage(t *testing.T) {
 		h.Get("Set-Cookie") != "" || !strings.HasPrefix(h.Get("ETag"), `W/"`) || h.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Errorf("headers %v", h)
 	}
-	if m := regexp.MustCompile(`<script>|<style|\sstyle="|\son[a-z]+="|<form|<input|type="file"`).FindString(body); m != "" {
+	if m := regexp.MustCompile(`<script>|<style|\sstyle="|\son[a-z]+="|<form|<input|type="file"`).FindString(strings.Replace(body, `<input type="checkbox" id="calm">`, "", 1)); m != "" {
+		// The calm-motion switch of the header is the one control: a checkbox read by CSS only.
 		t.Errorf("%q in the page: no inline style or script, no form (the site receives nothing)", m)
 	}
 	wants(t, "/bounty", body,
@@ -141,7 +142,9 @@ func TestBountyPage(t *testing.T) {
 		// Where the search stands: four bounties, two wanted, one partly found, one found.
 		"4 notices", `class="seg seg-wanted"`, `class="seg seg-partial"`, `class="seg seg-found"`, "50% of the notices", "25% of the notices",
 		// Categories, in order, with their counter.
-		`id="cat-battles"`, "2 notices · 2 still to find", `id="cat-units"`, `id="cat-effects"`, "1 notice · 1 still to find",
+		`id="cat-battles"`, "2 notices\u00a0· 2 still to find", `id="cat-units"`, `id="cat-effects"`, "1 notice\u00a0· 1 still to find",
+		// The heading of the gauge: its two parts apart for a screen reader.
+		`<span>Where the hunt stands</span> <strong>4 notices</strong>`,
 		`href="#cat-battles"`, `href="#send"`,
 		// A bounty: its anchor, its id, its state, its priority, its fields in restricted Markdown.
 		`<article class="bounty-card is-wanted" id="combat-1" aria-labelledby="combat-1-title">`, `href="#combat-1"`, ">COMBAT-1</a>",
@@ -151,9 +154,9 @@ func TestBountyPage(t *testing.T) {
 		// A long list: its plain-text link, without its lines.
 		`href="/bounty/lists/combat-1.txt"`, "Open the full list as plain text (40 lines)",
 		// A short list: its lines in the page, and the link.
-		`<ul class="bounty-lines" role="list"><li>565</li><li>666</li><li>776</li></ul>`, `href="/bounty/lists/combat-2.txt"`, "(3 lines)",
-		// The other states, an escaped title, the "where it was found" links.
-		`class="bounty-card is-partial" id="combat-2"`, "Partly found</span>", "Dumps of 2014 &lt;not&gt; merged", "<dt>Where it was found</dt>",
+		`<ul class="bounty-lines" role="list"><li>565</li><li><span class="bounty-line-head">666</span> <span class="bounty-line-rest">version 2`+"\u00a0· "+`0 rows</span></li><li>776</li></ul>`, `href="/bounty/lists/combat-2.txt"`, "(3 lines)",
+		// The other states, an escaped title, the source links.
+		`class="bounty-card is-partial" id="combat-2"`, "Partly found</span>", "Dumps of 2014 &lt;not&gt; merged", "<dt>Sources</dt>",
 		`<a href="https://example.org/dumps?a=1&amp;b=2" rel="noopener noreferrer">`, "A public repository", "archive.example.net",
 		`class="bounty-card is-found" id="unit-1"`, "Found</span>", `<span class="bounty-priority">Low priority</span>`,
 		// A bounty written only in French, on the English page: its text, marked with its language.
@@ -211,7 +214,7 @@ func TestBountyLanguage(t *testing.T) {
 	body := b.body("/bounty?lang=fr", 200)
 	wants(t, "/bounty?lang=fr", body, `<html lang="fr"`, `<h1 class="plate-title gold-text">Avis de recherche</h1>`,
 		`<a href="/bounty?lang=fr" aria-current="page">`, "4 avis", "Recherché</span>", "Trouvé en partie</span>", "Trouvé</span>",
-		"Priorité haute", "2 avis · 2 encore à trouver", "Combats d&#39;origine de la carte", "<dt>Ce que c&#39;est</dt>", "Les <strong>vagues</strong> de chaque quête.",
+		"Priorité haute", "2 avis\u00a0· 2 encore à trouver", "Combats d&#39;origine de la carte", "<dt>Ce que c&#39;est</dt>", "Les <strong>vagues</strong> de chaque quête.",
 		"<dt>Quoi chercher</dt>", "des captures réseau", "<dt>Liste complète</dt>", "Ouvrir la liste complète en texte brut (40 lignes)",
 		// Without a French text: English, marked with its language; its internal links keep the
 		// language of the page.
@@ -229,12 +232,34 @@ func TestBountyLanguage(t *testing.T) {
 	wants(t, "French site, in English", f.body("/bounty?lang=en", 200), `<html lang="en"`, "Bounty hunting", `<a href="/bounty?lang=en" aria-current="page">`)
 }
 
+// A French bounty written with ordinary spaces: the French page shows the no-break spaces of
+// French typography in its title, its fields, its list and its link labels, never inside a
+// code span or a link address; the English page and the plain-text list keep the text as
+// written.
+func TestBountyFrenchSpaces(t *testing.T) {
+	b := newBountyFixture(t, "en", false, nil)
+	b.notices = []bounty.Notice{{ID: 1, Code: "COMBAT-1", Category: "battles", Order: 1, State: bounty.StateWanted, Priority: bounty.PriorityHigh,
+		EN:   bounty.Text{Title: "Battles : where ?"},
+		FR:   bounty.Text{Title: "Combats « perdus » : où ?", What: "Tapez `a : b` ; voir le [guide ?](/p/guide) !"},
+		List: "Carte 1 : ok\nCarte 2 ?", Links: []bounty.Link{{Label: "Dépôt !", URL: "https://example.org/x?y=1"}}, UpdatedAt: 100}}
+	body := b.body("/bounty?lang=fr", 200)
+	wants(t, "/bounty?lang=fr", body,
+		"Combats «\u202fperdus\u202f»\u00a0: où\u202f?",
+		"Tapez <code>a : b</code>\u202f; voir le <a href=\"/p/guide?lang=fr\">guide\u202f?</a>\u202f!",
+		"Carte 1\u00a0: ok", "Carte 2\u202f?", "Dépôt\u202f!", `href="https://example.org/x?y=1"`)
+	refuses(t, "/bounty?lang=fr", body, "perdus » :", "Carte 2 ?")
+	wants(t, "/bounty", b.body("/bounty", 200), "Battles : where ?")
+	if got := b.body("/bounty/lists/combat-1.txt?lang=fr", 200); got != "Carte 1 : ok\nCarte 2 ?\n" {
+		t.Errorf("plain-text list changed: %q", got)
+	}
+}
+
 // A plain-text list: its type, its body, its fingerprint, the site's 404 page for an
 // unknown or empty list.
 func TestBountyList(t *testing.T) {
 	b := newBountyFixture(t, "en", false, nil)
 	w := b.get("/bounty/lists/combat-2.txt")
-	if w.Code != 200 || w.Body.String() != "565\n666\n776\n" {
+	if w.Code != 200 || w.Body.String() != "565\n666\t\tversion 2\t0 rows\n776\n" {
 		t.Fatalf("list: %d %q", w.Code, w.Body.String())
 	}
 	h := w.Header()
@@ -301,8 +326,8 @@ func TestBountyCacheAndReads(t *testing.T) {
 	refuses(t, "before 30 s", b.body("/bounty", 200), `class="bounty-card is-found" id="effect-1"`)
 	b.now = b.now.Add(5 * time.Second)
 	after := b.body("/bounty", 200)
-	wants(t, "after 32 s", after, `class="bounty-card is-found" id="effect-1"`, "2 notices · 2 still to find")
-	refuses(t, "after 32 s", after, "1 notice · 1 still to find")
+	wants(t, "after 32 s", after, `class="bounty-card is-found" id="effect-1"`, "2 notices\u00a0· 2 still to find")
+	refuses(t, "after 32 s", after, "1 notice\u00a0· 1 still to find")
 	if b.reads != 2 {
 		t.Fatalf("after 32 s: %d notice reads", b.reads)
 	}
@@ -331,7 +356,7 @@ func TestBountyCacheAndReads(t *testing.T) {
 	e := newBountyFixture(t, "en", false, nil)
 	e.notices = nil
 	empty := e.body("/bounty", 200)
-	wants(t, "no notice", empty, "No notice right now.", `id="send"`)
+	wants(t, "no notice", empty, "No notice right now.", "they may still help: see below how to send them.", `id="send"`)
 	refuses(t, "no notice", empty, "rate-split", "bounty-card", `id="cat-`)
 }
 
@@ -371,7 +396,9 @@ func TestBountyAuto(t *testing.T) {
 		"missing from this server&#39;s files; 10 requests since it last started", `href="/bounty/lists/auto-files.txt"`,
 		"Missions without a battle", `<span class="stat-value">2</span>`, "out of 3,433 missions in the game&#39;s table", `href="/bounty/lists/auto-missions.txt"`,
 		"Units with a missing image", "out of 2,600 named units: 1 without a thumbnail, 1 without an illustration, 2 without a battle sprite",
-		`href="/bounty/lists/auto-units.txt"`)
+		`href="/bounty/lists/auto-units.txt"`,
+		// Each "List as plain text" link is named after its tile for a screen reader.
+		`<span>List as plain text<span class="visually-hidden">: Files the game asked for</span></span>`)
 	// No path coming from a request enters the HTML of the page.
 	refuses(t, "automatic section", body, "unit_ills_thum_710247", "evil.example", "alert(1)", "passwd")
 	files := b.get("/bounty/lists/auto-files.txt")
@@ -471,5 +498,21 @@ func TestBountySplit(t *testing.T) {
 	}
 	if v.Segs[0].X != "0.0" || v.Segs[0].W != "747.0" || v.Segs[1].X != "751.0" || v.Segs[1].W != "249.0" {
 		t.Errorf("parts: %+v", v.Segs)
+	}
+}
+
+// A line of a short list: its tab-separated cells read as a head and the rest, joined by the
+// no-break dot; a line without a tab stays whole.
+func TestBountyLine(t *testing.T) {
+	for line, want := range map[string]bountyLineView{
+		"F_X_MST\tversion 2\t0 rows": {Head: "F_X_MST", Rest: "version 2\u00a0· 0 rows"},
+		"mission 1001":               {Head: "mission 1001"},
+		"a\t\t b \t":                 {Head: "a", Rest: "b"},
+		"\t":                         {Head: ""},
+		" lone\t":                    {Head: "lone"},
+	} {
+		if got := bountyLine(line); got != want {
+			t.Errorf("bountyLine(%q) = %+v, want %+v", line, got, want)
+		}
 	}
 }

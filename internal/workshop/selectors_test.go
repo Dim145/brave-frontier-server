@@ -25,7 +25,8 @@ func putDraft(t *testing.T, f *fixture, kind, ident string, form, published Form
 
 // TestPickWorkshop checks what each field's selector offers from the workshop; every selector
 // also takes drafts, except the template: published contents for kinds whose template is read
-// from the server tables, nothing for the item and the unit (X17).
+// from the server tables, nothing for the item and the unit (X17), nor for the alternate artwork
+// (a unit of the game).
 func TestPickWorkshop(t *testing.T) {
 	want := map[string]map[string]string{
 		"zone":       {"template": PickWorkshopPublished, "parent": PickWorkshopAll},
@@ -35,6 +36,7 @@ func TestPickWorkshop(t *testing.T) {
 		"ticket":     {"template": PickWorkshopPublished, "gate": PickWorkshopAll},
 		"item":       {"template": "", "recipe_material1": PickWorkshopAll},
 		"unit":       {"template": "", "evo_to": PickWorkshopAll, "bb": PickWorkshopAll},
+		"altart":     {"template": "", "name": ""},
 		"raid_quest": {"template": PickWorkshopPublished, "map": PickWorkshopAll, "boss": "", "name": ""},
 		"raid_boss":  {"template": PickWorkshopPublished},
 		"raid_map":   {"template": PickWorkshopPublished, "name": ""},

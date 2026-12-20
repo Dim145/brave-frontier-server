@@ -63,6 +63,7 @@ func startCrawlAdmin(t *testing.T, prefix string) *crawlAdmin {
 		logw = os.Stderr
 	}
 	clearEnv(t)
+	t.Setenv("BF_IMAGEGEN", "true") // the image generation pages too (docs/web/imagegen.md)
 	log := slog.New(slog.NewTextHandler(logw, &slog.HandlerOptions{Level: slog.LevelError}))
 	audit.SetLogger(log)
 	c := cache.New()

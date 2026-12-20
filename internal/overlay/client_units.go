@@ -185,6 +185,8 @@ func (e *env) clientUnitsVerdict(p string, data []byte) Verdict {
 		added += t.Added
 		replaced += t.Replaced
 	}
+	// Extension X38: the rows republished with their alternate frames are counted apart, below.
+	replaced = max(replaced-len(v.AltFrames), 0)
 	nu, nt := len(v.Units), len(v.Tables)
 	rows := tr.M("(%d more row(s)", added)
 	if replaced > 0 {
@@ -210,6 +212,11 @@ func (e *env) clientUnitsVerdict(p string, data []byte) Verdict {
 				pluralMsg(n, tr.M("%d added", n), tr.M("%d added##plural", n)))
 		}
 		text = list(text, items)
+	}
+	if n := len(v.AltFrames); n > 0 {
+		// Extension X38 (lot AA5): game units whose client row gets alternate frames.
+		text = list(text, tr.M("%s (their row republished with its alternate frames)",
+			pluralMsg(n, tr.M("%d game unit given an alternate artwork", n), tr.M("%d game units given an alternate artwork", n))))
 	}
 	if v.Archive > 0 {
 		// Extension X10: the records that make these units givable.

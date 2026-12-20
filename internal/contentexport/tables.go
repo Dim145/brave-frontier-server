@@ -38,6 +38,9 @@ var Tables = map[string]string{
 	// Backup settings (docs/web/backups.md): the destination and its secrets (secret key,
 	// repository password) belong to this server, never exported with the contents.
 	"backup_settings": ClassUser,
+	// Image generation settings (docs/web/imagegen.md): the provider key (a secret), the models
+	// and the monthly cap belong to this server, never exported with the contents.
+	"imagegen_settings": ClassUser,
 
 	// ---- Logs and histories ----
 	"admin_audit_log":        ClassLog,
@@ -67,6 +70,9 @@ var Tables = map[string]string{
 	// history.
 	"backup_requests": ClassLog,
 	"backup_runs":     ClassLog,
+	// Image generation jobs: this server's history (and spending); the candidates live in
+	// <balance_root>/workshop/generated/, which travels with the data.
+	"imagegen_jobs": ClassLog,
 
 	// ---- Execution states ----
 	"migration_status":    ClassState,

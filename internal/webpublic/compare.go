@@ -82,6 +82,7 @@ type compareUnitView struct {
 	Thumb  thumbView
 	Rarity template.HTML
 	El     template.HTML
+	Tier   string // the tier of the rating file; "": none
 }
 
 type compareCellView struct {
@@ -128,6 +129,11 @@ func (c *pageCtx) compare(q compareQuery, notice string) built {
 		others := slices.DeleteFunc(slices.Clone(q.IDs), func(x int32) bool { return x == id })
 		v.Units = append(v.Units, compareUnitView{ID: id, Number: "#" + itoa(int(id)), Name: c.unitName(id), Href: c.unitHref(id),
 			Remove: c.compareHref(others), Thumb: c.thumb(id, u.Element, false), Rarity: c.rarity(u.Rarity), El: c.elLabel(u.Element)})
+		if p := c.s.power; p != nil {
+			if _, tier, ok := p.rating(id); ok {
+				v.Units[len(v.Units)-1].Tier = tier
+			}
+		}
 	}
 	if len(units) > 0 {
 		scale := c.w.snap.StatScale()
@@ -189,17 +195,20 @@ func (c *pageCtx) compare(q compareQuery, notice string) built {
 			details[i] = c.names().Detail(u.ID, d)
 		}
 		for _, k := range []struct {
-			key  string
-			pick func(catalog.UnitDetail) *catalog.Skill
-		}{{"skill.leader", func(d catalog.UnitDetail) *catalog.Skill { return d.Leader }}, {"skill.bb", func(d catalog.UnitDetail) *catalog.Skill { return d.Burst }},
-			{"skill.sbb", func(d catalog.UnitDetail) *catalog.Skill { return d.Super }}, {"skill.ubb", func(d catalog.UnitDetail) *catalog.Skill { return d.Ultimate }},
-			{"skill.es", func(d catalog.UnitDetail) *catalog.Skill { return d.Extra }}} {
+			key   string
+			table catalog.SkillKind
+			pick  func(catalog.UnitDetail) *catalog.Skill
+		}{{"skill.leader", catalog.SkillLeader, func(d catalog.UnitDetail) *catalog.Skill { return d.Leader }},
+			{"skill.bb", catalog.SkillBurst, func(d catalog.UnitDetail) *catalog.Skill { return d.Burst }},
+			{"skill.sbb", catalog.SkillBurst, func(d catalog.UnitDetail) *catalog.Skill { return d.Super }},
+			{"skill.ubb", catalog.SkillBurst, func(d catalog.UnitDetail) *catalog.Skill { return d.Ultimate }},
+			{"skill.es", catalog.SkillExtra, func(d catalog.UnitDetail) *catalog.Skill { return d.Extra }}} {
 			r := compareSkillRowView{Label: c.t(k.key)}
 			any := false
 			for _, d := range details {
 				var sv skillView
 				if sk := k.pick(d); sk != nil {
-					sv = skillView{Name: sk.Name, Desc: cleanDesc(sk.Desc)}
+					sv = skillView{Name: sk.Name, Desc: cleanDesc(sk.Desc), DescLang: c.gameTextLang(c.names().SkillDescTranslated(k.table, sk.ID))}
 					if catalog.PlaceholderName(sv.Name) {
 						sv.Name = ""
 					}
@@ -220,7 +229,11 @@ func (c *pageCtx) compare(q compareQuery, notice string) built {
 		}
 		desc = strings.Join(names, " · ")
 	}
-	p := c.page("units", c.t("compare.title"), desc, q.values())
+	title := c.t("compare.title")
+	if notice != "" { // a unit that was not found, or a full comparison: said first
+		title = notice + " · " + title
+	}
+	p := c.page("units", title, desc, q.values())
 	p.Data = v
 	return built{name: "compare", page: p, status: http.StatusOK}
 }

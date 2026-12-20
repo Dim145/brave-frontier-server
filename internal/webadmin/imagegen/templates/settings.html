@@ -1,0 +1,132 @@
+{{template "layout/admin" .}}
+{{/* Image generation settings (owner, sensitive mode). The key is write-only: never in a value attribute. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "Image generation settings") "level" 1)}}</div>
+{{- with .Check}}
+<section class="section" aria-labelledby="title-check">
+  <h2 id="title-check" class="visually-hidden">{{tr "Key check"}}</h2>
+  {{- if .OK}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{.Message}} <span class="mono">{{.Endpoint}}</span></p></div>
+  {{- else if .KeyAccepted}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.Message}}</p></div>
+  {{- else}}
+  <div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Message}}</p></div>
+  {{- end}}
+</section>
+{{- end}}
+<section class="panel stack" aria-labelledby="title-settings">
+  <h2 id="title-settings" class="visually-hidden">{{tr "Image generation settings"}}</h2>
+  <p class="lead">{{tr "Applied at once to the next jobs. The API key is never shown again: leave its field empty to keep it."}}</p>
+  {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "The settings were not saved"}}</h2>
+    <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
+    <p>{{tr "A key typed in this form is not shown again: type it again."}}</p>
+  </div>{{end}}
+  <form class="form stack" method="post" action="{{url "/imagegen/settings"}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    <input type="hidden" name="models_count" value="{{.Count}}">
+
+    <fieldset class="stack-sm">
+      <legend>{{tr "fal.ai API key"}}</legend>
+      {{- if .Key.FromFile}}
+      <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The key is read from the file %s (BF_IMAGEGEN_FAL_KEY_FILE): the key stored here is not used while that variable is set." .Key.File}}{{with .Key.FileError}} {{.}}{{end}}</p></div>
+      {{- end}}
+      {{template "c-password" (dict "id" "fal_key" "name" "fal_key" "label" (trs "API key") "autocomplete" "new-password" "error" (index .Errors "fal_key")
+        "hint" .KeyHint)}}
+      {{- if .Key.StoredSet}}
+      <label class="check"><input type="checkbox" name="clear_fal_key" value="1"> {{tr "Remove the stored key"}}</label>
+      {{- end}}
+    </fieldset>
+
+    <fieldset class="stack-sm" id="models">
+      <legend>{{tr "Models"}}</legend>
+      <p class="hint">{{tr "Each model calls an endpoint of the provider with the request schema of its family. The price per image is the estimate the cap counts with: keep it close to what the provider bills."}}</p>
+      {{- range .FamilyNotes}}<p class="hint">{{.}}</p>{{end}}
+      {{template "c-field-error" (dict "id" "models-err" "text" (index .Errors "models"))}}
+      <div class="table-wrap" role="region" aria-label="{{tr "Models"}}" tabindex="0">
+        <table class="table table-stack ig-models">
+          <thead><tr><th scope="col">{{tr "Id"}}</th><th scope="col">{{tr "Label"}}</th><th scope="col">{{tr "Family"}}</th><th scope="col">{{tr "Endpoint"}}</th><th scope="col">{{tr "Price per image (USD)"}}</th><th scope="col">{{tr "Enabled"}}</th><th scope="col">{{tr "Remove"}}</th></tr></thead>
+          <tbody>
+          {{- range .Rows}}{{$i := .Index}}{{$e := .Errors}}
+            <tr{{if .New}} class="ig-new"{{end}}>
+              <td data-label="{{tr "Id"}}">
+                {{- if .New}}
+                <input type="hidden" name="model_new_{{$i}}" value="1">
+                <label class="visually-hidden" for="model_id_{{$i}}">{{tr "Id of a new model"}}</label>
+                <input class="input mono" id="model_id_{{$i}}" name="model_id_{{$i}}" value="{{.ID}}" placeholder="{{tr "new model id"}}" autocomplete="off" spellcheck="false" autocapitalize="off"{{if index $e "id"}} aria-invalid="true" aria-describedby="model_id_{{$i}}-err"{{end}}>
+                {{- else}}
+                <input type="hidden" id="model_id_{{$i}}" name="model_id_{{$i}}" value="{{.ID}}"><span class="mono">{{.ID}}</span>
+                {{- end}}
+                {{template "c-field-error" (dict "id" (printf "model_id_%d-err" $i) "text" (index $e "id"))}}
+              </td>
+              <td data-label="{{tr "Label"}}">
+                <label class="visually-hidden" for="model_label_{{$i}}">{{tr "Label"}}</label>
+                <input class="input" id="model_label_{{$i}}" name="model_label_{{$i}}" value="{{.Label}}" maxlength="60" autocomplete="off"{{if index $e "label"}} aria-invalid="true" aria-describedby="model_label_{{$i}}-err"{{end}}>
+                {{template "c-field-error" (dict "id" (printf "model_label_%d-err" $i) "text" (index $e "label"))}}
+              </td>
+              <td data-label="{{tr "Family"}}">
+                <label class="visually-hidden" for="model_family_{{$i}}">{{tr "Family"}}</label>
+                <select class="select" id="model_family_{{$i}}" name="model_family_{{$i}}"{{if index $e "family"}} aria-invalid="true" aria-describedby="model_family_{{$i}}-err"{{end}}>
+                  {{- range .Families}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+                {{template "c-field-error" (dict "id" (printf "model_family_%d-err" $i) "text" (index $e "family"))}}
+              </td>
+              <td data-label="{{tr "Endpoint"}}">
+                <label class="visually-hidden" for="model_endpoint_{{$i}}">{{tr "Endpoint"}}</label>
+                <input class="input mono" id="model_endpoint_{{$i}}" name="model_endpoint_{{$i}}" value="{{.Endpoint}}" autocomplete="off" spellcheck="false" autocapitalize="off"{{if index $e "endpoint"}} aria-invalid="true" aria-describedby="model_endpoint_{{$i}}-err"{{end}}>
+                {{template "c-field-error" (dict "id" (printf "model_endpoint_%d-err" $i) "text" (index $e "endpoint"))}}
+              </td>
+              <td data-label="{{tr "Price per image (USD)"}}">
+                <label class="visually-hidden" for="model_price_{{$i}}">{{tr "Price per image (USD)"}}</label>
+                <input class="input" id="model_price_{{$i}}" name="model_price_{{$i}}" value="{{.Price}}" inputmode="decimal" autocomplete="off"{{if index $e "price"}} aria-invalid="true" aria-describedby="model_price_{{$i}}-err"{{else if .Listed}} aria-describedby="model_price_{{$i}}-hint"{{end}}>
+                {{- with .Listed}}<p class="hint" id="model_price_{{$i}}-hint">{{.}}</p>{{end}}
+                {{template "c-field-error" (dict "id" (printf "model_price_%d-err" $i) "text" (index $e "price"))}}
+              </td>
+              <td data-label="{{tr "Enabled"}}"><label class="check"><input type="checkbox" name="model_enabled_{{$i}}" value="1"{{if .Enabled}} checked{{end}}><span class="visually-hidden">{{tr "Enabled"}}</span></label></td>
+              <td data-label="{{tr "Remove"}}">{{if not .New}}<label class="check"><input type="checkbox" name="model_remove_{{$i}}" value="1"{{if .Remove}} checked{{end}}><span class="visually-hidden">{{tr "Remove"}}</span></label>{{end}}</td>
+            </tr>
+          {{- end}}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">{{tr "The last row adds a model: fill in its id (lower-case letters, digits, hyphens), label and endpoint. At most %d models." .MaxModels}}</p>
+    </fieldset>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="default_model">{{tr "Default model"}}</label>
+        <select class="select" id="default_model" name="default_model"{{if index .Errors "default_model"}} aria-invalid="true" aria-describedby="default_model-err"{{end}}>
+          {{- range .Defaults}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        {{template "c-field-error" (dict "id" "default_model-err" "text" (index .Errors "default_model"))}}
+      </div>
+      <div class="field">
+        <label for="cutout_model">{{tr "Background removal model"}}</label>
+        <select class="select" id="cutout_model" name="cutout_model" aria-describedby="cutout_model-hint{{if index .Errors "cutout_model"}} cutout_model-err{{end}}"{{if index .Errors "cutout_model"}} aria-invalid="true"{{end}}>
+          {{- range .Cutouts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        <p class="hint" id="cutout_model-hint">{{tr "\"Remove background\" on an opaque image of a job: one call per image, counted against the cap like a job."}}</p>
+        {{template "c-field-error" (dict "id" "cutout_model-err" "text" (index .Errors "cutout_model"))}}
+      </div>
+      <div class="field">
+        <label for="monthly_cap">{{tr "Monthly cap (USD)"}}</label>
+        <input class="input" id="monthly_cap" name="monthly_cap" value="{{.MonthlyCap}}" inputmode="decimal" autocomplete="off" aria-describedby="monthly_cap-hint{{if index .Errors "monthly_cap"}} monthly_cap-err{{end}}"{{if index .Errors "monthly_cap"}} aria-invalid="true"{{end}}>
+        <p class="hint" id="monthly_cap-hint">{{tr "A job is refused when the estimates of the month's jobs, its own included, would exceed it. 0 refuses every job."}}</p>
+        {{template "c-field-error" (dict "id" "monthly_cap-err" "text" (index .Errors "monthly_cap"))}}
+      </div>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+      <a class="btn btn-ghost" href="{{url "/imagegen"}}">{{tr "Cancel"}}</a>
+    </div>
+  </form>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-checkkey">
+  <h2 id="title-checkkey">{{icon "shield-check"}} {{tr "Key check"}}</h2>
+  <p class="hint">{{tr "Asks the provider whether it accepts the key and knows the endpoint of the default model, then reads the prices it lists for the enabled models. Free: nothing is generated. Save the settings first."}}</p>
+  <form method="post" action="{{url "/imagegen/check"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{tr "Check the key"}}</button></form>
+</section>
+{{end}}{{end}}

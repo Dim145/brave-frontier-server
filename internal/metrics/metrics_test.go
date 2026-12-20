@@ -118,6 +118,32 @@ func TestGaugesAndRuntime(t *testing.T) {
 	}
 }
 
+// TestGaugeVec: a labeled gauge, its series sorted, escaped, those of a wrong shape left out.
+func TestGaugeVec(t *testing.T) {
+	r := New()
+	r.RegisterGaugeVec("bf_test_jobs", "Jobs.", []string{"model", "state"}, func() []Sample {
+		return []Sample{{Labels: []string{"b", "done"}, Value: 2}, {Labels: []string{"a\"x", "error"}, Value: 1},
+			{Labels: []string{"a\"x", "done"}, Value: 3}, {Labels: []string{"only one"}, Value: 9}}
+	})
+	out := render(r)
+	want := "# HELP bf_test_jobs Jobs.\n# TYPE bf_test_jobs gauge\n" +
+		`bf_test_jobs{model="a\"x",state="done"} 3` + "\n" +
+		`bf_test_jobs{model="a\"x",state="error"} 1` + "\n" +
+		`bf_test_jobs{model="b",state="done"} 2` + "\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("labeled gauge:\n%s", out)
+	}
+	if strings.Contains(out, "only one") {
+		t.Errorf("a series with a wrong number of labels is written:\n%s", out)
+	}
+	// Registered again: replaced, not doubled; no series: the header only.
+	r.RegisterGaugeVec("bf_test_jobs", "Jobs.", []string{"model", "state"}, func() []Sample { return nil })
+	out = render(r)
+	if strings.Count(out, "# TYPE bf_test_jobs gauge") != 1 || strings.Contains(out, "bf_test_jobs{") {
+		t.Errorf("registered again:\n%s", out)
+	}
+}
+
 func TestLabelEscape(t *testing.T) {
 	r := New()
 	r.ObserveHandler("a\"b\\c\nd", time.Millisecond, false)
