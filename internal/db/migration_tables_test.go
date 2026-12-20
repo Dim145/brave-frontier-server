@@ -163,6 +163,29 @@ func checkTablesMigration(t *testing.T, d *DB, resume bool) {
 			t.Errorf("pass %d: ON CONFLICT(name): %v", pass, err)
 		}
 	}
+	// After all the migrations, new rows get their id under the new names. On PostgreSQL the id
+	// trigger of a table renamed by the former translation (or by hand, as the resumed run above)
+	// kept reading the former table until 20122026_RowidTriggers (migration_rowid.go).
+	if err := d.Migrate(ctx, testEnv()); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	res, err := d.Exec(ctx, "INSERT INTO admin_workshop_drafts(kind, ident, form, created_at, created_by, updated_at, updated_by)"+
+		" VALUES('token', '9101', '{}', 1, 1, 1, 1) RETURNING id;")
+	if err != nil {
+		t.Fatalf("new draft: %v", err)
+	}
+	draftID := res.Rows()[0].Int64("id")
+	if draftID <= 0 {
+		t.Errorf("new draft id %d", draftID)
+	}
+	if _, err := d.Exec(ctx, "INSERT INTO admin_workshop_files(draft_id, slot, path, sha256, size, width, height, source,"+
+		" created_at, created_by) VALUES($1, 'icon', 'x.png', 'ab', 1, 1, 1, 'upload', 1, 1);", draftID); err != nil {
+		t.Errorf("new file: %v", err)
+	}
+	if _, err := d.Exec(ctx, "INSERT INTO admin_workshop_publications(created_at, actor_id, actor_login, summary, contents,"+
+		" files, versions) VALUES(1, 1, 'a', 's', '[]', '[]', '{}');"); err != nil {
+		t.Errorf("new publication: %v", err)
+	}
 	if pc, ok := d.conn.(*pgConnection); ok {
 		_ = pc
 		rows := rawExec(t, d, "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname LIKE 'admin_%_ident'"+

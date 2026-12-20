@@ -231,7 +231,19 @@ var dynamicSamples = map[string][]string{
 		"INSERT INTO user_town_locations (user_id, location_id, tap_cnt) VALUES ('u',1,2) ON CONFLICT(user_id, location_id) DO UPDATE SET" +
 			" tap_cnt=excluded.tap_cnt;",
 	},
+	// AI image generation (internal/imagegen/jobs.go, Store.Jobs): all the jobs, or those of a draft.
+	"SELECT COUNT(*) AS n FROM imagegen_jobs⟪where⟫": {
+		"SELECT COUNT(*) AS n FROM imagegen_jobs;",
+		"SELECT COUNT(*) AS n FROM imagegen_jobs WHERE draft_id = $1;",
+	},
+	"SELECT id, created_at, created_by, created_login, state, op, source_sha, draft_id, slot, model,": {
+		"SELECT " + imagegenJobColumns + " FROM imagegen_jobs ORDER BY id DESC LIMIT $1 OFFSET $2;",
+		"SELECT " + imagegenJobColumns + " FROM imagegen_jobs WHERE draft_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3;",
+	},
 }
+
+// imagegenJobColumns is jobColumns of internal/imagegen/jobs.go.
+const imagegenJobColumns = "id, created_at, created_by, created_login, state, op, source_sha, draft_id, slot, model, provider, server, endpoint, family, prompt, params, refs, images, cost_micros, counted, results, error, started_at, finished_at, deleted_at, deleted_by"
 
 const stranger = " WHERE i.id <> $1 AND NOT EXISTS (SELECT 1 FROM user_relations r WHERE r.user_id = $1 AND r.other_id = i.id)" +
 	" AND EXISTS (SELECT 1 FROM user_units u WHERE u.user_id = i.id)" +

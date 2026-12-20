@@ -884,6 +884,10 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 	// Local image servers (batch IG5, migration_imagegen.go): the servers of the settings, the
 	// server of each job, the ComfyUI workflows.
 	migrate("20122026_ImageGenLocal", addImageGenLocal)
+
+	// PostgreSQL: the id trigger of the tables renamed before the translation wrote it again
+	// on a rename (migration_rowid.go): no workshop draft could be created since 06/12/2026.
+	migrate("20122026_RowidTriggers", repairRowidTriggers)
 }
 
 // addCampaignRepeat adds admin_gift_campaigns.repeat_every if it is missing (12122026_GiftRepeat).

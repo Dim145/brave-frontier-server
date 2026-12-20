@@ -147,6 +147,8 @@ func TestPostgresInventory(t *testing.T) {
 		if s.File == "internal/db/migration_manager.go" || s.File == "internal/db/migration_tables.go" ||
 			s.File == "internal/db/migration_values.go" || s.File == "internal/db/migration_workshop.go" ||
 			s.File == "internal/db/migration_domains.go" || strings.HasPrefix(s.File, "internal/db/postgres") ||
+			// PostgreSQL's own catalog, read without translation (TestPostgresRepairRowidTriggers).
+			s.File == "internal/db/migration_rowid.go" ||
 			strings.HasPrefix(s.File, "internal/db/sqlinventory") || isNotSQL(s.SQL) {
 			continue
 		}
@@ -206,7 +208,9 @@ func isNotSQL(sql string) bool {
 	if sentenceKeywordRe.MatchString(sql) && !statementShapeRe.MatchString(sql) {
 		return true
 	}
-	for _, p := range []string{"Select one event", "commit failed", " with"} {
+	for _, p := range []string{"Select one event", "commit failed", " with",
+		// The prompt skeletons of the image generation (internal/webadmin/imagegen/draft.go).
+		"Create a new alternate artwork for ", "Create the full artwork of "} {
 		if strings.HasPrefix(sql, p) {
 			return true
 		}
