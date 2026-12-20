@@ -399,6 +399,8 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		"index sqlite_autoindex_guild_raid_state_1",
 		"index sqlite_autoindex_guild_raid_unit_hp_1",
 		"index sqlite_autoindex_guild_research_1", "index sqlite_autoindex_guild_research_user_1",
+		// ComfyUI workflows (20122026_ImageGenLocal).
+		"index sqlite_autoindex_imagegen_workflows_1",
 		"index sqlite_autoindex_player_accounts_1",
 		// Player language (13112026_PlayerLanguages, multilingual batch B4).
 		"index sqlite_autoindex_player_languages_1",
@@ -431,8 +433,8 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		"table guild_raid_state",
 		"table guild_raid_unit_hp",
 		"table guild_research", "table guild_research_user",
-		// AI image generation (20122026_ImageGen).
-		"table imagegen_jobs", "table imagegen_settings",
+		// AI image generation (20122026_ImageGen, 20122026_ImageGenLocal).
+		"table imagegen_jobs", "table imagegen_settings", "table imagegen_workflows",
 		"table player_accounts",
 		"table player_languages",
 		"table push_endpoints", "table push_milestones",

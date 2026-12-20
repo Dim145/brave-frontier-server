@@ -33,10 +33,12 @@ type Job struct {
 	SourceSHA string
 	// DraftID, Slot: the workshop draft and the slot (its target path) the job is bound to
 	// (batches IG3 and IG6); 0 and "": none.
-	DraftID    int64
-	Slot       string
-	Model      string
-	Provider   string
+	DraftID  int64
+	Slot     string
+	Model    string
+	Provider string
+	// Server is the id of the local server the job runs on (batch IG5; "": fal).
+	Server     string
 	Endpoint   string
 	Family     string
 	Prompt     string
@@ -77,7 +79,7 @@ func (j Job) HasResult(sha string) bool {
 }
 
 const jobColumns = "id, created_at, created_by, created_login, state, op, source_sha, draft_id, slot, model, provider," +
-	" endpoint, family, prompt, params, refs, images, cost_micros, counted, results, error, started_at, finished_at," +
+	" server, endpoint, family, prompt, params, refs, images, cost_micros, counted, results, error, started_at, finished_at," +
 	" deleted_at, deleted_by"
 
 func readJob(r interface {
@@ -87,7 +89,7 @@ func readJob(r interface {
 	j := Job{ID: r.Int64("id"), CreatedAt: r.Int64("created_at"), CreatedBy: r.Int64("created_by"),
 		CreatedLogin: r.String("created_login"), State: r.String("state"), Op: r.String("op"),
 		SourceSHA: r.String("source_sha"), DraftID: r.Int64("draft_id"), Slot: r.String("slot"), Model: r.String("model"),
-		Provider: r.String("provider"), Endpoint: r.String("endpoint"), Family: r.String("family"),
+		Provider: r.String("provider"), Server: r.String("server"), Endpoint: r.String("endpoint"), Family: r.String("family"),
 		Prompt: r.String("prompt"), Images: int(r.Int64("images")), CostMicros: r.Int64("cost_micros"),
 		Counted: r.Int64("counted") != 0, Error: r.String("error"), StartedAt: r.Int64("started_at"),
 		FinishedAt: r.Int64("finished_at"), DeletedAt: r.Int64("deleted_at"), DeletedBy: r.Int64("deleted_by")}
@@ -117,10 +119,10 @@ func (s *Store) insertJob(ctx context.Context, j Job) (Job, error) {
 		j.Op = OpGenerate
 	}
 	res, err := s.db.Exec(ctx, "INSERT INTO imagegen_jobs (created_at, created_by, created_login, state, op, source_sha,"+
-		" draft_id, slot, model, provider, endpoint, family, prompt, params, refs, images, cost_micros, counted, results)"+
-		" VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19);",
+		" draft_id, slot, model, provider, server, endpoint, family, prompt, params, refs, images, cost_micros, counted, results)"+
+		" VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20);",
 		j.CreatedAt, j.CreatedBy, j.CreatedLogin, StateQueued, j.Op, j.SourceSHA, j.DraftID, j.Slot, j.Model, j.Provider,
-		j.Endpoint, j.Family, j.Prompt, mustJSON(j.Params), mustJSON(j.Refs), j.Images, j.CostMicros, 1, "[]")
+		j.Server, j.Endpoint, j.Family, j.Prompt, mustJSON(j.Params), mustJSON(j.Refs), j.Images, j.CostMicros, 1, "[]")
 	if err != nil {
 		return Job{}, err
 	}
@@ -206,20 +208,26 @@ func (s *Store) fail(ctx context.Context, id int64, stored string, counted bool)
 }
 
 // recover ends the jobs a stopped server left: queued ones were never sent (not counted);
-// running ones may have been billed.
-func (s *Store) recoverJobs(ctx context.Context, queued, running string) (int64, error) {
+// running ones may have been billed (fal), or are free (a local server: runningLocal, not
+// counted).
+func (s *Store) recoverJobs(ctx context.Context, queued, running, runningLocal string) (int64, error) {
 	now := s.now().Unix()
 	a, err := s.db.Exec(ctx, "UPDATE imagegen_jobs SET state = $1, error = $2, counted = 0, finished_at = $3 WHERE state = $4;",
 		StateError, queued, now, StateQueued)
 	if err != nil {
 		return 0, err
 	}
-	b, err := s.db.Exec(ctx, "UPDATE imagegen_jobs SET state = $1, error = $2, finished_at = $3 WHERE state = $4;",
-		StateError, running, now, StateRunning)
+	l, err := s.db.Exec(ctx, "UPDATE imagegen_jobs SET state = $1, error = $2, counted = 0, finished_at = $3"+
+		" WHERE state = $4 AND server <> '';", StateError, runningLocal, now, StateRunning)
 	if err != nil {
 		return a.AffectedRows(), err
 	}
-	return a.AffectedRows() + b.AffectedRows(), nil
+	b, err := s.db.Exec(ctx, "UPDATE imagegen_jobs SET state = $1, error = $2, finished_at = $3 WHERE state = $4;",
+		StateError, running, now, StateRunning)
+	if err != nil {
+		return a.AffectedRows() + l.AffectedRows(), err
+	}
+	return a.AffectedRows() + l.AffectedRows() + b.AffectedRows(), nil
 }
 
 // markDeleted records that a job's candidates were deleted; false if they already were.

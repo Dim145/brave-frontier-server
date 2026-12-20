@@ -5,19 +5,24 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"bfserver/internal/i18n"
 )
 
 // Provider is a service that draws images from a text and reference images. fal.ai is the
-// first (fal.go); OpenAI, Google or a ComfyUI of the operator can be added behind it.
+// first (fal.go); the operator's own servers follow (batch IG5): a ComfyUI (comfyui.go) and a
+// server of the OpenAI images API (openai.go).
 type Provider interface {
-	// Name is the provider's id ("fal"), stored with each model and each job.
+	// Name is the provider's id ("fal", "comfyui", "openai"), stored with each model and each
+	// job.
 	Name() string
 	// Label is the provider's name, as the page shows it.
 	Label() string
 	// Families returns the request schemas the provider knows.
 	Families() []Family
-	// Generate sends one request with the key and returns the images, in the order of the
-	// answer. An error that the provider answered (it drew nothing) satisfies IsNotBilled.
+	// Generate sends one request with the key (fal; "" for a local server, whose address and
+	// token are req.Target) and returns the images, in the order of the answer. An error that
+	// the provider answered (it drew nothing) satisfies IsNotBilled.
 	Generate(ctx context.Context, key string, req Request) ([]Image, error)
 	// CheckKey asks the provider, at no cost, whether key is accepted; endpoint names the model
 	// the check is about (the default model).
@@ -49,6 +54,9 @@ type Family struct {
 	ID       string
 	Provider string
 	Label    string // the model's own name (not translated)
+	// Text, when set, is the label to show instead of Label, translated (a local family: a kind
+	// of server, not a model's own name).
+	Text i18n.Msg
 	// Op is what the family does: OpGenerate or OpCutout.
 	Op string
 	// Endpoint, Price: the defaults of a new model of the family (price: micro-USD per image).
@@ -62,6 +70,9 @@ type Family struct {
 
 // Capabilities are what a family accepts.
 type Capabilities struct {
+	// MinReferences, MaxReferences: the references a job takes (0 and 0: text only; a ComfyUI
+	// workflow's come from its image placeholders, Service.Family).
+	MinReferences int
 	MaxReferences int
 	MaxImages     int
 	// Transparency: the model draws a transparent background itself.
@@ -76,6 +87,9 @@ type Capabilities struct {
 	Size               Size
 	// DoubleAt is a resolution that costs twice the price per image ("4K"), "" for none.
 	DoubleAt string
+	// OwnSize: the model sets the size of its images itself (a ComfyUI workflow without
+	// {{width}} and {{height}}): no size is asked nor sent.
+	OwnSize bool
 }
 
 // PixelSized reports whether the family is sized in pixels.
@@ -145,6 +159,8 @@ type Request struct {
 	References [][]byte
 	Images     int
 	Params     Params
+	// Target is the local server of the job (fal: zero).
+	Target Target
 }
 
 // Image is an image a provider returned.
@@ -174,7 +190,9 @@ func Estimate(m Model, f Family, images int, p Params) int64 {
 // returns them completed with the defaults.
 func (f Family) checkParams(p Params, ve *ValidationError) Params {
 	c := f.Caps
-	if c.PixelSized() {
+	if c.OwnSize {
+		p.Aspect, p.Resolution, p.Width, p.Height = "", "", 0, 0
+	} else if c.PixelSized() {
 		p.Aspect, p.Resolution = "", ""
 		if p.Width == 0 && p.Height == 0 {
 			p.Width, p.Height = c.Size.W, c.Size.H
@@ -220,3 +238,6 @@ func contains(list []string, s string) bool {
 
 // String describes a family for the logs.
 func (f Family) String() string { return fmt.Sprintf("%s/%s", f.Provider, f.ID) }
+
+// Local reports whether the family runs on a server of the operator (ComfyUI, OpenAI-compatible).
+func (f Family) Local() bool { return IsLocal(f.Provider) }

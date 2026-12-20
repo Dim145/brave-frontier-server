@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IMAGE="golang:1.27.4-alpine"
+IMAGE="golang:1.27.5-alpine"
 
 # GO_DOCKER_ARGS holds several docker options: split on purpose.
 # shellcheck disable=SC2086

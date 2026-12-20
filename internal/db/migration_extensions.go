@@ -64,8 +64,9 @@ var extensionTables = []string{ExtensionStatusTable, "player_accounts", "account
 	"backup_settings", "backup_requests", "backup_runs", "backup_agent",
 	// Scheduled overlay changes (13122026_OverlaySchedule, extension X31, docs/web/overlay.md).
 	"admin_overlay_schedule",
-	// AI image generation of the workshop (20122026_ImageGen, docs/web/imagegen.md).
-	"imagegen_settings", "imagegen_jobs"}
+	// AI image generation of the workshop (20122026_ImageGen, docs/web/imagegen.md; workflows:
+	// 20122026_ImageGenLocal).
+	"imagegen_settings", "imagegen_jobs", "imagegen_workflows"}
 
 // IsExtensionTable reports whether the table comes from an extension migration (absent from
 // the C++).
@@ -879,6 +880,10 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 	// AI image generation of the workshop (migration_imagegen.go, docs/web/imagegen.md): its
 	// settings (provider key, models, monthly cap) and its jobs.
 	migrate("20122026_ImageGen", createImageGenTables)
+
+	// Local image servers (batch IG5, migration_imagegen.go): the servers of the settings, the
+	// server of each job, the ComfyUI workflows.
+	migrate("20122026_ImageGenLocal", addImageGenLocal)
 }
 
 // addCampaignRepeat adds admin_gift_campaigns.repeat_every if it is missing (12122026_GiftRepeat).

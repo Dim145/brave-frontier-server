@@ -61,6 +61,7 @@ type fakeProvider struct {
 	images [][]byte
 	err    error
 	hold   chan struct{}
+	panic  any // Generate panics with it (a provider bug)
 }
 
 func (p *fakeProvider) Name() string       { return "fal" }
@@ -70,8 +71,11 @@ func (p *fakeProvider) Families() []Family { return append([]Family(nil), falFam
 func (p *fakeProvider) Generate(ctx context.Context, key string, req Request) ([]Image, error) {
 	p.mu.Lock()
 	p.calls, p.keys = append(p.calls, req), append(p.keys, key)
-	hold, images, err := p.hold, p.images, p.err
+	hold, images, err, bug := p.hold, p.images, p.err, p.panic
 	p.mu.Unlock()
+	if bug != nil {
+		panic(bug)
+	}
 	if hold != nil {
 		select {
 		case <-hold:
@@ -136,7 +140,7 @@ func newSvc(t *testing.T, cfg Config) *svcEnv {
 			return p, err == nil
 		}
 	}
-	cfg.Providers = []Provider{e.prov}
+	cfg.Providers = append([]Provider{e.prov}, cfg.Providers...) // the local providers of the test, if any
 	if cfg.Location == nil {
 		cfg.Location = time.UTC
 	}
@@ -480,13 +484,36 @@ func TestJobErrors(t *testing.T) {
 			t.Errorf("%s: spent %d, want %d", c.name, sp.SpentMicros, want)
 		}
 	}
-	// An unusable image ends the job in error and leaves no file behind.
-	e := newSvc(t, Config{})
+	// A provider that panics ends its job in error (not counted), not the server; the worker
+	// goes on with the next job.
+	e := newSvc(t, Config{Workers: 1})
 	e.save(testKey, "20", nil)
-	e.prov.images = [][]byte{testPNG(t, 20, 20, false), []byte("not an image")}
+	e.prov.panic = "index out of range"
 	e.start()
 	j, err := e.svc.Submit(ctx, actor, validInput())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if j = e.wait(j.ID); j.State != StateError || j.Counted ||
+		i18n.Decode("en", j.Error) != "The job stopped on an internal error: index out of range" {
+		t.Errorf("panic: %s %q counted=%v", j.State, i18n.Decode("en", j.Error), j.Counted)
+	}
+	e.prov.mu.Lock()
+	e.prov.panic, e.prov.images = nil, [][]byte{testPNG(t, 20, 20, false)}
+	e.prov.mu.Unlock()
+	if j, err = e.svc.Submit(ctx, actor, validInput()); err != nil {
+		t.Fatal(err)
+	}
+	if j = e.wait(j.ID); j.State != StateDone {
+		t.Errorf("job after a panic: %s %q", j.State, j.Error)
+	}
+
+	// An unusable image ends the job in error and leaves no file behind.
+	e = newSvc(t, Config{})
+	e.save(testKey, "20", nil)
+	e.prov.images = [][]byte{testPNG(t, 20, 20, false), []byte("not an image")}
+	e.start()
+	if j, err = e.svc.Submit(ctx, actor, validInput()); err != nil {
 		t.Fatal(err)
 	}
 	if j = e.wait(j.ID); j.State != StateError || !strings.Contains(i18n.Decode("en", j.Error), "unusable") {

@@ -1,0 +1,58 @@
+{
+  "3": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": "{{seed}}",
+      "steps": 30,
+      "cfg": 6.5,
+      "sampler_name": "dpmpp_2m",
+      "scheduler": "karras",
+      "denoise": 0.6,
+      "model": ["4", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent_image": ["12", 0]
+    },
+    "_meta": {"title": "KSampler (denoise 0.6: keeps the reference's layout)"}
+  },
+  "4": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {"ckpt_name": "sd_xl_base_1.0.safetensors"},
+    "_meta": {"title": "Load Checkpoint (change it to a model of yours)"}
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "{{prompt}}", "clip": ["4", 1]},
+    "_meta": {"title": "Positive prompt (the job's text)"}
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {"text": "text, logo, watermark, signature, frame, border, blurry, lowres, jpeg artifacts", "clip": ["4", 1]},
+    "_meta": {"title": "Negative prompt"}
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {"samples": ["3", 0], "vae": ["4", 2]},
+    "_meta": {"title": "VAE Decode"}
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {"filename_prefix": "bf", "images": ["8", 0]},
+    "_meta": {"title": "Save Image"}
+  },
+  "10": {
+    "class_type": "LoadImage",
+    "inputs": {"image": "{{image1}}"},
+    "_meta": {"title": "Load Image (the first reference)"}
+  },
+  "11": {
+    "class_type": "ImageScale",
+    "inputs": {"upscale_method": "lanczos", "width": "{{width}}", "height": "{{height}}", "crop": "center", "image": ["10", 0]},
+    "_meta": {"title": "Upscale Image (to the size of the job)"}
+  },
+  "12": {
+    "class_type": "VAEEncode",
+    "inputs": {"pixels": ["11", 0], "vae": ["4", 2]},
+    "_meta": {"title": "VAE Encode"}
+  }
+}

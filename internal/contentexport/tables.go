@@ -38,9 +38,13 @@ var Tables = map[string]string{
 	// Backup settings (docs/web/backups.md): the destination and its secrets (secret key,
 	// repository password) belong to this server, never exported with the contents.
 	"backup_settings": ClassUser,
-	// Image generation settings (docs/web/imagegen.md): the provider key (a secret), the models
-	// and the monthly cap belong to this server, never exported with the contents.
+	// Image generation settings (docs/web/imagegen.md): the provider key and the tokens of the
+	// local servers (secrets), the models and the monthly cap belong to this server, never
+	// exported with the contents.
 	"imagegen_settings": ClassUser,
+	// ComfyUI workflows of the local image servers (batch IG5): this server's configuration,
+	// with its settings.
+	"imagegen_workflows": ClassUser,
 
 	// ---- Logs and histories ----
 	"admin_audit_log":        ClassLog,

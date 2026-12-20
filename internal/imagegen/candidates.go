@@ -27,9 +27,11 @@ const GeneratedDir = "workshop/generated"
 
 // Record is the record of a candidate, next to it.
 type Record struct {
-	SHA256     string `json:"sha256"`
-	Job        int64  `json:"job"`
-	Provider   string `json:"provider"`
+	SHA256   string `json:"sha256"`
+	Job      int64  `json:"job"`
+	Provider string `json:"provider"`
+	// Server is the local server that drew it (batch IG5; "": fal).
+	Server     string `json:"server,omitempty"`
 	Model      string `json:"model"`
 	Endpoint   string `json:"endpoint"`
 	Family     string `json:"family"`

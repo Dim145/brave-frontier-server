@@ -1,0 +1,50 @@
+{{template "layout/admin" .}}
+{{/* The ComfyUI workflows of the local image servers (batch IG5; owner, sensitive mode): the list, and the form that adds one (an API-format JSON file, or a pasted text). */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<div class="page-head">{{template "c-plate" (dict "text" (trs "ComfyUI workflows") "level" 1)}}</div>
+<p class="lead">{{tr "A ComfyUI model runs one of these workflows: its endpoint is the workflow's id. Export the workflow from ComfyUI with File › Export (API), then mark in it what the server fills in: {{prompt}} in the text input, {{seed}}, {{width}} and {{height}} as whole values, {{image1}} to {{image8}} in the LoadImage nodes."}}</p>
+
+<section class="section" aria-labelledby="title-wf-list">
+  <h2 id="title-wf-list">{{tr "Stored workflows"}}</h2>
+  {{- if .List}}
+  <div class="table-wrap" role="region" aria-labelledby="title-wf-list" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "Id"}}</th><th scope="col">{{tr "Label"}}</th><th scope="col">{{tr "Operation"}}</th><th scope="col">{{tr "References"}}</th><th scope="col">{{tr "Placeholders"}}</th><th scope="col">{{tr "Size (KiB)"}}</th><th scope="col">{{tr "Used by"}}</th></tr></thead>
+      <tbody>
+      {{- range .List}}
+        <tr>
+          <td data-label="{{tr "Id"}}"><a class="mono" href="{{url .Href}}">{{.ID}}</a></td>
+          <td data-label="{{tr "Label"}}">{{.Label}}</td>
+          <td data-label="{{tr "Operation"}}">{{.Op}}{{if .Problem}} {{template "c-pill" (dict "kind" "err" "text" (trs "unusable"))}}{{end}}</td>
+          <td data-label="{{tr "References"}}">{{.Refs}}</td>
+          <td data-label="{{tr "Placeholders"}}"><span class="mono">{{.Placeholders}}</span>{{if .NoSeed}} <span class="subtle">{{tr "no {{seed}}: one image per job"}}</span>{{end}}</td>
+          <td data-label="{{tr "Size (KiB)"}}">{{.KiB}}</td>
+          <td data-label="{{tr "Used by"}}">{{if .Models}}<span class="mono">{{join .Models ", "}}</span>{{else}}<span class="subtle">{{tr "no model"}}</span>{{end}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "file-json" "title" (trs "No workflow yet") "text" (trs "Add one below, then a model of the ComfyUI family in the settings."))}}
+  {{- end}}
+</section>
+
+<section class="panel stack" aria-labelledby="title-wf-add">
+  <h2 id="title-wf-add">{{icon "plus"}} {{tr "Add a workflow"}}</h2>
+  {{- if .Full}}
+  <p>{{tr "At most %d workflows: delete one first." .Max}}</p>
+  {{- else}}
+  {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "The workflow was not added"}}</h2>
+    <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
+  </div>{{end}}
+  <form class="form stack" method="post" enctype="multipart/form-data" action="{{url "/imagegen/workflows"}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    {{template "wf-fields" (dict "F" .Form "E" .Errors "New" true "MaxMiB" .MaxMiB)}}
+    <div class="cluster"><button type="submit" class="btn btn-gold">{{icon "plus"}}{{tr "Add the workflow"}}</button></div>
+  </form>
+  {{- end}}
+  <p class="hint">{{tr "Examples with the core nodes only: docs/web/examples/comfyui-sdxl-txt2img.json and comfyui-sdxl-img2img.json in the server's sources."}}</p>
+</section>
+{{end}}{{end}}

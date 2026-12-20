@@ -1,0 +1,44 @@
+{{template "layout/admin" .}}
+{{/* A ComfyUI workflow (batch IG5; owner, sensitive mode): what the server found in it, the models that use it, its JSON as a download, its replacement and its deletion (refused while a model uses it). */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{with .W}}
+<div class="page-head">
+  {{template "c-plate" (dict "text" (trs "Workflow %s" .ID) "level" 1)}}
+  <div class="cluster"><a class="btn btn-ghost btn-sm" href="{{url $v.JSONHref}}" download>{{icon "download"}}{{tr "Download its JSON"}}</a></div>
+</div>
+{{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{tr "This stored workflow is no longer accepted, and its models are refused: %s Replace it." .}}</p></div>{{end}}
+<section class="section" aria-labelledby="title-wf">
+  <h2 id="title-wf" class="visually-hidden">{{tr "The workflow"}}</h2>
+  <dl class="dl">
+    <dt>{{tr "Label"}}</dt><dd>{{.Label}}</dd>
+    <dt>{{tr "What it does"}}</dt><dd>{{.Op}}</dd>
+    <dt>{{tr "References"}}</dt><dd>{{.Refs}}</dd>
+    <dt>{{tr "Placeholders"}}</dt><dd><span class="mono">{{.Placeholders}}</span>{{if .NoSeed}} <span class="subtle">{{tr "no {{seed}}: one image per job"}}</span>{{end}}</dd>
+    <dt>{{tr "Size"}}</dt><dd>{{if .OwnSize}}{{tr "set by the workflow (no {{width}} and {{height}})"}}{{else}}{{tr "chosen in the job form"}}{{end}}</dd>
+    <dt>{{tr "Node types"}}</dt><dd><span class="mono">{{join $v.Nodes ", "}}</span> <span class="subtle">{{tr "(%d nodes)" .NodeCount}}</span></dd>
+    <dt>{{tr "Used by"}}</dt><dd>{{if .Models}}<span class="mono">{{join .Models ", "}}</span>{{else}}<span class="subtle">{{tr "no model"}}</span>{{end}}</dd>
+    <dt>{{tr "Updated"}}</dt><dd>{{dt lang $v.Updated}}</dd>
+  </dl>
+</section>
+
+<section class="panel stack" aria-labelledby="title-wf-replace">
+  <h2 id="title-wf-replace">{{icon "upload"}} {{tr "Replace it"}}</h2>
+  {{- if $v.Errors}}<div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "The workflow was not replaced"}}</h2>
+    <ul>{{range $field, $msg := $v.Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
+  </div>{{end}}
+  <form class="form stack" method="post" enctype="multipart/form-data" action="{{url .Href}}" data-focus-first-error>
+    {{template "c-csrf" $csrf}}
+    {{template "wf-fields" (dict "F" $v.Form "E" $v.Errors "New" false "MaxMiB" $v.MaxMiB)}}
+    <div class="cluster"><button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button></div>
+  </form>
+</section>
+
+<section class="section stack-sm" aria-labelledby="title-wf-delete">
+  <h2 id="title-wf-delete">{{icon "trash-2"}} {{tr "Delete it"}}</h2>
+  {{- if .Models}}
+  <p>{{tr "Models use it: remove them or point them to another workflow in the settings first."}}</p>
+  {{- else}}
+  <form method="post" action="{{url .Href}}/delete" data-confirm="{{tr "Delete the workflow %s?" .ID}}" data-confirm-title="{{tr "Delete the workflow"}}" data-confirm-ok="{{tr "Delete"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red btn-sm">{{icon "trash-2"}}{{tr "Delete the workflow"}}</button></form>
+  {{- end}}
+</section>
+{{end}}{{end}}{{end}}

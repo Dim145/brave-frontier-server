@@ -52,22 +52,22 @@ const (
 var falFamilies = []Family{
 	{ID: "nano-banana-pro", Provider: "fal", Op: OpGenerate, Label: "Gemini 3 Pro Image (Nano Banana Pro)",
 		Endpoint: "fal-ai/nano-banana-pro/edit", Price: 150_000, PriceListed: true,
-		Caps: Capabilities{MaxReferences: 14, MaxImages: 4,
+		Caps: Capabilities{MinReferences: 1, MaxReferences: 14, MaxImages: 4,
 			Aspects:     []string{"21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16"},
 			Resolutions: []string{"1K", "2K", "4K"}, Aspect: "5:4", Resolution: "2K", DoubleAt: "4K"}},
 	{ID: "gpt-image", Provider: "fal", Op: OpGenerate, Label: "GPT Image 2.6",
 		Endpoint: "openai/gpt-image-2.6/flare/edit", Price: 250_000,
-		Caps: Capabilities{MaxReferences: 16, MaxImages: 4, Transparency: true,
+		Caps: Capabilities{MinReferences: 1, MaxReferences: 16, MaxImages: 4, Transparency: true,
 			Sizes: []Size{{2048, 1664}, {1664, 2048}, {2048, 2048}, {2048, 1536}, {1536, 2048}, {1024, 1024}},
 			Size:  Size{2048, 1664}}},
 	{ID: "flux-klein", Provider: "fal", Op: OpGenerate, Label: "FLUX.3 Klein",
 		Endpoint: "blackforestlabs/flux-3/klein/edit-image", Price: 20_000,
-		Caps: Capabilities{MaxReferences: 10, MaxImages: 4,
+		Caps: Capabilities{MinReferences: 1, MaxReferences: 10, MaxImages: 4,
 			Sizes: []Size{{1600, 1280}, {1280, 1600}, {1536, 1536}, {2048, 1536}, {1536, 2048}, {1024, 1024}},
 			Size:  Size{1600, 1280}}},
 	{ID: "bria-rmbg", Provider: "fal", Op: OpCutout, Label: "Bria RMBG 2.0",
 		Endpoint: "fal-ai/bria/background/remove", Price: 18_000, PriceListed: true,
-		Caps: Capabilities{MaxReferences: 1, MaxImages: 1}},
+		Caps: Capabilities{MinReferences: 1, MaxReferences: 1, MaxImages: 1}},
 }
 
 // endpointRe is a fal endpoint id: "owner/model[/path…]".

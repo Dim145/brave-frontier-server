@@ -1,16 +1,20 @@
 // Package imagegen generates images for the creation workshop with an AI provider
-// (docs/web/imagegen.md, study IG1 and IG2): the settings (provider key, models, monthly cap),
-// the jobs, the background worker that calls the provider, and the candidates it keeps under
-// the overlay. The "Image generation" admin module (internal/webadmin/imagegen) is its page.
+// (docs/web/imagegen.md, study IG1, IG2 and IG5): the settings (provider key, local servers,
+// models, monthly cap), the ComfyUI workflows, the jobs, the background worker that calls the
+// provider, and the candidates it keeps under the overlay. The "Image generation" admin module
+// (internal/webadmin/imagegen) is its page.
 //
 // The whole feature is off unless BF_IMAGEGEN=true: without it nothing of this package runs
 // (no worker, no route), and the game's responses do not change either way.
 //
-//   - Providers sit behind the Provider interface; the first one is fal.ai (fal.go). A model of
-//     the settings names a provider, a family (the request schema, written in the code) and an
-//     endpoint (editable): a new endpoint of a known family needs no code.
-//   - A job always has at least one reference image: a game unit's illustration or an upload,
-//     reduced to 1,024 pixels and flattened on a dark background before it is sent.
+//   - Providers sit behind the Provider interface: fal.ai (fal.go), and the image servers of the
+//     operator (local.go): ComfyUI (comfyui.go) and the OpenAI-compatible images API
+//     (openai.go). A model of the settings names a provider, a family (the request schema,
+//     written in the code), an endpoint (editable: a new endpoint of a known family needs no
+//     code) and, for a local provider, the server it runs on.
+//   - The references of a job are game units' illustrations or uploads, reduced to 1,024 pixels
+//     and flattened on a dark background before they are sent. A fal.ai job has at least one; a
+//     local model may draw from the text alone.
 //   - The candidates are written under the overlay, <balance_root>/workshop/generated/
 //     <sha256>.png, each with its record (<sha256>.json) and a thumbnail (<sha256>.thumb.png).
 //   - Money is counted in millionths of a US dollar (micro-USD); the costs are estimates (the

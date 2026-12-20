@@ -1,16 +1,20 @@
 package imagegen
 
 // The service: the key, the acceptance of a job (checks, references, estimate against the
-// monthly cap), the worker that calls the provider and keeps the candidates, the key check,
-// the deletion of candidates, and the metrics.
+// monthly cap), the worker that calls the provider (fal, or a local server: batch IG5) and keeps
+// the candidates, the checks of the key and of the servers, the ComfyUI workflows, the deletion
+// of candidates, and the metrics.
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
+	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,11 +65,13 @@ type Config struct {
 	// KeyFile is BF_IMAGEGEN_FAL_KEY_FILE: when set, the key is read from it at each use and the
 	// stored key is not used.
 	KeyFile string
-	// Providers: nil, fal (NewFal).
+	// Providers: nil, fal (NewFal). The local ones (NewComfyUI, NewOpenAI) are added when
+	// missing: a test sets its own.
 	Providers []Provider
 	// Workers: the jobs run at the same time (2); Queue: the jobs waiting (16).
 	Workers, Queue int
-	// Timeout bounds a call to the provider (DefaultTimeout).
+	// Timeout bounds a call to fal (DefaultTimeout); a local server has its own bound (its
+	// settings).
 	Timeout time.Duration
 	// Location: the time zone of the months of the cap (the server's TZ, time.Local).
 	Location *time.Location
@@ -81,8 +87,12 @@ type Service struct {
 	submitMu  sync.Mutex // the cap check and the insert of a job, together
 	kick      chan struct{}
 	snap      atomic.Pointer[snapshot]
-	register  sync.Once
-	started   atomic.Bool
+	// flows is the snapshot of the ComfyUI workflows (nil: not read yet), read again after each
+	// write: a ComfyUI family's references come from its workflow.
+	flows    atomic.Pointer[map[string]*Workflow]
+	flowsMu  sync.Mutex
+	register sync.Once
+	started  atomic.Bool
 }
 
 // task is a queued job and its references, ready to send (kept in memory only: a job still
@@ -115,6 +125,11 @@ func New(cfg Config) *Service {
 	if len(cfg.Providers) == 0 {
 		cfg.Providers = []Provider{NewFal()}
 	}
+	for _, local := range []Provider{NewComfyUI(), NewOpenAI()} {
+		if !slices.ContainsFunc(cfg.Providers, func(p Provider) bool { return p.Name() == local.Name() }) {
+			cfg.Providers = append(slices.Clip(cfg.Providers), local)
+		}
+	}
 	s := &Service{cfg: cfg, store: cfg.Store, providers: map[string]Provider{}, queue: make(chan task, cfg.Queue),
 		kick: make(chan struct{}, 1)}
 	for _, p := range cfg.Providers {
@@ -127,7 +142,7 @@ func New(cfg Config) *Service {
 // Store returns the store of the service.
 func (s *Service) Store() *Store { return s.store }
 
-// Timeout returns the bound of a call to the provider.
+// Timeout returns the bound of a call to fal.
 func (s *Service) Timeout() time.Duration { return s.cfg.Timeout }
 
 // Location returns the time zone of the months.
@@ -151,18 +166,135 @@ func (s *Service) Families() []Family {
 	return out
 }
 
-// Family returns the family of a model.
+// Family returns the family of a model. A ComfyUI family takes its references from the
+// model's workflow (its image placeholders: none, no reference; n, 1 to n) and its size too
+// (without {{width}} and {{height}}, the workflow's own); false when the workflow is missing or
+// does something else.
 func (s *Service) Family(m Model) (Family, bool) {
 	p, ok := s.providers[m.Provider]
 	if !ok {
 		return Family{}, false
 	}
 	for _, f := range p.Families() {
-		if f.ID == m.Family {
-			return f, true
+		if f.ID != m.Family {
+			continue
 		}
+		if f.Provider == KindComfyUI {
+			w, ok := s.workflow(m.Endpoint)
+			if !ok || w.Op != f.Op {
+				return Family{}, false
+			}
+			if f.Op == OpGenerate {
+				f.Caps.MinReferences, f.Caps.MaxReferences = min(1, w.Info.Images), w.Info.Images
+				f.Caps.OwnSize = !w.Info.Size
+				if !w.Info.Seed { // the same graph N times: ComfyUI would give N copies of one image
+					f.Caps.MaxImages = 1
+				}
+			}
+		}
+		return f, true
 	}
 	return Family{}, false
+}
+
+// ---- Workflows ------------------------------------------------------------------------------
+
+// workflow returns a stored ComfyUI workflow, from the snapshot (read at the first use).
+func (s *Service) workflow(id string) (*Workflow, bool) {
+	p := s.flows.Load()
+	if p == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := s.ReloadWorkflows(ctx)
+		cancel()
+		if err != nil {
+			s.cfg.Log.Warn("imagegen: workflows not read", "error", err)
+			return nil, false
+		}
+		if p = s.flows.Load(); p == nil { // dropped meanwhile by a failed reload
+			return nil, false
+		}
+	}
+	w, ok := (*p)[id]
+	return w, ok
+}
+
+// ReloadWorkflows reads the workflows into the snapshot again. A stored workflow that no longer
+// passes ParseWorkflow is left out (logged): its models are refused, as if it were missing.
+func (s *Service) ReloadWorkflows(ctx context.Context) error {
+	s.flowsMu.Lock()
+	defer s.flowsMu.Unlock()
+	list, err := s.store.Workflows(ctx)
+	if err != nil {
+		return err
+	}
+	m := make(map[string]*Workflow, len(list))
+	for i := range list {
+		if list[i].Problem != nil {
+			s.cfg.Log.Warn("imagegen: stored workflow left out", "workflow", list[i].ID,
+				"error", i18n.Localize(i18n.Source, list[i].Problem))
+			continue
+		}
+		m[list[i].ID] = &list[i]
+	}
+	s.flows.Store(&m)
+	return nil
+}
+
+// reloadAfterWrite reloads the snapshot after a workflow was written; the write stands even if
+// the reload fails (the snapshot is then dropped, and read again at its next use).
+func (s *Service) reloadAfterWrite(ctx context.Context) {
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := s.ReloadWorkflows(rctx); err != nil {
+		s.flows.Store(nil)
+		s.cfg.Log.Warn("imagegen: workflows not read again after a write", "error", err)
+	}
+}
+
+// Workflows returns the stored workflows, by id.
+func (s *Service) Workflows(ctx context.Context) ([]Workflow, error) { return s.store.Workflows(ctx) }
+
+// SaveWorkflow adds a workflow (create) or replaces one, in the name of the admin account
+// actor; it returns the workflow before (zero when created) and after. A *ValidationError for
+// the fields (wf_id, wf_label, wf_op, wf_json), ErrNotFound for a replacement of nothing.
+func (s *Service) SaveWorkflow(ctx context.Context, actor int64, in WorkflowInput, create bool) (Workflow, Workflow, error) {
+	before, after, err := s.store.saveWorkflow(ctx, actor, in, create)
+	if err != nil {
+		return before, after, err
+	}
+	s.reloadAfterWrite(ctx)
+	return before, after, nil
+}
+
+// DeleteWorkflow deletes a workflow that no model uses (an *i18n.Error names those that do);
+// it returns the workflow as it was.
+func (s *Service) DeleteWorkflow(ctx context.Context, id string) (Workflow, error) {
+	w, err := s.store.deleteWorkflow(ctx, id)
+	if err != nil {
+		return w, err
+	}
+	s.reloadAfterWrite(ctx)
+	return w, nil
+}
+
+// target returns what a job of provider on server needs to be sent: the fal key, or the local
+// server (its address, token and bound, read from st); an *i18n.Error when it cannot be sent.
+func (s *Service) target(st Settings, provider, server string) (string, Target, error) {
+	if !IsLocal(provider) {
+		ks := s.keyState(st)
+		if !ks.Set {
+			return "", Target{}, ErrNoKey
+		}
+		return ks.key, Target{Timeout: s.cfg.Timeout}, nil
+	}
+	sv, ok := st.Server(server)
+	switch {
+	case !ok || sv.Kind != provider:
+		return "", Target{}, tr.Errorf("The local server %s of this model is no longer in the settings.", server)
+	case !sv.Enabled:
+		return "", Target{}, tr.Errorf("The local server %s is disabled in the settings.", sv.Label)
+	}
+	return "", Target{Server: sv.ID, BaseURL: sv.URL, Token: sv.Token, Timeout: sv.Timeout()}, nil
 }
 
 // ---- Key ------------------------------------------------------------------------------------
@@ -444,19 +576,23 @@ func (s *Service) Submit(ctx context.Context, actor Actor, in Input) (Job, error
 	params := fam.checkParams(in.Params, ve)
 	refs := s.references(in, ve)
 	if len(ve.Fields) == 0 {
-		switch {
-		case len(refs) == 0:
+		switch c := fam.Caps; {
+		case c.MaxReferences == 0 && len(refs) > 0:
+			ve.add("refs", tr.M("This model takes no reference image: it draws from the text alone (%d given). Untick the proposed references, clear the units and the uploads.", len(refs)))
+		case len(refs) < c.MinReferences && c.MinReferences == 1:
 			ve.add("refs", tr.N("Give at least one reference: a unit id or an uploaded image."))
-		case len(refs) > fam.Caps.MaxReferences:
-			ve.add("refs", tr.M("This model takes at most %d references (%d given).", fam.Caps.MaxReferences, len(refs)))
+		case len(refs) < c.MinReferences:
+			ve.add("refs", tr.M("This model takes at least %d references (%d given).", c.MinReferences, len(refs)))
+		case len(refs) > c.MaxReferences:
+			ve.add("refs", tr.M("This model takes at most %d references (%d given).", c.MaxReferences, len(refs)))
 		}
 	}
 	if err := ve.orNil(); err != nil {
 		return Job{}, err
 	}
 	j := Job{CreatedAt: s.store.Now().Unix(), CreatedBy: actor.ID, CreatedLogin: actor.Login, Op: OpGenerate,
-		DraftID: in.DraftID, Slot: in.Slot, Model: m.ID, Provider: m.Provider, Endpoint: m.Endpoint, Family: m.Family,
-		Prompt: prompt, Params: params, Images: in.Images, CostMicros: Estimate(m, fam, in.Images, params)}
+		DraftID: in.DraftID, Slot: in.Slot, Model: m.ID, Provider: m.Provider, Server: m.Server, Endpoint: m.Endpoint,
+		Family: m.Family, Prompt: prompt, Params: params, Images: in.Images, CostMicros: Estimate(m, fam, in.Images, params)}
 	t := task{}
 	for _, r := range refs {
 		j.Refs = append(j.Refs, r.ref)
@@ -465,11 +601,12 @@ func (s *Service) Submit(ctx context.Context, actor Actor, in Input) (Job, error
 	return s.enqueue(ctx, st, j, t)
 }
 
-// enqueue checks what any job needs (key, overlay root, worker, room in the queue, monthly cap)
-// and queues j with its task.
+// enqueue checks what any job needs (key or local server, overlay root, worker, room in the
+// queue, monthly cap) and queues j with its task. A job estimated at 0 (a free local model) is
+// never refused by the cap.
 func (s *Service) enqueue(ctx context.Context, st Settings, j Job, t task) (Job, error) {
-	if !s.keyState(st).Set {
-		return Job{}, ErrNoKey
+	if _, _, err := s.target(st, j.Provider, j.Server); err != nil {
+		return Job{}, err
 	}
 	if s.cfg.Root() == "" {
 		return Job{}, ErrNoRoot
@@ -482,18 +619,21 @@ func (s *Service) enqueue(ctx context.Context, st Settings, j Job, t task) (Job,
 	if len(s.queue) >= cap(s.queue) {
 		return Job{}, ErrBusy
 	}
-	from, to := MonthBounds(s.store.Now(), s.cfg.Location)
-	spent, err := s.store.Spent(ctx, from, to)
-	if err != nil {
-		return Job{}, err
+	if cost := j.CostMicros; cost > 0 {
+		from, to := MonthBounds(s.store.Now(), s.cfg.Location)
+		spent, err := s.store.Spent(ctx, from, to)
+		if err != nil {
+			return Job{}, err
+		}
+		if st.MonthlyCapMicros == 0 {
+			return Job{}, tr.Errorf("The monthly cap is 0: every paid job is refused. An owner raises it in the settings.")
+		}
+		if spent+cost > st.MonthlyCapMicros {
+			return Job{}, tr.Errorf("Refused: this job (%s) would take the month's spending to %s, over the cap of %s (%s already spent, estimates).",
+				USD(cost), USD(spent+cost), USD(st.MonthlyCapMicros), USD(spent))
+		}
 	}
-	if st.MonthlyCapMicros == 0 {
-		return Job{}, tr.Errorf("The monthly cap is 0: every job is refused. An owner raises it in the settings.")
-	}
-	if cost := j.CostMicros; spent+cost > st.MonthlyCapMicros {
-		return Job{}, tr.Errorf("Refused: this job (%s) would take the month's spending to %s, over the cap of %s (%s already spent, estimates).",
-			USD(cost), USD(spent+cost), USD(st.MonthlyCapMicros), USD(spent))
-	}
+	var err error
 	if j, err = s.store.insertJob(ctx, j); err != nil {
 		return Job{}, err
 	}
@@ -557,8 +697,8 @@ func (s *Service) SubmitCutout(ctx context.Context, actor Actor, src Job, sha st
 		return Job{}, err
 	}
 	j := Job{CreatedAt: s.store.Now().Unix(), CreatedBy: actor.ID, CreatedLogin: actor.Login, Op: OpCutout,
-		SourceSHA: sha, DraftID: src.DraftID, Slot: src.Slot, Model: m.ID, Provider: m.Provider, Endpoint: m.Endpoint,
-		Family: m.Family, Images: 1, CostMicros: Estimate(m, fam, 1, Params{}),
+		SourceSHA: sha, DraftID: src.DraftID, Slot: src.Slot, Model: m.ID, Provider: m.Provider, Server: m.Server,
+		Endpoint: m.Endpoint, Family: m.Family, Images: 1, CostMicros: Estimate(m, fam, 1, Params{}),
 		Refs: []Ref{{SHA256: sha, Source: "candidate:" + sha, Bytes: len(data)}}}
 	return s.enqueue(ctx, st, j, task{refs: [][]byte{input}})
 }
@@ -566,8 +706,12 @@ func (s *Service) SubmitCutout(ctx context.Context, actor Actor, src Job, sha st
 // Run recovers the jobs a stopped server left, then runs the workers and the metrics refresh
 // until ctx ends.
 func (s *Service) Run(ctx context.Context) {
+	if err := s.ReloadWorkflows(ctx); err != nil {
+		s.cfg.Log.Error("imagegen: workflows not read", "error", err)
+	}
 	if n, err := s.store.recoverJobs(ctx, i18n.Encode(tr.N("The server restarted before the job was sent: nothing was billed.")),
-		i18n.Encode(tr.N("The server restarted during the job (the provider may still bill it)."))); err != nil {
+		i18n.Encode(tr.N("The server restarted during the job (the provider may still bill it).")),
+		i18n.Encode(tr.N("The server restarted during the job (the image server may still be drawing it)."))); err != nil {
 		s.cfg.Log.Error("imagegen: recovery of the interrupted jobs", "error", err)
 	} else if n > 0 {
 		s.cfg.Log.Warn("imagegen: jobs interrupted by a restart, ended in error", "jobs", n)
@@ -631,8 +775,35 @@ func (s *Service) run(ctx context.Context, t task) {
 		}
 		return
 	}
+	// A job ends with all its images or none: those written before a failure are removed.
+	var results []string
+	discard := func() {
+		for _, sha := range results {
+			if err := removeCandidate(s.cfg.Root(), sha); err != nil {
+				log.Warn("imagegen: candidate of a failed job not removed", "sha256", sha, "error", err)
+			}
+		}
+	}
+	// A bug (of a provider, of an image decoder) ends the job in error, never the server.
+	finished := false
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		log.Error("imagegen: job panicked", "panic", r, "stack", string(debug.Stack()))
+		if finished {
+			return
+		}
+		discard()
+		msg := i18n.Encode(tr.M("The job stopped on an internal error: %s", clip(fmt.Sprint(r))))
+		if err := s.store.fail(done, j.ID, msg, false); err != nil {
+			log.Error("imagegen: job state not written", "error", err)
+		}
+	}()
+	local := IsLocal(j.Provider)
 	failWith := func(err error) {
-		stored, counted := s.errorText(err)
+		stored, counted := s.errorText(err, local)
 		log.Warn("imagegen: job failed", "error", err, "counted", counted)
 		if err := s.store.fail(done, j.ID, stored, counted); err != nil {
 			log.Error("imagegen: job state not written", "error", err)
@@ -643,41 +814,41 @@ func (s *Service) run(ctx context.Context, t task) {
 		failWith(err)
 		return
 	}
-	ks := s.keyState(st)
+	key, target, err := s.target(st, j.Provider, j.Server)
 	prov, ok := s.providers[j.Provider]
 	switch {
-	case !ks.Set:
-		failWith(notSent{ErrNoKey})
+	case err != nil:
+		failWith(notSent{err})
 		return
 	case !ok:
 		failWith(notSent{tr.Errorf("Unknown provider %s.", j.Provider)})
 		return
+	}
+	if j.Provider == KindComfyUI {
+		w, ok := s.workflow(j.Endpoint)
+		if !ok {
+			failWith(notSent{tr.Errorf("The workflow %s is no longer stored: nothing was sent.", j.Endpoint)})
+			return
+		}
+		target.Workflow = w
 	}
 	root := s.cfg.Root()
 	if root == "" {
 		failWith(notSent{ErrNoRoot})
 		return
 	}
-	call, stop := context.WithTimeout(ctx, s.cfg.Timeout)
+	call, stop := context.WithTimeout(ctx, target.Timeout)
+	defer stop()
 	started := time.Now()
-	images, err := prov.Generate(call, ks.key, Request{Family: j.Family, Endpoint: j.Endpoint, Prompt: j.Prompt,
-		References: t.refs, Images: j.Images, Params: j.Params})
+	images, err := prov.Generate(call, key, Request{Family: j.Family, Endpoint: j.Endpoint, Prompt: j.Prompt,
+		References: t.refs, Images: j.Images, Params: j.Params, Target: target})
 	if err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		err = timeoutError{s.cfg.Timeout}
+		err = timeoutError{target.Timeout}
 	}
 	stop()
 	if err != nil {
 		failWith(err)
 		return
-	}
-	var results []string
-	// A job ends with all its images or none: those written before a failure are removed.
-	discard := func() {
-		for _, sha := range results {
-			if err := removeCandidate(root, sha); err != nil {
-				log.Warn("imagegen: candidate of a failed job not removed", "sha256", sha, "error", err)
-			}
-		}
 	}
 	per := j.CostMicros / int64(max(len(images), 1))
 	for _, im := range images {
@@ -689,7 +860,7 @@ func (s *Service) run(ctx context.Context, t task) {
 		}
 		sum := sha256.Sum256(c.PNG)
 		sha := hex.EncodeToString(sum[:])
-		rec := Record{SHA256: sha, Job: j.ID, Provider: j.Provider, Model: j.Model, Endpoint: j.Endpoint,
+		rec := Record{SHA256: sha, Job: j.ID, Provider: j.Provider, Server: j.Server, Model: j.Model, Endpoint: j.Endpoint,
 			Family: j.Family, Prompt: j.Prompt, References: j.Refs, Params: j.Params, CostMicros: per,
 			CreatedAt: s.store.Now().Unix(), Width: c.Width, Height: c.Height, Op: j.Op, Source: j.SourceSHA,
 			Transparent: c.Transparent, DraftID: j.DraftID, Slot: j.Slot}
@@ -700,6 +871,7 @@ func (s *Service) run(ctx context.Context, t task) {
 		}
 		results = append(results, sha)
 	}
+	finished = true
 	if err := s.store.finish(done, j.ID, results); err != nil {
 		log.Error("imagegen: job state not written", "error", err)
 		return
@@ -719,16 +891,21 @@ type timeoutError struct{ d time.Duration }
 func (e timeoutError) Error() string { return "no answer within " + e.d.String() }
 
 // errorText returns the stored message of a failed job (i18n.Encode) and whether it counts
-// toward the month's spending.
-func (s *Service) errorText(err error) (string, bool) {
+// toward the month's spending; local: the job ran on a local server (nothing billed, never
+// counted).
+func (s *Service) errorText(err error, local bool) (string, bool) {
 	var ns notSent
 	var te timeoutError
 	var ie *i18n.Error
-	counted := true
+	counted := !local
 	var msg i18n.Msg
 	switch {
+	case errors.As(err, &te) && local:
+		msg = tr.M("No answer within %s: the job was stopped (the image server may still be drawing it).", minutes(te.d))
 	case errors.As(err, &te):
 		msg = tr.M("No answer within %s: the job was stopped (the provider may still bill it).", minutes(te.d))
+	case (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && local:
+		msg = tr.N("The server stopped during the job (the image server may still be drawing it).")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		msg = tr.N("The server stopped during the job (the provider may still bill it).")
 	case errors.As(err, &ie):
@@ -804,17 +981,34 @@ type Check struct {
 	Prices map[string]ListedPrice
 }
 
-// CheckKey asks the provider of the default model whether the key is accepted, then reads
-// the listed prices of the enabled models. Both cost nothing.
+// falModel returns the fal model a key check is about: the default model when it is a fal one,
+// otherwise the first enabled fal generation model, otherwise the first enabled fal one.
+func falModel(st Settings) (Model, bool) {
+	if m, ok := st.Default(); ok && !IsLocal(m.Provider) {
+		return m, true
+	}
+	for _, cutout := range []bool{false, true} {
+		for _, m := range st.Models {
+			if m.Enabled && !IsLocal(m.Provider) && m.IsCutout() == cutout {
+				return m, true
+			}
+		}
+	}
+	return Model{}, false
+}
+
+// CheckKey asks fal whether the key is accepted and knows the endpoint of the default model
+// (or of the first enabled fal model), then reads the listed prices of the enabled models. Both
+// cost nothing.
 func (s *Service) CheckKey(ctx context.Context) (Check, error) {
 	st, err := s.store.Settings(ctx)
 	if err != nil {
 		return Check{}, err
 	}
 	ks := s.keyState(st)
-	m, ok := st.Default()
+	m, ok := falModel(st)
 	if !ok {
-		return Check{Err: tr.Errorf("No enabled model.")}, nil
+		return Check{Err: tr.Errorf("No enabled fal.ai model.")}, nil
 	}
 	out := Check{Model: m}
 	if !ks.Set {
@@ -853,6 +1047,79 @@ func (s *Service) CheckKey(ctx context.Context) (Check, error) {
 	} else {
 		s.cfg.Log.Warn("imagegen: listed prices not read", "error", err)
 	}
+	return out, nil
+}
+
+// ProvidersCheck is the result of "Check the providers": the fal key (nil: no enabled fal
+// model) and each enabled local server, in the order of the settings.
+type ProvidersCheck struct {
+	Fal     *Check
+	Servers []ServerCheck
+}
+
+// CheckProviders checks the fal key when a fal model is enabled (CheckKey), and asks each
+// enabled local server, at the same time, whether it answers and runs what its enabled models
+// need (ComfyUI: its version and the node types of their workflows; OpenAI-compatible: the
+// models it serves). All free: nothing is generated.
+func (s *Service) CheckProviders(ctx context.Context) (ProvidersCheck, error) {
+	st, err := s.store.Settings(ctx)
+	if err != nil {
+		return ProvidersCheck{}, err
+	}
+	var out ProvidersCheck
+	if _, ok := falModel(st); ok {
+		c, err := s.CheckKey(ctx)
+		if err != nil {
+			return ProvidersCheck{}, err
+		}
+		out.Fal = &c
+	}
+	type check struct {
+		checker ServerChecker
+		target  Target
+		models  []ModelTarget
+	}
+	var checks []check
+	for _, sv := range st.Servers {
+		if !sv.Enabled {
+			continue
+		}
+		res := ServerCheck{Server: sv}
+		res.Server.Token = ""
+		out.Servers = append(out.Servers, res)
+		checker, ok := s.providers[sv.Kind].(ServerChecker)
+		if !ok {
+			out.Servers[len(out.Servers)-1].Err = tr.Errorf("Unknown provider %s.", sv.Kind)
+		}
+		c := check{checker: checker, target: Target{Server: sv.ID, BaseURL: sv.URL, Token: sv.Token, Timeout: CheckTimeout}}
+		for _, m := range st.Models {
+			if !m.Enabled || m.Server != sv.ID {
+				continue
+			}
+			mt := ModelTarget{Model: m}
+			if m.Provider == KindComfyUI {
+				mt.Workflow, _ = s.workflow(m.Endpoint)
+			}
+			c.models = append(c.models, mt)
+		}
+		checks = append(checks, c)
+	}
+	var wg sync.WaitGroup
+	for i, c := range checks {
+		if c.checker == nil {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			cctx, cancel := context.WithTimeout(ctx, CheckTimeout)
+			defer cancel()
+			r := c.checker.CheckServer(cctx, c.target, c.models)
+			r.Server = out.Servers[i].Server
+			out.Servers[i] = r
+		}()
+	}
+	wg.Wait()
 	return out, nil
 }
 

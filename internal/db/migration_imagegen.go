@@ -64,3 +64,30 @@ func createImageGenTables(p *migrationClient) {
 	p.execSqlSync("CREATE INDEX IF NOT EXISTS imagegen_jobs_state ON imagegen_jobs(state);")
 	p.execSqlSync("CREATE INDEX IF NOT EXISTS imagegen_jobs_draft ON imagegen_jobs(draft_id, created_at);")
 }
+
+// addImageGenLocal is the 20122026_ImageGenLocal migration (batch IG5, local image servers):
+//   - imagegen_settings.servers: the local servers, a JSON list (id, label, kind comfyui or
+//     openai, url, token: a secret, timeout, on/off), empty for none;
+//   - imagegen_jobs.server: the id of the local server a job ran on (empty: fal);
+//   - imagegen_workflows: the ComfyUI workflows (API-format JSON), by id; op is generate or
+//     cutout.
+//
+// Each column is added only when missing, so that a retry after a partial run passes.
+func addImageGenLocal(p *migrationClient) {
+	if _, err := p.db.Exec(p.ctx, "SELECT servers FROM imagegen_settings WHERE 0;"); err != nil {
+		p.execSqlSync("ALTER TABLE imagegen_settings ADD COLUMN servers TEXT NOT NULL DEFAULT '';")
+	}
+	if _, err := p.db.Exec(p.ctx, "SELECT server FROM imagegen_jobs WHERE 0;"); err != nil {
+		p.execSqlSync("ALTER TABLE imagegen_jobs ADD COLUMN server TEXT NOT NULL DEFAULT '';")
+	}
+	p.execSqlSync(
+		"CREATE TABLE IF NOT EXISTS imagegen_workflows(" +
+			"id TEXT PRIMARY KEY," +
+			"label TEXT NOT NULL DEFAULT ''," +
+			"op TEXT NOT NULL DEFAULT 'generate'," +
+			"workflow TEXT NOT NULL DEFAULT ''," +
+			"created_at INTEGER NOT NULL DEFAULT 0," +
+			"updated_at INTEGER NOT NULL DEFAULT 0," +
+			"updated_by INTEGER NOT NULL DEFAULT 0);",
+	)
+}

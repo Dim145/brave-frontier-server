@@ -2,10 +2,11 @@
 {{/* Form of the image generation (workshop.generate): one job, its references, its estimate; opened from a workshop draft's slot (batches IG3 and IG6), it is bound to it: the draft's header, the references the workshop proposes, a prompt skeleton. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 <div class="page-head">{{template "c-plate" (dict "text" (trs "Generate images") "level" 1)}}</div>
-{{- if not .Key.Set}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p></div>{{end}}
+{{- if and .Fal (not .Key.Set)}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p></div>{{end}}
+{{- with .ServerProblem}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
 {{- if not .Root}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "No overlay root (BF_BALANCE_ROOT): the images have nowhere to go, every job is refused."}}</p></div>{{end}}
 {{- if not .Running}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The generation worker is not running: jobs are refused."}}</p></div>{{end}}
-{{- if .Spend.Over}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The cap is reached: jobs are refused until the next month or a higher cap."}}</p></div>{{end}}
+{{- if and .Spend.Over (not .Free)}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The cap is reached: jobs are refused until the next month or a higher cap."}}</p></div>{{end}}
 {{- if not .HasModel}}
 {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No enabled model") "text" (trs "An owner enables a model in the settings."))}}
 {{- else}}
@@ -22,7 +23,7 @@
   <p class="hint mb-0"><a href="{{url .JobsHref}}">{{tr "AI generations for this draft"}}</a></p>
 </section>
 {{- end}}
-<p class="lead">{{if .Draft}}{{tr "The provider draws from the text and the references proposed below. Each image costs money; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft."}}{{else}}{{tr "The provider draws from the text and the reference images: the illustrations of game units, your own images, or both. Each image costs money; the images come back on the job's page."}}{{end}}</p>
+<p class="lead">{{if .Local}}{{if .Draft}}{{tr "Your image server %s draws from the text and the references proposed below; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft." .ServerLabel}}{{else}}{{tr "Your image server %s draws from the text and the reference images, if the model takes any; the images come back on the job's page." .ServerLabel}}{{end}}{{else if .Draft}}{{tr "The provider draws from the text and the references proposed below. Each image costs money; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft."}}{{else}}{{tr "The provider draws from the text and the reference images: the illustrations of game units, your own images, or both. Each image costs money; the images come back on the job's page."}}{{end}}</p>
 
 <form class="panel cluster" method="get" action="{{url "/imagegen/generate"}}" aria-label="{{tr "Model"}}">
   {{- with .Draft}}<input type="hidden" name="draft" value="{{.ID}}"><input type="hidden" name="slot" value="{{.Slot}}">{{end}}
@@ -33,7 +34,7 @@
     </select>
   </div>
   <button type="submit" class="btn btn-ghost">{{icon "refresh-cw"}}{{tr "Change model"}}</button>
-  <p class="hint">{{tr "Endpoint"}} <span class="mono">{{.Model.Endpoint}}</span> · {{tr "up to %d references, %d images" .MaxRefs .Family.Caps.MaxImages}}</p>
+  <p class="hint">{{tr "Endpoint"}} <span class="mono">{{.Model.Endpoint}}</span> · {{if .MaxRefs}}{{if eq .Family.Caps.MaxImages 1}}{{tr "up to %d references, one image" .MaxRefs}}{{else}}{{tr "up to %d references, %d images" .MaxRefs .Family.Caps.MaxImages}}{{end}}{{else if eq .Family.Caps.MaxImages 1}}{{tr "no reference, one image"}}{{else}}{{tr "no reference, up to %d images" .Family.Caps.MaxImages}}{{end}}{{with .ServerLabel}} · {{tr "server %s" .}}{{end}}</p>
 </form>
 
 <form class="panel form stack" method="post" enctype="multipart/form-data" action="{{url "/imagegen/generate"}}" data-focus-first-error data-ig-price="{{.PriceMicros}}" data-ig-double="{{.DoubleAt}}" data-ig-lang="{{lang}}">
@@ -56,7 +57,11 @@
       </select>
       {{template "c-field-error" (dict "id" "images-err" "text" (index .Errors "images"))}}
     </div>
-    {{- if .Sizes}}
+    {{- if .OwnSize}}
+    <div class="field">
+      <p class="hint">{{tr "Size: set by the workflow itself (it has no {{width}} and {{height}})."}}</p>
+    </div>
+    {{- else if .Sizes}}
     <div class="field">
       <label for="size">{{tr "Size (pixels)"}}</label>
       <select class="select" id="size" name="size"{{if index .Errors "size"}} aria-invalid="true" aria-describedby="size-err"{{end}}>
@@ -90,7 +95,14 @@
 
   <fieldset class="stack-sm" id="refs">
     <legend>{{tr "References"}}</legend>
-    <p class="hint">{{tr "At least one. They are reduced to 1,024 pixels and their transparent parts flattened on a dark background before they are sent."}}</p>
+    {{- if not .MaxRefs}}
+    <p class="hint">{{tr "This model takes no reference image: it draws from the text alone. Leave the fields below empty."}}</p>
+    {{- else if eq .MinRefs .MaxRefs}}
+    <p class="hint">{{tr "Exactly %d. They are reduced to 1,024 pixels and their transparent parts flattened on a dark background before they are sent." .MaxRefs}}</p>
+    {{- else}}
+    <p class="hint">{{tr "From %d to %d. They are reduced to 1,024 pixels and their transparent parts flattened on a dark background before they are sent." .MinRefs .MaxRefs}}</p>
+    {{- end}}
+    {{- if .Fill}}<p class="hint">{{tr "The workflow has %d image inputs: with fewer references, the last one fills the others." .MaxRefs}}</p>{{end}}
     {{template "c-field-error" (dict "id" "refs-err" "text" (index .Errors "refs"))}}
     {{- with .Draft}}
     <fieldset class="stack-sm">
@@ -123,9 +135,13 @@
   </fieldset>
 
   <div class="panel ig-cost stack-sm">
-    <p>{{tr "Price per image: %s" .Price}} <span class="subtle">{{if .Listed}}{{tr "(listed by the provider)"}}{{else}}{{tr "(estimate)"}}{{end}}</span>{{if .DoubleAt}} · {{tr "%s: twice" .DoubleAt}}{{end}}</p>
+    {{- if .Free}}
+    <p>{{tr "Free: this model runs on your own server (%s); a free job is never refused by the monthly cap." .ServerLabel}}</p>
+    {{- else}}
+    <p>{{tr "Price per image: %s" .Price}} <span class="subtle">{{if .Listed}}{{tr "(listed by the provider)"}}{{else if .Local}}{{tr "(your estimate)"}}{{else}}{{tr "(estimate)"}}{{end}}</span>{{if .DoubleAt}} · {{tr "%s: twice" .DoubleAt}}{{end}}</p>
+    {{- end}}
     <p><strong>{{tr "Estimated cost of this job:"}} <output data-ig-estimate for="images">{{.Estimate}}</output></strong></p>
-    <p class="hint">{{if .Spend.Zero}}{{tr "The monthly cap is 0: every job is refused."}}{{else}}{{tr "This month: %s of %s spent (estimates)." .Spend.Spent .Spend.Cap}}{{end}}</p>
+    <p class="hint">{{if .Spend.Zero}}{{tr "The monthly cap is 0: every paid job is refused."}}{{else}}{{tr "This month: %s of %s spent (estimates)." .Spend.Spent .Spend.Cap}}{{end}}</p>
   </div>
 
   <div class="form-actions">

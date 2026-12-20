@@ -1,0 +1,34 @@
+{{/* The fields of a workflow form. dict "F" (workflowForm) "E" (errors) "New" (bool: the id is typed) "MaxMiB". */}}
+{{define "wf-fields"}}{{$e := .E}}
+    {{- if .New}}
+    <div class="field">
+      <label for="wf_id">{{tr "Id"}}</label>
+      <input class="input mono" id="wf_id" name="wf_id" value="{{.F.ID}}" required maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="wf_id-hint{{if index $e "wf_id"}} wf_id-err{{end}}"{{if index $e "wf_id"}} aria-invalid="true"{{end}}>
+      <p class="hint" id="wf_id-hint">{{tr "Lower-case letters, digits and hyphens: the endpoint of the models that run it."}}</p>
+      {{template "c-field-error" (dict "id" "wf_id-err" "text" (index $e "wf_id"))}}
+    </div>
+    {{- end}}
+    <div class="field">
+      <label for="wf_label">{{tr "Label"}}</label>
+      <input class="input" id="wf_label" name="wf_label" value="{{.F.Label}}" required maxlength="60" autocomplete="off"{{if index $e "wf_label"}} aria-invalid="true" aria-describedby="wf_label-err"{{end}}>
+      {{template "c-field-error" (dict "id" "wf_label-err" "text" (index $e "wf_label"))}}
+    </div>
+    <div class="field">
+      <label for="wf_op">{{tr "What it does"}}</label>
+      <select class="select" id="wf_op" name="wf_op" aria-describedby="wf_op-hint{{if index $e "wf_op"}} wf_op-err{{end}}"{{if index $e "wf_op"}} aria-invalid="true"{{end}}>
+        {{- range .F.Ops}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      <p class="hint" id="wf_op-hint">{{tr "Generation: {{prompt}} required, references optional ({{image1}}…). Background removal: {{image1}} only, no {{prompt}}."}}</p>
+      {{template "c-field-error" (dict "id" "wf_op-err" "text" (index $e "wf_op"))}}
+    </div>
+    <div class="field">
+      <label for="wf_file">{{tr "JSON file (API format)"}}</label>
+      <input class="input" id="wf_file" name="wf_file" type="file" accept="application/json,.json" aria-describedby="wf_file-hint{{if index $e "wf_json"}} wf_json-err{{end}}"{{if index $e "wf_json"}} aria-invalid="true"{{end}}>
+      <p class="hint" id="wf_file-hint">{{if .New}}{{tr "At most %d MiB. A file wins over the text below." .MaxMiB}}{{else}}{{tr "At most %d MiB. Leave the file and the text empty to change only the label or what it does." .MaxMiB}}{{end}}</p>
+    </div>
+    <div class="field">
+      <label for="wf_json">{{tr "Or paste its JSON"}}</label>
+      <textarea class="textarea mono" id="wf_json" name="wf_json" rows="8" spellcheck="false"{{if index $e "wf_json"}} aria-invalid="true" aria-describedby="wf_json-err"{{end}}>{{.F.JSON}}</textarea>
+      {{template "c-field-error" (dict "id" "wf_json-err" "text" (index $e "wf_json"))}}
+    </div>
+{{- end}}

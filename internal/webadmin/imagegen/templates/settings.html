@@ -1,30 +1,39 @@
 {{template "layout/admin" .}}
-{{/* Image generation settings (owner, sensitive mode). The key is write-only: never in a value attribute. */}}
+{{/* Image generation settings (owner, sensitive mode). The key and the servers' tokens are write-only: never in a value attribute. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 <div class="page-head">{{template "c-plate" (dict "text" (trs "Image generation settings") "level" 1)}}</div>
 {{- with .Check}}
-<section class="section" aria-labelledby="title-check">
-  <h2 id="title-check" class="visually-hidden">{{tr "Key check"}}</h2>
+<section class="section stack-sm" aria-labelledby="title-check">
+  <h2 id="title-check" class="visually-hidden">{{tr "Providers check"}}</h2>
+  {{- if .Nothing}}
+  <div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "No enabled fal.ai model and no enabled local server: nothing to check."}}</p></div>
+  {{- end}}
+  {{- with .Fal}}
   {{- if .OK}}
-  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{.Message}} <span class="mono">{{.Endpoint}}</span></p></div>
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>fal.ai: {{.Message}} <span class="mono">{{.Endpoint}}</span></p></div>
   {{- else if .KeyAccepted}}
-  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.Message}}</p></div>
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>fal.ai: {{.Message}}</p></div>
   {{- else}}
-  <div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{.Message}}</p></div>
+  <div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>fal.ai: {{.Message}}</p></div>
+  {{- end}}
+  {{- end}}
+  {{- range .Servers}}
+  <div class="alert {{if .OK}}alert-ok{{else if .Warn}}alert-warn{{else}}alert-err{{end}}" role="{{if or .OK .Warn}}status{{else}}alert{{end}}">{{if .OK}}{{icon "circle-check"}}{{else if .Warn}}{{icon "triangle-alert"}}{{else}}{{icon "circle-alert"}}{{end}}<div><p>{{.Message}} <span class="subtle">{{.Kind}} · <span class="mono">{{.URL}}</span></span></p>{{range .Details}}<p>{{.}}</p>{{end}}</div></div>
   {{- end}}
 </section>
 {{- end}}
 <section class="panel stack" aria-labelledby="title-settings">
   <h2 id="title-settings" class="visually-hidden">{{tr "Image generation settings"}}</h2>
-  <p class="lead">{{tr "Applied at once to the next jobs. The API key is never shown again: leave its field empty to keep it."}}</p>
+  <p class="lead">{{tr "Applied at once to the next jobs. The API key and the tokens are never shown again: leave their fields empty to keep them."}}</p>
   {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
     <h2>{{tr "The settings were not saved"}}</h2>
     <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
-    <p>{{tr "A key typed in this form is not shown again: type it again."}}</p>
+    <p>{{tr "A key or a token typed in this form is not shown again: type it again."}}</p>
   </div>{{end}}
   <form class="form stack" method="post" action="{{url "/imagegen/settings"}}" data-focus-first-error>
     {{template "c-csrf" $csrf}}
     <input type="hidden" name="revision" value="{{.Revision}}">
+    <input type="hidden" name="servers_count" value="{{.ServerCount}}">
     <input type="hidden" name="models_count" value="{{.Count}}">
 
     <fieldset class="stack-sm">
@@ -39,6 +48,67 @@
       {{- end}}
     </fieldset>
 
+    <fieldset class="stack-sm" id="servers">
+      <legend>{{tr "Local servers"}}</legend>
+      <p class="hint">{{tr "Image servers on your own machines: a ComfyUI, or a server of the OpenAI images API (vLLM-Omni). Their models cost nothing unless you set a price. The address is the base one (http://comfyui.lan:8188, a path behind a reverse proxy; /v1 is added for an OpenAI-compatible server). A ComfyUI has no password of its own: keep it on your network, or behind a proxy that checks the token."}} <a href="{{url "/imagegen/workflows"}}">{{tr "ComfyUI workflows"}}</a></p>
+      {{template "c-field-error" (dict "id" "servers-err" "text" (index .Errors "servers"))}}
+      <div class="table-wrap" role="region" aria-label="{{tr "Local servers"}}" tabindex="0">
+        <table class="table table-stack ig-models">
+          <thead><tr><th scope="col">{{tr "Id"}}</th><th scope="col">{{tr "Label"}}</th><th scope="col">{{tr "Kind"}}</th><th scope="col">{{tr "Address"}}</th><th scope="col">{{tr "Token"}}</th><th scope="col">{{tr "Time limit (minutes)"}}</th><th scope="col">{{tr "Enabled"}}</th><th scope="col">{{tr "Remove"}}</th></tr></thead>
+          <tbody>
+          {{- range .Servers}}{{$i := .Index}}{{$e := .Errors}}
+            <tr{{if .New}} class="ig-new"{{end}}>
+              <td data-label="{{tr "Id"}}">
+                {{- if .New}}
+                <input type="hidden" name="server_new_{{$i}}" value="1">
+                <label class="visually-hidden" for="server_id_{{$i}}">{{tr "Id of a new server"}}</label>
+                <input class="input mono" id="server_id_{{$i}}" name="server_id_{{$i}}" value="{{.ID}}" placeholder="{{tr "new server id"}}" autocomplete="off" spellcheck="false" autocapitalize="off"{{if index $e "id"}} aria-invalid="true" aria-describedby="server_id_{{$i}}-err"{{end}}>
+                {{- else}}
+                <input type="hidden" id="server_id_{{$i}}" name="server_id_{{$i}}" value="{{.ID}}"><span class="mono">{{.ID}}</span>
+                {{- end}}
+                {{template "c-field-error" (dict "id" (printf "server_id_%d-err" $i) "text" (index $e "id"))}}
+              </td>
+              <td data-label="{{tr "Label"}}">
+                <label class="visually-hidden" for="server_label_{{$i}}">{{tr "Label"}}</label>
+                <input class="input" id="server_label_{{$i}}" name="server_label_{{$i}}" value="{{.Label}}" maxlength="60" autocomplete="off"{{if index $e "label"}} aria-invalid="true" aria-describedby="server_label_{{$i}}-err"{{end}}>
+                {{template "c-field-error" (dict "id" (printf "server_label_%d-err" $i) "text" (index $e "label"))}}
+              </td>
+              <td data-label="{{tr "Kind"}}">
+                <label class="visually-hidden" for="server_kind_{{$i}}">{{tr "Kind"}}</label>
+                <select class="select" id="server_kind_{{$i}}" name="server_kind_{{$i}}"{{if index $e "kind"}} aria-invalid="true" aria-describedby="server_kind_{{$i}}-err"{{end}}>
+                  {{- range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+                {{template "c-field-error" (dict "id" (printf "server_kind_%d-err" $i) "text" (index $e "kind"))}}
+              </td>
+              <td data-label="{{tr "Address"}}">
+                <label class="visually-hidden" for="server_url_{{$i}}">{{tr "Address"}}</label>
+                <input class="input mono" id="server_url_{{$i}}" name="server_url_{{$i}}" value="{{.URL}}" inputmode="url" placeholder="http://comfyui.lan:8188" autocomplete="off" spellcheck="false" autocapitalize="off"{{if index $e "url"}} aria-invalid="true" aria-describedby="server_url_{{$i}}-err"{{end}}>
+                {{template "c-field-error" (dict "id" (printf "server_url_%d-err" $i) "text" (index $e "url"))}}
+              </td>
+              <td data-label="{{tr "Token"}}">
+                <label class="visually-hidden" for="server_token_{{$i}}">{{tr "Token"}}</label>
+                <input class="input" type="password" id="server_token_{{$i}}" name="server_token_{{$i}}" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="server_token_{{$i}}-hint{{if index $e "token"}} server_token_{{$i}}-err{{end}}"{{if index $e "token"}} aria-invalid="true"{{end}}>
+                <p class="hint" id="server_token_{{$i}}-hint">{{if .TokenSet}}{{tr "Set: leave empty to keep it."}}{{else}}{{tr "Not set (optional)."}}{{end}}</p>
+                {{- if .TokenSet}}
+                <label class="check"><input type="checkbox" name="server_clear_token_{{$i}}" value="1"> {{tr "Remove the stored token"}}</label>
+                {{- end}}
+                {{template "c-field-error" (dict "id" (printf "server_token_%d-err" $i) "text" (index $e "token"))}}
+              </td>
+              <td data-label="{{tr "Time limit (minutes)"}}">
+                <label class="visually-hidden" for="server_timeout_{{$i}}">{{tr "Time limit (minutes)"}}</label>
+                <input class="input" id="server_timeout_{{$i}}" name="server_timeout_{{$i}}" value="{{.Timeout}}" inputmode="numeric" autocomplete="off"{{if index $e "timeout"}} aria-invalid="true" aria-describedby="server_timeout_{{$i}}-err"{{end}}>
+                {{template "c-field-error" (dict "id" (printf "server_timeout_%d-err" $i) "text" (index $e "timeout"))}}
+              </td>
+              <td data-label="{{tr "Enabled"}}"><label class="check"><input type="checkbox" name="server_enabled_{{$i}}" value="1"{{if .Enabled}} checked{{end}}><span class="visually-hidden">{{tr "Enabled"}}</span></label></td>
+              <td data-label="{{tr "Remove"}}">{{if not .New}}<label class="check"><input type="checkbox" name="server_remove_{{$i}}" value="1"{{if .Remove}} checked{{end}}><span class="visually-hidden">{{tr "Remove"}}</span></label>{{end}}</td>
+            </tr>
+          {{- end}}
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">{{tr "The last row adds a server: fill in its id, label and address. The time limit bounds a job on it (1 to 60 minutes; 10 when empty). At most %d servers." .MaxServers}}</p>
+    </fieldset>
+
     <fieldset class="stack-sm" id="models">
       <legend>{{tr "Models"}}</legend>
       <p class="hint">{{tr "Each model calls an endpoint of the provider with the request schema of its family. The price per image is the estimate the cap counts with: keep it close to what the provider bills."}}</p>
@@ -46,7 +116,7 @@
       {{template "c-field-error" (dict "id" "models-err" "text" (index .Errors "models"))}}
       <div class="table-wrap" role="region" aria-label="{{tr "Models"}}" tabindex="0">
         <table class="table table-stack ig-models">
-          <thead><tr><th scope="col">{{tr "Id"}}</th><th scope="col">{{tr "Label"}}</th><th scope="col">{{tr "Family"}}</th><th scope="col">{{tr "Endpoint"}}</th><th scope="col">{{tr "Price per image (USD)"}}</th><th scope="col">{{tr "Enabled"}}</th><th scope="col">{{tr "Remove"}}</th></tr></thead>
+          <thead><tr><th scope="col">{{tr "Id"}}</th><th scope="col">{{tr "Label"}}</th><th scope="col">{{tr "Family"}}</th><th scope="col">{{tr "Server"}}</th><th scope="col">{{tr "Endpoint"}}</th><th scope="col">{{tr "Price per image (USD)"}}</th><th scope="col">{{tr "Enabled"}}</th><th scope="col">{{tr "Remove"}}</th></tr></thead>
           <tbody>
           {{- range .Rows}}{{$i := .Index}}{{$e := .Errors}}
             <tr{{if .New}} class="ig-new"{{end}}>
@@ -72,9 +142,16 @@
                 </select>
                 {{template "c-field-error" (dict "id" (printf "model_family_%d-err" $i) "text" (index $e "family"))}}
               </td>
+              <td data-label="{{tr "Server"}}">
+                <label class="visually-hidden" for="model_server_{{$i}}">{{tr "Server"}}</label>
+                <select class="select" id="model_server_{{$i}}" name="model_server_{{$i}}"{{if index $e "server"}} aria-invalid="true" aria-describedby="model_server_{{$i}}-err"{{end}}>
+                  {{- range .Servers}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+                {{template "c-field-error" (dict "id" (printf "model_server_%d-err" $i) "text" (index $e "server"))}}
+              </td>
               <td data-label="{{tr "Endpoint"}}">
                 <label class="visually-hidden" for="model_endpoint_{{$i}}">{{tr "Endpoint"}}</label>
-                <input class="input mono" id="model_endpoint_{{$i}}" name="model_endpoint_{{$i}}" value="{{.Endpoint}}" autocomplete="off" spellcheck="false" autocapitalize="off"{{if index $e "endpoint"}} aria-invalid="true" aria-describedby="model_endpoint_{{$i}}-err"{{end}}>
+                <input class="input mono" id="model_endpoint_{{$i}}" name="model_endpoint_{{$i}}" value="{{.Endpoint}}" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="models-endpoint-hint{{if index $e "endpoint"}} model_endpoint_{{$i}}-err{{end}}"{{if index $e "endpoint"}} aria-invalid="true"{{end}}>
                 {{template "c-field-error" (dict "id" (printf "model_endpoint_%d-err" $i) "text" (index $e "endpoint"))}}
               </td>
               <td data-label="{{tr "Price per image (USD)"}}">
@@ -90,6 +167,7 @@
           </tbody>
         </table>
       </div>
+      <p class="hint" id="models-endpoint-hint">{{tr "The endpoint depends on the server: on fal.ai, the endpoint id (fal-ai/nano-banana-pro/edit); on an OpenAI-compatible server, the name of the model it serves (Qwen/Qwen-Image-Edit-2511); on a ComfyUI, the id of a stored workflow. A local model's price is 0 when left empty."}}</p>
       <p class="hint">{{tr "The last row adds a model: fill in its id (lower-case letters, digits, hyphens), label and endpoint. At most %d models." .MaxModels}}</p>
     </fieldset>
 
@@ -112,7 +190,7 @@
       <div class="field">
         <label for="monthly_cap">{{tr "Monthly cap (USD)"}}</label>
         <input class="input" id="monthly_cap" name="monthly_cap" value="{{.MonthlyCap}}" inputmode="decimal" autocomplete="off" aria-describedby="monthly_cap-hint{{if index .Errors "monthly_cap"}} monthly_cap-err{{end}}"{{if index .Errors "monthly_cap"}} aria-invalid="true"{{end}}>
-        <p class="hint" id="monthly_cap-hint">{{tr "A job is refused when the estimates of the month's jobs, its own included, would exceed it. 0 refuses every job."}}</p>
+        <p class="hint" id="monthly_cap-hint">{{tr "A job is refused when the estimates of the month's jobs, its own included, would exceed it. 0 refuses every paid job; a free job (a local model at 0) is never refused."}}</p>
         {{template "c-field-error" (dict "id" "monthly_cap-err" "text" (index .Errors "monthly_cap"))}}
       </div>
     </div>
@@ -125,8 +203,8 @@
 </section>
 
 <section class="section stack-sm" aria-labelledby="title-checkkey">
-  <h2 id="title-checkkey">{{icon "shield-check"}} {{tr "Key check"}}</h2>
-  <p class="hint">{{tr "Asks the provider whether it accepts the key and knows the endpoint of the default model, then reads the prices it lists for the enabled models. Free: nothing is generated. Save the settings first."}}</p>
-  <form method="post" action="{{url "/imagegen/check"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{tr "Check the key"}}</button></form>
+  <h2 id="title-checkkey">{{icon "shield-check"}} {{tr "Providers check"}}</h2>
+  <p class="hint">{{tr "Asks fal.ai whether it accepts the key and knows the endpoint of the default fal.ai model, then reads the prices it lists for the enabled models; asks each enabled local server whether it answers and has what its enabled models need (ComfyUI: the node types of their workflows; OpenAI-compatible: the models it serves). Free: nothing is generated. Save the settings first."}}</p>
+  <form method="post" action="{{url "/imagegen/check"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{tr "Check the providers"}}</button></form>
 </section>
 {{end}}{{end}}

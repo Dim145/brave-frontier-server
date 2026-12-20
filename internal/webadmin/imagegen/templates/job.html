@@ -61,7 +61,7 @@
       <dt>{{tr "Model"}}</dt><dd>{{.Model}}</dd>
       <dt>{{tr "Endpoint"}}</dt><dd class="mono">{{.Endpoint}}</dd>
       <dt>{{tr "Parameters"}}</dt><dd>{{tr "%d image(s)" .Images}}{{with .Params}}, {{.}}{{end}}</dd>
-      <dt>{{tr "Estimated cost"}}</dt><dd>{{.Cost}}{{if not .Counted}} <span class="subtle">{{tr "(not counted: nothing was drawn)"}}</span>{{end}}</dd>
+      <dt>{{tr "Estimated cost"}}</dt><dd>{{.Cost}}{{if and (not .Counted) (not .Free)}} <span class="subtle">{{tr "(not counted: nothing was drawn)"}}</span>{{end}}</dd>
       {{- if .Prompt}}<dt>{{tr "Text"}}</dt><dd><pre class="pre-wrap">{{.Prompt}}</pre></dd>{{end}}
       <dt>{{tr "References"}}</dt><dd>{{if .Refs}}<ul>{{range .Refs}}<li><span class="mono">{{.Source}}</span> <span class="subtle mono">{{slice .SHA 0 16}}</span></li>{{end}}</ul>{{else}}—{{end}}</dd>
     </dl>

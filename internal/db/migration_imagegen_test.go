@@ -45,6 +45,22 @@ var imageGenStatements = []struct{ sql, want string }{
 	// The ids never go back.
 	{"DELETE FROM imagegen_jobs;", ""},
 	{"INSERT INTO imagegen_jobs (created_at, state) VALUES (600, 'queued') RETURNING id;", "4"},
+	// Local image servers (batch IG5, 20122026_ImageGenLocal): the servers of the settings, the
+	// server of a job, its recovery at startup, the ComfyUI workflows.
+	{"SELECT '[' || servers || ']' FROM imagegen_settings WHERE id = 1;", "[]"},
+	{"UPDATE imagegen_settings SET servers = '[{\"id\":\"lan\"}]', revision = 2 WHERE id = 1 AND revision = 1;", ""},
+	{"INSERT INTO imagegen_jobs (created_at, state, provider, server, cost_micros) VALUES (700, 'running', 'comfyui', 'lan', 0)" +
+		" RETURNING id;", "5"},
+	{"UPDATE imagegen_jobs SET state = 'error', error = 'z', counted = 0, finished_at = 800 WHERE state = 'running' AND server <> '';", ""},
+	{"SELECT state || ':' || counted || ':' || server FROM imagegen_jobs WHERE id = 5;", "error:0:lan"},
+	{"SELECT server FROM imagegen_jobs WHERE id = 4;", ""},
+	{"INSERT INTO imagegen_workflows (id, label, op, workflow, created_at, updated_at, updated_by)" +
+		" VALUES ('sdxl', 'SDXL', 'generate', '{}', 1, 1, 1);", ""},
+	{"UPDATE imagegen_workflows SET label = 'SDXL base', op = 'generate', workflow = '{\"3\":{}}', updated_at = 2," +
+		" updated_by = 1 WHERE id = 'sdxl';", ""},
+	{"SELECT id, label, op, workflow, created_at, updated_at, updated_by FROM imagegen_workflows ORDER BY id;", "sdxl"},
+	{"DELETE FROM imagegen_workflows WHERE id = 'sdxl';", ""},
+	{"SELECT COUNT(*) FROM imagegen_workflows;", "0"},
 }
 
 func checkImageGenStatements(t *testing.T, run func(sql string) (string, error)) {

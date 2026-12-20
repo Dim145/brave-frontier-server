@@ -14,7 +14,7 @@ name: bf-diff
 
 services:
   bfdiff:
-    image: golang:1.27.4-alpine
+    image: golang:1.27.5-alpine
     working_dir: /src
     # go build then exec (and not go run): the exit code of bfdiff (0, 1, 2) is kept.
     entrypoint: ["sh", "-c", "go build -o /tmp/bfdiff ./cmd/bfdiff && exec /tmp/bfdiff \"$$@\"", "bfdiff"]

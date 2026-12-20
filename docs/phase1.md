@@ -76,7 +76,7 @@ The client reads the new value at its next login. With PostgreSQL, the same quer
 
 ## Developing (Go in a container)
 - `scripts/go.sh build ./...`, `scripts/go.sh vet ./...`, `scripts/go.sh test ./...`. Tests that need `data/` or `upstream/` (corpus, the oracle's database and config) are skipped without them.
-- gofmt: `docker run --rm -v "$PWD:/src" -w /src golang:1.27.4-alpine gofmt -l cmd internal`.
+- gofmt: `docker run --rm -v "$PWD:/src" -w /src golang:1.27.5-alpine gofmt -l cmd internal`.
 - Generated code: `scripts/go.sh generate ./internal/protocol` (key table), `scripts/go.sh run ./cmd/genpackets` (packets, see [internal/packets/README.md](../internal/packets/README.md)).
 - Redeploying: `docker compose -f docker/dev/compose.yaml up -d --build bfserver`.
 
