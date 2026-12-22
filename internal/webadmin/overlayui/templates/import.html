@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Import##noun") "level" 1)}}</div>
 <p class="lead">{{range trParts "An export envelope (%s, a domain or everything), or a single file in the forge's format. The import is first read and validated as a dry run on the proposed state of the whole overlay; nothing is written before you apply it, all or nothing." "bf-web-export"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
 {{template "ov-tabs" .Tabs}}
 

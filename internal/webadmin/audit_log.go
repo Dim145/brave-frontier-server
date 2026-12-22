@@ -53,7 +53,8 @@ func readAuditLogFilter(q url.Values) (auditLogFilter, audit.Filter, []i18n.Msg)
 		if len(s) > 64 {
 			s = s[:64]
 		}
-		return s
+		// A character cut in two, or bytes that are no text: PostgreSQL refuses them.
+		return strings.ToValidUTF8(s, "")
 	}
 	// A bookmarked filter or an export request with a former action code, domain or target kind
 	// reads as the new one (audit.LegacyAction: one release).
@@ -125,12 +126,46 @@ type auditLogView struct {
 	MinPurge  int
 	Actions   []string
 	Filtered  bool
+	Chips     []chip
+	More      bool // a filter the chips do not show: the form is open
+}
+
+// chip is a filter in one click.
+type chip struct {
+	Label, Href string
+	Current     bool
+}
+
+// auditChips are the questions asked most often of the log.
+var auditChips = []struct {
+	Label          i18n.Msg
+	Action, Result string
+	Days           int
+}{
+	{tr.N("Everything##chip"), "", "", 0}, {tr.N("Today##chip"), "", "", 1}, {tr.N("Last 7 days##chip"), "", "", 7},
+	{tr.N("Refused##chip"), "", "refused", 0}, {tr.N("Sign-ins##chip"), "auth", "", 0}, {tr.N("Players##chip"), "players", "", 0},
+	{tr.N("Gifts##chip"), "gifts", "", 0}, {tr.N("Overlay and files##chip"), "overlay", "", 0}, {tr.N("Restarts##chip"), "server.restart", "", 0},
+	{tr.N("Accounts##chip"), "accounts", "", 0},
+}
+
+func chips(c *Ctx, jf auditLogFilter, now time.Time) (out []chip, any bool) {
+	jf.Page = 0
+	for _, x := range auditChips {
+		f := auditLogFilter{Action: x.Action, Result: x.Result}
+		if x.Days > 0 {
+			f.From = now.In(gme.LocalZone()).AddDate(0, 0, 1-x.Days).Format("2006-01-02")
+		}
+		k := chip{Label: c.Text(x.Label), Href: "/audit-log" + f.query(1), Current: f == jf}
+		any = any || k.Current
+		out = append(out, k)
+	}
+	return out, any
 }
 
 // knownActions lists the domains offered by the filter (an exact action can also be typed):
 // the codes are <module>.<object>.<verb> (docs/web.md § Audit log).
 var knownActions = []string{"auth", "auth.login", "auth.logout", "auth.reauth", "auth.password", "auth.two_factor",
-	"auth.session", "auth.csrf", "auth.permission", "accounts", "audit"}
+	"auth.session", "auth.csrf", "auth.permission", "accounts", "audit", "overlay", "server.restart"}
 
 func (s *Server) auditLog(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	jf, f, problems := readAuditLogFilter(r.URL.Query())
@@ -161,6 +196,9 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	q := jf.query(1)
 	v := auditLogView{F: jf, Records: recs, Pager: pg, ExportCSV: "/audit-log/export.csv" + q, ExportJS: "/audit-log/export.json" + q,
 		CanPurge: c.Account.Can("audit.purge"), MinPurge: minPurgeDays, Actions: knownActions, Filtered: q != ""}
+	chosen := false
+	v.Chips, chosen = chips(c, jf, s.auth.Now())
+	v.More = !chosen
 	p := s.page(r, c, c.T("Audit log"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Audit log##menu")})
 	if len(problems) > 0 {
 		texts := make([]string, len(problems))
@@ -169,6 +207,7 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request, c *Ctx) {
 		}
 		p.Problem = c.T("Filter partly ignored: %s.", strings.Join(texts, ", "))
 	}
+	p.Lead = c.T("Who did what, and when: every change, every refusal, every sign-in and every export. Never a password.")
 	p.Data = v
 	s.render(w, r, http.StatusOK, "audit-log", p)
 }
@@ -190,6 +229,7 @@ func (s *Server) auditLogEntry(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	}
 	p := s.page(r, c, c.T("Entry %d", id), web.Crumb{Label: c.T("Dashboard"), Href: "/"},
 		web.Crumb{Label: c.T("Audit log##menu"), Href: "/audit-log"}, web.Crumb{Label: c.T("Entry %d", id)})
+	p.Lead = c.T("One line of the log: who acted, on what, and the values before and after.")
 	p.Data = entryView{R: rec, Diff: diffJSON(rec.BeforeJSON, rec.AfterJSON)}
 	s.render(w, r, http.StatusOK, "audit-log-entry", p)
 }

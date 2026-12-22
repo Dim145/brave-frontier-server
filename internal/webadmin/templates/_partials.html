@@ -9,5 +9,3 @@
 {{/* State of an account. dict "a" (*adminauth.Account) "locked" (bool). */}}
 {{define "account-state"}}{{if .a.Disabled}}{{template "c-pill" (dict "kind" "off" "text" (trs "disabled") "icon" "ban")}}{{else if .locked}}{{template "c-pill" (dict "kind" "locked" "text" (trs "locked") "icon" "lock")}}{{else if .a.MustChange}}{{template "c-pill" (dict "kind" "warn" "text" (trs "password to change") "icon" "key-round")}}{{else}}{{template "c-pill" (dict "kind" "active" "text" (trs "active") "icon" "circle-check")}}{{end}}{{end}}
 
-{{/* Page head: plate and actions. dict "title" "actions" (HTML already rendered, optional). */}}
-{{define "page-head"}}<div class="page-head">{{template "c-plate" (dict "text" .title "level" 1)}}</div>{{end}}

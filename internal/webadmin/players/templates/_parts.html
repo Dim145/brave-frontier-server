@@ -1,42 +1,22 @@
 {{/* Pieces of the Players module (batch W4). */}}
 
-{{/* Header of the sheet: name, state, identity. dict "v" (*sheetView). */}}
-{{define "pl-head"}}{{$v := .v}}{{$p := $v.P}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" $v.Name "level" 1)}}
-  <div class="page-head-actions cluster cluster-sm">
-    {{- if $p.Activity.Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "online · %s" (ago lang $p.Activity.LastSeen)) "icon" "circle-dot")}}
-    {{- else if $p.Activity.Last}}{{template "c-pill" (dict "kind" "off" "text" (trs "offline · last activity %s" (ago lang $p.Activity.Last)) "icon" "clock")}}
-    {{- else}}{{template "c-pill" (dict "kind" "off" "text" (trs "offline · never seen") "icon" "clock")}}{{end}}
-    {{- if $p.Activity.OpenMission}} {{template "c-pill" (dict "kind" "warn" "text" (trs "open battle · mission %d" $p.Activity.OpenMission) "icon" "swords")}}{{end}}
-    {{- if $p.SandboxAt}} {{template "c-pill" (dict "kind" "info" "text" (trs "Sandbox") "icon" "layers")}}{{end}}
-    {{- if not $p.TutorialEnd}} {{template "c-pill" (dict "kind" "draft" "text" (trs "tutorial in progress") "icon" "book-open")}}{{end}}
-  </div>
-</div>
-<section class="panel" aria-label="{{tr "Player identity and state"}}">
-  <div class="grid-2">
-    <dl class="kv">
-      <dt>{{tr "ID"}}</dt><dd><span class="mono" id="pl-id">{{$p.ID}}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="#pl-id" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the ID"}}</span></button></dd>
-      <dt>{{tr "Friend ID"}}</dt><dd>{{if $p.FriendID}}<span class="mono">{{$p.FriendID}}</span>{{else}}<span class="subtle">{{tr "not assigned yet"}}</span>{{end}}</dd>
-      <dt>{{tr "gumi account"}}</dt><dd class="mono">{{$p.GumiUserID}}</dd>
-      <dt>{{tr "Username##player"}}</dt><dd>{{if $p.AccountName}}{{$p.AccountName}}{{else}}<span class="subtle">{{tr "no username account"}}</span>{{end}}</dd>
-    </dl>
-    <dl class="kv">
-      <dt>{{tr "Level"}}</dt><dd class="num">{{$p.Level}} <span class="subtle">/ {{$p.LevelInfo.Max}}</span></dd>
-      <dt>EXP</dt><dd class="num">{{num lang $p.Exp}}{{if $p.LevelInfo.Next}} <span class="subtle">/ {{tr "%s for the next level" (num lang $p.LevelInfo.Next)}}</span>{{else if $p.LevelInfo.AtMax}} <span class="subtle">· {{tr "cap"}}</span>{{end}}</dd>
-      <dt>{{tr "Energy"}}</dt><dd class="num">{{if $p.EnergyKnown}}{{$p.Energy}}{{with $p.LevelInfo.EnergyMax}} <span class="subtle">/ {{.}}</span>{{end}}{{with $v.EnergyFullIn}} <span class="subtle">· {{tr "full in %s" .}}</span>{{end}}{{else}}{{$p.EnergyStored}} <span class="subtle">{{tr "(stored value)"}}</span>{{end}}</dd>
-      <dt>{{tr "Game session"}}</dt><dd>{{if $p.SessionOpen}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##session") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "closed##session"))}}{{end}}{{if $p.DeviceLastLoginAt}} <span class="subtle">· {{tr "login"}} {{dt lang $p.DeviceLastLoginAt}}</span>{{end}}</dd>
-    </dl>
-  </div>
-</section>
+{{/* Top of every page of the sheet: identity card, composer, receipt, tabs. dict "v" (*sheetView) "csrf". */}}
+{{define "pl-head"}}{{$v := .v}}
+{{template "pl-card" .}}
+{{template "pl-receipt" .}}
+{{template "pl-tabs" $v}}
 {{end}}
 
-{{/* Tabs of the sheet (links, one per address). Argument: []tabLink. */}}
-{{define "pl-tabs"}}<nav class="section" aria-label="{{tr "Sections of the sheet"}}"><ul class="tabs">
-  {{- range .}}
+{{/* Tabs of the sheet (links, one per address), then the pages of the current one. Argument: *sheetView. */}}
+{{define "pl-tabs"}}<nav class="pl-nav" aria-label="{{tr "Sections of the sheet"}}"><ul class="tabs">
+  {{- range .Tabs}}
   <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}{{.Label}}{{with .Count}} <span class="tab-count">{{.}}</span>{{end}}</a></li>
   {{- end}}
-</ul></nav>{{end}}
+</ul></nav>
+{{- with .Pages}}
+<nav class="pl-pages" aria-label="{{tr "Pages of this section"}}"><ul>
+  {{- range .}}<li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+</ul></nav>{{end}}{{end}}
 
 {{/* Warning: player online, open battle. Argument: *sheetView. */}}
 {{define "pl-online"}}{{with .P}}{{if or .Activity.Online .Activity.OpenMission}}

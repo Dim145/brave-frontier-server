@@ -418,8 +418,11 @@ func TestSearchRefsBrowseAndFilters(t *testing.T) {
 	if strings.Join(keys, ",") != "units,items,leaders" {
 		t.Errorf("palette: %v", keys)
 	}
-	if _, body, _ := b.get("/search?q=&format=json", ""); strings.TrimSpace(body) != "[]" {
-		t.Errorf("empty palette: %s", body)
+	// Without a request: what is done most, and nothing else.
+	groups = nil
+	_, body, _ = b.get("/search?q=&format=json", "")
+	if err := json.Unmarshal([]byte(body), &groups); err != nil || len(groups) != 1 || groups[0].Key != "do" || len(groups[0].Items) == 0 {
+		t.Errorf("empty palette: %v %s", err, body)
 	}
 	// The page: the reference tables counted, and searched with the rest.
 	_, page, _ := b.get("/search", "")

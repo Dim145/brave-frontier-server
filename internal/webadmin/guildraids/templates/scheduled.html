@@ -1,0 +1,16 @@
+{{template "layout/admin" .}}
+{{/* A guild raid season that was just scheduled: what to do next. */}}
+{{define "content"}}{{with .Data}}
+<div class="receipt" role="status">{{icon "circle-check"}}<div><p><strong>{{tr "Season scheduled."}}</strong> {{tr .Read}} {{tr .Versus}}</p>
+  <p class="subtle">{{tr "The change is in the audit log."}}</p></div>
+  <a class="btn btn-ghost btn-sm" href="{{url (printf "/guild-raids/season/%d" .ID)}}">{{tr "Change or remove it"}}</a></div>
+{{- if not .Enabled}}<section class="oc-note">{{icon "triangle-alert"}}<h3>{{tr "Guild raids are switched off on this server"}}</h3><p>{{tr "The season will be kept, but nobody can enter until whoever hosts the server turns the mode on (BF_GUILD_RAID)."}}</p></section>{{end}}
+{{template "gr-effect"}}
+<section class="section" aria-labelledby="gr-next"><h2 id="gr-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">
+    <li>{{template "c-task" (dict "href" .News "icon" "megaphone" "title" (trs "Announce it") "text" (trs "The text is ready: read it again, then publish"))}}</li>
+    <li>{{template "c-task" (dict "href" .Push "icon" "smartphone" "title" (trs "Send a notification") "text" (trs "The same text, to the phones of your players"))}}</li>
+    <li>{{template "c-task" (dict "href" "/calendar" "icon" "calendar-days" "title" (trs "See the weeks around it") "text" (trs "What else runs at the same time"))}}</li>
+    <li>{{template "c-task" (dict "href" "/guild-raids/season/new" "icon" "plus" "title" (trs "Schedule the next one") "text" (trs "So that guilds always have a date to look forward to"))}}</li>
+  </ul></section>
+{{end}}{{end}}

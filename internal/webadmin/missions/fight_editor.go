@@ -1544,6 +1544,8 @@ func (m *module) renderEditor(w http.ResponseWriter, r *http.Request, c *webadmi
 		title = c.T("Wave editor: mission %s", v.Mission)
 	}
 	p := m.page(r, c, title, web.Crumb{Label: c.T("Handmade battles"), Href: "/missions/battles"}, web.Crumb{Label: c.T("Wave editor")})
+	p.Lead = c.T("Compose a battle wave by wave: its enemies, its loot. Nothing is written before you confirm.")
+	webadmin.Guide(p, c.T("Start gently and keep the strongest for the last wave."), web.MoodNeutral)
 	v.Errors.localize(c.Text)
 	if problem != "" {
 		p.Problem = problem

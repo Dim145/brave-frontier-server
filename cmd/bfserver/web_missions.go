@@ -31,6 +31,10 @@ func init() {
 			}
 			return nil
 		}
-		return missions.Module(missions.Config{Engine: d.Engine, Service: s, Catalog: catalog.Current, Log: d.Log, Workshop: shared})
+		mc := missions.Config{Engine: d.Engine, Service: s, Catalog: catalog.Current, Log: d.Log, Workshop: shared, Diag: newDiagnostics(d)}
+		if d.Content != nil {
+			mc.HasContent = d.Content.Has
+		}
+		return missions.Module(mc)
 	})
 }

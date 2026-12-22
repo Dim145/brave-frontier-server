@@ -20,6 +20,7 @@ package forge
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -51,6 +52,11 @@ type RotationRule struct {
 	Pool    []RotationItem
 	Message string
 }
+
+// IsRotationItem tells whether the id of a window entry is that of a rotation's item
+// (entries: "<rotation>#<rank>"), which is no window of the file: "#" is refused in the ids of
+// rules.json (validID).
+func IsRotationItem(id string) bool { return strings.Contains(id, "#") }
 
 // entries returns one window entry per item of the pool.
 func (r *RotationRule) entries() []ScheduleRule {

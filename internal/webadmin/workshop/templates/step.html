@@ -1,0 +1,110 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$c := .Form}}{{$write := and .CanWrite .Enabled}}
+{{template "c-wizard" .Wizard}}
+<div class="cr-journey">
+<div class="cr-main">
+{{- if eq .Step "check"}}{{template "cr-step-check" (dict "v" . "csrf" $csrf)}}
+{{- else}}
+
+{{- if and $write .Files}}
+{{- if gt .CopyModel 0}}<form method="post" id="copy-template" action="{{url (print "/workshop/" .ID "/copy-template")}}" hidden>{{template "c-csrf" $csrf}}<input type="hidden" name="back" value="images"></form>{{end}}
+{{- range .Files.Groups}}{{range .Rows}}{{if .Copy}}
+<form method="post" id="copy-{{.Slot.Name}}" action="{{url (print "/workshop/" $v.ID "/copy")}}" hidden>{{template "c-csrf" $csrf}}<input type="hidden" name="slot" value="{{.Slot.Name}}"><input type="hidden" name="back" value="images"></form>
+{{- end}}{{end}}{{end}}
+{{- end}}
+
+<form method="post" id="form-content" action="{{url (print "/workshop/" .ID "/step/" .Step)}}"{{if and .Multipart .Files}} enctype="multipart/form-data"{{end}} class="at-form" data-focus-first-error aria-label="{{.Title}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="revision" value="{{.Revision}}">
+  {{- if .AltWithdraw}}<button type="submit" class="visually-hidden" name="op" value="save" tabindex="-1" aria-hidden="true">{{tr "Save"}}</button>{{end}}
+  {{- if .Wrong}}
+  <div class="error-summary" role="alert" tabindex="-1">
+    <h2>{{tr "%d error(s) to fix" (len .Wrong)}}</h2>
+    <ul>{{range .Wrong}}<li><a href="{{if eq (slice .Href 0 1) "#"}}{{.Href}}{{else}}{{url .Href}}{{end}}">{{.Text}}</a></li>{{end}}</ul>
+  </div>
+  {{- end}}
+  <h2 class="cr-step-title">{{.Title}}</h2>
+
+  {{- if .Essential}}<div class="grid-2">{{range .Essential}}{{template "at-field" (dict "f" . "v" $c)}}{{end}}</div>{{end}}
+
+  {{- if .Stats}}
+  <div class="cr-stats" role="group" aria-labelledby="title-stats">
+    <h3 id="title-stats" class="visually-hidden">{{tr "The figures"}}</h3>
+    {{- range .Stats}}
+    <fieldset class="cr-stat"><legend>{{.Label}}</legend>
+      {{template "cr-num" (dict "f" .Min "label" (trs "At level 1"))}}
+      {{template "cr-num" (dict "f" .Max "label" (trs "At the maximum level"))}}
+      <p class="cr-stat-note{{if .Unusual}} is-odd{{end}}">
+        {{- if .Model}}<span>{{tr "Model: %s" (num lang .Model)}}</span>{{end}}
+        {{- if .High}}<span>{{tr "Usual: %s to %s" (num lang .Low) (num lang .High)}}</span>{{end}}
+        {{- if .Over}}<strong>{{icon "triangle-alert"}} {{tr "above the usual"}}</strong>{{else if .Under}}<strong>{{icon "triangle-alert"}} {{tr "below the usual"}}</strong>{{end}}</p>
+    </fieldset>
+    {{- end}}
+  </div>
+  {{- if .StatsUnits}}<p class="hint">{{tr "Usual: what most of the %d units of the same rarity (%s) have at the maximum level. The strongest and the weakest tenth are left out." .StatsUnits .StatsOf}}</p>{{end}}
+  {{- end}}
+
+  {{- if eq .Step "images"}}
+  {{- if and $write (gt .CopyModel 0)}}
+  <div class="cr-offer">{{icon "copy"}}<div><p><strong>{{trn .CopyModel "%d file is still missing." "%d files are still missing." .CopyModel}}</strong> {{tr "Take the model's for now: the unit can be published, and you replace the ones you want."}}</p>
+    <button type="submit" form="copy-template" class="btn btn-blue btn-sm">{{icon "copy"}}{{tr "Take the model's pictures"}}</button></div></div>
+  {{- end}}
+  {{- with .Files}}{{template "at-files" (dict "fv" . "v" $c)}}{{end}}
+  {{- end}}
+
+  {{- if and (eq .Step "skills") $write}}<p class="hint">{{tr "Each skill is one of the game's, as it is or in your own version."}}</p>{{end}}
+  {{- range .Parts}}{{template "at-section" (dict "sec" . "v" $c)}}{{end}}
+
+  {{- if .Expert}}
+  <details class="at-fold cr-expert"{{if .ExpertOpen}} open{{end}}><summary>{{tr "Expert settings"}}</summary>
+    <div class="grid-2">{{range .Expert}}{{template "at-field" (dict "f" . "v" $c)}}{{end}}</div>
+  </details>
+  {{- end}}
+
+  {{- if $write}}
+  <div class="savebar"><p class="mb-0 subtle" data-bulk-count>{{tr "Saved in the draft only."}}</p>
+    <div class="savebar-actions">{{with .Back}}<a class="btn btn-ghost" href="{{url .}}">{{tr "Previous step"}}</a>{{end}}
+      <button type="submit" class="btn btn-ghost" name="op" value="save">{{tr "Save"}}</button>
+      <button type="submit" class="btn btn-gold" name="op" value="next">{{icon "check"}}{{tr "Save, then: %s" .NextName}}</button></div></div>
+  {{- end}}
+</form>
+{{- end}}
+</div>
+
+<aside class="cr-side" aria-label="{{tr "The unit"}}">
+  {{template "cr-card-unit" .}}
+  {{- with .Check}}{{template "cr-check" .}}{{end}}
+  <p><a href="{{url (print "/workshop/" .ID)}}">{{icon "list-ordered"}} {{tr "Everything on one page"}}</a></p>
+</aside>
+</div>
+{{end}}{{end}}
+
+{{/* A figure of the unit. Arguments: dict "f" (fieldView) "label". */}}
+{{define "cr-num"}}{{$l := .label}}{{with .f}}<div class="field"><label for="f-{{.Name}}">{{$l}}</label><input class="input mono" id="f-{{.Name}}" name="{{.Name}}" value="{{.Value}}" inputmode="numeric" maxlength="{{.MaxLen}}"{{if .Required}} required{{end}}{{if .Locked}} readonly{{end}}{{if .Error}} aria-invalid="true" data-server-invalid="1" aria-describedby="f-{{.Name}}-err"{{end}}>{{template "c-field-error" (dict "id" (print "f-" .Name "-err") "text" .Error)}}</div>{{end}}{{end}}
+
+{{/* The last step: the unit as in the game, the read-back, one gold button. Arguments: dict "v" (stepViewPage) "csrf". */}}
+{{define "cr-step-check"}}{{$csrf := .csrf}}{{with .v}}{{$v := .}}
+  {{- if .Live}}
+  <div class="alert alert-ok" role="status">{{icon "circle-check"}}<p>{{tr "It is in the game, and nothing waits to be published."}} <a href="{{url (print "/workshop/published/" .Draft.PublicationID)}}">{{tr "What to do with it now"}}</a></p></div>
+  {{- else if .Scheduled}}
+  <div class="alert alert-info" role="status">{{icon "clock"}}<p>{{tr "Published: players see it once the server has restarted."}} <a href="{{url (print "/workshop/published/" .Draft.PublicationID)}}">{{tr "What to do with it now"}}</a></p></div>
+  {{- end}}
+  <section class="cr-preview" aria-labelledby="title-look"><h2 id="title-look">{{tr "As the game shows it"}}</h2>
+    {{- with .Unit}}{{template "at-unit-preview" (dict "u" . "d" $v.Draft)}}{{else}}<p class="subtle">{{tr "No picture to show yet."}}</p>{{end}}
+  </section>
+  {{- if .Plan}}
+  <section class="cr-publish" aria-labelledby="title-go"><h2 id="title-go">{{tr "Publish"}}</h2>
+    {{- if .Plan.Plan.Problems}}{{template "cr-problems" .Plan.Plan}}
+    {{- else}}
+    {{template "cr-plan" .Plan}}
+    <form method="post" action="{{url "/workshop/publish"}}">{{template "c-csrf" $csrf}}
+      <input type="hidden" name="about" value="{{.Plan.About}}"><input type="hidden" name="plan" value="{{.Plan.Plan.Key}}"><input type="hidden" name="c" value="{{.ID}}">
+      <div class="savebar"><p class="mb-0 subtle">{{tr "Your password may be asked again."}}</p>
+        <div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/workshop"}}">{{tr "Later"}}</a><button type="submit" class="btn btn-gold">{{icon "upload"}}{{tr "Publish \"%s\"" .Draft.Name}}</button></div></div>
+    </form>
+    {{- end}}
+  </section>
+  {{- else if and .Draft.Pending .Enabled}}
+  <p class="alert alert-info">{{icon "info"}}<span>{{tr "Your account prepares contents but does not publish them: ask an administrator to publish this one."}}</span></p>
+  {{- end}}
+{{end}}{{end}}

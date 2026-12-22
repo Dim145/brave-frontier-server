@@ -5,21 +5,35 @@ package summon
 // week's 6★ selector, read only.
 
 import (
+	"cmp"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/cache"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
+	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
 
 type ticketLine struct {
 	ID, Gate, GateTitle, Name, Image string
 	Overlay                          bool
+	// What the ticket opens and who holds it (diag.Tickets).
+	Art     picture // of the gate
+	Icon    string  // address of its icon
+	Any     bool    // opens every gate
+	Missing bool    // opens a gate the game does not have
+	OnRail  bool
+	Each    int64
+	Held    string
+	Owned   int
+	Give    string
 }
 
 type selectorLine struct {
@@ -33,6 +47,11 @@ type ticketsView struct {
 	Files     []overlay.FileState
 	Pending   bool
 	Tickets   []ticketLine
+	Broken    int          // tickets that open no gate and that players hold
+	Idle      []ticketLine // tickets that open no gate and that nobody holds: folded
+	Checked   bool         // the counts are known
+	Universal string
+	Owners    int
 	Edit      *ticketLine
 	EditNew   bool
 	Base      string
@@ -76,6 +95,7 @@ func (m *module) ticketsPage(r *http.Request, c *webadmin.Ctx, t *overlay.MstTab
 		v.Tickets = append(v.Tickets, ticketLine{ID: k, Gate: row.Text(overlay.ColTicketGate), GateTitle: title(row.Text(overlay.ColTicketGate)),
 			Name: row.Text(overlay.ColTicketName), Image: row.Text(overlay.ColTicketImg), Overlay: t.Overlay[k]})
 	}
+	m.reviewTickets(r, c, &v)
 	if c := cache.Instance(); c != nil {
 		for _, s := range c.UnitSelectorGacha() {
 			gate := strconv.Itoa(int(int32(s.GachaID)))
@@ -88,6 +108,47 @@ func (m *module) ticketsPage(r *http.Request, c *webadmin.Ctx, t *overlay.MstTab
 	return v
 }
 
+// reviewTickets adds to the tickets what they open, in pictures, and who holds them.
+func (m *module) reviewTickets(r *http.Request, c *webadmin.Ctx, v *ticketsView) {
+	if m.cfg.Diag == nil || !m.s.Enabled() {
+		return
+	}
+	all, err := m.cfg.Diag.Tickets(r.Context(), m.now())
+	if err != nil {
+		m.log.Warn("gates: tickets not reviewed", "request", c.RequestID, "error", err)
+		return
+	}
+	v.Checked, v.Universal, v.Owners = true, web.Number(c.Lang, all.Universal), int(all.UniversalPlayers)
+	arts := m.pictures(r.Context())
+	for i := range v.Tickets {
+		t := &v.Tickets[i]
+		at := slices.IndexFunc(all.Tickets, func(x diag.TicketView) bool { return x.ID == t.ID })
+		if at < 0 {
+			continue
+		}
+		x := all.Tickets[at]
+		t.Any, t.Missing, t.OnRail, t.Each = x.Any, slices.Contains(x.Issues, diag.TicketNoGate), x.OnRail, x.Each
+		t.Held, t.Owned, t.Give = web.Number(c.Lang, x.Held), int(x.Owned), giveTicket(t.ID)
+		if x.Icon != "" {
+			t.Icon = "/content/" + x.Icon
+		}
+		if id, ok := parseUint(t.Gate); ok {
+			t.Art = pictureOf(arts[int32(id)])
+		}
+		if t.Missing && t.Owned > 0 {
+			v.Broken++
+		}
+	}
+	idle := func(t ticketLine) bool { return t.Missing && t.Owned == 0 }
+	for _, t := range v.Tickets {
+		if idle(t) {
+			v.Idle = append(v.Idle, t)
+		}
+	}
+	v.Tickets = slices.DeleteFunc(v.Tickets, idle)
+	slices.SortStableFunc(v.Tickets, func(a, b ticketLine) int { return cmp.Compare(b.Owned, a.Owned) })
+}
+
 func (m *module) tickets(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	t, err := m.s.SummonTable("summon_ticket_v2_mst.json")
 	if err != nil {
@@ -96,8 +157,9 @@ func (m *module) tickets(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 	}
 	var v ticketsView
 	switch id := r.URL.Query().Get("id"); {
+	case !c.Account.Can(adminauth.PermContentWrite): // read-only: the list alone
 	case id == "new":
-		v.EditNew, v.Edit = true, &ticketLine{ID: nextTicketID(t)}
+		v.EditNew, v.Edit = true, &ticketLine{ID: nextTicketID(t), Gate: r.URL.Query().Get("gate")}
 	case id != "":
 		if row, ok := t.Row(id); ok {
 			v.Edit = &ticketLine{ID: id, Gate: row.Text(overlay.ColTicketGate), Name: row.Text(overlay.ColTicketName), Image: row.Text(overlay.ColTicketImg)}
@@ -118,6 +180,13 @@ func nextTicketID(t *overlay.MstTable) string {
 
 func (m *module) renderTickets(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v ticketsView, problem string) {
 	p := m.page(r, c, c.T("Summon tickets"), webCrumb(c.T("Tickets")))
+	p.Path = "/gates/tickets"
+	p.Lead = c.T("A ticket opens a gate without paying its price. Here is what each one opens, and who holds some.")
+	if v.Broken > 0 {
+		webadmin.Guide(p, tr.Plural(c.Lang, v.Broken, "%d ticket opens a gate the game does not have. Choose its gate, or its holders cannot use it.", "%d tickets open a gate the game does not have. Choose their gate, or their holders cannot use them.", v.Broken), web.MoodWorried)
+	} else {
+		webadmin.Guide(p, c.T("A ticket makes a fine present: players get it in their Presents box."), web.MoodNeutral)
+	}
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {

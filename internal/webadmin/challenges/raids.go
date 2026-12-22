@@ -56,6 +56,7 @@ type raidsView struct {
 	// the missions whose battle or drops come from the original capture.
 	Origin         admincore.RaidOrigin
 	OriginMissions int
+	CanImport      bool // the account may open the import page
 }
 
 func (m *module) raids(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -118,7 +119,7 @@ func (m *module) raids(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		q.Set("page", strconv.Itoa(page))
 		return "/challenges/raids?" + q.Encode()
 	})
-	v.Rooms = shown[from:to]
+	v.Rooms, v.CanImport = shown[from:to], c.Opens("/import")
 	p := m.page(r, c, sectionChallenges, "Raids", web.Crumb{Label: "Raids"})
 	p.Data = v
 	m.render(w, r, http.StatusOK, "raids", p)

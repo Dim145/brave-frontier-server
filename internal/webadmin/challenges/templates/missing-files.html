@@ -1,8 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Missing files") "level" 1)}}
-</div>
 <p class="lead">{{range trParts "The game files that clients requested and that the server did not find: the equivalent of %s, with the number of requests. For a missing image, the client receives a replacement image (a 404 can crash a scene); for %s and %s, an empty response; for the rest, a 404." "dlc_404.log" ".DS_Store" "Thumbs.db"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
 {{template "df-tabs" .Tabs}}
 {{- if .Known}}

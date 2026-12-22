@@ -267,23 +267,32 @@ def main():
 
         # 2. Gates: the button of a new gate; a missing name.
         page.goto(ADMIN + "/gates/new")
-        check(page.locator("input[data-pick^='images:gacha']").count() >= 6, "new gate: image fields wired")
+        submit(page, ".gt-models a")
+        new_gate = page.url.removeprefix(ADMIN)
+        page.eval_on_selector("#button", "el => { el.closest('details').open = true; }")
+        check(page.locator("input[data-pick^='images:gacha']").count() == 4, "new gate: image fields wired")
         choose_image(page, "button", "multi summons btn1", "gacha_multi_summons_btn1.png", "gate-button", keep_open_for_axe=True)
         page.fill("#background", "absent_du_jeu.png")
         page.wait_for_selector("#background ~ .pick-chip-err, .pick-group:has(#background) + .pick-chip-err", timeout=5000)
         warn = page.locator(".pick-group:has(#background) + .pick-chip-err").inner_text()
         check("is not an image of content/gacha/" in warn, f"gate: warning {warn!r}")
-        part(page, "section[aria-labelledby='title-visuals']", "gate-visuals-1280")
+        part(page, "details:has(#background)", "gate-visuals-1280")
         page.fill("#background", "")
         shot(page, "gate-new-1280")
         axe(page, "gate-new")
         unnamed_buttons(page, "portail-nouveau 1280")
+        # The two images of the tile are on the step "when".
+        page.fill("#name", "Image fields gate")
+        submit(page, "#gate-form .btn-gold[value='to:units']")
+        submit(page, ".btn-gold[value='to:when']")
+        check(page.locator("input[data-pick^='images:gacha']").count() == 2, "new gate, its tile: image fields wired")
 
         # 3. Shop: item (image "bundle/…", icon alone), category ("bundleshop/…").
         page.goto(ADMIN + "/shop/new")
+        page.eval_on_selector("#image", "el => { el.closest('details').open = true; }")
         choose_image(page, "image", "chest thum target", "bundle/chest_thum_target.png", "offer-image")
         choose_image(page, "icon", "chest", "chest_thum.png", "offer-icon")
-        part(page, ".grid-2:has(#icon)", "shop-images-1280")
+        part(page, ".sh-expert .gc-pair:has(#icon)", "shop-images-1280")
         shot(page, "shop-offer-1280")
         axe(page, "shop-offer")
         page.goto(ADMIN + "/shop/categories")
@@ -302,7 +311,7 @@ def main():
         check("Three ways" in hint and "Publish" in hint, f"workshop: explanation {hint!r}")
         check(page.locator("#f-icon[data-pick='images:item'][data-pick-workshop='0']").count() == 1, "workshop: picker of the icon")
         ident = page.input_value("#f-id")
-        objects = lambda: re.search(r"Items \((\d+)\)", page.content()).group(1)  # noqa: E731
+        objects = lambda: re.search(r"In progress \((\d+)\)", page.content()).group(1)  # noqa: E731
         page.goto(ADMIN + "/workshop")
         before = objects()
         page.goto(ADMIN + "/workshop/new?kind=item")
@@ -352,20 +361,20 @@ def main():
         state = ctx.storage_state()
         small = context(375, 812, True, state)
         p = small.new_page()
-        for path, name in [("/gates/new", "gate-new"), ("/shop/new", "shop-offer"),
+        for path, name in [(new_gate, "gate-new"), ("/shop/new", "shop-offer"),
                            (f"/workshop/{draft}", "workshop-item"), ("/search", "search")]:
             p.goto(ADMIN + path)
             p.wait_for_timeout(600)
             no_horizontal_scroll(p, f"{name} 375")
             unnamed_buttons(p, f"{name} 375")
-            check(p.get_by_role("button", name="Search…").count() == 1, f"{name} 375: palette button named")
+            check(p.get_by_role("button", name="What do you want to do?").count() == 1, f"{name} 375: palette button named")
             shot(p, f"{name}-375")
             axe(p, f"{name}-375")
         # The other pages with image fields, at 320 px (WCAG 1.4.10).
         p.set_viewport_size({"width": 320, "height": 640})
-        for path, name in [("/rotation", "rotation"), ("/gates/tiles", "tiles"), ("/gates/tickets?id=1", "tickets"),
+        for path, name in [("/rotation/pool", "rotation"), ("/gates/tiles", "tiles"), ("/gates/tickets?id=1", "tickets"),
                            ("/links", "links"), ("/login-calendar/campaign", "campaign"), ("/shop/categories", "categories"),
-                           ("/gates/new", "gate-new"), (f"/workshop/{draft}", "workshop-item"), ("/search", "search")]:
+                           (new_gate, "gate-new"), (f"/workshop/{draft}", "workshop-item"), ("/search", "search")]:
             p.goto(ADMIN + path)
             p.wait_for_timeout(700)
             check(p.locator("input[data-pick^='images:']").count() > 0 or name == "search", f"{name} 320: image field wired")

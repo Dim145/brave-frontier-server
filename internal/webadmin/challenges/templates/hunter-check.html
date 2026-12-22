@@ -1,0 +1,23 @@
+{{template "layout/admin" .}}
+{{/* The next Frontier Hunter, last step before the write. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url "/challenges/frontier-hunter/plan"}}">
+  {{template "c-csrf" $csrf}}{{template "df-plan-hidden" .State}}<input type="hidden" name="about" value="{{.About}}"><input type="hidden" name="base" value="{{.Base}}">
+  {{template "df-read" (dict "v" $v "title" (trs "Read this before you confirm"))}}
+  <div class="oc-two">
+    <div class="stack">
+      <section class="panel stack-sm"><h2>{{tr "What each place wins"}}</h2>
+        {{- if .Tiers}}{{template "df-tiers" .Tiers}}{{template "df-extra" .Extra}}{{else}}<p class="subtle mb-0">{{tr "No reward is written for this event."}}</p>{{end}}</section>
+      {{- if .Event.Quests}}<section class="panel stack-sm"><h2>{{tr "Its quests"}}</h2><ul class="mb-0">{{range .Event.Quests}}<li lang="en">{{.}}</li>{{end}}</ul></section>{{end}}
+    </div>
+    <div class="oc-side">
+      {{- range .Notes}}{{template "df-note" .}}{{end}}
+      <section class="panel stack-sm"><h2>{{tr "Checks##noun"}}</h2>{{template "c-checklist" .Checks}}</section>
+    </div>
+  </div>
+  {{template "df-plan-effect" .}}
+  <div class="savebar"><p class="effect-mini">{{if .Direct}}{{tr "The previous version of the file is kept."}}{{else}}{{tr "You can cancel it until the date."}}{{end}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url .Back}}">{{tr "Back##step"}}</a>
+    {{- if not .Blocked}}<button type="submit" class="btn btn-gold">{{if .Direct}}{{tr "Save this event"}}{{else}}{{tr "Schedule this event"}}{{end}}</button>{{end}}</div></div>
+</form>
+{{end}}{{end}}

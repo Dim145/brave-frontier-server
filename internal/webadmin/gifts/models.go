@@ -1,8 +1,7 @@
 package gifts
 
-// Campaign templates: pre-filled gifts, text and target, which you review and adjust in
-// the form before saving the draft. Nothing goes out from a template without going
-// through the draft and its preview.
+// Campaign templates: pre-filled gifts, text and target, which you review and adjust in the
+// journey (journey.go). Nothing goes out from a template without going through its last step.
 
 import (
 	"bfserver/internal/admincore"
@@ -15,6 +14,9 @@ type model struct {
 	ID      string
 	Name    i18n.Msg
 	Icon    string
+	Art     string   // its picture (content/); "": the icon
+	Card    i18n.Msg // its card in the journey: a word or two, and a line
+	Short   i18n.Msg
 	Summary i18n.Msg // what the template pre-fills, in one sentence
 	Title   i18n.Msg
 	Text    string // Presents box text (the game is in English)
@@ -22,15 +24,33 @@ type model struct {
 	Target  admincore.CampaignTarget
 }
 
-// models: outage compensation, event gift.
+// models are the templates, in the order of the page.
 var models = []model{
-	{ID: "outage", Name: tr.N("Outage compensation"), Icon: "shield-alert",
+	{ID: "christmas", Name: tr.N("Christmas gift"), Icon: "gift", Art: "common/gift_thum.png", Card: tr.N("Christmas"), Short: tr.N("For everyone"),
+		Summary: tr.N("For Christmas: 5 gems, 2 summon tickets and 100,000 zel to all players."),
+		Title:   tr.N("Christmas gift"),
+		Text:    "Merry Christmas to all summoners!",
+		Rewards: []admincore.CampaignReward{{Type: "gems", Count: 5}, {Type: "summon_ticket", Count: 2}, {Type: "zel", Count: 100000}},
+		Target:  admincore.CampaignTarget{All: true}},
+	{ID: "outage", Name: tr.N("Outage compensation"), Icon: "rotate-ccw", Card: tr.N("Apology"), Short: tr.N("After an outage"),
 		Summary: tr.N("After an outage or a maintenance: 3 gems, 50,000 zel and 10,000 karma to the players active in the last 30 days."),
 		Title:   tr.N("Outage compensation"),
 		Text:    "Sorry for the downtime! Thank you for your patience.",
 		Rewards: []admincore.CampaignReward{{Type: "gems", Count: 3}, {Type: "zel", Count: 50000}, {Type: "karma", Count: 10000}},
 		Target:  admincore.CampaignTarget{ActiveDays: 30}},
-	{ID: "event", Name: tr.N("Event gift"), Icon: "party-popper",
+	{ID: "welcome", Name: tr.N("Welcome gift"), Icon: "user-plus", Card: tr.N("Welcome"), Short: tr.N("New players"),
+		Summary: tr.N("To welcome newcomers: 5 gems, 1 summon ticket and 50,000 zel to the players registered in the last 7 days."),
+		Title:   tr.N("Welcome gift"),
+		Text:    "Welcome, Summoner! A little something to get you started.",
+		Rewards: []admincore.CampaignReward{{Type: "gems", Count: 5}, {Type: "summon_ticket", Count: 1}, {Type: "zel", Count: 50000}},
+		Target:  admincore.CampaignTarget{NewDays: weekDays}},
+	{ID: "weekend", Name: tr.N("Weekend gift"), Icon: "party-popper", Card: tr.N("Weekend"), Short: tr.N("A small treat"),
+		Summary: tr.N("For the weekend: 1 gem, 50,000 zel and 50,000 karma to the players active in the last 7 days."),
+		Title:   tr.N("Weekend gift"),
+		Text:    "Have a great weekend, Summoners!",
+		Rewards: []admincore.CampaignReward{{Type: "gems", Count: 1}, {Type: "zel", Count: 50000}, {Type: "karma", Count: 50000}},
+		Target:  admincore.CampaignTarget{ActiveDays: weekDays}},
+	{ID: "event", Name: tr.N("Event gift"), Icon: "sparkles", Card: tr.N("Event"), Short: tr.N("To celebrate one"),
 		Summary: tr.N("To celebrate an event: 1 gem, 1 summon ticket and 100,000 zel to all players."),
 		Title:   tr.N("Event gift"),
 		Text:    "Happy event! A gift from the team, enjoy.",
@@ -69,7 +89,7 @@ func (m model) input(lang string) admincore.CampaignInput {
 }
 
 // Model is a campaign template, as seen by the MCP server (batch 131b): the same templates
-// as the "New campaign" page, their texts in English.
+// as the page "Give a gift", their texts in English.
 type Model struct {
 	ID      string
 	Name    string

@@ -5,6 +5,10 @@
 {{/* Link to schedule a change checked as a dry run (extension X31, internal/webadmin/overlayui/schedule.go). Argument: overlay.Report.Token ("": nothing shown). */}}
 {{define "c-schedule"}}{{if .}}<p class="mb-0"><a class="btn btn-ghost btn-sm" href="{{url (print "/overlay/schedule/" .)}}">{{icon "timer"}}{{tr "Schedule this change for later…"}}</a></p>{{end}}{{end}}
 
+{{/* End of a "pending restart" message: the link to the restart page, or who can restart. Argument: bool, the account may
+     restart the server ($.Shell.Can "restart"). */}}
+{{define "c-restart"}}{{if .}}<a href="{{url "/restart"}}">{{tr "Server restart"}}</a>{{else}}{{tr "An owner must restart the server for the change to reach the game."}}{{end}}{{end}}
+
 {{/* Breadcrumb. Argument: []web.Crumb; the last one, without a link, is the current page. */}}
 {{define "c-breadcrumb"}}{{if .}}<nav class="breadcrumb" aria-label="{{tr "Breadcrumb"}}"><ol>
   {{- range .}}
@@ -26,8 +30,9 @@
 {{/* State pill. dict "kind" (ok, warn, err, info, off, gold…) "text" "icon". */}}
 {{define "c-pill"}}<span class="pill pill-{{.kind}}">{{with .icon}}{{icon .}}{{end}}{{.text}}</span>{{end}}
 
-{{/* Title plate. dict "text" "level" (1 or 2) "small" (bool). */}}
-{{define "c-plate"}}<div class="plate{{if .small}} plate-sm{{end}}">{{if eq .level 2}}<h2 class="plate-title gold-text">{{.text}}</h2>{{else}}<h1 class="plate-title gold-text">{{.text}}</h1>{{end}}</div>{{end}}
+{{/* Title of a block. dict "text" "level" (1 or 2) "small" (bool). Level 1 is the title of an admin page: the header band of the
+     layout already prints it, from Page.Title, as the only h1, so nothing is written here. */}}
+{{define "c-plate"}}{{if eq .level 2}}<div class="plate{{if .small}} plate-sm{{end}}"><h2 class="plate-title">{{.text}}</h2></div>{{end}}{{end}}
 
 {{/* Empty state. dict "icon" "title" "text" "href" "link". Its title is a paragraph, not a section heading: an empty
      state adds no level to the outline of the page, wherever it is placed. */}}
@@ -81,3 +86,88 @@
     {{- if .Next}}<a class="btn btn-ghost btn-sm" href="{{url .Next}}" rel="next">{{tr "Next"}}{{icon "chevron-right"}}</a>{{else}}<span class="btn btn-ghost btn-sm" aria-disabled="true">{{tr "Next"}}{{icon "chevron-right"}}</span>{{end}}
   </span>
 </nav>{{end}}{{end}}
+
+{{/* ==== Components of the admin (redesign; docs/web.md "Components of the admin"). Styles: css/admin-ui.css. Lists take the Go
+     types of internal/web/components.go. ==== */}}
+
+{{/* Picture box, fixed size; without a picture, an icon at the same size. dict "src" ("" if the file is missing: /content/ answers a
+     blank image, the server must know) "size" (28, 32, 40, 48, 56, 64, 96; 48) "icon" (image) "alt" ("": decorative) "tile" (bool,
+     proportions of a gate tile). */}}
+{{define "c-art"}}<span class="art-box art-{{or .size 48}}{{if .tile}} art-tile{{end}}">{{if .src}}<img src="{{url .src}}" alt="{{with .alt}}{{.}}{{end}}" loading="lazy" decoding="async">{{else}}{{icon (or .icon "image")}}{{end}}</span>{{end}}
+
+{{/* Entity card: picture, name, second line. dict "name" "src" "size" "icon" "tile" (as c-art) "href" "element" ("fire"…) "stars" (int)
+     "sub" (text) "id" (shown discreetly). */}}
+{{define "c-entity"}}<span class="entity">{{template "c-art" (dict "src" .src "size" .size "icon" .icon "tile" .tile)}}<span class="entity-text">{{if .href}}<a class="entity-name" href="{{url .href}}">{{.name}}</a>{{else}}<span class="entity-name">{{.name}}</span>{{end}}
+  {{- if or .element .stars .sub .id}}<span class="entity-sub">{{with .element}}{{element lang .}}{{end}}{{with .stars}}{{stars .}}{{end}}{{with .sub}}<span>{{.}}</span>{{end}}{{with .id}}<span class="mono entity-id">{{.}}</span>{{end}}</span>{{end}}</span></span>{{end}}
+
+{{/* State of a content. Argument: "draft", "scheduled", "live", "ending", "ended" or "fix" (web.StateDraft…). */}}
+{{define "c-state"}}<span class="state state-{{.}}">
+  {{- if eq . "draft"}}{{icon "pencil"}}{{tr "Draft##state"}}
+  {{- else if eq . "scheduled"}}{{icon "clock"}}{{tr "Scheduled##state"}}
+  {{- else if eq . "live"}}{{icon "circle-check"}}{{tr "Live##state"}}
+  {{- else if eq . "ending"}}{{icon "hourglass"}}{{tr "Ending soon##state"}}
+  {{- else if eq . "ended"}}{{icon "circle-x"}}{{tr "Ended##state"}}
+  {{- else}}{{icon "triangle-alert"}}{{tr "To fix##state"}}{{end}}</span>{{end}}
+
+{{/* Name of an effect. Argument: "now", "login", "launch" or "restart" (web.EffectNow…). */}}
+{{define "c-effect-name"}}{{if eq . "now"}}{{tr "At once##effect"}}{{else if eq . "login"}}{{tr "At their next login##effect"}}{{else if eq . "launch"}}{{tr "At the next launch of the game##effect"}}{{else}}{{tr "After a server restart##effect"}}{{end}}{{end}}
+
+{{/* When players will see a change: the four notches, one current. dict "key" (as c-effect-name) "note" (a sentence, optional). */}}
+{{define "c-effect"}}<div class="effect"><ol class="effect-scale" aria-label="{{tr "When players will see it"}}">
+  {{- range notches .key}}<li{{if .On}} aria-current="true"{{end}}>{{template "c-effect-name" .Key}}</li>{{end}}</ol>{{with .note}}<p>{{.}}</p>{{end}}</div>{{end}}
+
+{{/* The same on one line. dict "key" "note". */}}
+{{define "c-effect-mini"}}<p class="effect-mini"><span class="effect-dots" aria-hidden="true">{{range notches .key}}<i{{if .On}} class="on"{{end}}></i>{{end}}</span><span><span class="visually-hidden">{{tr "Players will see it:"}} </span><strong>{{template "c-effect-name" .key}}</strong>{{with .note}} · {{.}}{{end}}</span></p>{{end}}
+
+{{/* Save bar, last child of a <form>. dict "effect" (key) "note" "save" (label) "op" (value of the save button's name="op"; save)
+     "check" (label of the dry run, sent as op=check; none without) "cancel" (address). */}}
+{{define "c-savebar"}}<div class="savebar">{{with .effect}}{{template "c-effect-mini" (dict "key" . "note" $.note)}}{{end}}
+  <div class="savebar-actions">{{with .cancel}}<a class="btn btn-ghost" href="{{url .}}">{{tr "Cancel"}}</a>{{end}}
+    {{- with .check}}<button type="submit" class="btn btn-blue" name="op" value="check">{{icon "search"}}{{.}}</button>{{end}}
+    <button type="submit" class="btn btn-gold" name="op" value="{{or .op "save"}}">{{icon "check"}}{{.save}}</button></div>
+</div>{{end}}
+
+{{/* Steps of a wizard, one address per step. Argument: []web.Step. */}}
+{{define "c-wizard"}}<ol class="wizard" aria-label="{{tr "Steps"}}">
+  {{- range $i, $s := .}}<li class="{{if .Done}}done{{end}}"{{if .Current}} aria-current="step"{{end}}>
+    {{- if and .Href (not .Current)}}<a href="{{url .Href}}">{{template "c-wizard-step" (dict "n" (add $i 1) "s" $s)}}</a>{{else}}<span>{{template "c-wizard-step" (dict "n" (add $i 1) "s" $s)}}</span>{{end}}</li>{{end}}
+</ol>{{end}}
+{{define "c-wizard-step"}}<b>{{if and .s.Done (not .s.Current)}}{{icon "check"}}<span class="visually-hidden">{{tr "Done##step"}}</span>{{else}}{{.n}}{{end}}</b><span class="wizard-name">{{.s.Name}}</span>{{with .s.Note}}<small>{{.}}</small>{{end}}{{end}}
+
+{{/* Checklist ticked by the server, with its summary "5 of 6". Argument: []web.Check. */}}
+{{define "c-checklist"}}{{$done := checksDone .}}<p class="checklist-sum">{{if eq $done (len .)}}{{template "c-pill" (dict "kind" "ok" "icon" "circle-check" "text" (trs "%d of %d" $done (len .)))}}{{tr "Ready"}}{{else}}{{template "c-pill" (dict "kind" "warn" "icon" "triangle-alert" "text" (trs "%d of %d" $done (len .)))}}{{tr "Not ready yet"}}{{end}}</p>
+<ul class="checklist">{{range .}}<li{{if not .OK}} class="missing"{{end}}>{{if .OK}}{{icon "check"}}<span class="visually-hidden">{{tr "Done##step"}}</span>{{else}}{{icon "circle-alert"}}<span class="visually-hidden">{{tr "Missing##step"}}</span>{{end}}<span>{{if .Href}}<a href="{{url .Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}{{with .Note}}<small>{{.}}</small>{{end}}</span></li>{{end}}</ul>{{end}}
+
+{{/* Receipt of an action, with its way back. dict "text" "note" "undo" (address of the POST that undoes it; no button without)
+     "csrf" "fields" (dict of the hidden fields of that form) "label" (Undo). */}}
+{{define "c-receipt"}}<div class="receipt" role="status">{{icon "circle-check"}}<div><p>{{.text}}</p>{{with .note}}<p class="subtle">{{.}}</p>{{end}}</div>
+  {{- if .undo}}<form method="post" action="{{url .undo}}">{{template "c-csrf" .csrf}}{{range $k, $v := .fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{or .label (trs "Undo")}}</button></form>{{end}}</div>{{end}}
+
+{{/* A guide's line inside a page, when it belongs next to what it explains (then remove the band's: webadmin.NoGuide, one guide per
+     screen). dict "key" ("lin", "karl", "tilith", "elise", "noel", "seria") "name" "mood" ("", "happy", "worried") "text". */}}
+{{define "c-guide"}}<div class="guide-line">{{with guideArt .key (or .mood "")}}<img src="{{url .}}" width="168" height="200" alt="">{{else}}<span></span>{{end}}<div class="guide-bubble"><p>{{with .name}}<strong>{{.}}</strong> · {{end}}{{.text}}</p></div></div>{{end}}
+
+{{/* Task card, in <ul class="tasks"><li>. dict "href" "title" "text" "src" "icon". */}}
+{{define "c-task"}}<a class="task" href="{{url .href}}">{{template "c-art" (dict "src" .src "size" 48 "icon" .icon)}}<span class="task-text"><strong>{{.title}}</strong>{{with .text}}<small>{{.}}</small>{{end}}</span></a>{{end}}
+
+{{/* Row of the "To do" list, in <ul class="todos">. Argument: web.Todo. */}}
+{{define "c-todo"}}<li class="todo todo-{{.Severity}}"><span class="todo-mark">{{icon (or .Icon "triangle-alert")}}</span>
+  <div><p class="todo-what">{{.What}}</p>{{with .Why}}<p class="todo-why">{{.}}</p>{{end}}</div>
+  <div class="todo-when"><span class="todo-level">{{if eq .Severity "urgent"}}{{tr "Urgent##severity"}}{{else if eq .Severity "soon"}}{{tr "Soon##severity"}}{{else}}{{tr "Good to know##severity"}}{{end}}</span>{{with .When}}<span>{{.}}</span>{{end}}</div>
+  <div>{{if .Href}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{.Action}}</a>{{end}}</div></li>{{end}}
+
+{{/* Weeks side by side. Argument: web.Timeline. */}}
+{{define "c-timeline"}}<div class="timeline" tabindex="0" role="region" aria-label="{{.Caption}}"><table><caption class="visually-hidden">{{.Caption}}</caption>
+  <thead><tr><td></td>{{range .Weeks}}<th scope="col"{{if .Now}} class="now"{{end}}>{{.Label}}{{with .Note}}<small>{{.}}</small>{{end}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}<tr><th scope="row">{{.Label}}</th>
+    {{- range .Cells}}<td>{{if .}}<ul>{{range .}}<li{{if .Gap}} class="gap"{{end}}>{{if .Src}}{{template "c-art" (dict "src" .Src "size" 32)}}{{else if .Gap}}{{icon "triangle-alert"}}{{end}}<span>{{if .Href}}<a href="{{url .Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{with .Note}}<small>{{.}}</small>{{end}}</span></li>{{end}}</ul>{{else}}<span class="none">{{tr "nothing planned"}}</span>{{end}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>{{end}}
+
+{{/* What is about to happen, as one sentence to read back before confirming. dict "title" (Read this before you confirm) "text" (a tr
+     text with <strong> around its values) or "lines" (a list of them) "end" (what follows, in small). */}}
+{{define "c-readback"}}<div class="readback"><p class="readback-title">{{or .title (trs "Read this before you confirm")}}</p>{{with .text}}<p class="readback-text">{{.}}</p>{{end}}{{range .lines}}<p class="readback-text">{{.}}</p>{{end}}{{with .end}}<p class="readback-end">{{.}}</p>{{end}}</div>{{end}}
+
+{{/* A notification as a phone shows it; a script may rewrite its two lines. dict "title" "text". */}}
+{{define "c-notification"}}<figure class="notif"><div class="notif-card"><p class="notif-app">{{icon "swords"}}<span>Brave Frontier</span><span>{{tr "now##notification"}}</span></p>
+  <p class="notif-title" id="notif-title">{{.title}}</p><p class="notif-text" id="notif-text">{{or .text "…"}}</p></div>
+  <figcaption class="phone-caption">{{tr "The notification, on a phone"}}</figcaption></figure>{{end}}

@@ -1,21 +1,21 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$base := print "/shop/categories/" .Row.ID}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" .Row.TitleEN "level" 1)}}
-  <div class="page-head-actions">{{template "c-pill" (dict "kind" .Row.Pill "text" .Row.Label)}}</div>
-</div>
 {{template "bq-tabs" .Tabs}}
+<p class="cluster section">{{if .Row.Shown}}{{template "c-state" .Row.Shown}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "archived##fem"))}}{{end}}{{if .Row.Src}}{{template "c-art" (dict "src" .Row.Src "size" 96 "tile" true)}}{{end}}</p>
 
 <section class="section stack-sm" aria-labelledby="title-offers">
-  <h2 id="title-offers">{{icon "gem"}} {{tr "Offers of the category"}}</h2>
+  <h2 id="title-offers">{{tr "Offers of the section"}}</h2>
   {{- if .Offers}}
-  <ul class="stack-sm">
+  <ul class="sh-log">
     {{- range .Offers}}
-    <li><a href="{{url (print "/shop/offers/" .ID)}}">{{.TitleEN}}</a> {{template "bq-state" (dict "pill" .Pill "label" .Label)}} <span class="subtle">{{.Channel}} · {{.Period}} · {{.Cost}}</span></li>
+    <li>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<p><a href="{{url (print "/shop/offers/" .ID)}}">{{.Title}}</a><small>{{.Sale}}</small></p>{{if .State}}{{template "c-state" .State}}{{else}}{{template "c-pill" (dict "kind" "off" "text" .Pill)}}{{end}}</li>
     {{- end}}
   </ul>
   {{- else}}
-  <p class="subtle">{{tr "No offers."}}</p>
+  <p class="subtle">{{tr "No offer in this section yet."}}</p>
+  {{- end}}
+  {{- if and .CanWrite (ne .Row.State "archived")}}
+  <p><a class="btn btn-ghost btn-sm" href="{{url "/shop/new"}}?category={{.Row.ID}}">{{icon "plus"}}{{tr "Sell something in this section"}}</a></p>
   {{- end}}
 </section>
 
@@ -27,33 +27,33 @@
     {{template "bq-errors" .Form.Errors}}
     {{template "bq-category-fields" .Form}}
     <div class="form-actions cluster">
-      <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+      <button type="submit" class="btn {{if eq .Row.State "active"}}btn-gold{{else}}btn-ghost{{end}}">{{icon "check"}}{{tr "Save"}}</button>
     </div>
   </form>
 </section>
 
 <section class="section stack-sm" aria-labelledby="title-state">
-  <h2 id="title-state">{{icon "flag"}} {{tr "State"}}</h2>
+  <h2 id="title-state">{{if eq .Row.State "active"}}{{tr "Players see this section"}}{{else}}{{tr "Players do not see this section"}}{{end}}</h2>
   <div class="cluster">
     {{- if ne .Row.State "active"}}
     <form method="post" action="{{url $base}}/activate">
       {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-gold">{{icon "circle-check"}}{{tr "Activate"}}</button>
+      <button type="submit" class="btn btn-gold">{{icon "eye"}}{{tr "Open the section"}}</button>
     </form>
     {{- end}}
     {{- if ne .Row.State "draft"}}
-    <form method="post" action="{{url $base}}/draft" data-confirm="{{tr "The category and its offers disappear from the shop while it stays a draft."}}" data-confirm-title="{{tr "Back to draft"}}" data-confirm-ok="{{tr "Back to draft"}}">
+    <form method="post" action="{{url $base}}/draft" data-confirm="{{tr "The section and its offers disappear from the shop until you open it again."}}" data-confirm-title="{{tr "Close the section"}}" data-confirm-ok="{{tr "Close the section"}}">
       {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Back to draft"}}</button>
+      <button type="submit" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Close the section"}}</button>
     </form>
     {{- end}}
     {{- if ne .Row.State "archived"}}
-    <form method="post" action="{{url $base}}/archive" data-confirm="{{tr "The category and its offers disappear from the shop; a new offer can no longer be filed in it."}}" data-confirm-title="{{tr "Archive the category"}}" data-confirm-ok="{{tr "Archive"}}">
+    <form method="post" action="{{url $base}}/archive" data-confirm="{{tr "The section and its offers disappear from the shop; a new offer can no longer go there."}}" data-confirm-title="{{tr "Archive the section"}}" data-confirm-ok="{{tr "Archive"}}">
       {{template "c-csrf" $csrf}}
       <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Archive"}}</button>
     </form>
     {{- end}}
-    <a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=category&amp;target_id={{.Row.ID}}">{{icon "scroll-text"}}{{tr "Log of the category"}}</a>
+    {{if $.Shell.Can "audit"}}<a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=category&amp;target_id={{.Row.ID}}">{{icon "scroll-text"}}{{tr "Log of the section"}}</a>{{end}}
   </div>
 </section>
 {{- end}}

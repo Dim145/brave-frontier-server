@@ -34,8 +34,9 @@ func init() {
 	})
 }
 
-// newMCPHandler returns the MCP server, or nil (nil interface) when BF_MCP disables it.
-func newMCPHandler(d WebModuleDeps, dashboard func(ctx context.Context) webadmin.Dashboard) http.Handler {
+// newMCPHandler returns the MCP server, or nil (nil interface) when BF_MCP disables it. find is the
+// search by task of the admin (tool admin_search).
+func newMCPHandler(d WebModuleDeps, dashboard func(ctx context.Context) webadmin.Dashboard, find func(q string) []webadmin.Found) http.Handler {
 	if !d.Cfg.Web.MCP {
 		return nil
 	}
@@ -47,6 +48,8 @@ func newMCPHandler(d WebModuleDeps, dashboard func(ctx context.Context) webadmin
 		Bounties:  bounty.NewStore(d.DB, nil),
 		Dashboard: dashboard,
 		Catalog:   catalog.Current,
+		Diag:      newDiagnostics(d),
+		Find:      find,
 		Version:   forge.ServerCommit(),
 		Log:       d.Log,
 	}

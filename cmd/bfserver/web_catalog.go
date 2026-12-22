@@ -32,21 +32,25 @@ func prepareCatalog(log *slog.Logger) (done <-chan struct{}) {
 // without content (cs nil): internal/content would otherwise render a generated image.
 func catalogWeek(now time.Time, cs *content.Store) *catalog.Week {
 	w := catalog.Current().Week(now)
-	for _, list := range [][]catalog.GateRef{w.Featured, w.Next} {
-		for i := range list {
-			art := ""
-			if cs != nil {
-				for _, a := range append([]string{list[i].Art}, list[i].Alt...) {
-					if a != "" && cs.Has(a) {
-						art = a
-						break
-					}
+	gateArts(cs, w.Featured)
+	gateArts(cs, w.Next)
+	return &w
+}
+
+// gateArts keeps, for each gate, the first of its images that exists in the content.
+func gateArts(cs *content.Store, list []catalog.GateRef) {
+	for i := range list {
+		art := ""
+		if cs != nil {
+			for _, a := range append([]string{list[i].Art}, list[i].Alt...) {
+				if a != "" && cs.Has(a) {
+					art = a
+					break
 				}
 			}
-			list[i].Art, list[i].Alt = art, nil
 		}
+		list[i].Art, list[i].Alt = art, nil
 	}
-	return &w
 }
 
 // activePlayers24h returns the players active over 24 h (recorded guest login or game

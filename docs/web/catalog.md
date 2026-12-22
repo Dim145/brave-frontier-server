@@ -123,7 +123,7 @@ Everything stays usable without a script: the field keeps its free input and the
 - **The type that chooses the table.** `data-pick-from="<id of the select>"`: the kind follows the value of the neighbouring type selector (gift types, inventories, login calendar kinds, `present_type` codes, Bazaar lot types). For a type without an id (zel, gems…), the button disappears.
 - **The type-ahead pickers of batch W2** (`data-picker`) gain the same button and the same preview. Fix: retyping the text after a choice clears the hidden id (the server was reading the old one).
 - **The rewards editor** (`data-rewards`, rewards of a mission): the `type:id:quantité:0:0` lists as rows (type, id with picker, quantity, Elgif skill for a unit), the `daily:N` cap on repeated runs; the text stays visible and synchronised, and a form the editor does not recognise stays editable by hand.
-- **The command palette**: `Ctrl+K` (`⌘K`), `/` outside a field, or the "Search…" button of the top bar. It searches the menu pages and, from two characters on, all kinds (`/search?format=json`); Enter opens the chosen entry (Ctrl+Enter: in a tab).
+- **The command palette**: `Ctrl+K` (`⌘K`), `/` outside a field, or the "Search…" button of the top bar. It shows the groups of `/search?format=json`: tasks, players, game content, pages and settings, help ([help.md](help.md)); Enter opens the chosen entry (Ctrl+Enter: in a tab).
 - **Filters that follow typing** (`data-live-search="<zone>"` on a GET form): the page is requested again and its results zone replaced, the address kept up to date. Pages: search, players, audit log.
 
 Marking a field:

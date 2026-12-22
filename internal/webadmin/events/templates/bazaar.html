@@ -1,23 +1,12 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Event Bazaar") "level" 1)}}
-  <div class="page-head-actions">
-    <a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=events">{{icon "download"}}{{tr "Export the domain"}}</a>
-    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="#offer">{{icon "plus"}}{{tr "New offer"}}</a>{{end}}
-  </div>
-</div>
-<p class="lead">{{range trParts "event_exchange.json · the permanent Bazaar: each offer is bought with an event token, within the player's purchase limit. The offers below are those of the %s (the image, plus the overlay). The Bazaar of a featured event is edited with its event." (trs "next startup")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+<div class="page-head"><div class="page-head-actions">
+  <a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=events">{{icon "download"}}{{tr "Export the domain"}}</a>
+  {{- if .CanWrite}}<a class="btn btn-ghost btn-sm" href="#offer">{{icon "plus"}}{{tr "New offer"}}</a>{{end}}
+</div></div>
 {{template "ev-tabs" .Tabs}}
-<section class="section stack-sm" aria-label="{{tr "File of the Bazaar"}}">
-  {{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}
-  {{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "%s: only the image is shown." .}}</p></div>{{end}}
-  {{- if .Unread}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "Overlay record(s) that the forms do not read: %s. They are kept as they are; expert mode shows them." (join .Unread ", ")}}</p></div>{{end}}
-  {{- if .Events}}
-  <p class="mb-0">{{tr "Bazaars of the featured events:"}}
-    {{- range .Events}} <a href="{{url (print "/events/event/" .N)}}">{{.Name}}</a> <span class="subtle">{{tr "(%d offers, token %d)" .Offers .Token}}</span>{{end}}.</p>
-  {{- end}}
-</section>
+{{- if .Pending}}{{template "ev-pending" ($.Shell.Can "restart")}}{{end}}
+{{- with .Report}}{{template "ev-report" .}}{{end}}
 
 <form method="post" action="{{url "/events/bazaar"}}" class="section stack" aria-label="{{tr "Offers of the permanent Bazaar"}}" data-confirm="{{tr "The offer changes in the overlay; the game will serve it after the next restart."}}" data-confirm-title="{{tr "Remove or restore an offer"}}" data-confirm-ok="{{tr "Confirm"}}">
   {{template "c-csrf" $csrf}}
@@ -30,7 +19,7 @@
   </div>
   {{- range .Groups}}{{$g := .}}
   <section class="stack-sm" aria-labelledby="token-{{.Token}}">
-    <h3 id="token-{{.Token}}">{{tr "Token %d · %s" .Token .Name}} <span class="subtle">({{len .Rows}})</span>{{with .Event}} {{template "c-pill" (dict "kind" "info" "text" (trs "open during the week of \"%s\"" .) "icon" "clock")}}{{end}}</h3>
+    <h3 id="token-{{.Token}}" class="ev-token">{{template "c-art" (dict "src" .Src "size" 40 "icon" "circle-dot")}}<span>{{.Name}} <small class="subtle">{{tr "Token %d" .Token}}</small></span>{{with .Event}} {{template "c-pill" (dict "kind" "info" "text" (trs "open during the week of \"%s\"" .) "icon" "clock")}}{{end}}</h3>
     <details{{if .Open}} open{{end}}>
     <summary>{{tr "See the %d offer(s)" (len .Rows)}}<span class="visually-hidden"> {{tr "of token %d" .Token}}</span></summary>
     <div class="table-wrap" role="region" aria-labelledby="token-{{.Token}}" tabindex="0">
@@ -39,11 +28,11 @@
         <tbody>
           {{- range .Rows}}
           <tr>
-            <th scope="row">{{.O.Name}}<br><span class="mono subtle">{{.O.ID}}</span></th>
-            <td>{{if .Thumb}}<img class="thumb-sm" src="{{url (print "/content/" .Thumb)}}" alt="" width="44" height="44" loading="lazy"> {{end}}{{.O.Quantity}} × {{tr .Target.Name}} <span class="subtle">({{tr .TypeLabel}} {{.O.TargetID}}{{if .O.ExtraSkill}}, Elgif {{.O.ExtraSkill}}{{end}})</span>{{if not .Target.Known}} {{template "c-pill" (dict "kind" "err" "text" (trs "unknown target") "icon" "circle-alert")}}{{end}}</td>
-            <td class="num">{{num lang .O.Price}}</td>
+            <th scope="row">{{template "c-entity" (dict "name" .O.Name "src" .Src "size" 48 "icon" "gift" "id" .O.ID)}}</th>
+            <td>{{.O.Quantity}} × {{tr .Target.Name}} <small class="subtle">{{tr .TypeLabel}} {{.O.TargetID}}{{if .O.ExtraSkill}}, Elgif {{.O.ExtraSkill}}{{end}}</small>{{if not .Target.Known}} {{template "c-pill" (dict "kind" "err" "text" (trs "unknown target") "icon" "circle-alert")}}{{end}}</td>
+            <td><span class="ev-price">{{template "c-art" (dict "src" $g.Src "size" 28 "icon" "circle-dot" "alt" $g.Name)}}{{num lang .O.Price}}</span></td>
             <td class="num">{{.O.Limit}}</td>
-            <td>{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel))}}{{with .Rejected}}<br>{{template "c-pill" (dict "kind" "err" "text" (trs "set aside by the server") "icon" "octagon-alert")}} <span class="subtle" lang="en">{{.}}</span>{{end}}</td>
+            <td>{{template "c-state" .State}}{{if ne .O.State "image"}} <small class="subtle">{{tr .StateLabel}}</small>{{end}}{{with .Rejected}}<br>{{tr "Set aside by the server:"}} <span class="subtle" lang="en">{{.}}</span>{{end}}</td>
             {{- if not $ro}}
             <td><span class="cluster cluster-sm">
               {{- if ne .O.State "removed"}}<a class="btn btn-ghost btn-sm" href="{{url "/events/bazaar"}}?offer={{.O.ID}}#offer">{{icon "pencil"}}<span class="visually-hidden">{{tr "Edit offer %s" .O.ID}}</span></a>
@@ -86,13 +75,21 @@
     {{template "ev-field-error" (dict "id" "o_token-err" "text" (.Errors.For "o_token"))}}
   </div>
   {{template "ev-offer-fields" (dict "p" "o" "F" .Form "E" .Errors)}}
-  <div class="form-actions cluster">
-    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
-    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
-    <a class="btn btn-link" href="{{url "/events/bazaar"}}">{{tr "Cancel"}}</a>
-  </div>
+  {{template "c-savebar" (dict "effect" "restart" "save" (trs "Save the offer") "check" (trs "Check without saving") "cancel" "/events/bazaar")}}
 </form>
 {{- end}}
 
-{{- with .Report}}{{template "ev-report" .}}{{end}}
+<details class="cal-details"{{if or .Problem .Unread}} open{{end}}>
+<summary>{{icon "chevron-right"}}<h2>{{tr "Files and service"}}</h2><span class="subtle">{{tr "what the server runs"}}</span></summary>
+<p class="hint">{{range trParts "event_exchange.json · the permanent Bazaar: each offer is bought with an event token, within the player's purchase limit. The offers below are those of the %s (the image, plus the overlay). The Bazaar of a featured event is edited with its event." (trs "next startup")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+<section class="section stack-sm" aria-label="{{tr "File of the Bazaar"}}">
+  {{template "ev-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}
+  {{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "%s: only the image is shown." .}}</p></div>{{end}}
+  {{- if .Unread}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "Overlay record(s) that the forms do not read: %s. They are kept as they are; expert mode shows them." (join .Unread ", ")}}</p></div>{{end}}
+  {{- if .Events}}
+  <p class="mb-0">{{tr "Bazaars of the featured events:"}}
+    {{- range .Events}} <a href="{{url (print "/events/event/" .N)}}">{{.Name}}</a> <span class="subtle">{{tr "(%d offers, token %d)" .Offers .Token}}</span>{{end}}.</p>
+  {{- end}}
+</section>
+</details>
 {{end}}{{end}}

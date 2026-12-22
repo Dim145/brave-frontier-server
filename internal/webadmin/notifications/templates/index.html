@@ -1,74 +1,81 @@
 {{template "layout/admin" .}}
-{{/* Push notifications: state, counters, registered players, sending. */}}
+{{/* Notifications: write one, check it, send it; the relay, the registered players. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Notifications") "level" 1)}}
-  <div class="page-head-actions">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "module enabled") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "module disabled") "icon" "power")}}{{end}}</div>
-</div>
-<p class="lead">{{tr "Push notifications to the players' phones, through UnifiedPush and the ntfy server (docs/push-notifications.md). A player receives at most a few notifications per hour, never while playing, and each category is an Android channel the player can turn off."}}</p>
 {{- if .Notice}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{.Notice}}</p></div>{{end}}
 {{- if .Error}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.Error}}</p></div>{{end}}
 {{- if not .Enabled}}
-{{template "c-empty" (dict "icon" "power" "title" (trs "Module disabled") "text" (trs "BF_PUSH is not enabled: no /bf/push/config route, no registration, no sending."))}}
+{{template "c-empty" (dict "icon" "power" "title" (trs "Module disabled") "text" (trs "The notifications are off on this server. To turn them on, its owner sets BF_PUSH and starts the ntfy relay (docs/push-notifications.md), then restarts the server."))}}
 {{- else}}
-<section class="section stack-sm" aria-labelledby="title-state">
-  <h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2>
-  <div class="panel">
-    <dl class="kv">
-      <dt>{{tr "ntfy (public)"}}</dt><dd class="mono">{{.Public}}</dd>
-      <dt>{{tr "ntfy (sending)"}}</dt><dd><span class="mono">{{.Internal}}</span> · {{if .Healthy}}{{tr "reachable"}}{{else}}{{tr "unreachable: %s" .HealthErr}}{{end}}</dd>
-      <dt>{{tr "VAPID key"}}</dt><dd class="mono">{{.VAPID}}</dd>
-      <dt>{{tr "Registered"}}</dt><dd>{{.Count}}</dd>
-      <dt>{{tr "Queue"}}</dt><dd>{{tr "%d waiting · %d dropped (queue full)" .Queue .Dropped}}</dd>
-    </dl>
-  </div>
-</section>
+<script type="module" src="{{url .Script}}"></script>
+{{- if .Receipt}}<div class="receipt" role="status">{{icon "circle-check"}}<div><p><strong>{{tr "Notification sent."}}</strong></p><ul class="nw-counts">{{range .Receipt}}<li>{{.}}</li>{{end}}</ul></div>
+  {{- with .Announce}}<a class="btn btn-ghost btn-sm" href="{{url .}}">{{icon "megaphone"}}{{tr "Say it in the news too"}}</a>{{end}}</div>{{end}}
+<div class="nw-health{{if not .Healthy}} is-down{{end}}">{{if .Healthy}}{{icon "circle-check"}}<p>{{tr "The relay answers: notifications go out."}}{{with .Planned}} <a href="{{url "/news?show=scheduled"}}">{{.}}</a>{{end}}</p>{{else}}{{icon "triangle-alert"}}<p><strong>{{tr "The relay does not answer: nothing would arrive."}}</strong> {{tr "Check that the ntfy container is running, then reload this page."}}</p>{{end}}</div>
 
-<section class="section stack-sm" aria-labelledby="title-counters">
-  <h2 id="title-counters">{{icon "activity"}} {{tr "Counters since startup"}}</h2>
-  <div class="table-wrap" role="region" aria-label="{{tr "Counters by category"}}" tabindex="0">
-    <table class="table">
-      <thead><tr><th scope="col">{{tr "Category"}}</th>{{range .Results}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
-      <tbody>{{range .Stats}}<tr><th scope="row">{{.Category}}</th>{{range .Counts}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
-    </table>
-  </div>
-  <p class="hint">{{tr "queued: waiting to be sent; ok: accepted by ntfy; unsubscribed: subscription gone (404, 410); filtered: category turned off by the player; in_game: player in game; limited: hourly limit; not_registered: player not registered."}}</p>
-</section>
-
-{{- if .CanWrite}}
-<section class="section stack-sm" aria-labelledby="title-upload">
-  <h2 id="title-upload">{{icon "megaphone"}} {{tr "Send"}}</h2>
-  <form method="post" action="{{url "/notifications/send"}}" class="panel stack-sm" aria-label="{{tr "Send a notification"}}">
-    {{template "c-csrf" $csrf}}
-    <div class="grid-2">
-      <div class="field"><label for="player">{{tr "Player (id)"}}</label><input class="input mono" id="player" name="player" maxlength="32"><p class="hint">{{tr "Empty: all registered players. One player: test sending, without the \"in game\" and \"per hour\" filters."}}</p></div>
-      <div class="field"><label for="category">{{tr "Category"}}</label><select class="select" id="category" name="category">{{range .Categories}}<option value="{{.}}"{{if eq . "server"}} selected{{end}}>{{.}}</option>{{end}}</select></div>
-      <div class="field"><label for="title">{{tr "Title"}}</label><input class="input" id="title" name="title" maxlength="80"><p class="hint">{{tr "Empty: the name of the game."}}</p></div>
-      <div class="field"><label for="text">{{tr "Text"}}</label><textarea class="textarea" id="text" name="text" maxlength="500" rows="3" required></textarea><p class="hint">{{tr "Sent as is, without translation."}}</p></div>
+{{- if .CanWrite}}{{with .Form}}{{$f := .}}
+{{- if .Check}}
+<form method="post" action="{{url "/notifications/send"}}" aria-label="{{tr "Send a notification"}}">
+  {{template "c-csrf" $csrf}}<input type="hidden" name="to" value="{{.To}}"><input type="hidden" name="player" value="{{.Player}}"><input type="hidden" name="category" value="{{.Category}}"><input type="hidden" name="title" value="{{.Title}}"><input type="hidden" name="text" value="{{.Text}}"><input type="hidden" name="confirm" value="1">
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>
+  <div class="nw-two">
+    <div class="stack">
+      {{template "c-readback" (dict "title" (trs "Read this before you send") "text" $v.Read)}}
+      {{- with $v.Reach}}<p class="nw-reach">{{icon "users"}}<span>{{.}}</span></p>{{end}}
+      <section class="panel stack-sm" aria-labelledby="nt-test"><h2 id="nt-test">{{tr "Send me a test first"}}</h2>
+        {{- with .TestDone}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{.}}</p></div>{{end}}
+        <div class="field"><label for="test">{{tr "Your player"}}</label><input class="input mono" id="test" name="test" data-pick="players" maxlength="32" value="{{.Test}}" autocomplete="off" spellcheck="false"{{if .ErrFor "test"}} aria-invalid="true" aria-describedby="test-err" data-server-invalid="1"{{end}}>{{template "c-field-error" (dict "id" "test-err" "text" (.ErrFor "test"))}}</div>
+        <p class="mb-0"><button type="submit" class="btn btn-blue" name="op" value="test">{{icon "smartphone"}}{{tr "Send the test"}}</button></p></section>
     </div>
-    <label class="check"><input type="checkbox" name="confirm" value="1"> {{tr "I confirm sending to all registered players (no player given)"}}</label>
-    <div class="cluster"><button type="submit" class="btn btn-gold">{{icon "megaphone"}}{{tr "Send"}}</button></div>
-  </form>
-</section>
-{{- end}}
+    <div class="nw-side">{{template "c-notification" (dict "title" $v.Shown.Title "text" $v.Shown.Body)}}</div>
+  </div>
+  <div class="savebar"><p class="effect-mini">{{tr "A notification cannot be taken back."}}</p><div class="savebar-actions">
+    <button type="submit" class="btn btn-ghost" name="op" value="edit">{{tr "Change it"}}</button>
+    {{- with $v.Button}}<button type="submit" class="btn btn-gold">{{icon "megaphone"}}{{.}}</button>{{end}}</div></div>
+</form>
+{{- else}}
+<form method="post" action="{{url "/notifications/send"}}" data-focus-first-error aria-label="{{tr "Send a notification"}}">
+  {{template "c-csrf" $csrf}}
+  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>
+  <div class="nw-two">
+    <div class="stack">
+      <fieldset class="nt-to"><legend><h2>{{tr "To whom"}}</h2></legend>
+        <div class="stack-sm">
+          <label class="choice-card"><input type="radio" name="to" value="all" required{{if eq .To "all"}} checked{{end}}><span><strong>{{tr "All registered players (%d)" $v.Count}}</strong><span>{{$v.Reach}}</span></span></label>
+          <label class="choice-card"><input type="radio" name="to" value="one" required{{if eq .To "one"}} checked{{end}}><span><strong>{{tr "One player"}}</strong><span>{{tr "It arrives even if they are playing, or already got several this hour."}}</span></span></label>
+        </div>
+        {{template "c-field-error" (dict "id" "to-err" "text" (.ErrFor "to"))}}
+        <div class="field nt-one"><label for="player">{{tr "Which player"}}</label><input class="input mono" id="player" name="player" data-pick="players" maxlength="32" value="{{.Player}}" autocomplete="off" spellcheck="false"{{if .ErrFor "player"}} aria-describedby="player-err" aria-invalid="true" data-server-invalid="1"{{end}}>
+          {{template "c-field-error" (dict "id" "player-err" "text" (.ErrFor "player"))}}</div>
+      </fieldset>
+      <section class="stack-sm" aria-labelledby="nt-what"><h2 id="nt-what">{{tr "What it says"}}</h2>
+        <div class="field"><label for="title">{{tr "Title"}}</label><input class="input" id="title" name="title" maxlength="80" value="{{.Title}}" placeholder="Brave Frontier" data-mirror="notif-title" autocomplete="off"></div>
+        <div class="field"><label for="text">{{tr "Text"}}</label><textarea class="textarea" id="text" name="text" maxlength="500" rows="3" required data-mirror="notif-text" aria-describedby="text-help{{if .ErrFor "text"}} text-err{{end}}"{{if .ErrFor "text"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Text}}</textarea><p class="hint" id="text-help">{{tr "Sent word for word, in one language for everyone. A phone shows two lines."}}</p>
+          {{template "c-field-error" (dict "id" "text-err" "text" (.ErrFor "text"))}}</div>
+        <div class="field"><label for="category">{{tr "Kind"}}</label><select class="select" id="category" name="category" aria-describedby="category-help">{{range $v.Kinds}}<option value="{{index . 0}}"{{if eq (index . 0) $f.Category}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+          <p class="hint" id="category-help">{{tr "Each player chooses the kinds they accept. \"Server\" also reaches those who are playing: keep it for maintenance."}}</p></div>
+      </section>
+    </div>
+    <div class="nw-side">{{template "c-notification" (dict "title" $v.Shown.Title "text" $v.Shown.Body)}}</div>
+  </div>
+  {{template "c-field-error" (dict "id" "confirm-err" "text" (.ErrFor "confirm"))}}
+  <div class="savebar"><p class="effect-mini">{{tr "Nothing is sent yet: the next screen says who gets it."}}</p><div class="savebar-actions"><button type="submit" class="btn btn-gold" name="op" value="check">{{tr "Continue"}}</button></div></div>
+</form>
+{{- end}}{{end}}{{end}}
 
 <section class="section stack-sm" aria-labelledby="title-registered">
-  <h2 id="title-registered">{{icon "smartphone"}} {{tr "Registered players (%d)" (len .Players)}}</h2>
+  <h2 id="title-registered">{{tr "Registered players (%d)" (len .Players)}}</h2>
   {{- if .Players}}
   <div class="table-wrap" role="region" aria-label="{{tr "Registered players"}}" tabindex="0">
     <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "Player"}}</th><th scope="col">{{tr "Categories"}}</th><th scope="col">{{tr "Updated"}}</th><th scope="col">{{tr "Last successful send"}}</th><th scope="col">{{tr "Failures"}}</th><th scope="col">{{tr "Address"}}</th>{{if $v.CanWrite}}<th scope="col"><span class="sr-only">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
+      <thead><tr><th scope="col">{{tr "Player"}}</th><th scope="col">{{tr "Kinds accepted"}}</th><th scope="col">{{tr "Last notification received"}}</th><th scope="col">{{tr "Failures"}}</th>{{if $v.CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
       <tbody>
       {{- range .Players}}
         <tr>
           <th scope="row" data-label="{{tr "Player"}}"><a href="{{url (printf "/players/%s" .UserID)}}">{{if .Name}}{{.Name}}{{else}}{{.UserID}}{{end}}</a> <span class="subtle mono">{{.UserID}}</span></th>
-          <td data-label="{{tr "Categories"}}">{{if .Categories}}{{.Categories}}{{else}}{{tr "none"}}{{end}}</td>
-          <td data-label="{{tr "Updated"}}">{{.Updated}}</td>
-          <td data-label="{{tr "Last successful send"}}">{{.LastOK}}</td>
+          <td data-label="{{tr "Kinds accepted"}}">{{if .Categories}}{{.Categories}}{{else}}{{tr "none"}}{{end}}</td>
+          <td data-label="{{tr "Last notification received"}}">{{.LastOK}}</td>
           <td data-label="{{tr "Failures"}}">{{.Failures}}{{if .LastError}} <span class="subtle">({{.LastError}})</span>{{end}}</td>
-          <td data-label="{{tr "Address"}}" class="mono">{{.Hash}}</td>
           {{- if $v.CanWrite}}
-          <td data-label="{{tr "Actions"}}"><form method="post" action="{{url "/notifications/unregister"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="player" value="{{.UserID}}"><button type="submit" class="btn btn-ghost btn-sm">{{icon "power"}}{{tr "Unregister"}}</button></form></td>
+          <td data-label="{{tr "Actions"}}"><form method="post" action="{{url "/notifications/unregister"}}" data-confirm="{{tr "%s will get no notification until the game registers the phone again, at its next launch." (or .Name .UserID)}}" data-confirm-title="{{tr "Unregister the phone"}}" data-confirm-ok="{{tr "Unregister"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="player" value="{{.UserID}}"><button type="submit" class="btn btn-ghost btn-sm">{{icon "power"}}{{tr "Unregister"}}<span class="visually-hidden"> {{or .Name .UserID}}</span></button></form></td>
           {{- end}}
         </tr>
       {{- end}}
@@ -76,8 +83,25 @@
     </table>
   </div>
   {{- else}}
-  {{template "c-empty" (dict "icon" "smartphone" "title" (trs "No registered players") "text" (trs "A player registers by opening the patched client with a UnifiedPush app (ntfy) installed."))}}
+  {{template "c-empty" (dict "icon" "smartphone" "title" (trs "No registered players") "text" (trs "A player registers by opening the game with a notification app (ntfy) on the phone. Tell them in the news."))}}
   {{- end}}
 </section>
+
+<details class="panel panel-tight nw-tech"><summary>{{tr "Technical details"}}</summary><div class="stack-sm">
+  <dl class="kv">
+    <dt>{{tr "ntfy (public)"}}</dt><dd class="mono">{{.Public}}</dd>
+    <dt>{{tr "ntfy (sending)"}}</dt><dd><span class="mono">{{.Internal}}</span> · {{if .Healthy}}{{tr "reachable"}}{{else}}{{tr "unreachable: %s" .HealthErr}}{{end}}</dd>
+    <dt>{{tr "VAPID key"}}</dt><dd class="mono">{{.VAPID}}</dd>
+    <dt>{{tr "Queue"}}</dt><dd>{{tr "%d waiting · %d dropped (queue full)" .Queue .Dropped}}</dd>
+  </dl>
+  <h3>{{tr "Counters since startup"}}</h3>
+  <div class="table-wrap" role="region" aria-label="{{tr "Counters by category"}}" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">{{tr "Kind"}}</th>{{range .Results}}<th scope="col" class="mono">{{.}}</th>{{end}}</tr></thead>
+      <tbody>{{range .Stats}}<tr><th scope="row">{{.Category}}</th>{{range .Counts}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+    </table>
+  </div>
+  <p class="hint">{{tr "queued: waiting to be sent; ok: accepted by ntfy; unsubscribed: subscription gone (404, 410); filtered: category turned off by the player; in_game: player in game; limited: hourly limit; not_registered: player not registered."}}</p>
+</div></details>
 {{- end}}
 {{end}}{{end}}

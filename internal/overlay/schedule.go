@@ -470,6 +470,7 @@ func (s *Service) RunDueScheduled(ctx context.Context) (handled int, err error) 
 		summary := i18n.Encode(tr.M("scheduled change #%d: %s", c.ID, c.Title()))
 		results, _, werr := s.Write(ctx, actor, OriginSchedule, summary, changes)
 		if werr != nil {
+			s.log.Error("overlay: scheduled change", "id", c.ID, "error", werr)
 			s.failScheduled(ctx, actor, c, scheduleFailure(werr))
 			continue
 		}
@@ -566,7 +567,9 @@ func scheduleFailure(err error) i18n.Msg {
 	if errors.As(err, &e) && e != nil {
 		return e.Msg
 	}
-	return Raw(err.Error())
+	// The reason is read outside the overlay pages (todo): the text of the storage or of the database
+	// can name hosts and folders, and stays in the log.
+	return tr.N("The server could not write the change: the details are in its log.")
 }
 
 func boolInt(b bool) int {

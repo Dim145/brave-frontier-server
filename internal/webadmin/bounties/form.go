@@ -8,7 +8,9 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"bfserver/internal/bounty"
 	"bfserver/internal/web"
@@ -66,7 +68,14 @@ type formView struct {
 	StateIcon  string
 	Lines      int
 	Open       []openLang
-	PageOn     bool // the public page is enabled
+	Announce   string // the news, filled in from the bounty
+
+	Models  []modelCard
+	Read    template.HTML // the bounty in one sentence
+	Points  []point
+	Checked bool   // "Preview" was asked: nothing is written
+	Receipt string // what has just been written
+	PageOn  bool   // the public page is enabled
 }
 
 // ErrFor returns the error of the field field ("": none).
@@ -84,11 +93,19 @@ func (m *module) formView(r *http.Request, c *webadmin.Ctx, n bounty.Notice) for
 		Categories: bounty.Categories, States: stateOptions(c), Priorities: priorityOptions(c),
 		StateLabel: c.Text(bounty.StateLabel(n.State)), Lines: n.ListLines(), PageOn: m.flag(r, "bounty.enabled")}
 	v.StatePill, v.StateIcon = statePill(n.State)
+	v.Read, v.Points = readBack(c, n), points(c, n)
+	if n.EN.Title != "" || n.FR.Title != "" {
+		v.Preview = preview(c, n)
+	}
 	if n.ID != 0 {
 		v.Action = "/bounties/" + strconv.FormatInt(n.ID, 10)
 		v.Open = m.open(n.Anchor())
+		v.Announce = m.announceURL(c, n)
 	}
 	v.Langs = []langFields{{"en", c.T("English##in a sentence"), n.EN}, {"fr", c.T("French##in a sentence"), n.FR}}
+	if c.Lang == "fr" {
+		v.Langs[0], v.Langs[1] = v.Langs[1], v.Langs[0]
+	}
 	for i, l := range n.Links {
 		v.Links = append(v.Links, linkField{N: i + 1, Label: l.Label, URL: l.URL})
 	}
@@ -98,11 +115,36 @@ func (m *module) formView(r *http.Request, c *webadmin.Ctx, n bounty.Notice) for
 	return v
 }
 
+// announceURL opens the announcement of a bounty, already written in the language of the admin:
+// its title, a line, and the public page.
+func (m *module) announceURL(c *webadmin.Ctx, n bounty.Notice) string {
+	t, _ := n.In(c.Lang)
+	if t.Title == "" {
+		return "/news/announce"
+	}
+	q := url.Values{"title": {web.Shorten(79, c.T("Wanted: %s", t.Title))},
+		"text": {c.T("We are looking for something, and you may have it: %s.\n\nAll the details are on our site.", strings.TrimRight(t.Title, "."))}}
+	if n.State == bounty.StateFound {
+		q.Set("title", web.Shorten(79, c.T("Found: %s", t.Title)))
+		q.Set("text", c.T("We were looking for it, and it is found: %s. Thank you!", strings.TrimRight(t.Title, ".")))
+	}
+	for _, o := range m.open(n.Anchor()) {
+		if o.Lang == c.Lang && o.Href != "" {
+			q.Set("link", o.Href)
+		}
+	}
+	return "/news/announce?" + q.Encode()
+}
+
 // preview returns the bounty rendered in each language, as on the site: the texts of the
 // language, or those of the other one when the bounty is written in only one.
 func preview(c *webadmin.Ctx, n bounty.Notice) []previewLang {
 	var out []previewLang
-	for _, l := range []struct{ lang, name string }{{"en", c.T("English")}, {"fr", c.T("French")}} {
+	langs := []struct{ lang, name string }{{"en", c.T("English")}, {"fr", c.T("French")}}
+	if c.Lang == "fr" {
+		langs[0], langs[1] = langs[1], langs[0]
+	}
+	for _, l := range langs {
 		t, used := n.In(l.lang)
 		p := previewLang{Lang: l.lang, Name: l.name, Title: t.Title}
 		if used != l.lang {
@@ -127,13 +169,22 @@ func (m *module) renderForm(w http.ResponseWriter, r *http.Request, c *webadmin.
 		title = c.T("Bounty %s", v.N.Code)
 	}
 	p := m.page(r, c, title, web.Crumb{Label: title})
+	p.Lead = c.T("What is missing, where to look, what to send.")
+	guideForm(p, c, v)
 	p.Data = v
 	m.render(w, r, status, "bounties", p)
 }
 
 func (m *module) newForm(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	n := bounty.Notice{Category: bounty.Categories[0].Key, State: bounty.StateWanted, Priority: bounty.PriorityMedium}
-	m.renderForm(w, r, c, http.StatusOK, m.formView(r, c, n))
+	all, err := m.store.List(r.Context())
+	if err != nil {
+		m.fail(w, r, c, err)
+		return
+	}
+	n, model := m.startOf(r, all)
+	v := m.formView(r, c, n)
+	v.Models = modelCards(c, model)
+	m.renderForm(w, r, c, http.StatusOK, v)
 }
 
 func (m *module) edit(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -151,7 +202,14 @@ func (m *module) edit(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		m.notFound(w, r, c)
 		return
 	}
-	m.renderForm(w, r, c, http.StatusOK, m.formView(r, c, n))
+	v := m.formView(r, c, n)
+	switch r.URL.Query().Get("done") {
+	case "created":
+		v.Receipt = c.T("The bounty %s is created.", n.Code)
+	case "modified":
+		v.Receipt = c.T("The bounty %s is saved.", n.Code)
+	}
+	m.renderForm(w, r, c, http.StatusOK, v)
 }
 
 // readNotice returns the entered bounty, formatted.
@@ -215,6 +273,14 @@ func (m *module) write(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, 
 		}
 		n.Order, n.CreatedAt, n.UpdatedAt = cur.Order, cur.CreatedAt, cur.UpdatedAt
 	}
+	if id == 0 && n.Code == "" { // left to the server
+		all, err := m.store.List(r.Context())
+		if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+		n.Code = suggestCode(n.Category, all)
+	}
 	v := m.formView(r, c, n)
 	v.Version = version
 	if problems := n.Check(); len(problems) > 0 {
@@ -223,13 +289,13 @@ func (m *module) write(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, 
 		return
 	}
 	if r.PostFormValue("op") != "save" {
-		v.Preview = preview(c, n)
+		v.Checked = true
 		m.renderForm(w, r, c, http.StatusOK, v)
 		return
 	}
 	var err error
 	if id == 0 {
-		_, err = m.store.Create(r.Context(), actorOf(c), n)
+		id, err = m.store.Create(r.Context(), actorOf(c), n)
 	} else {
 		err = m.store.Update(r.Context(), actorOf(c), n, version)
 	}
@@ -253,10 +319,10 @@ func (m *module) write(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, 
 		return
 	}
 	m.invalidate()
-	// Back to the list, through a fixed address: nothing from the request enters the redirect.
+	// To the sheet, which says what comes next; its number comes from the database.
+	what := "?done=modified"
 	if v.New {
-		http.Redirect(w, r, "/bounties?done=created", http.StatusSeeOther)
-		return
+		what = "?done=created"
 	}
-	http.Redirect(w, r, "/bounties?done=modified", http.StatusSeeOther)
+	http.Redirect(w, r, "/bounties/"+strconv.FormatInt(id, 10)+what, http.StatusSeeOther)
 }

@@ -1,27 +1,20 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$can := .CanWrite}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Scheduled changes") "level" 1)}}</div>
-<p class="lead">{{tr "A change checked as a dry run in any form of the admin can be given a date: its preview offers \"Schedule this change for later…\". The server writes it then, on behalf of the admin who scheduled it."}}</p>
 {{template "ov-tabs" .Tabs}}
 <section class="section" aria-labelledby="title-pending">
   <h2 id="title-pending">{{tr "Waiting"}}</h2>
   {{- if .Pending}}
-  <div class="table-wrap" role="region" aria-labelledby="title-pending" tabindex="0">
-  <table class="table table-stack">
-    <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Change"}}</th><th scope="col">{{tr "Files"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th></tr></thead>
-    <tbody>
+  <ul class="gl-list">
     {{- range .Pending}}
-    <tr>
-      <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .At}}</td>
-      <td data-label="{{tr "Change"}}">#{{.ID}} {{.Title}}{{if .UndoOf}} · {{tr "return to the content before #%d" .UndoOf}}{{end}}{{if .Restart}} · {{template "c-pill" (dict "kind" "info" "text" (trs "then restart") "icon" "power")}}{{end}}</td>
-      <td data-label="{{tr "Files"}}">{{range $i, $p := .Paths}}{{if $i}}, {{end}}<a class="mono" href="{{url (print "/overlay/file/" $p)}}">{{$p}}</a>{{end}}</td>
-      <td data-label="{{tr "Who"}}">{{if .CreatedLogin}}{{.CreatedLogin}}{{else}}<span class="subtle">—</span>{{end}}</td>
-      <td data-label="{{tr "Actions"}}" class="actions">{{if $can}}<form method="post" action="{{url (print "/overlay/scheduled/" .ID "/cancel")}}" data-confirm="{{tr "Cancel the scheduled change #%d?" .ID}}" data-confirm-title="{{tr "Cancel a scheduled change"}}" data-confirm-ok="{{tr "Cancel it"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "circle-x"}}{{tr "Cancel it"}}</button></form>{{end}}</td>
-    </tr>
+    <li class="gl-item">
+      <div class="cluster cluster-between"><h3 class="mb-0">{{if .UndoOf}}{{tr "End of \"%s\": back to the content before" .Title}}{{else}}{{.Title}}{{end}}</h3>{{template "c-state" "scheduled"}}</div>
+      <p class="mb-0"><strong>{{dt lang .At}}</strong> {{template "c-countdown" (dict "until" .At "lang" lang)}}</p>
+      <p class="mb-0">{{if .CreatedLogin}}{{tr "Scheduled by %s, %s." .CreatedLogin (ago lang .CreatedAt)}} {{end}}{{if .Restart}}{{tr "The server restarts just after, so that the players get it."}}{{end}}</p>
+      <details><summary>{{trn (len .Paths) "1 file" "%d files" (len .Paths)}}</summary><ul>{{range .Paths}}<li><a class="mono" href="{{url (print "/overlay/file/" .)}}">{{.}}</a></li>{{end}}</ul>{{if .UndoOf}}<p class="hint">{{tr "return to the content before #%d" .UndoOf}}</p>{{end}}</details>
+      {{- if $can}}<form method="post" action="{{url (print "/overlay/scheduled/" .ID "/cancel")}}" data-confirm="{{tr "Cancel the scheduled change #%d?" .ID}}" data-confirm-title="{{tr "Cancel a scheduled change"}}" data-confirm-ok="{{tr "Cancel it"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{tr "Cancel this change"}}</button></form>{{end}}
+    </li>
     {{- end}}
-    </tbody>
-  </table>
-  </div>
+  </ul>
   {{- else}}
   {{template "c-empty" (dict "icon" "timer" "title" (trs "No change waiting") "text" (trs "Check a change in a form of the admin, then follow \"Schedule this change for later…\" from its preview."))}}
   {{- end}}
@@ -36,8 +29,8 @@
     {{- range .Past}}
     <tr>
       <td data-label="{{tr "Planned for"}}" class="nowrap">{{dt lang .At}}</td>
-      <td data-label="{{tr "Change"}}">#{{.ID}} {{.Title}}{{if .UndoOf}} · {{tr "return to the content before #%d" .UndoOf}}{{end}}</td>
-      <td data-label="{{tr "State"}}">{{if eq .State "done"}}{{template "c-pill" (dict "kind" "active" "text" (trs "written##schedule") "icon" "circle-check")}}{{else if eq .State "failed"}}{{template "c-pill" (dict "kind" "err" "text" (trs "failed##schedule") "icon" "octagon-alert")}}<br><span class="hint">{{tr .ErrorMsg}}</span>{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "cancelled##schedule") "icon" "circle-x")}}{{end}}</td>
+      <td data-label="{{tr "Change"}}">{{.Title}}{{if .UndoOf}} · {{tr "return to the content before #%d" .UndoOf}}{{end}}</td>
+      <td data-label="{{tr "State"}}">{{if eq .State "done"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "written##schedule") "icon" "circle-check")}}{{else if eq .State "failed"}}{{template "c-state" "fix"}}<br><span class="hint">{{tr .ErrorMsg}}</span>{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "cancelled##schedule") "icon" "circle-x")}}{{end}}</td>
       <td data-label="{{tr "On"}}" class="nowrap">{{dt lang .DoneAt}}</td>
     </tr>
     {{- end}}

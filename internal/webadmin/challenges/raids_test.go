@@ -20,7 +20,7 @@ func TestRaidPages(t *testing.T) {
 	b := e.owner()
 
 	// Without a room: the overview and the empty list.
-	checkPage(t, "overview", b.get("/challenges"), 200, "Challenges", `href="/challenges/raids"`, "room(s) open in the database", "A player's challenges")
+	checkPage(t, "overview", b.get("/challenges"), 200, "Challenges", `href="/challenges/raids"`, "No calendar: a raid opens when players open a room.", "A player's challenges")
 	checkPage(t, "empty raids", b.get("/challenges/raids"), 200, "No open room", "WORLD1", "Class 1", "Fire Eater", "Moize Plains Lv. 1",
 		"class-up", "30 min", "Class 7")
 
@@ -35,7 +35,7 @@ func TestRaidPages(t *testing.T) {
 	absent(t, "running filter", b.get("/challenges/raids?state=run"), `href="/challenges/raids/rooms/`+itoa(lobby)+`"`)
 	checkPage(t, "abandoned filter", b.get("/challenges/raids?state=abandoned"), 200, "No room in this state")
 	checkPage(t, "unknown filter", b.get("/challenges/raids?state=nimporte"), 200, "Alice", "Cara")
-	checkPage(t, "overview with rooms", b.get("/challenges"), 200, "1 open run")
+	checkPage(t, "overview with rooms", b.get("/challenges"), 200, "<strong>1 battle</strong> in progress")
 
 	checkPage(t, "running room", b.get("/challenges/raids/rooms/"+itoa(field)), 200, "Raid room no. "+itoa(field), "The run",
 		"A run is open", "cannot be closed now", "3 heart(s)", "running")
@@ -77,7 +77,7 @@ func TestRaidPages(t *testing.T) {
 	checkPage(t, "abandoned lobby", page, 200, "abandoned", "Close this abandoned room", `action="/challenges/raids/rooms/`+itoa(lobby)+`/close"`,
 		"data-confirm=")
 	checkPage(t, "list, one abandoned", b.get("/challenges/raids?state=abandoned"), 200, "Alice")
-	checkPage(t, "overview, to close", b.get("/challenges"), 200, "1 abandoned room to close", "to review")
+	checkPage(t, "overview, to close", b.get("/challenges"), 200, `href="/challenges/raids?state=abandoned"`)
 	r = b.post("/challenges/raids/rooms/"+itoa(lobby), "/challenges/raids/rooms/"+itoa(lobby)+"/close", url.Values{"reason": {"ghost room"}})
 	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/reauth") {
 		t.Fatalf("sensitive mode: %d %s", r.code, r.loc)

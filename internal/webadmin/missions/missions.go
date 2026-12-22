@@ -9,7 +9,8 @@
 //	GET  /missions/{id}                    one mission: state, rules that affect it, battle
 //	GET  /missions/rules                  the rules, their state now or at a date (?at=)
 //	GET  /missions/rules/{kind}, POST    one rule (fenetre, condition, escouade; ?id= to edit)
-//	POST /missions/rules/remove          remove a rule
+//	GET  /missions/rules/remove, POST    what changes without a rule, then its removal
+//	POST /missions/rules/undo            take back one's own last write
 //	GET  /missions/battles, POST           handmade battles: list, upload validated as a dry run
 //	GET  /missions/battles/editor, POST   wave editor of a handmade battle (batch AT7a, ?mission=)
 //	GET  /missions/battles/export        the handmade battle, or the archive's (?source=archive)
@@ -17,6 +18,7 @@
 //	GET  /missions/rewards/{id}, POST  rewards of a mission (override of mission_mst)
 //	GET  /missions/vortex                  Vortex matrix (?day=: one day, tous)
 //	GET  /missions/vortex/edit, POST   days of a dungeon (?dungeon=) or weekend effect (server/vortex.json)
+//	GET  /missions/open, …             guided wizard "Open or close something" (open.go)
 //	GET  /missions/search/{kind}       pickers: dungeons, areas (JSON)
 package missions
 
@@ -33,6 +35,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/cache"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
@@ -59,6 +62,10 @@ type Config struct {
 	// Workshop is the workshop (batch AT7b): the wave editor composes in its draft the battle of a
 	// workshop mission; nil, or returns nil: none.
 	Workshop func() *workshop.Service
+	// Diag: the diagnostics of the server (players who hold a key); nil: that check is left out.
+	Diag *diag.Service
+	// HasContent reports whether content/<rel> exists (pictures); nil: no picture.
+	HasContent func(rel string) bool
 }
 
 type module struct {
@@ -91,7 +98,9 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "missions", Group: webadmin.GroupGame, Label: tr.N("Missions and Vortex"), Icon: "swords",
-		Path: "/missions", Order: 20, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/missions", Order: 20, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskSchedule, Order: 40, Icon: "map"},
+			{Label: tr.N("Open or close something"), Icon: "timer", Path: openPath, Perm: adminauth.PermContentWrite, Under: "/missions"}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -99,7 +108,9 @@ func (m *module) mount(mux *webadmin.Mux) {
 	mux.Page("/missions", adminauth.PermView, m.tree)
 	mux.Page("/missions/rules", adminauth.PermView, m.rules)
 	mux.Page("/missions/rules/{kind}", adminauth.PermView, m.rule)
+	mux.Page("/missions/rules/remove", adminauth.PermContentWrite, m.confirmRemove)
 	mux.Action("/missions/rules/remove", adminauth.PermContentWrite, m.removeRule)
+	mux.Action("/missions/rules/undo", adminauth.PermContentWrite, m.undoRules)
 	mux.Action("/missions/rules/{kind}", adminauth.PermContentWrite, m.saveRule)
 	mux.Page("/missions/battles", adminauth.PermView, m.fights)
 	mux.Upload("/missions/battles", adminauth.PermContentWrite, maxFightBody, false, m.saveFight)
@@ -114,6 +125,13 @@ func (m *module) mount(mux *webadmin.Mux) {
 	mux.Page("/missions/vortex/edit", adminauth.PermView, m.vortexEdit)
 	mux.Action("/missions/vortex/edit", adminauth.PermContentWrite, m.saveVortex)
 	mux.Page("/missions/search/{kind}", adminauth.PermView, m.search)
+	mux.Page(openPath, adminauth.PermContentWrite, m.openWhat)
+	mux.Action(openPath, adminauth.PermContentWrite, m.openSchedule)
+	mux.Page(openPath+"/open.js", adminauth.PermContentWrite, m.openScript)
+	mux.Page(openPath+"/when", adminauth.PermContentWrite, m.openWhen)
+	mux.Page(openPath+"/after", adminauth.PermContentWrite, m.openAfter)
+	mux.Page(openPath+"/check", adminauth.PermContentWrite, m.openCheck)
+	mux.Page(openPath+"/done", adminauth.PermContentWrite, m.openDone)
 	mux.Page("/missions/{id}", adminauth.PermView, m.mission)
 }
 
@@ -122,6 +140,7 @@ var done = map[string]i18n.Msg{
 	"saved":          tr.N("Written to the overlay: a version is kept and the write is logged. The game reloads rules.json within 2 seconds."),
 	"unchanged":      tr.N("Nothing to write: the content is identical to the current one."),
 	"removed":        tr.N("Rule removed: the game reloads rules.json within 2 seconds."),
+	"undone":         tr.N("Undone: the rules are as they were before. The game reloads them within 2 seconds."),
 	"battle":         tr.N("Battle written to the overlay: a version is kept and the write is logged. The game reloads server/missions within 2 seconds."),
 	"battle-removed": tr.N("Handmade battle removed: the game reloads server/missions within 2 seconds."),
 	"vortex":         tr.N("Written to server/vortex.json: a version is kept and the write is logged. The Vortex changes at the next restart of the server."),
@@ -176,6 +195,7 @@ type messageView struct {
 
 func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v messageView) {
 	p := m.page(r, c, v.Title)
+	p.Lead = c.T("There is nothing to show here for now: the reason is just below.")
 	p.Data = v
 	m.render(w, r, status, "message", p)
 }
@@ -192,6 +212,10 @@ func (m *module) fail(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, e
 	if errors.As(err, &form) {
 		m.message(w, r, c, http.StatusConflict, messageView{Tabs: m.tabs(""), Icon: "file-json", Title: c.T("File to edit in expert mode"),
 			Text: c.Localize(form), Href: "/overlay/edit/" + form.Path, Link: c.T("Open expert mode")})
+		return
+	}
+	if v, ok := c.NoGameFile(err); ok {
+		m.message(w, r, c, webadmin.NoGameFileStatus(r), messageView{Tabs: m.tabs(""), Icon: v.Icon, Title: v.Title, Text: v.Text, Href: v.Href, Link: v.Link})
 		return
 	}
 	m.log.Error("missions: error", "request", c.RequestID, "path", r.URL.Path, "error", err)
@@ -313,6 +337,21 @@ func parseInt32(s string) (int32, bool) {
 }
 
 func timeOf(unix int64) time.Time { return time.Unix(unix, 0).UTC() }
+
+// areaRow returns the area_mst row in service (pictures), nil if it is missing.
+func areaRow(id int32) *packets.AreaMst {
+	c := cache.Instance()
+	if c == nil {
+		return nil
+	}
+	rows := c.AreaMst()
+	for i := range rows {
+		if int32(rows[i].AreaID) == id {
+			return &rows[i]
+		}
+	}
+	return nil
+}
 
 // missionRow returns the mission_mst row in service (rewards), nil if it is missing.
 func missionRow(id int32) *packets.MissionMst {

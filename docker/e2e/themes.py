@@ -8,6 +8,7 @@ like docker/e2e/batch135.py.
 
 Flow:
   1. login with the initial account, forced change;
+  2a. "Dress the game for an occasion": what, when (the sentence follows what is typed), check;
   2. the module's home page without a theme (no switch: responses of the C++ server), the new form;
   3. a theme created from the archived theme "Christmas 2016": its slots (file of the
      theme and of the game side by side, each image loaded), the footer sprite sheet and its
@@ -175,6 +176,11 @@ def confirm(page, selector, ok_text):
     return ok_text
 
 
+def expert(page):
+    """Opens the folded expert part of the page, if there is one."""
+    page.evaluate("() => { const d = document.querySelector('#expert'); if (d) d.open = true; }")
+
+
 def text(page):
     """The text of the page (not its HTML: quotes unescaped; not its rendering: no CSS
     text-transform)."""
@@ -220,6 +226,8 @@ def main():
         check("no switch has ever happened" in body, "home page: no switch")
         check("Two launches per switch" in body, "home page: the limit of the second launch")
         check("Service disabled" not in body, "home page: service running (game table read)")
+        check("No theme yet" in body and "Its own look" in body, "home page: the original look, no theme")
+        check(page.locator("#state a.btn-gold[href$='/themes/dress']").count() == 1, "home page: \"Dress the game for an occasion\"")
         shot(page, "home-empty-1280")
         axe(page, "home-empty")
         unnamed_buttons(page, "accueil-vide 1280")
@@ -227,8 +235,26 @@ def main():
         shot(page, "new-1280")
         axe(page, "new")
 
+        # 2a. "Dress the game for an occasion": what, when, check. Nothing is written here.
+        page.goto(ADMIN + "/themes/dress")
+        shot(page, "dress-what-1280")
+        axe(page, "dress-what")
+        page.check("input[name=what][value='archive-christmas2016']")
+        submit(page, "form[action='/themes/dress/when'] button[type=submit]")
+        check(page.input_value("#th-start").endswith("12-24T00:00"), f"dress: suggested start {page.input_value('#th-start')}")
+        page.uncheck("input[name=yearly]")
+        page.fill("#th-end", page.input_value("#th-start")[:8] + "28T23:59")
+        page.locator("#th-live strong", has_text="28 Dec").wait_for(timeout=5000)
+        shot(page, "dress-when-1280")
+        axe(page, "dress-when")
+        submit(page, "form[data-dress-when] .savebar button[type=submit]")
+        check("Schedule \"Christmas 2016\"" in text(page), "dress: the button says what it does")
+        shot(page, "dress-check-1280")
+        axe(page, "dress-check")
+
         # 3. The archived theme "Christmas 2016".
         page.goto(ADMIN + "/themes")
+        expert(page)
         submit(page, "form[action='/themes/preset']:has(input[value='christmas2016']) button[type=submit]")
         m = re.search(r"/themes/(\d+)\?done=(preset[a-z-]*)", page.url)
         check(m is not None, f"preset: {page.url}")
@@ -240,20 +266,21 @@ def main():
         for want in ["content/_Holiday2016/common/base.jpg", "content/_Holiday2016/footer/footer_btn.png",
                      "content/_Holiday2016/home/character_frame.png"]:
             check(want in html, f"theme: {want!r} missing")
-        for want in ["Footer sprite sheet", "approximation"]:
+        for want in ["Footer sprite sheet", "approximate"]:
             check(want in body, f"theme: {want!r} missing")
         if "xmas_title_zeruiah" not in html:
             note("title background of the preset missing from the content (wallpaper/xmas_title_zeruiah.jpg)")
         n = images_loaded(page, "theme")
         note(f"theme page: {n} images loaded")
-        preview = page.locator("#preview img").evaluate("i => [i.naturalWidth, i.naturalHeight]")
-        check(preview == [640, 1136], f"composed preview: {preview}")
+        preview = page.locator(".th-now img[src*='/themes/%s/preview']" % tid).first.evaluate("i => [i.naturalWidth, i.naturalHeight]")
+        check(preview == [320, 568], f"composed preview: {preview}")
         frames = page.locator("#footer rect").count()
         check(frames >= 20, f"cutting of the footer: {frames} frames")
         shot(page, "christmas-1280")
+        expert(page)
         part(page, "#slot-squad_frame", "christmas-cadre-1280")
         part(page, "#footer", "christmas-pied-1280")
-        part(page, "#preview figure", "christmas-preview-home")
+        part(page, ".th-now", "christmas-preview-home")
         axe(page, "christmas")
         unnamed_buttons(page, "noel 1280")
         check(page.locator("#game-background[data-pick='images:common'][data-pick-path='folder']").count() == 1, "image picker of the background")
@@ -273,8 +300,9 @@ def main():
             note("no kind of link offers a choice: links not tried")
 
         # 4. Enabled (with its links); then served by the manual switch.
+        expert(page)
         page.check("#f-active")
-        submit(page, "form[action='/themes/%s'] button[type=submit]" % tid)
+        submit(page, "#settings button[type=submit]")
         check("done=saved" in page.url, f"activation: {page.url}")
         if chosen:
             rows = page.locator("#links tbody tr").count()
@@ -284,14 +312,16 @@ def main():
                   f"\"What goes with it\": unknown kind: {links_text[:300]}")
             kept = [page.locator(f"#f-link-{i}").input_value() for i in range(1, len(chosen) + 1)]
             check(kept == [g["first"][0] for g in chosen], f"links read back in the form: {kept}")
+            expert(page)
             check(page.locator("select[name=link]").count() == min(len(chosen) + 2, 8), "links: two more empty lists after saving")
             part(page, "#links", "christmas-links-1280")
             shot(page, "christmas-with-links-1280")
             axe(page, "christmas-links")
             unnamed_buttons(page, "noel-liens 1280")
+        check("every year, from 1 December at 00:00 to 31 December at 23:59" in text(page), "theme: the rule in words")
         page.goto(ADMIN + "/themes")
+        expert(page)
         body = text(page)
-        check("every year, from 1 December at 00:00 to 31 December at 23:59" in body, "list: the rule in words")
         check(page.locator("table:has(#legend-timeline) tbody tr").count() >= 1, "timeline: the December window")
         check("Next planned change" in body, "list: \"Next planned change\"")
         check(page.locator("#title-game").count() == 1, "timeline: \"The game over the same period\"")
@@ -310,9 +340,11 @@ def main():
         note(f"preset already served by the calendar before the manual switch: {by_calendar}")
         page.check("input[name=mode][value=theme]")
         page.select_option("#b-theme", tid)
-        confirm(page, "form[action='/themes/switch'] button[type=submit]", "Switch")
+        confirm(page, "form[action='/themes/switch'][data-confirm] button[type=submit]", "Switch")
         check("done=switch" in page.url, f"switch: {page.url}")
-        state_text = page.inner_text("#state")
+        check(PRESET_NAME in page.inner_text("#state") and "chose it by hand" in page.inner_text("#state"), "home page: what the game wears now, and why")
+        expert(page)
+        state_text = page.inner_text("#technical")
         check(PRESET_NAME in state_text and "manual switch" in state_text and "served manually" in state_text, f"state after the switch: {state_text[:300]}")
         ident = re.search(r"\bId\s+(\d+)", state_text)
         check(ident is not None, "state: id of the switch")
@@ -320,17 +352,19 @@ def main():
         reason = "calendar" if by_calendar else "manual switch"
         check(reason in log and PRESET_NAME in log, f"log ({reason} expected): {log[:300]}")
         part(page, "#state", "status-1280")
+        part(page, "#technical", "technical-1280")
         part(page, "#audit-log", "journal-1280")
         shot(page, "home-served-1280")
         axe(page, "home-served")
         confirm(page, "form[action='/themes/reload'] button[type=submit]", "Force")
         check("done=reloaded" in page.url, f"reload: {page.url}")
+        expert(page)
         rows = page.locator("#audit-log tbody tr").count()
         check(rows == 2 and "forced reload" in page.inner_text("#audit-log"), f"log after the reload: {rows} rows")
         part(page, "#audit-log", "journal-recharge-1280")
 
         # 4a. Calendar (batch T4): the "Themes" column and the served theme.
-        page.goto(ADMIN + "/calendar")
+        page.goto(ADMIN + "/calendar?details=1")
         check(page.locator("table.calendar thead th", has_text="Themes").count() == 1, "Calendar: column \"Themes\"")
         served = page.locator("dt:has-text('Seasonal theme') + dd")
         check(served.count() == 1, "Calendar: \"Seasonal theme\"")
@@ -344,7 +378,7 @@ def main():
             with page.expect_navigation():
                 links.first.click()
             check(page.url.rstrip("/").endswith(f"/themes/{tid}"), f"Calendar: link to the theme: {page.url}")
-            page.goto(ADMIN + "/calendar")
+            page.goto(ADMIN + "/calendar?details=1")
         shot(page, "calendar-1280")
         axe(page, "calendar")
         unnamed_buttons(page, "calendrier 1280")
@@ -353,7 +387,8 @@ def main():
         state = ctx.storage_state()
         small = context(375, 812, True, state)
         p = small.new_page()
-        for path, name in [("/themes", "home"), (f"/themes/{tid}", "christmas"), ("/themes/new", "new"), ("/calendar", "calendar")]:
+        for path, name in [("/themes", "home"), (f"/themes/{tid}", "christmas"), ("/themes/dress", "dress-what"),
+                           (f"/themes/dress/when?what=theme-{tid}", "dress-when"), (f"/themes/dress/check?what=theme-{tid}", "dress-check"), ("/themes/new", "new"), ("/calendar", "calendar")]:
             p.goto(ADMIN + path)
             p.wait_for_timeout(600)
             no_horizontal_scroll(p, f"{name} 375")

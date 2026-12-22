@@ -1,0 +1,25 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<form method="post" action="{{url "/rotation/plan"}}">
+  {{template "c-csrf" $csrf}}
+  {{- range $k, $x := .Fields}}<input type="hidden" name="{{$k}}" value="{{$x}}">{{end}}
+  {{template "c-readback" (dict "lines" .Lines)}}
+  {{- if .Art.Src}}<p>{{template "gt-art" .Art}}</p>{{end}}
+  {{- if .ThisWeek}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The week in progress changes as soon as the server restarts."}}</p></div>{{end}}
+  {{- with .NoArt}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "%s has no tile image: choose one right after, or players see an empty tile." .}}</p></div>{{end}}
+  {{- with .Once}}<div class="alert alert-info" role="note">{{icon "clock"}}<p>{{if $.Data.Restart}}{{tr "The return on %s is planned with this change: the server restarts by itself that day." .}}{{else if $.Data.AskOwner}}{{tr "The return on %s is planned with this change, without a restart: ask an owner to restart the server that day." .}}{{else}}{{tr "The return on %s is planned with this change. This server does not restart by itself: restart it that day." .}}{{end}} {{tr "Do not change the rotation in between, or the return is refused and shows on the home page."}}</p></div>{{end}}
+  {{- if .Weeks}}
+  <section class="section" aria-labelledby="t-changed"><h2 id="t-changed">{{tr "The weeks that change"}}</h2>
+    <ul class="gt-plan">
+      {{- range .Weeks}}
+      <li><h3>{{.Day}}</h3><div><p class="subtle">{{tr "Today"}}</p><ul class="gt-tiles">{{range .Before}}<li>{{template "gt-art" .Art}}<strong>{{.Name}}</strong></li>{{end}}</ul></div>
+        <div><p class="subtle">{{tr "After the change"}}</p><ul class="gt-tiles">{{range .After}}<li>{{template "gt-art" .Art}}<strong>{{.Name}}</strong></li>{{end}}</ul></div></li>
+      {{- end}}
+    </ul>
+    {{- if .More}}<p class="hint">{{trn .More "And %d other week of the coming year." "And %d other weeks of the coming year." .More}}</p>{{end}}
+  </section>
+  {{- end}}
+  {{- if .CanWrite}}{{template "c-savebar" (dict "effect" "restart" "save" .Title "cancel" .Cancel)}}{{end}}
+</form>
+{{- with .Report}}{{template "pt-report" .}}{{end}}
+{{end}}{{end}}

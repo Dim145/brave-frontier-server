@@ -408,7 +408,7 @@ func TestPagesAndRights(t *testing.T) {
 	if r.code != http.StatusOK {
 		t.Fatalf("index: %d\n%s", r.code, r.body)
 	}
-	for _, want := range []string{"No API key", `href="/imagegen/settings"`, `href="/imagegen/generate"`, "No job yet",
+	for _, want := range []string{"Nothing can be drawn yet", "Open the settings", `href="/imagegen/settings"`, `href="/imagegen/generate"`, "No job yet",
 		"fal-ai/nano-banana-pro/edit", "$0.00 of $20.00", "openai/gpt-image-2.6/flare/edit"} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("index: %q missing", want)

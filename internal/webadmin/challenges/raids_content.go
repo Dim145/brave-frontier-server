@@ -12,6 +12,7 @@ package challenges
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -118,6 +119,7 @@ type raidsMissionHead struct {
 	Name    string
 	Class   int64
 	MapName string
+	Src     string // the picture of its map
 }
 
 // Href is the quest's page.
@@ -129,7 +131,6 @@ type raidsPage struct {
 	Enabled  bool // the overlay is enabled
 	CanWrite bool
 	Files    []fileView
-	Pending  bool
 	Base     string
 	Mission  raidsMissionHead
 	Errors   raidErrs
@@ -150,9 +151,17 @@ type raidsListRow struct {
 	ServedDrops  int
 }
 
+// Changed: the file says something of the quest; Waiting: not all of it is served.
+func (r raidsListRow) Changed() bool { return r.InFile || r.FileDrops > 0 }
+
+func (r raidsListRow) Waiting() bool {
+	return r.FileGroups != r.ServedGroups || r.FileBosses != r.ServedBosses || r.FileDrops != r.ServedDrops
+}
+
 type raidsListView struct {
 	raidsPage
 	Rows    []raidsListRow
+	Touched int // quests the file changes
 	Origin  admincore.RaidOrigin
 	Problem string // the file cannot be read by the forms
 	// Others are the bosses with drops in the file that no raid mission names.
@@ -284,6 +293,7 @@ type raidDropForm struct {
 	Count    string
 	Rate     string
 	ItemName string
+	Src      string // the picture of the item
 }
 
 type raidPartDropsForm struct {
@@ -306,13 +316,19 @@ type raidsDropsView struct {
 
 // raidsMission returns the raid mission of the URL; false (page written)
 // if it does not exist.
+// raidsHead names a raid quest, with the picture of its map.
+func (m *module) raidsHead(mi admincore.RaidMissionInfo) raidsMissionHead {
+	return raidsMissionHead{ID: int32(mi.ID), Name: mi.Name, Class: mi.Class, MapName: mi.MapName,
+		Src: m.picture(fmt.Sprintf("raid/raid_map/raid_map%03d_01.jpg", mi.MapID))}
+}
+
 func (m *module) raidsMission(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) (raidsMissionHead, bool) {
 	id, err := strconv.ParseInt(r.PathValue("mission"), 10, 32)
 	if err == nil && id > 0 {
 		for _, cl := range admincore.RaidClasses() {
 			for _, mi := range cl.Missions {
 				if mi.ID == id {
-					head := raidsMissionHead{ID: int32(mi.ID), Name: mi.Name, Class: mi.Class, MapName: mi.MapName}
+					head := m.raidsHead(mi)
 					if draft := m.workshopRaidQuest(r, head.ID); draft != 0 {
 						m.workshopOwned(w, r, c, head, draft)
 						return raidsMissionHead{}, false
@@ -349,7 +365,7 @@ func (m *module) raidsPageOf(r *http.Request, c *webadmin.Ctx, head raidsMission
 	p := raidsPage{Tabs: tabs(sectionChallenges, "/challenges/raids"), Enabled: s != nil,
 		CanWrite: s != nil && c.Account.Can(adminauth.PermContentWrite), Mission: head}
 	if s != nil {
-		p.Files, p.Pending = m.fileViews(r, s, overlay.PathRaids)
+		p.Files, _ = m.fileViews(r, s, overlay.PathRaids)
 	}
 	return p, s
 }
@@ -734,7 +750,7 @@ func (m *module) raidsContent(w http.ResponseWriter, r *http.Request, c *webadmi
 	named := map[int32]bool{}
 	for _, cl := range admincore.RaidClasses() {
 		for _, mi := range cl.Missions {
-			row := raidsListRow{raidsMissionHead: raidsMissionHead{ID: int32(mi.ID), Name: mi.Name, Class: mi.Class, MapName: mi.MapName},
+			row := raidsListRow{raidsMissionHead: m.raidsHead(mi),
 				ServedGroups: mi.OriginRoute, ServedBosses: len(mi.OriginBosses), ServedDrops: len(mi.DropBosses)}
 			bosses := gmeraid.MissionBosses(row.ID)
 			row.Bosses = len(bosses)
@@ -746,6 +762,9 @@ func (m *module) raidsContent(w http.ResponseWriter, r *http.Request, c *webadmi
 			}
 			if q, ok := quests[row.ID]; ok {
 				row.InFile, row.FileGroups, row.FileBosses = true, q.Groups, len(q.Bosses)
+			}
+			if row.Changed() {
+				v.Touched++
 			}
 			v.Rows = append(v.Rows, row)
 		}
@@ -1381,10 +1400,10 @@ func (m *module) dropForms(prefix, kind string, lines []overlay.RaidsDropDoc, ex
 }
 
 func (m *module) itemName(d *raidDropForm) {
-	d.ItemName = ""
+	d.ItemName, d.Src = "", ""
 	if n, ok := raidNumber(d.Item, raidWireMax); ok && n > 0 {
 		if it, found := m.catalog().Item(int32(n)); found {
-			d.ItemName = it.Name
+			d.ItemName, d.Src = it.Name, m.picture(it.Thumb())
 		}
 	}
 }

@@ -1,9 +1,7 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "New account") "level" 1)}}</div>
 <section class="panel measure" aria-labelledby="title-new">
   <h2 id="title-new" class="visually-hidden">{{tr "Create an admin account"}}</h2>
-  <p class="lead">{{tr "The account receives a temporary password of 20 characters, shown only once. Its holder will have to change it at the first sign-in."}}</p>
   {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
     <h2>{{tr "The account was not created"}}</h2>
     <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>
@@ -32,7 +30,7 @@
       {{template "c-field-error" (dict "id" "role-err" "text" (index .Errors "role"))}}
     </fieldset>
     <div class="form-actions">
-      <button type="submit" class="btn btn-blue">{{icon "user-plus"}}{{tr "Create the account"}}</button>
+      <button type="submit" class="btn btn-gold">{{icon "user-plus"}}{{tr "Create the account"}}</button>
       <a class="btn btn-ghost" href="{{url "/accounts"}}">{{tr "Cancel"}}</a>
     </div>
   </form>

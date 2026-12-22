@@ -1,15 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Search") "level" 1)}}
-</div>
-<p class="lead">{{tr "Units, items, missions, gates, tokens, tickets, keys, medals, arms and skills of the game, and the players of the database. By name or by ID; players also by Friend ID, username or gumi ID. Case and accents do not matter."}} <span class="kbd-hint">{{tr "Anywhere in the admin:"}} <kbd>Ctrl</kbd> <kbd>K</kbd> {{tr "or"}} <kbd>/</kbd>.</span></p>
-
 <form class="panel panel-tight search-form" method="get" action="{{url "/search"}}" role="search" aria-labelledby="title-search" data-live-search="#results">
-  <div class="panel-header"><h2 id="title-search">{{icon "search"}} {{tr "Search##action"}}</h2></div>
+  <h2 id="title-search" class="visually-hidden">{{tr "Search##action"}}</h2>
   <div class="search-fields">
     <div class="field search-q">
-      <label for="q">{{tr "Name, ID, Friend ID…"}}</label>
+      <label for="q">{{tr "What do you want to do, or find?"}}</label>
       <input class="input" type="search" id="q" name="q" value="{{.Q}}" maxlength="64" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-describedby="q-help"{{if not .Q}} autofocus{{end}}>
     </div>
     <div class="field search-kind">
@@ -23,7 +18,7 @@
     </div>
     <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search##action"}}</button>
   </div>
-  <p class="hint" id="q-help">{{tr "Several words: each must be in the name. A number also searches the ID. The results follow your typing."}}</p>
+  <p class="hint" id="q-help">{{tr "For example \"give\", \"open\", \"news\", a player, a unit, a number."}} <span class="kbd-hint">{{tr "From any page:"}} <kbd>Ctrl</kbd> <kbd>K</kbd> {{tr "or"}} <kbd>/</kbd></span></p>
   <p class="visually-hidden" role="status" data-live-status></p>
   <nav class="kind-chips" aria-label="{{tr "Search in one kind"}}">
     <a class="kind-chip" href="{{url "/search"}}{{with .Q}}?q={{.}}{{end}}" data-kind=""{{if eq .Kind.Key ""}} aria-current="page"{{end}}>{{icon "search"}}{{tr "Everything"}}</a>
@@ -35,6 +30,12 @@
 
 <div id="results" class="stack">
 {{- if not .Asked}}
+{{- if .Tasks.Do}}
+<section class="section" aria-labelledby="title-do">
+  <h2 id="title-do">{{tr "Do something"}}</h2>
+  {{template "find-rows" .Tasks.Do}}
+</section>
+{{- end}}
 <section class="section" aria-labelledby="title-catalogue">
   <h2 id="title-catalogue">{{icon "book-open"}} {{tr "The catalog"}}</h2>
   <div class="grid-tiles">
@@ -50,6 +51,12 @@
 </section>
 {{- else}}
 <p class="visually-hidden" role="status">{{tr "%d result(s) for \"%s\"." .Total .Q}}</p>
+{{- with .Tasks.Do}}
+<section class="section" aria-labelledby="title-do">
+  <h2 id="title-do">{{tr "Do something"}}</h2>
+  {{template "find-rows" .}}
+</section>
+{{- end}}
 {{- range $g := .Groups}}
 <section class="section search-group" aria-labelledby="title-{{$g.Kind.Key}}">
   <div class="cluster cluster-between">
@@ -66,7 +73,8 @@
         {{- range $i, $it := $g.Items}}
         <tr>
           <td class="search-thumb">{{if $it.Thumb}}<span class="card-thumb thumb-sm"><img src="{{url $it.Thumb}}" alt="" width="44" height="44" loading="lazy" decoding="async"></span>{{else}}<span class="card-thumb thumb-sm" aria-hidden="true">{{icon $g.Kind.Icon}}</span>{{end}}</td>
-          <td>{{if $it.Href}}<a href="{{url $it.Href}}"><strong>{{$it.Label}}</strong></a>{{else}}<strong>{{$it.Label}}</strong>{{end}}{{if eq $g.Kind.Key "units"}}{{if eq $it.Rarity 8}}<br>{{template "c-pill" (dict "kind" "gold" "text" "Omni" "icon" "crown")}}{{else if $it.Rarity}}<br>{{stars $it.Rarity}}{{end}}{{end}}{{with $it.Element}} {{element lang .}}{{end}}</td>
+          <td>{{if $it.Href}}<a href="{{url $it.Href}}"><strong>{{$it.Label}}</strong></a>{{else}}<strong>{{$it.Label}}</strong>{{end}}{{if eq $g.Kind.Key "units"}}{{if eq $it.Rarity 8}}<br>{{template "c-pill" (dict "kind" "gold" "text" "Omni" "icon" "crown")}}{{else if $it.Rarity}}<br>{{stars $it.Rarity}}{{end}}{{end}}{{with $it.Element}} {{element lang .}}{{end}}
+            {{- if and $.Data.Give (eq $g.Kind.Key "players")}}<br><a class="btn btn-ghost btn-sm" href="{{url (print $it.Href "/give")}}">{{icon "gift"}}{{tr "Give to %s" $it.Label}}</a>{{end}}</td>
           <td data-label="{{tr "Details"}}"><span class="muted">{{$it.Info}}</span>{{if $it.Tags}}<br><span class="cluster cluster-sm">{{range $it.Tags}}{{template "c-pill" (dict "kind" .Kind "text" .Text "icon" .Icon)}}{{end}}</span>{{end}}</td>
           <td data-label="{{tr "ID"}}" class="nowrap"><span class="mono" id="id-{{$g.Kind.Key}}-{{$i}}">{{$it.ID}}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="#id-{{$g.Kind.Key}}-{{$i}}" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the ID of %s" $it.Label}}</span></button></td>
         </tr>
@@ -79,9 +87,29 @@
   {{template "c-empty" (dict "icon" $g.Kind.Icon "title" (trs "No results") "text" (trs "No %s matches \"%s\"." (trs $g.Kind.One) $.Data.Q))}}
   {{- end}}
 </section>
-{{- else}}
-{{template "c-empty" (dict "icon" "search" "title" (trs "No results") "text" (trs "Nothing matches \"%s\". Try another word, or an ID." .Q))}}
+{{- end}}
+{{- with .Tasks.Pages}}
+<section class="section" aria-labelledby="title-pages">
+  <h2 id="title-pages">{{tr "Pages and settings"}}</h2>
+  {{template "find-rows" .}}
+</section>
+{{- end}}
+{{- with .Tasks.Help}}
+<section class="section" aria-labelledby="title-help">
+  <h2 id="title-help">{{tr "Help"}}</h2>
+  {{template "find-rows" .}}
+</section>
+{{- end}}
+{{- if and (not .Total) (not .Groups)}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No results") "text" (trs "Nothing matches \"%s\". Try another word, or a number." .Q))}}
 {{- end}}
 {{- end}}
 </div>
 {{end}}{{end}}
+
+{{/* Things to do, pages or help entries. Argument: []Item. */}}
+{{define "find-rows"}}<ul class="find-rows">
+  {{- range .}}
+  <li>{{template "c-art" (dict "src" .Thumb "size" 48 "icon" .Icon)}}<div><a href="{{url .Href}}">{{.Label}}</a>{{with .Sub}}<p>{{.}}</p>{{end}}</div></li>
+  {{- end}}
+</ul>{{end}}

@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Import preview") "level" 1)}}</div>
 <p class="lead"><span class="mono">{{.Name}}</span>{{if .Imp.Envelope}} · {{tr "envelope"}}{{with .Imp.Domain}} {{tr "of the domain"}} <strong>{{.}}</strong>{{end}}{{with .Imp.ExportedAt}}, {{tr "exported on"}} {{.}}{{end}}{{with .Imp.Commit}} ({{tr "server"}} <span class="mono">{{.}}</span>){{end}}{{else}} · {{tr "single file"}}{{end}}</p>
 {{template "ov-tabs" .Tabs}}
 

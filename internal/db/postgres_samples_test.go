@@ -240,7 +240,37 @@ var dynamicSamples = map[string][]string{
 		"SELECT " + imagegenJobColumns + " FROM imagegen_jobs ORDER BY id DESC LIMIT $1 OFFSET $2;",
 		"SELECT " + imagegenJobColumns + " FROM imagegen_jobs WHERE draft_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3;",
 	},
+	// Campaigns by state (admincore.OpenCampaigns, SentCampaigns).
+	"SELECT id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_by, created_at, started_at, finished_at, error, repeat_every FROM admin_gift_campaigns WHERE ⟪where⟫": {
+		"SELECT " + giftCampaignColumns + " FROM admin_gift_campaigns WHERE state IN ('draft', 'scheduled', 'running', 'failed') ORDER BY id DESC LIMIT 200;",
+		"SELECT " + giftCampaignColumns + " FROM admin_gift_campaigns WHERE state = 'done' ORDER BY finished_at DESC, id DESC LIMIT 5;",
+	},
+	// Reason of each version of the overlay (overlay.Reasons).
+	"SELECT id, summary FROM admin_audit_log WHERE id IN (⟪": {
+		"SELECT id, summary FROM admin_audit_log WHERE id IN (1, 2, 3);",
+	},
+	// Restart requests (internal/overlay/requests.go).
+	"SELECT id, created_at, created_by, created_login, note, state, decided_at, decided_login, reason FROM admin_restart_requests ⟪tail⟫": {
+		"SELECT " + restartRequestColumns + " FROM admin_restart_requests WHERE state = 'pending' ORDER BY created_at, id;",
+		"SELECT " + restartRequestColumns + " FROM admin_restart_requests WHERE created_by = $1 AND state IN ('done', 'declined') AND decided_at >= $2 ORDER BY decided_at DESC, id DESC LIMIT 1;",
+		"SELECT " + restartRequestColumns + " FROM admin_restart_requests WHERE created_by = $1 AND state = 'pending' LIMIT 1;",
+	},
+	"UPDATE admin_restart_requests SET state = $1, decided_at = $2, decided_login = $3, reason = $4 WHERE state = 'pending' AND ⟪where⟫;": {
+		"UPDATE admin_restart_requests SET state = $1, decided_at = $2, decided_login = $3, reason = $4 WHERE state = 'pending' AND id = $5;",
+		"UPDATE admin_restart_requests SET state = $1, decided_at = $2, decided_login = $3, reason = $4 WHERE state = 'pending' AND id = $5 AND created_by = $6;",
+	},
+	// Order of the shop (shop.MoveOffer, shop.MoveCategory).
+	"UPDATE ⟪table⟫ SET sort_order = $1, updated_at = $2 WHERE id = $3;": {
+		"UPDATE shop_offers SET sort_order = $1, updated_at = $2 WHERE id = $3;",
+		"UPDATE shop_categories SET sort_order = $1, updated_at = $2 WHERE id = $3;",
+	},
 }
+
+// Columns of campaignColumns (internal/admincore) and of requestColumns (internal/overlay).
+const (
+	giftCampaignColumns   = "id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_by, created_at, started_at, finished_at, error, repeat_every"
+	restartRequestColumns = "id, created_at, created_by, created_login, note, state, decided_at, decided_login, reason"
+)
 
 // imagegenJobColumns is jobColumns of internal/imagegen/jobs.go.
 const imagegenJobColumns = "id, created_at, created_by, created_login, state, op, source_sha, draft_id, slot, model, provider, server, endpoint, family, prompt, params, refs, images, cost_micros, counted, results, error, started_at, finished_at, deleted_at, deleted_by"

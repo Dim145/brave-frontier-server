@@ -59,51 +59,95 @@ const (
 
 // Repetitions of a campaign (repeat_every column, extension X28): when an occurrence is done,
 // the next one is scheduled, a campaign of its own (its own deliveries: a player is served
-// once per occurrence).
+// once per occurrence). A repetition may carry its last day, server time, included:
+// "weekly until 2027-01-17" (CampaignRepeatUntil, SplitCampaignRepeat).
 const (
 	CampaignOnce    = ""        // sent once
+	CampaignDaily   = "daily"   // again the next day, at the same time
 	CampaignWeekly  = "weekly"  // again 7 days later, at the same time
 	CampaignMonthly = "monthly" // again the next month, the same day (1 to 28) at the same time
 )
 
 // CampaignRepeats lists the repetitions, in form order.
-var CampaignRepeats = []string{CampaignOnce, CampaignWeekly, CampaignMonthly}
+var CampaignRepeats = []string{CampaignOnce, CampaignDaily, CampaignWeekly, CampaignMonthly}
 
-// CampaignRepeatLabel is the name of a repetition.
-func CampaignRepeatLabel(repeat string) i18n.Msg {
-	switch repeat {
-	case CampaignWeekly:
-		return tr.N("every week")
-	case CampaignMonthly:
-		return tr.N("every month")
+const (
+	repeatUntil  = " until "
+	repeatLayout = "2006-01-02"
+)
+
+// CampaignRepeatUntil returns the repetition every that stops after the day of last (Unix
+// seconds, server time).
+func CampaignRepeatUntil(every string, last int64) string {
+	return every + repeatUntil + time.Unix(last, 0).In(gme.LocalZone()).Format(repeatLayout)
+}
+
+// SplitCampaignRepeat returns the rhythm of a repetition, without its end, and the first
+// instant after its last day (0: no end). ok is false when the end cannot be read.
+func SplitCampaignRepeat(repeat string) (every string, end int64, ok bool) {
+	every, day, found := strings.Cut(repeat, repeatUntil)
+	if !found {
+		return repeat, 0, true
 	}
-	return tr.N("once")
+	t, err := time.ParseInLocation(repeatLayout, strings.TrimSpace(day), gme.LocalZone())
+	if err != nil || every == CampaignOnce {
+		return every, 0, false
+	}
+	return every, t.AddDate(0, 0, 1).Unix(), true
+}
+
+// CampaignRepeatLabel is the name of a repetition, with its end.
+func CampaignRepeatLabel(repeat string) i18n.Msg {
+	every, end, _ := SplitCampaignRepeat(repeat)
+	label := tr.N("once")
+	switch every {
+	case CampaignDaily:
+		label = tr.N("every day")
+	case CampaignWeekly:
+		label = tr.N("every week")
+	case CampaignMonthly:
+		label = tr.N("every month")
+	}
+	if end > 0 {
+		return tr.M("%s until %s##repeat", label, i18n.Date(time.Unix(end, 0).In(gme.LocalZone()).AddDate(0, 0, -1)))
+	}
+	return label
 }
 
 // NextOccurrence is the start time of the occurrence after the one that started at at
-// (Unix seconds, server time zone), the first one after now; 0 for a campaign sent once.
+// (Unix seconds, server time zone), the first one after now; 0 for a campaign sent once, or
+// when the series is over.
 // A monthly campaign keeps its day (1 to 28, CheckCampaign) and its time.
 func NextOccurrence(at int64, repeat string, now int64) int64 {
 	if at <= 0 {
 		return 0
 	}
+	every, end, ok := SplitCampaignRepeat(repeat)
+	if !ok {
+		return 0
+	}
 	t := time.Unix(at, 0).In(gme.LocalZone())
 	next := func() {
-		switch repeat {
+		switch every {
+		case CampaignDaily:
+			t = t.AddDate(0, 0, 1)
 		case CampaignWeekly:
 			t = t.AddDate(0, 0, 7)
 		case CampaignMonthly:
 			t = t.AddDate(0, 1, 0)
 		}
 	}
-	switch repeat {
-	case CampaignWeekly, CampaignMonthly:
+	switch every {
+	case CampaignDaily, CampaignWeekly, CampaignMonthly:
 	default:
 		return 0
 	}
 	next()
 	for t.Unix() <= now {
 		next() // the server was off for a while: no catching up, the next date to come
+	}
+	if end > 0 && t.Unix() >= end {
+		return 0
 	}
 	return t.Unix()
 }
@@ -141,6 +185,12 @@ type CampaignTarget struct {
 	RegisteredAfter  int64    `json:"registered_after,omitempty"`
 	WithAccount      bool     `json:"with_username,omitempty"` // only the players who have a username account
 	Sandbox          bool     `json:"sandbox,omitempty"`       // true: players in Sandbox mode too
+	InactiveDays     int64    `json:"inactive_days,omitempty"` // neither seen nor registered within N days before the start
+	NewDays          int64    `json:"new_days,omitempty"`      // registered within N days before the start
+
+	// Two marks of a draft, kept with its target because nothing else may go out with them.
+	Undecided bool `json:"undecided,omitempty"` // the players are not chosen yet: it targets nobody
+	Model     bool `json:"model,omitempty"`     // kept as a model: it is never sent itself
 }
 
 // UnmarshalJSON reads a target, the key "with_pseudo" of the releases before 2026-12-06
@@ -180,7 +230,7 @@ type CampaignInput struct {
 	Rewards     []CampaignReward
 	Target      CampaignTarget
 	ScheduledAt int64  // Unix seconds; 0: no time (sent by hand)
-	Repeat      string // CampaignOnce, CampaignWeekly, CampaignMonthly (extension X28)
+	Repeat      string // CampaignOnce, CampaignDaily, CampaignWeekly, CampaignMonthly, with or without an end (extension X28)
 }
 
 // Campaign is a campaign as read.
@@ -251,6 +301,8 @@ type FieldProblem struct {
 var (
 	ErrNoCampaign    = &Error{StatusNotFound, "campaign_not_found", tr.N("unknown campaign")}
 	ErrCampaignState = &Error{StatusConflict, "campaign_state", tr.N("the state of the campaign does not allow this action")}
+	// ErrCampaignModel: a model is copied, never sent.
+	ErrCampaignModel = &Error{StatusConflict, "campaign_model", tr.N("this campaign is a model: start a campaign from it")}
 	ErrNoTarget      = &Error{StatusConflict, "no_target", tr.N("no player matches these criteria: nothing to send")}
 	// ErrNeedsReauth: a start towards all players or towards filters requires re-entering the
 	// password (sensitive mode); the target is validated in the start's transaction.
@@ -331,15 +383,23 @@ func CheckCampaign(in CampaignInput) (CampaignInput, []FieldProblem) {
 	if t.ActiveDays < 0 || t.ActiveDays > 3650 {
 		bad("active_days", tr.N("Active within: between 1 and 3,650 days, or empty."))
 	}
+	if t.InactiveDays < 0 || t.InactiveDays > 3650 {
+		bad("inactive_days", tr.N("Away for: between 1 and 3,650 days, or empty."))
+	}
+	if t.NewDays < 0 || t.NewDays > 3650 {
+		bad("new_days", tr.N("Registered within: between 1 and 3,650 days, or empty."))
+	}
 	if t.RegisteredBefore < 0 || t.RegisteredAfter < 0 ||
 		(t.RegisteredBefore > 0 && t.RegisteredAfter > 0 && t.RegisteredAfter >= t.RegisteredBefore) {
 		bad("registered", tr.N("\"Registered after\" must come before \"registered before\"."))
 	}
 	filtered := len(t.IDs) > 0 || t.MinLevel > 0 || t.MaxLevel > 0 || t.ActiveDays > 0 ||
-		t.RegisteredBefore > 0 || t.RegisteredAfter > 0 || t.WithAccount
+		t.RegisteredBefore > 0 || t.RegisteredAfter > 0 || t.WithAccount || t.InactiveDays > 0 || t.NewDays > 0
 	switch {
+	case t.Undecided:
+		t = CampaignTarget{Undecided: true, Model: t.Model}
 	case t.All:
-		t = CampaignTarget{All: true, Sandbox: t.Sandbox} // "all" carries no filter
+		t = CampaignTarget{All: true, Sandbox: t.Sandbox, Model: t.Model} // "all" carries no filter
 	case !filtered:
 		bad("target", tr.N("Choose \"all players\" or at least one filter."))
 	}
@@ -348,14 +408,18 @@ func CheckCampaign(in CampaignInput) (CampaignInput, []FieldProblem) {
 		bad("scheduled_at", tr.N("Invalid start time."))
 	}
 	out.Repeat = strings.TrimSpace(in.Repeat)
-	switch out.Repeat {
-	case CampaignOnce:
-	case CampaignWeekly, CampaignMonthly:
+	switch every, end, ok := SplitCampaignRepeat(out.Repeat); {
+	case !ok:
+		bad("repeat", tr.M("Unknown repetition: %s.", truncate(out.Repeat, 40)))
+	case every == CampaignOnce:
+	case every == CampaignDaily, every == CampaignWeekly, every == CampaignMonthly:
 		switch {
 		case in.ScheduledAt <= 0:
 			bad("repeat", tr.N("A recurring campaign needs a start time."))
-		case out.Repeat == CampaignMonthly && time.Unix(in.ScheduledAt, 0).In(gme.LocalZone()).Day() > 28:
+		case every == CampaignMonthly && time.Unix(in.ScheduledAt, 0).In(gme.LocalZone()).Day() > 28:
 			bad("repeat", tr.N("A monthly campaign starts on day 1 to 28, a day every month has."))
+		case end > 0 && in.ScheduledAt >= end:
+			bad("repeat", tr.N("The series ends before its first sending."))
 		}
 	default:
 		bad("repeat", tr.M("Unknown repetition: %s.", truncate(out.Repeat, 16)))
@@ -472,6 +536,8 @@ func (s *Service) campaignPlayers(ctx context.Context, t CampaignTarget, ref, st
 	out = []CampaignPlayer{}
 	for i, p := range all {
 		switch {
+		case t.Undecided:
+			continue
 		case p.SandboxAt > 0 && !t.Sandbox,
 			startedAt > 0 && p.CreatedAt > startedAt:
 			continue
@@ -482,6 +548,8 @@ func (s *Service) campaignPlayers(ctx context.Context, t CampaignTarget, ref, st
 				t.MinLevel > 0 && p.Level < t.MinLevel,
 				t.MaxLevel > 0 && p.Level > t.MaxLevel,
 				t.ActiveDays > 0 && p.Last < ref-t.ActiveDays*86400,
+				t.InactiveDays > 0 && !away(p, ref, t.InactiveDays),
+				t.NewDays > 0 && p.CreatedAt < ref-t.NewDays*86400,
 				t.WithAccount && p.AccountName == "",
 				t.RegisteredBefore > 0 && p.CreatedAt >= t.RegisteredBefore,
 				t.RegisteredAfter > 0 && p.CreatedAt < t.RegisteredAfter:
@@ -491,6 +559,12 @@ func (s *Service) campaignPlayers(ctx context.Context, t CampaignTarget, ref, st
 		out = append(out, p)
 	}
 	return out, unknown, nil
+}
+
+// away reports whether the player gave no sign for days days before ref. A player who has just
+// registered and has no recorded login yet is not away.
+func away(p CampaignPlayer, ref, days int64) bool {
+	return max(p.Last, p.CreatedAt) < ref-days*86400
 }
 
 // PreviewCampaign returns how many players t targets now, the first sample of them, and
@@ -661,6 +735,9 @@ func (s *Service) transition(ctx context.Context, c *change, id int64, to string
 
 // checkRewards returns the gifts of a campaign, validated as at sending.
 func checkRewards(c Campaign) ([]SentGift, error) {
+	if c.Target.Model {
+		return nil, ErrCampaignModel
+	}
 	gifts := make([]SentGift, 0, len(c.Rewards))
 	for _, r := range c.Rewards {
 		n := r.Count
@@ -703,6 +780,9 @@ func (s *Service) ScheduleCampaign(ctx context.Context, actor Actor, id int64, f
 		func(old Campaign) (int64, int64, string, error) {
 			if !fresh && old.Target.Mass() {
 				return 0, 0, "", ErrNeedsReauth
+			}
+			if old.Target.Undecided {
+				return 0, 0, "", ErrNoTarget
 			}
 			if old.ScheduledAt <= now {
 				return 0, 0, "", invalid("past_schedule", tr.N("the start time is past or missing: choose a time to come, or send now"))
@@ -795,6 +875,73 @@ func (s *Service) CancelCampaign(ctx context.Context, actor Actor, id int64) (Ca
 			}
 			return 0, now, "", nil
 		}, CampaignDraft, CampaignScheduled, CampaignRunning, CampaignDone, CampaignFailed, CampaignCancelled)
+}
+
+// ---- Test ----------------------------------------------------------------------------------
+
+// CampaignTest is what SendCampaignTest did.
+type CampaignTest struct {
+	PlayerID, Username string
+	Gifts              int
+}
+
+// SendCampaignTest puts the gifts of a draft or a scheduled campaign in the box of one player,
+// a player id or a Friend ID, before the real sending (gifts.campaign.test). The campaign does
+// not change and the player is not marked as served: they also get the campaign if it targets
+// them. Everything goes out in one transaction, or nothing.
+func (s *Service) SendCampaignTest(ctx context.Context, actor Actor, id int64, player string) (CampaignTest, error) {
+	c := campaignChange(actor, "gifts.campaign.test", id)
+	camp, err := s.Campaign(ctx, id)
+	if err != nil {
+		return CampaignTest{}, err
+	}
+	c.summary = tr.M("TEST of campaign \"%s\"", camp.Title)
+	refuse := func(err error) (CampaignTest, error) {
+		s.refused(ctx, c, err)
+		return CampaignTest{}, err
+	}
+	if camp.State != CampaignDraft && camp.State != CampaignScheduled {
+		return refuse(ErrCampaignState)
+	}
+	gifts, err := checkRewards(camp)
+	if err != nil {
+		return refuse(err)
+	}
+	found, _, err := s.campaignPlayers(ctx, CampaignTarget{IDs: []string{strings.TrimSpace(player)}, Sandbox: true}, s.now().Unix(), 0)
+	if err != nil {
+		return CampaignTest{}, err
+	}
+	if len(found) != 1 {
+		return refuse(ErrNoPlayer)
+	}
+	p := found[0]
+	name := p.Username
+	if name == "" {
+		name = p.ID
+	}
+	c.summary = tr.M("TEST of campaign \"%s\": %d gift(s) to %s only", camp.Title, len(gifts), name)
+	c.after = map[string]any{"test": true, "player": p.ID, "rewards": camp.Rewards, "description": camp.Description}
+	err = s.write(ctx, c, func(tx *db.Tx) error {
+		row, err := tx.Exec(ctx, "SELECT gumi_user_id FROM user_info WHERE id = $1;", p.ID)
+		if err != nil {
+			return err
+		}
+		if row.Empty() {
+			return ErrNoPlayer
+		}
+		identity := gme.UserIdentity{GumiUserID: row.At(0).String("gumi_user_id"), UserID: p.ID}
+		for _, g := range gifts {
+			if err := gme.AddUserPresent(ctx, tx, identity, g.Kind.Code, g.ID, int32(g.Count), 0, g.Description, 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return CampaignTest{}, err
+	}
+	push.NotifyGift(p.ID, gifts[0].Description)
+	return CampaignTest{PlayerID: p.ID, Username: p.Username, Gifts: len(gifts)}, nil
 }
 
 // ---- Sending -------------------------------------------------------------------------------

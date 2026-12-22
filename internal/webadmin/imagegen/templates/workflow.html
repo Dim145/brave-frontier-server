@@ -1,10 +1,7 @@
 {{template "layout/admin" .}}
 {{/* A ComfyUI workflow (batch IG5; owner, sensitive mode): what the server found in it, the models that use it, its JSON as a download, its replacement and its deletion (refused while a model uses it). */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{with .W}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Workflow %s" .ID) "level" 1)}}
   <div class="cluster"><a class="btn btn-ghost btn-sm" href="{{url $v.JSONHref}}" download>{{icon "download"}}{{tr "Download its JSON"}}</a></div>
-</div>
 {{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "circle-alert"}}<p>{{tr "This stored workflow is no longer accepted, and its models are refused: %s Replace it." .}}</p></div>{{end}}
 <section class="section" aria-labelledby="title-wf">
   <h2 id="title-wf" class="visually-hidden">{{tr "The workflow"}}</h2>

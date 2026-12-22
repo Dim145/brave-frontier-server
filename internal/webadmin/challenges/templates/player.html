@@ -1,7 +1,6 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" .Title "level" 1)}}
   {{- if .Found}}
   <div class="page-head-actions cluster cluster-sm">
     {{- if .Activity.Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "online · %s" (ago lang .Activity.LastSeen)) "icon" "circle-dot")}}
@@ -13,7 +12,6 @@
   {{- end}}
 </div>
 {{- if not .Found}}
-<p class="lead">{{tr "A player's challenges: their raid state, their Frontier Gate, their Frontier Hunter, the Colosseum, the Arena and their daily tasks. The raid class and dawn are fixed here, the Frontier Gate is reset; each write is logged."}}</p>
 {{- end}}
 {{template "df-tabs" .Tabs}}
 {{- if .Found}}

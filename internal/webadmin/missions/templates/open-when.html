@@ -1,0 +1,63 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}{{$s := .S}}
+<script type="module" src="{{url .Script}}"></script>
+{{template "c-wizard" .Steps}}
+<h2>{{tr "When should %s be open?" .Subject.Name}}</h2>
+{{template "oc-now" .Subject}}
+{{template "ms-errors" .Errors}}
+<form method="get" action="{{url "/missions/open/after"}}" class="oc-when" data-open-when data-live="{{url "/missions/open/when"}}" data-offset="{{.Offset}}">
+  {{template "oc-hidden" .Hidden}}
+  <fieldset class="oc-group" id="oc-models"><legend class="visually-hidden">{{tr "Schedule##noun"}}</legend><div class="oc-grid oc-models">
+    {{- range .Models}}
+    <label class="choice-card"><input type="radio" name="model" value="{{.Code}}"{{if eq .Code $s.Model}} checked{{end}}><div><strong>{{tr .Title}}</strong><span>{{tr .Text}}</span></div></label>
+    {{- end}}
+  </div></fieldset>
+  <div class="oc-two">
+    <div class="panel stack">
+      <fieldset class="oc-days" id="oc-days" data-for="weekend"><legend>{{tr "Days"}}</legend><div class="oc-days">
+        {{- range .Days}}<label class="oc-day"><input type="checkbox" name="day" value="{{.Value}}"{{if .On}} checked{{end}}><span>{{.Name}}<b>{{.Day}}</b></span></label>{{end}}</div>
+      </fieldset>
+      <fieldset class="oc-days" id="oc-weekdays" data-for="weekly"><legend>{{tr "Every week, on"}}</legend><div class="oc-days">
+        {{- range .Weekdays}}<label class="oc-day"><input type="checkbox" name="wd" value="{{.Value}}"{{if .On}} checked{{end}}><span>{{.Name}}</span></label>{{end}}</div>
+      </fieldset>
+      <div class="oc-hours" data-for="season">
+        <div class="field"><label for="oc-start">{{tr "First day"}}</label><input class="input" type="date" id="oc-start" name="start" value="{{$s.Start}}">{{template "c-field-error" (dict "id" "oc-start-err" "text" (.ErrFor "oc-start"))}}</div>
+        <div class="field"><label for="oc-stop">{{tr "Last day, included"}}</label><input class="input" type="date" id="oc-stop" name="stop" value="{{$s.Stop}}">{{template "c-field-error" (dict "id" "oc-stop-err" "text" (.ErrFor "oc-stop"))}}</div>
+      </div>
+      <p class="hint mb-0" data-for="season">{{tr "The year does not count: the season comes back every year."}}</p>
+      <div class="oc-hours" data-for="weekend evening weekly">
+        <div class="field"><label for="oc-from">{{tr "From##hour"}}</label><input class="input" type="time" id="oc-from" name="from" value="{{$s.From}}">
+          <p class="hint" data-local-of="oc-from" hidden><b></b> {{tr "where you are"}}</p>{{template "c-field-error" (dict "id" "oc-from-err" "text" (.ErrFor "oc-from"))}}</div>
+        <div class="field"><label for="oc-to">{{tr "To##hour"}}</label><input class="input" type="time" id="oc-to" name="to" value="{{$s.To}}">
+          <p class="hint" data-local-of="oc-to" hidden><b></b> {{tr "where you are"}}</p>{{template "c-field-error" (dict "id" "oc-to-err" "text" (.ErrFor "oc-to"))}}</div>
+      </div>
+      <p class="mb-0" data-for="weekend weekly"><label class="check"><input type="checkbox" name="allday" value="1"{{if $s.AllDay}} checked{{end}}> {{tr "All day, from midnight to midnight"}}</label></p>
+      <div class="field" data-for="evening weekly closed"><label for="oc-until">{{tr "Until (optional)"}}</label>
+        <input class="input" type="datetime-local" id="oc-until" name="until" value="{{$s.Until}}">
+        <p class="hint">{{tr "Leave it empty: it goes on until you change it."}}</p>{{template "c-field-error" (dict "id" "oc-until-err" "text" (.ErrFor "oc-until"))}}</div>
+      <p class="hint mb-0" data-for="weekend evening weekly season closed">{{tr "Type the server's time (%s)." .Zone}}</p>
+      <p class="mb-0" data-for="always">{{tr "No hours to type: every window on it is removed."}}</p>
+      <p class="mb-0" data-open-refresh><button type="submit" class="btn btn-blue btn-sm" formaction="{{url "/missions/open/when"}}">{{icon "refresh-cw"}}{{tr "Read it back"}}</button></p>
+      <div id="oc-week" data-live-part>{{if .BarDays}}
+        <figure class="oc-week"><svg viewBox="-34 0 736 222" role="img" aria-label="{{tr "Real openings over seven days"}}">
+        {{- range .BarDays}}<rect class="day" x="{{sub .X 48}}" y="0" width="96" height="192"/><text x="{{.X}}" y="214" text-anchor="middle">{{.Name}}</text>{{end}}
+        <text x="-6" y="12" text-anchor="end">0</text><text x="-6" y="101" text-anchor="end">12</text><text x="-6" y="192" text-anchor="end">24</text>
+        {{- range .Bars}}<rect class="open" x="{{.X}}" y="{{.Y}}" width="96" height="{{.H}}"/>{{end}}</svg>
+        <figcaption>{{tr "In green, when a player can really enter (server's time)."}}</figcaption></figure>{{end}}</div>
+    </div>
+    <div class="oc-side" id="oc-live" data-live-part aria-live="polite">
+      {{- if .Read}}
+      {{template "oc-read" (dict "title" (trs "What you are asking for") "read" .Read "end" .ReadEnd)}}
+      {{- range .Notes}}
+      <section class="oc-note{{if eq .Kind "err"}} oc-note-err{{else if eq .Kind "info"}} oc-note-info{{end}}">{{icon .Icon}}<h3>{{.Title}}</h3><p>{{.Text}}</p>
+        {{- with .Choices}}<div class="oc-choices">{{range .}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}"{{if .On}} aria-current="true"{{end}}>{{if .On}}{{icon "check"}}{{end}}{{.Label}}</a>{{end}}</div>{{end}}</section>
+      {{- end}}
+      {{- else}}
+      <section class="oc-note oc-note-info">{{icon "info"}}<h3>{{tr "The sentence appears here"}}</h3><p>{{range .Errors}}{{.Msg}} {{end}}</p></section>
+      {{- end}}
+    </div>
+  </div>
+  {{template "oc-effect"}}
+  {{template "oc-bar" (dict "back" ($s.Link "") "note" (trs "Nothing changes before the last step.") "label" (trs "Continue"))}}
+</form>
+{{end}}{{end}}

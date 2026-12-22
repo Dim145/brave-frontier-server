@@ -1,0 +1,22 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+{{template "c-wizard" .Steps}}
+<h2>{{tr "What should the game wear?"}}</h2>
+<p class="th-intro">{{tr "In each picture: the title screen, then the home screen. A theme changes pictures only; the music stays the game's."}}</p>
+{{- if .NoArt}}{{template "th-noart"}}{{end}}
+<form method="get" action="{{url "/themes/dress/when"}}">
+  {{template "th-hidden" .Hidden}}
+  {{- if .Mine}}
+  <fieldset class="oc-group"><legend>{{tr "Your themes"}}</legend>
+    <p class="hint">{{tr "Choosing one changes its own dates."}}</p>
+    <div class="th-grid">{{range .Mine}}{{template "th-choice" .}}{{end}}</div></fieldset>
+  {{- end}}
+  {{- if .Archives}}
+  <fieldset class="oc-group"><legend>{{tr "Looks the game already had"}}</legend>
+    <p class="hint">{{tr "Made by gumi for past occasions, ready to wear. Choosing one adds it to your themes at the last step."}}</p>
+    <div class="th-grid">{{range .Archives}}{{template "th-choice" .}}{{end}}</div></fieldset>
+  {{- end}}
+  <p>{{tr "None of them?"}} <a href="{{url "/themes/new"}}">{{tr "Make a theme with your own pictures"}}</a></p>
+  <div class="savebar"><p class="effect-mini">{{tr "Nothing changes before the last step."}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/themes"}}">{{tr "Cancel"}}</a><button type="submit" class="btn btn-gold">{{tr "Continue"}}</button></div></div>
+</form>
+{{end}}{{end}}

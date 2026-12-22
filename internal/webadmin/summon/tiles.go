@@ -6,13 +6,17 @@ package summon
 // server.
 
 import (
+	"cmp"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
+	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
 
@@ -34,6 +38,11 @@ type tileLine struct {
 	Measured bool
 	Frame    int
 	Missing  int
+	// Links to the gates; First and Last: of the display order.
+	Refs        []railGate
+	First, Last bool
+	Waiting     bool // its image is uploaded, served at the next startup
+	Removed     bool // ticked to be removed when the form is saved
 }
 
 type tilesView struct {
@@ -50,6 +59,12 @@ type tilesView struct {
 	Images   []string
 	Slots    string
 	Deleted  []string
+	// Phone: the rail as the draft makes it, fixed tiles and featured gates; Moved: the order was
+	// changed and not saved; CanUpload: images can be added (Config.SaveImage).
+	Phone     []railTile
+	Moved     bool
+	CanUpload bool
+	Uploaded  string
 }
 
 // ErrFor returns the error of field field ("": none).
@@ -90,14 +105,22 @@ func (m *module) tilesPage(r *http.Request, c *webadmin.Ctx, t *overlay.MstTable
 			if id, ok := parseUint(part); ok && gates != nil {
 				if g, ok := gates.Gate(id); ok {
 					titles = append(titles, gateTitle(g))
+					l.Refs = append(l.Refs, railGate{ID: id, Title: gateTitle(g), Known: true})
 					continue
 				}
 				titles = append(titles, c.T("#%d (unknown)", id))
+				l.Refs = append(l.Refs, railGate{ID: id, Title: "#" + strconv.FormatUint(uint64(id), 10)})
 			}
 		}
 		l.Titles = strings.Join(titles, ", ")
 	}
-	v.Lines = lines
+	orderTiles(lines)
+	for i := range lines {
+		lines[i].First, lines[i].Last = i == 0, i == len(lines)-1
+		lines[i].Waiting = lines[i].Art == "" && m.imageOK(lines[i].Img)
+	}
+	v.Lines, v.CanUpload = lines, m.cfg.SaveImage != nil && v.CanWrite
+	v.Phone = m.phoneRail(lines)
 	if rot, err := m.s.SummonRotation(); err == nil {
 		var s []string
 		for _, t := range rot.Rotation.SlotTiles {
@@ -111,17 +134,97 @@ func (m *module) tilesPage(r *http.Request, c *webadmin.Ctx, t *overlay.MstTable
 	return v
 }
 
+// orderTiles puts the lines in the order of the rail.
+func orderTiles(lines []tileLine) {
+	slices.SortStableFunc(lines, func(a, b tileLine) int {
+		x, _ := strconv.Atoi(a.Order)
+		y, _ := strconv.Atoi(b.Order)
+		return cmp.Compare(x, y)
+	})
+}
+
+// phoneRail returns the rail of this week with the tiles of the draft: the fixed ones, and the
+// featured gates after their anchor.
+func (m *module) phoneRail(lines []tileLine) []railTile {
+	rot, err := m.s.SummonRotation()
+	if err != nil {
+		return nil
+	}
+	rotating := map[string]string{}
+	for _, e := range rot.Rotation.Pool {
+		rotating[strconv.FormatUint(uint64(e.Gate), 10)] = cmp.Or(e.Art, rot.Rotation.DefaultArt)
+	}
+	var featured []railTile
+	if weeks, ok := overlay.RotationWeeks(rot.Rotation, gme.GameWeekAt(m.now().Unix()), 1); ok {
+		for _, id := range weeks[0].Gates {
+			featured = append(featured, railTile{Featured: true, Art: m.gachaArt(rotating[strconv.FormatUint(uint64(id), 10)]), Gates: []railGate{{ID: id, Title: m.titles()(id)}}})
+		}
+	}
+	anchor := strconv.Itoa(int(rot.Rotation.AfterTile))
+	var out []railTile
+	for _, l := range lines {
+		t := railTile{Art: l.Art}
+		for _, g := range l.Refs {
+			if _, ok := rotating[strconv.FormatUint(uint64(g.ID), 10)]; !ok {
+				t.Gates = append(t.Gates, g)
+			}
+		}
+		if len(t.Gates) > 0 && !l.Removed {
+			out = append(out, t)
+		}
+		if l.ID == anchor {
+			out = append(out, featured...)
+		}
+	}
+	return out
+}
+
+// moveTile swaps a line with its neighbour: "up:3", "down:3" (the id of the tile).
+func moveTile(lines []tileLine, op string) bool {
+	verb, id, _ := strings.Cut(op, ":")
+	if verb != "up" && verb != "down" {
+		return false
+	}
+	orderTiles(lines)
+	i := slices.IndexFunc(lines, func(l tileLine) bool { return l.ID == id })
+	j := i + 1
+	if verb == "up" {
+		j = i - 1
+	}
+	if i >= 0 && j >= 0 && j < len(lines) {
+		lines[i], lines[j] = lines[j], lines[i]
+		lines[i].Order, lines[j].Order = lines[j].Order, lines[i].Order
+		if lines[i].Order == lines[j].Order { // two tiles of the same rank: number them all
+			for k := range lines {
+				lines[k].Order = strconv.Itoa(k + 1)
+			}
+		}
+	}
+	return true
+}
+
 func (m *module) tiles(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	t, err := m.s.SummonTable("gacha_category_mst.json")
 	if err != nil {
 		m.fail(w, r, c, err)
 		return
 	}
-	m.renderTiles(w, r, c, http.StatusOK, m.tilesPage(r, c, t, nil, tilesView{}), "")
+	m.renderTiles(w, r, c, http.StatusOK, m.tilesPage(r, c, t, nil, tilesView{Uploaded: r.URL.Query().Get("uploaded")}), "")
 }
 
 func (m *module) renderTiles(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v tilesView, problem string) {
 	p := m.page(r, c, c.T("Rail tiles"), webCrumb(c.T("Tiles")))
+	p.Path = "/gates/tiles"
+	p.Lead = c.T("The tiles that stay on the summon screen all year round, in the order players scroll them.")
+	hole := slices.ContainsFunc(v.Lines, func(l tileLine) bool { return l.Art == "" && !l.Waiting })
+	switch {
+	case hole:
+		webadmin.Guide(p, c.T("A tile has no image: players see a hole there. Choose one."), web.MoodWorried)
+	case v.Moved:
+		webadmin.Guide(p, c.T("The phone shows the new order. It is written when you save."), web.MoodNeutral)
+	default:
+		webadmin.Guide(p, c.T("The gates of the rotation have no tile here: they come after tile 3, each in its week."), web.MoodNeutral)
+	}
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {
@@ -179,6 +282,8 @@ func (m *module) saveTiles(w http.ResponseWriter, r *http.Request, c *webadmin.C
 				v.Errors = append(v.Errors, fieldErr{"tile-image-" + strconv.Itoa(l.Index), c.T("Tile %s cannot be removed: the game needs it.", id)})
 			} else {
 				edit.Remove = append(edit.Remove, id)
+				l.Removed = true
+				lines = append(lines, l)
 				continue
 			}
 		}
@@ -205,6 +310,11 @@ func (m *module) saveTiles(w http.ResponseWriter, r *http.Request, c *webadmin.C
 			v.Errors = append(v.Errors, m.setTile(c.Lang, row, tileLine{Img: nv.Img, Order: row.Text(overlay.ColTileOrder), Gates: nv.Gates}, "new")...)
 			edit.Upsert = append(edit.Upsert, row)
 		}
+	}
+	if moveTile(lines, r.PostFormValue("op")) {
+		v.Errors, v.Moved = nil, true
+		m.renderTiles(w, r, c, http.StatusOK, m.tilesPage(r, c, t, lines, v), "")
+		return
 	}
 	if len(v.Errors) > 0 {
 		m.renderTiles(w, r, c, http.StatusUnprocessableEntity, m.tilesPage(r, c, t, lines, v), "")
@@ -257,7 +367,7 @@ func (m *module) setTile(lang string, row overlay.Row, l tileLine, suffix string
 		}
 		return "tile-" + name + "-" + suffix
 	}
-	if l.Img == "" || m.gachaArt(l.Img) == "" {
+	if !m.imageOK(l.Img) {
 		errs = append(errs, fieldErr{field("image"), tr.T(lang, "\"%s\" is not an image of content/gacha/: choose an existing file.", l.Img)})
 	} else {
 		_ = row.Set(overlay.ColTileImg, l.Img)

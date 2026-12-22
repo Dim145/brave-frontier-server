@@ -1,12 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$v := .}}{{$E := .Errors}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Purchases") "level" 1)}}
-  {{- if .CanExport}}<div class="page-head-actions"><a class="btn btn-blue" href="{{url .Export}}">{{icon "download"}}{{tr "Export as CSV"}}</a></div>{{end}}
-</div>
-<p class="lead">{{tr "The players' purchases, newest first. They are not admin actions: they are here and in the server log; a refund, however, goes to the audit log."}}</p>
 {{template "bq-tabs" .Tabs}}
-
+<div class="gc-head sh-head"><nav aria-label="{{tr "Quick filters"}}"><ul class="gt-nav">
+  {{- range .Chips}}<li><a href="{{url .Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}{{if .Remove}}{{icon "x"}}<span class="visually-hidden">{{tr "Remove this filter"}}</span>{{end}}</a></li>{{end}}</ul></nav>
+  {{- if .CanExport}}<a class="btn btn-ghost" href="{{url .Export}}">{{icon "download"}}{{tr "Export as CSV"}}</a>{{end}}</div>
+<details class="gt-fold sh-filters"{{if .Open}} open{{end}}><summary>{{icon "chevron-right"}}{{tr "Search by offer, player or dates"}}</summary>
 <form class="panel form stack-sm" method="get" action="{{url "/shop/purchases"}}" role="search" aria-label="{{tr "Filter the purchases"}}">
   <div class="grid-2">
     <div class="field">
@@ -44,11 +42,12 @@
     {{- if .Filtered}}<a class="btn btn-ghost" href="{{url "/shop/purchases"}}">{{icon "x"}}{{tr "Clear the filters"}}</a>{{end}}
   </div>
 </form>
+</details>
 
 <section class="section stack-sm" aria-labelledby="title-list">
-  <h2 id="title-list">{{tr "%s purchase(s)" (num lang .Pagination.Total)}}{{if .Filtered}} <span class="subtle">{{tr "· filtered"}}</span>{{end}}</h2>
+  <h2 id="title-list">{{trn .Pagination.Total "%s purchase" "%s purchases" (num lang .Pagination.Total)}}{{if .Filtered}} <span class="subtle">{{tr "with these filters"}}</span>{{end}}</h2>
   {{- if .Rows}}
-  {{template "bq-purchases" (dict "Rows" .Rows "Label" (trs "Purchases") "Offer" true)}}
+  {{template "bq-purchases" (dict "Rows" .Rows "Label" (trs "Purchases"))}}
   {{template "c-pagination" .Pagination}}
   {{- else}}
   {{template "c-empty" (dict "icon" "history" "title" (trs "No purchases") "text" (or (and .Filtered (trs "No purchase matches these filters.")) (trs "No player has bought anything yet.")))}}

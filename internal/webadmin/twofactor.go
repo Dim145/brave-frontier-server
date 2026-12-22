@@ -58,6 +58,7 @@ func (s *Server) twoFactorView(r *http.Request, c *Ctx) (twoFactorView, error) {
 
 func (s *Server) renderTwoFactor(w http.ResponseWriter, r *http.Request, c *Ctx, status int, v twoFactorView) {
 	p := s.page(r, c, c.T("Two-factor authentication"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Two-factor authentication")})
+	p.Lead = c.T("A second step at sign-in, on your phone: a stolen password is no longer enough.")
 	p.Data = v
 	s.render(w, r, status, "two-factor", p)
 }

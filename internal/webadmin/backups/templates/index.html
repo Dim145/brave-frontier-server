@@ -1,16 +1,66 @@
 {{template "layout/admin" .}}
 {{/* Backups: state, agent, last backup and restore test, requests, history. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Backups") "level" 1)}}
-  <div class="page-head-actions">
-    {{- if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "backups enabled") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "ended" "text" (trs "backups disabled") "icon" "power")}}{{end}}
-    {{- if .SettingsLink}}<a class="btn btn-ghost btn-sm" href="{{url "/backups/settings"}}">{{icon "settings"}}{{tr "Settings"}}</a>{{end}}
-  </div>
-</div>
-<p class="lead">{{tr "Off-machine backups of the game database and of the overlay, made by the bfbackup agent (a separate container: pg_dump and restic). This page sets them and shows what the agent did; the agent reads the settings from the database."}}</p>
-{{- range .Warnings}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
 
+<section class="gl-verdict{{with .Severity}} is-{{.}}{{end}}" aria-labelledby="title-verdict">
+  <h2 id="title-verdict" class="visually-hidden">{{tr "The state of the backups"}}</h2>
+  <p class="gl-sentence">{{if .Severity}}{{icon "triangle-alert"}}{{else}}{{icon "circle-check"}}{{end}}<span>{{.Verdict}}</span></p>
+  {{- with .Why}}<details><summary>{{tr "Why it failed"}}</summary><pre class="mono pre-wrap" lang="en">{{.}}</pre></details>{{end}}
+  {{- if .Next}}<p>{{tr "Next backup: %s." (dt lang .Next)}} {{template "c-countdown" (dict "until" .Next "lang" lang)}}</p>{{end}}
+  {{- if .CanCheck}}
+  <div class="cluster">
+    {{- if .CanBackup}}
+    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="backup"><button type="submit" class="btn btn-gold">{{icon "upload"}}{{tr "Back up now"}}</button></form>
+    {{- end}}
+    {{- if .CanRestore}}
+    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="restore_test"><button type="submit" class="btn btn-blue">{{icon "rotate-ccw"}}{{tr "Test restore now"}}</button></form>
+    {{- end}}
+    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="repo_check"><button type="submit" class="btn btn-ghost">{{tr "Check destination"}}</button></form>
+    {{- if .SettingsLink}}<a class="btn btn-ghost" href="{{url "/backups/settings"}}">{{icon "settings"}}{{tr "Settings"}}</a>{{end}}
+  </div>
+  {{- else if and .SettingsLink (not .Destination) (not .SQLite)}}<p><a class="btn btn-gold" href="{{url "/backups/settings"}}">{{icon "server"}}{{tr "Choose a destination"}}</a></p>
+  {{- else if and .SettingsLink .Destination}}<p><a class="btn btn-ghost" href="{{url "/backups/settings"}}">{{icon "settings"}}{{tr "Settings"}}</a></p>
+  {{- end}}
+  {{- if .Pending}}
+  <ul>{{range .Pending}}<li>{{.Kind}}{{tr ":"}} {{tr "requested %s, waiting for the agent" (ago lang .RequestedAt)}}</li>{{end}}</ul>
+  {{- end}}
+</section>
+{{range .Warnings}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+{{- if or .LastBackup .LastRestore .Destination}}
+<section class="section stack-sm" aria-labelledby="title-last">
+  <h2 id="title-last">{{icon "circle-check"}} {{tr "Last successes"}}</h2>
+  <div class="grid-2">
+    <div class="panel stack-sm">
+      <h3>{{tr "Backup"}}</h3>
+      {{- with .LastBackup}}
+      <p>{{dt lang .FinishedAt}} · {{.Duration}} · {{.Cause}}</p>
+      {{- if .Facts}}<ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{else if .Summary}}<p>{{.Summary}}</p>{{end}}
+      {{- else}}<p class="subtle">{{tr "No successful backup yet."}}</p>{{end}}
+    </div>
+    <div class="panel stack-sm">
+      <h3>{{tr "Restore test"}}</h3>
+      {{- with .LastRestore}}
+      <p>{{dt lang .FinishedAt}} · {{.Duration}} · {{.Cause}}</p>
+      {{- if .Facts}}<ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{else if .Summary}}<p>{{.Summary}}</p>{{end}}
+      {{- else}}<p class="subtle">{{tr "No successful restore test yet."}}</p>{{end}}
+    </div>
+  </div>
+</section>
+{{- end}}
+
+<section class="section stack-sm" aria-labelledby="title-restore">
+  <h2 id="title-restore">{{tr "Restoring the server, step by step"}}</h2>
+  <p>{{tr "A restore replaces the state of every player: it is done by hand, with the server stopped, never from this page."}}</p>
+  <ol class="gl-steps">
+    <li><strong>{{tr "Find the recovery sheet."}}</strong> {{tr "It was shown when the destination was saved. It holds the password of the copies and the commands to type. Lost, and the server still runs? Choose another destination in the settings: a new sheet is shown."}}</li>
+    <li><strong>{{tr "Stop the game server."}}</strong> {{tr "Two servers on one database, or a restore under a running one, would damage it."}}</li>
+    <li><strong>{{tr "Take the last copy."}}</strong> {{tr "The commands of the sheet bring back the database and the overlay on any machine with restic."}}</li>
+    <li><strong>{{tr "Load the database, put the overlay back, start the server."}}</strong> {{range trParts "The exact commands are in %s." "docs/operations.md"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</li>
+  </ol>
+  <p class="hint">{{tr "\"Test restore now\" does the same on a scratch database of the agent, and compares what it finds with what the copy should hold: it never touches the game."}}</p>
+</section>
+
+<details class="section"{{if not .Destination}} open{{end}}><summary>{{tr "Destination, schedule and agent"}}</summary>
 <section class="section stack-sm" aria-labelledby="title-state">
   <h2 id="title-state">{{icon "server"}} {{tr "Destination"}}</h2>
   <div class="panel">
@@ -48,47 +98,7 @@
     {{- end}}{{end}}
   </div>
 </section>
-
-<section class="section stack-sm" aria-labelledby="title-last">
-  <h2 id="title-last">{{icon "circle-check"}} {{tr "Last successes"}}</h2>
-  <div class="grid-2">
-    <div class="panel stack-sm">
-      <h3>{{tr "Backup"}}</h3>
-      {{- with .LastBackup}}
-      <p>{{dt lang .FinishedAt}} · {{.Duration}} · {{.Cause}}</p>
-      {{- if .Facts}}<ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{else if .Summary}}<p>{{.Summary}}</p>{{end}}
-      {{- else}}<p class="subtle">{{tr "No successful backup yet."}}</p>{{end}}
-    </div>
-    <div class="panel stack-sm">
-      <h3>{{tr "Restore test"}}</h3>
-      {{- with .LastRestore}}
-      <p>{{dt lang .FinishedAt}} · {{.Duration}} · {{.Cause}}</p>
-      {{- if .Facts}}<ul>{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{else if .Summary}}<p>{{.Summary}}</p>{{end}}
-      {{- else}}<p class="subtle">{{tr "No successful restore test yet."}}</p>{{end}}
-    </div>
-  </div>
-</section>
-
-{{- if or .CanCheck .Pending}}
-<section class="section stack-sm" aria-labelledby="title-requests">
-  <h2 id="title-requests">{{icon "hourglass"}} {{tr "Requests"}}</h2>
-  {{- if .CanCheck}}
-  <div class="cluster">
-    {{- if .CanBackup}}
-    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="backup"><button type="submit" class="btn btn-gold">{{icon "upload"}}{{tr "Back up now"}}</button></form>
-    {{- end}}
-    {{- if .CanRestore}}
-    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="restore_test"><button type="submit" class="btn btn-blue">{{icon "rotate-ccw"}}{{tr "Test restore now"}}</button></form>
-    {{- end}}
-    <form method="post" action="{{url "/backups/request"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="repo_check"><button type="submit" class="btn btn-ghost">{{icon "shield-check"}}{{tr "Check destination"}}</button></form>
-  </div>
-  <p class="hint">{{tr "A request waits in the database until the agent takes it. A restore test restores the latest snapshots into a scratch database and folder of the agent, compares them with what they should hold, and reads back part of the repository."}}</p>
-  {{- end}}
-  {{- if .Pending}}
-  <ul>{{range .Pending}}<li>{{.Kind}} · {{tr "requested %s, waiting for the agent" (ago lang .RequestedAt)}}</li>{{end}}</ul>
-  {{- end}}
-</section>
-{{- end}}
+</details>
 
 <section class="section stack-sm" aria-labelledby="title-history">
   <h2 id="title-history">{{icon "history"}} {{tr "History"}}</h2>

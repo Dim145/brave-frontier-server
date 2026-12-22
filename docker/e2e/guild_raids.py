@@ -8,9 +8,9 @@ the admin presents itself to the browser as an SSH tunnel (127.0.0.1:9091), like
 Flow:
   1. login with the initial account, forced change; the "Guild raids" entry of the menu;
   2. the home page without a season (state of the mode and of the data, empty state);
-  3. the form with the keyboard: Tab from field to field (order and visible focus), an error (0 rounds)
-     sent with Enter: error summary, focus on the summary, field marked; then the season
-     scheduled;
+  3. the guided steps (map and opponent, dates, check), the dates with the keyboard: Tab from field to
+     field (order and visible focus), an error (0 rounds) sent with Enter: error summary, focus on the
+     summary, field marked; then the season scheduled and its "And now?" page;
   4. the list, the season's page, the opponent switched (ghost only), the removal (sensitive
      mode opened by the login);
   5. these pages at 375 px (no horizontal scrolling, every button named); axe-core (WCAG 2.2 AA)
@@ -219,7 +219,12 @@ def main():
         page.goto(ADMIN + "/guild-raids/season/new")
         shot(page, "new-1280")
         axe(page, "new")
-        page.focus("#id")
+        submit(page, ".savebar button.btn-gold")
+        check("/season/when" in page.url, f"second step: {page.url}")
+        page.evaluate("() => document.querySelectorAll('main details').forEach(d => { d.open = true })")
+        shot(page, "when-1280")
+        axe(page, "when")
+        page.focus("#start")
         order, hidden = [], []
         for _ in range(24):
             f = focus_info(page)
@@ -238,9 +243,9 @@ def main():
                     hidden.append(f["id"])
             page.keyboard.press("Tab")
         note(f"keyboard order: {order}")
-        for want in ["id", "map", "start", "rounds", "match_count", "preparation", "close", "battle"]:
+        for want in ["start", "rounds", "match_count", "preparation", "close", "battle"]:
             check(want in order, f"keyboard: field {want} missing from the tab order")
-        check(order[:5] == ["id", "map", "start", "rounds", "match_count"], f"keyboard: order {order[:5]}")
+        check(order[:3] == ["start", "rounds", "match_count"], f"keyboard: order {order[:3]}")
         check(not hidden, f"keyboard: invisible focus on {hidden}")
         page.fill("#rounds", "0")
         page.focus("#rounds")
@@ -255,11 +260,19 @@ def main():
         shot(page, "new-error-1280")
         axe(page, "new-error")
         page.fill("#rounds", "2")
-        page.focus("button.btn-gold[type=submit]")
+        page.focus(".savebar button.btn-gold")
         with page.expect_navigation():
             page.keyboard.press("Enter")
-        check("done=scheduled" in page.url, f"scheduling: {page.url}")
-        check("Season scheduled." in text(page) and "/guild-raids/season/1" in page.content(), "list: season 1")
+        check("/season/check" in page.url, f"check step: {page.url}")
+        shot(page, "check-1280")
+        axe(page, "check")
+        page.focus(".savebar button.btn-gold")
+        with page.expect_navigation():
+            page.keyboard.press("Enter")
+        check("/guild-raids/season/1/scheduled" in page.url and "And now?" in text(page), f"scheduling: {page.url}")
+        axe(page, "scheduled")
+        page.goto(ADMIN + "/guild-raids")
+        check("/guild-raids/season/1" in page.content(), "list: season 1")
         shot(page, "list-1280")
         axe(page, "list")
 
@@ -271,7 +284,7 @@ def main():
         axe(page, "season")
         unnamed_buttons(page, "saison 1280")
         submit(page, "form[action='/guild-raids/season/1/opponent'] button[type=submit]")
-        check("Each room faces the ghost." in text(page), "opponent: ghost only")
+        check("Every guild faces its own ghost." in text(page), "opponent: ghost only")
         shot(page, "season-ghost-1280")
 
         # 5. Phone (375 px), before the removal.
@@ -289,10 +302,12 @@ def main():
 
         page.goto(ADMIN + "/guild-raids/season/1")
         submit(page, "form[action='/guild-raids/season/1/delete'] button[type=submit]")
-        if "/reauthentification" in page.url or page.locator("#password").count():
+        if "/reauth" in page.url:
             note("removal: re-authentication asked")
             page.fill("#password", NEW_PASSWORD)
-            submit(page, "button[type=submit]")
+            submit(page, "form[action='/reauth'] button[type=submit]")
+            if "/reauth/resume" in page.url:  # the form was kept: sent with one click
+                submit(page, "button[name=op][value=send]")
         check("done=deleted" in page.url or "Season removed." in text(page), f"removal: {page.url}")
         check("No season" in text(page), "removal: empty list")
         shot(page, "removal-1280")

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	core "bfserver/internal/themes"
 	"bfserver/internal/web"
@@ -79,6 +80,7 @@ func presetTexts(c *webadmin.Ctx, key string) (name, desc string, ok bool) {
 // ---- home ------------------------------------------------------------------------------
 
 type listView struct {
+	homeView
 	CanWrite bool
 	Problem  string
 	State    stateView
@@ -245,6 +247,9 @@ func defaultText(m i18n.Msg) string { return m.In(webadmin.DefaultLang) }
 
 func (m *module) listView(ctx context.Context, s *core.Service, c *webadmin.Ctx) (listView, error) {
 	v := listView{CanWrite: c.Account.Can(adminauth.PermContentWrite), Problem: c.Text(s.Problem())}
+	if err := m.homeView(ctx, s, c, &v.homeView); err != nil {
+		return v, err
+	}
 	st, err := s.State(ctx)
 	if err != nil {
 		return v, err
@@ -687,6 +692,14 @@ type themeView struct {
 	Zone      string
 	// Changed is the slot the last write touched (?slot=).
 	Changed string
+
+	// The theme read by the diagnostics (home.go): its state, its dates, its checklist.
+	Card   dressCard
+	Checks []web.Check
+	Notes  []dressNote
+	Own    []slotView // the pictures it changes, the title screen first
+	Others []slotView // the places where the game's picture stays
+	Gone   map[string]bool
 }
 
 // ErrFor returns the message of field name ("": none).
@@ -1020,11 +1033,26 @@ func (m *module) themePage(w http.ResponseWriter, r *http.Request, c *webadmin.C
 			v.Desired = st.Desired == t.ID
 		}
 	}
+	if t != nil {
+		if err := m.reviewTheme(r.Context(), s, c, t, &v); err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+	}
 	title, crumb := c.T("New theme"), web.Crumb{Label: c.T("New##crumb")}
 	if t != nil {
-		title, crumb = c.T("Theme \"%s\"", t.Name), web.Crumb{Label: t.Name}
+		title, crumb = t.Name, web.Crumb{Label: t.Name}
 	}
 	p := m.page(r, c, title, crumb)
+	p.Lead = c.T("Give it a name and a rule. Its pictures are chosen once it is created.")
+	if t != nil {
+		p.Lead = c.T("A look for the game: its pictures, and when players see it.")
+		line, mood := c.T("One thing at a time: the pictures first, then the dates."), web.MoodNeutral
+		if v.Card.State == diag.ThemeFix {
+			line, mood = c.T("Something is missing in this theme. The checklist says what."), web.MoodWorried
+		}
+		webadmin.Guide(p, line, mood)
+	}
 	if msg != "" && field == "" {
 		p.Problem = msg
 	}

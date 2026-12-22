@@ -83,6 +83,8 @@ func (m *module) renderVortexEdit(w http.ResponseWriter, r *http.Request, c *web
 		title = c.T("Days of \"%s\"", v.Dungeon.Name)
 	}
 	p := m.page(r, c, title, web.Crumb{Label: c.T("Vortex"), Href: "/missions/vortex"}, web.Crumb{Label: title})
+	p.Lead = c.T("Choose the days on which players find it in the Vortex.")
+	webadmin.Guide(p, c.T("The change waits for the next restart of the server."), web.MoodNeutral)
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {

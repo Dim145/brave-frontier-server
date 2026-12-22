@@ -1,0 +1,17 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+{{template "ev-tabs" .Tabs}}
+{{- if .A}}
+<form method="get" action="{{url "/events/swap"}}" class="panel stack section" aria-label="{{tr "Swap two weeks"}}">
+  <div class="grid-2">
+    <div class="field"><label for="swap-a">{{tr "The event of this week"}}</label>
+      <select class="select" id="swap-a" name="a">{{range .A}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+    <div class="field"><label for="swap-b">{{tr "trades its place with this one"}}</label>
+      <select class="select" id="swap-b" name="b">{{range .B}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+  </div>
+  <div class="form-actions cluster"><button class="btn btn-gold" type="submit">{{icon "arrow-up-down"}}{{tr "See the exchange"}}</button><a class="btn btn-link" href="{{url "/events"}}">{{tr "Back to the events"}}</a></div>
+</form>
+{{- else}}
+<section class="section">{{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No event") "text" (trs "The rotation has nothing for this week.") "href" "/events" "link" (trs "Back to the events"))}}</section>
+{{- end}}
+{{end}}{{end}}

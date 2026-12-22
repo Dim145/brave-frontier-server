@@ -1,0 +1,14 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="gc-two"><div class="gc-main">
+  <div class="receipt gc-receipt" role="status">{{icon "circle-check"}}<div><p>{{if .Scheduled}}{{tr .Read}}{{else}}{{tr .Sent}}{{end}}</p><p class="subtle">{{.Note}}</p>{{template "gc-local" .Instant}}</div>
+    <a class="btn btn-ghost btn-sm" href="{{url .Base}}">{{if .Scheduled}}{{tr "See it or cancel it"}}{{else}}{{tr "Follow the sending"}}{{end}}</a></div>
+  {{- if .Kept}}<div class="receipt" role="status">{{icon "star"}}<div><p>{{tr "Kept as a model: you will find it at the first step of a new gift."}}</p></div></div>{{end}}
+  <section aria-labelledby="gc-next"><h2 id="gc-next">{{tr "And now?"}}</h2>
+    <ul class="tasks">
+      {{- range .Tasks}}<li>{{template "c-task" (dict "href" .Href "icon" .Icon "title" .Title "text" .Text)}}</li>{{end}}
+    </ul></section>
+  {{- if and .CanWrite (not .Kept)}}<form method="post" action="{{url .Base}}/keep">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "star"}}{{tr "Keep as a model"}}</button></form>{{end}}
+</div><aside class="gc-side" aria-label="{{tr "What the players will get"}}">{{template "gc-phone" .Phone}}</aside></div>
+<script src="{{url .Script}}" defer></script>
+{{end}}{{end}}

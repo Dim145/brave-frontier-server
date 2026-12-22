@@ -60,7 +60,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "mcp-keys", Group: webadmin.GroupSystem, Label: tr.N("MCP keys"), Icon: "key-round",
-		Path: "/mcp-keys", Order: 22, Perm: adminauth.PermMCPKeys, Mount: m.mount, Domain: tr}
+		Path: "/mcp-keys", Order: 22, Perm: adminauth.PermMCPKeys, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskServer, Order: 80}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -104,6 +105,9 @@ type keyRow struct {
 	mcpkeys.Key
 	State   i18n.Msg
 	Pill    string
+	Can     []i18n.Msg // what the key can do, in words; Writes: it can change something
+	Writes  bool
+	Forever bool // never used
 	Labels  []string
 	Expired bool
 }
@@ -134,7 +138,12 @@ func (m *module) row(k mcpkeys.Key, now int64) keyRow {
 	default:
 		r.Pill = "ok"
 	}
-	r.Labels = append(r.Labels, k.Scopes...)
+	r.Labels, r.Forever = append(r.Labels, k.Scopes...), k.LastUsedAt == 0
+	for _, id := range k.Scopes {
+		if s, ok := mcpkeys.LookupScope(id); ok {
+			r.Can, r.Writes = append(r.Can, s.Label), r.Writes || s.Write
+		}
+	}
 	return r
 }
 
@@ -167,6 +176,8 @@ func (m *module) list(mux *webadmin.Mux, w http.ResponseWriter, r *http.Request,
 		v.Keys = append(v.Keys, m.row(k, now))
 	}
 	p := mux.NewPage(r, c, c.T("MCP keys"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("MCP keys")})
+	p.Lead = c.T("A key lets an AI (Claude Code, any MCP client) read this server and, if you allow it, change it for you.")
+	webadmin.Guide(p, c.T("Give each AI its own key, with only what it needs: you can then stop one without the others."), web.MoodNeutral)
 	p.Data = v
 	mux.Render(w, r, http.StatusOK, "mcp/list", p)
 }
@@ -176,6 +187,7 @@ func (m *module) newForm(mux *webadmin.Mux, w http.ResponseWriter, r *http.Reque
 	v := listView{Enabled: m.cfg.Enabled, Path: m.cfg.Path, Form: f, Scopes: scopeRows(c.Account, f.Scopes),
 		Days: []int{7, 30, 90, 365}, Errors: errs}
 	p := mux.NewPage(r, c, c.T("New MCP key"), web.Crumb{Label: c.T("MCP keys"), Href: "/mcp-keys"}, web.Crumb{Label: c.T("New key")})
+	p.Lead = c.T("Choose what the AI may do. Its secret is shown once, at the end.")
 	p.Data = v
 	mux.Render(w, r, status, "mcp/new", p)
 }

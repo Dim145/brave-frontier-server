@@ -27,17 +27,21 @@ func (m *module) upcoming(ctx context.Context, now time.Time) []webadmin.Upcomin
 		if title == "" {
 			title = fmt.Sprintf("#%d", c.ID)
 		}
+		every, _, _ := admincore.SplitCampaignRepeat(c.Repeat)
+		last := admincore.NextOccurrence(c.ScheduledAt, c.Repeat, c.ScheduledAt) == 0
 		u := webadmin.Upcoming{At: c.ScheduledAt, Icon: "gift", Href: fmt.Sprintf("%s/campaigns/%d", section, c.ID)}
 		switch {
 		case c.State == admincore.CampaignFailed:
 			u.At, u.Warn = 0, true
 			u.Text = tr.M("Gift campaign \"%s\" failed: it waits for you, and a recurring series stops there.", title)
-		case c.Repeat == admincore.CampaignWeekly:
-			u.Text = tr.M("Gift campaign \"%s\" goes out, then again every week.", title)
-		case c.Repeat == admincore.CampaignMonthly:
-			u.Text = tr.M("Gift campaign \"%s\" goes out, then again every month.", title)
-		default:
+		case last: // sent once, or the last of its series
 			u.Text = tr.M("Gift campaign \"%s\" goes out.", title)
+		case every == admincore.CampaignDaily:
+			u.Text = tr.M("Gift campaign \"%s\" goes out, then again every day.", title)
+		case every == admincore.CampaignWeekly:
+			u.Text = tr.M("Gift campaign \"%s\" goes out, then again every week.", title)
+		default:
+			u.Text = tr.M("Gift campaign \"%s\" goes out, then again every month.", title)
 		}
 		out = append(out, u)
 	}

@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$p := .P}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Delete a player") "level" 1)}}</div>
 <div class="alert alert-err" role="note">{{icon "shield-alert"}}<div class="stack-sm">
   <p class="mb-0"><strong>{{if $p.Username}}{{$p.Username}}{{else}}{{$p.ID}}{{end}}</strong> (<span class="mono">{{$p.ID}}</span>{{if $p.FriendID}}, Friend ID <span class="mono">{{$p.FriendID}}</span>{{end}}){{tr ": all their game data is deleted, with no way back. Only an export keeps a trace of its content."}}</p>
   {{- if $p.Activity.Online}}<p class="mb-0">{{range trParts "The player is %s: their session will be closed and the game will restart for them." (trs "online")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}

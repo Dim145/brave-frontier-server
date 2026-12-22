@@ -1,7 +1,6 @@
 {{template "layout/admin" .}}
 {{/* Recovery sheet: shown once, in the response of the save; the repository password is never shown again. */}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Recovery sheet") "level" 1)}}</div>
 <section class="panel measure stack-sm" aria-labelledby="title-sheet">
   <h2 id="title-sheet">{{tr "Recovery sheet of the backups"}}</h2>
   <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "This sheet is shown only once."}}</strong> {{tr "Without it, the backups cannot be read if the database is lost: the repository password is stored only in the database it backs up. Print it, or store it in a password manager, now."}}</p></div>

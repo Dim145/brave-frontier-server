@@ -2,7 +2,6 @@ package webadmin
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -10,15 +9,11 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
-	"bfserver/internal/catalog"
 )
 
-// TestDashboardUpcoming: the "Coming up" block gathers the modules' lines the account may see,
-// within 14 days, the ones already the case first, at most ten; the gates of the next week
-// without an image when the content is served.
+// TestDashboardUpcoming: the "Coming up" list gathers the modules' lines the account may see,
+// within 14 days, the ones already the case first, at most ten.
 func TestDashboardUpcoming(t *testing.T) {
-	week := &catalog.Week{Ends: 1_900_000_000,
-		Next: []catalog.GateRef{{ID: 1, Title: "Brave 1903"}, {ID: 2, Title: "Shown gate", Art: "gacha/x.png"}}}
 	var asked time.Time
 	lines := func(ctx context.Context, now time.Time) []Upcoming {
 		asked = now
@@ -35,8 +30,7 @@ func TestDashboardUpcoming(t *testing.T) {
 	}
 	mount := func(*Mux) {}
 	e := newEnv(t, func(c *Config) {
-		c.Content = http.NotFoundHandler()
-		c.Dashboard = func(context.Context) Dashboard { return Dashboard{Players: 1, Active24h: -1, Week: week} }
+		c.Dashboard = func(context.Context) Dashboard { return Dashboard{Players: 1, Active24h: -1} }
 		c.Modules = []Module{
 			{ID: "x", Group: GroupGame, Label: tr.N("X"), Icon: "gift", Path: "/x", Mount: mount, Upcoming: lines},
 			{ID: "y", Group: GroupGame, Label: tr.N("Y"), Icon: "gift", Path: "/y", Perm: adminauth.PermAccounts, Mount: mount,
@@ -55,8 +49,7 @@ func TestDashboardUpcoming(t *testing.T) {
 		t.Fatalf("dashboard: %d, module asked: %v", r.code, !asked.IsZero())
 	}
 	body := r.body
-	order := []string{"Coming up", "Line to look at now", "Line for the accounts", "Line tomorrow", "Line in three days",
-		"Next week&#39;s featured gate &#34;Brave 1903&#34; has no image"}
+	order := []string{"Coming up", "Line to look at now", "Line for the accounts", "Line tomorrow", "Line in three days"}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(body[at:], want)
@@ -65,7 +58,7 @@ func TestDashboardUpcoming(t *testing.T) {
 		}
 		at += i
 	}
-	for _, not := range []string{"Line in twenty days", "Line of a module not delivered", "Shown gate&#34; has no image", "Nothing stops"} {
+	for _, not := range []string{"Line in twenty days", "Line of a module not delivered", "Nothing stops"} {
 		if strings.Contains(body, not) {
 			t.Errorf("block with %q", not)
 		}
@@ -84,7 +77,7 @@ func TestDashboardUpcoming(t *testing.T) {
 		t.Errorf("viewer: %d, lines of the accounts module shown or others hidden", r.code)
 	}
 
-	// Past ten lines: the count of the others; no content served: no image check.
+	// Past ten lines: the count of the others.
 	many := func(_ context.Context, now time.Time) (out []Upcoming) {
 		for i := range 13 {
 			out = append(out, Upcoming{At: now.Unix() + int64(i), Text: tr.N("Many")})
@@ -92,12 +85,11 @@ func TestDashboardUpcoming(t *testing.T) {
 		return out
 	}
 	e = newEnv(t, func(c *Config) {
-		c.Content = nil
-		c.Dashboard = func(context.Context) Dashboard { return Dashboard{Players: 1, Active24h: -1, Week: week} }
+		c.Dashboard = func(context.Context) Dashboard { return Dashboard{Players: 1, Active24h: -1} }
 		c.Modules = []Module{{ID: "x", Group: GroupGame, Label: tr.N("X"), Icon: "gift", Path: "/x", Mount: mount, Upcoming: many}}
 	})
 	r = e.ownerBrowser().get("/")
-	if n := strings.Count(r.body, ">Many<"); n != 10 || !strings.Contains(r.body, "And 3 more line(s)") || strings.Contains(r.body, "Brave 1903&#34; has no image") {
+	if n := strings.Count(r.body, ">Many<"); n != 10 || !strings.Contains(r.body, "And 3 more line(s)") {
 		i := strings.Index(r.body, "</table>")
 		t.Errorf("bounded block: %d line(s), after the table %q", n, r.body[i:min(len(r.body), i+300)])
 	}

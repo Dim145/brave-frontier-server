@@ -117,21 +117,6 @@ func channelLabel(lang, ch string) string {
 	return ch
 }
 
-// resetLabel returns the renewal of the per-player limit.
-func resetLabel(lang, r string) string {
-	switch r {
-	case shopsvc.ResetNever:
-		return tr.T(lang, "never")
-	case shopsvc.ResetPeriod:
-		return tr.T(lang, "every period")
-	case shopsvc.ResetDaily:
-		return tr.T(lang, "every day at midnight (server time)")
-	case shopsvc.ResetWeekly:
-		return tr.T(lang, "every Monday at midnight (server time)")
-	}
-	return r
-}
-
 var resets = []option{{shopsvc.ResetPeriod, tr.N("every period (default)")}, {shopsvc.ResetNever, tr.N("never")},
 	{shopsvc.ResetDaily, tr.N("every day at midnight (server time)")}, {shopsvc.ResetWeekly, tr.N("every Monday at midnight (server time)")}}
 
@@ -158,33 +143,4 @@ func offerStatus(lang string, o *shopsvc.Offer, now int64) (key, label, pill str
 		return "upcoming", tr.T(lang, "upcoming"), "scheduled"
 	}
 	return "ended", tr.T(lang, "ended"), "off"
-}
-
-// periodText returns the current or next period, in one sentence.
-func periodText(lang string, o *shopsvc.Offer, now int64) string {
-	if o.Always {
-		return tr.T(lang, "always")
-	}
-	if p, ok := o.OpenPeriod(now); ok {
-		return tr.T(lang, "until %s", zoneText(lang, p.End))
-	}
-	if p, ok := o.NextPeriod(now); ok {
-		return tr.T(lang, "from %s", zoneText(lang, p.Start))
-	}
-	var last int64
-	for _, p := range o.Periods {
-		last = max(last, p.End)
-	}
-	if last > 0 {
-		return tr.T(lang, "ended on %s", zoneText(lang, last))
-	}
-	return tr.T(lang, "no period")
-}
-
-// stockText returns "12 / 100", "12 / ∞" (sold / stock).
-func stockText(lang string, sold, stock int64) string {
-	if stock > 0 {
-		return web.Number(lang, sold) + " / " + web.Number(lang, stock)
-	}
-	return web.Number(lang, sold) + " / ∞"
 }

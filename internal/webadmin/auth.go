@@ -6,7 +6,9 @@ package webadmin
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"bfserver/internal/adminauth"
@@ -53,6 +55,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	if len(v.Login) > 64 {
 		v.Login = v.Login[:64]
 	}
+	v.Login = strings.ToValidUTF8(v.Login, "") // bytes that are no text: PostgreSQL refuses them
 	if !c.Secure() {
 		s.renderLogin(w, r, c, http.StatusForbidden, v)
 		return
@@ -148,6 +151,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, c *Ctx) {
 		s.fail(w, r, c, err)
 		return
 	}
+	if c.Session != nil {
+		s.kept.forget(c.Session.ID)
+	}
 	s.clearSessionCookie(w, c)
 	redirect(w, r, "/login?ok=signed-out")
 }
@@ -173,6 +179,7 @@ func (s *Server) passwordPage(w http.ResponseWriter, r *http.Request, c *Ctx) {
 
 func (s *Server) renderPassword(w http.ResponseWriter, r *http.Request, c *Ctx, status int, v passwordView) {
 	p := s.page(r, c, c.T("Password"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Password")})
+	p.Lead = c.T("Changing your password closes your other sessions.")
 	p.Data = v
 	s.render(w, r, status, "password", p)
 }
@@ -208,20 +215,38 @@ func (s *Server) passwordPost(w http.ResponseWriter, r *http.Request, c *Ctx) {
 
 // reauthView is the re-authentication.
 type reauthView struct {
-	Next  string
-	Error string
-	Login string
-	TOTP  bool // two-factor account: the code is asked too
+	Next   string
+	Posted bool   // a form was sent, and not carried out
+	KeptID string // the form this request for the password keeps (kept_post.go); "": none
+	Kept   bool   // it still waits: it is shown again after the password
+	Error  string
+	Login  string
+	TOTP   bool // two-factor account: the code is asked too
+}
+
+// Cancel is where Cancel leads: the page of the form, or home. A sensitive page opened by a
+// link (not Posted) would ask for the password again.
+func (v reauthView) Cancel() string {
+	if v.Posted && v.Next != "" {
+		return v.Next
+	}
+	return "/"
 }
 
 func (s *Server) reauthPage(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	p := s.page(r, c, c.T("Confirm your identity"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Confirm your identity")})
-	p.Data = reauthView{Next: safeNext(r.URL.Query().Get("next")), Login: c.Account.Login, TOTP: c.Account.HasTOTP()}
+	p.Lead = c.T("This action is sensitive: re-enter your password. You will not have to do it again for 10 minutes.")
+	v := reauthView{Next: safeNext(r.URL.Query().Get("next")), Posted: r.URL.Query().Get("posted") == "1", KeptID: r.URL.Query().Get("kept"),
+		Login: c.Account.Login, TOTP: c.Account.HasTOTP()}
+	v.Kept = s.kept.find(c, v.KeptID, s.auth.Now(), false) != nil
+	p.Data = v
 	s.render(w, r, http.StatusOK, "reauth", p)
 }
 
 func (s *Server) reauthPost(w http.ResponseWriter, r *http.Request, c *Ctx) {
-	v := reauthView{Next: safeNext(r.PostFormValue("next")), Login: c.Account.Login, TOTP: c.Account.HasTOTP()}
+	v := reauthView{Next: safeNext(r.PostFormValue("next")), Posted: r.PostFormValue("posted") == "1", KeptID: r.PostFormValue("kept"),
+		Login: c.Account.Login, TOTP: c.Account.HasTOTP()}
+	v.Kept = s.kept.find(c, v.KeptID, s.auth.Now(), false) != nil
 	token, err := s.auth.Reauthenticate(r.Context(), c.Account, c.Session, r.PostFormValue("password"), r.PostFormValue("code"), c.IP)
 	var rate *adminauth.RateLimitError
 	status := http.StatusUnauthorized
@@ -245,10 +270,14 @@ func (s *Server) reauthPost(w http.ResponseWriter, r *http.Request, c *Ctx) {
 		if to == "" {
 			to = "/"
 		}
+		if v.KeptID != "" { // gone since: that page says so
+			to = "/reauth/resume?kept=" + url.QueryEscape(v.KeptID)
+		}
 		redirect(w, r, to)
 		return
 	}
 	p := s.page(r, c, c.T("Confirm your identity"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Confirm your identity")})
+	p.Lead = c.T("This action is sensitive: re-enter your password. You will not have to do it again for 10 minutes.")
 	p.Data = v
 	s.render(w, r, status, "reauth", p)
 }

@@ -40,6 +40,9 @@ var artInventory = []struct{ key, rel string }{
 // Art holds the skin images that are present.
 type Art struct {
 	paths map[string]string // key -> real path
+	// Images of the admin shell (adminart.go), never announced by Class.
+	strips    map[string]*strip // "place-home" -> scenery strip
+	portraits map[string]string // "guide-lin-happy" -> real path
 }
 
 // NewArt lists, at startup, the skin images present in the content.
@@ -56,6 +59,7 @@ func NewArt(f ArtFinder, log *slog.Logger) *Art {
 			missing = append(missing, it.rel)
 		}
 	}
+	a.findAdminArt(f)
 	if log != nil {
 		if len(missing) > 0 {
 			log.Info("web: skin images missing from the content, CSS rendering in their place", "missing", missing)
@@ -90,6 +94,9 @@ func (a *Art) Class() string {
 
 // serveable reports whether "base2.jpg" names a present image, with the right extension.
 func (a *Art) serveable(name string) bool {
+	if key, strip := strings.CutSuffix(name, ".jpg"); strip && a != nil && a.strips[key] != nil {
+		return true
+	}
 	_, ok := a.lookup(name)
 	return ok
 }
@@ -99,7 +106,11 @@ func (a *Art) lookup(name string) (string, bool) {
 		return "", false
 	}
 	ext := path.Ext(name)
-	p, ok := a.paths[strings.TrimSuffix(name, ext)]
+	key := strings.TrimSuffix(name, ext)
+	p, ok := a.paths[key]
+	if !ok {
+		p, ok = a.portraits[key]
+	}
 	if !ok || !strings.EqualFold(path.Ext(p), ext) {
 		return "", false
 	}
@@ -108,6 +119,9 @@ func (a *Art) lookup(name string) (string, bool) {
 
 // serve serves /static/art/<key>.<ext>.
 func (a *Art) serve(w http.ResponseWriter, r *http.Request, name string) {
+	if a.serveStrip(w, r, name) {
+		return
+	}
 	p, ok := a.lookup(name)
 	if !ok {
 		http.NotFound(w, r)

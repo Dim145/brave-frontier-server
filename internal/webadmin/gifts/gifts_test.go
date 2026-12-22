@@ -24,6 +24,7 @@ import (
 	"bfserver/internal/cache"
 	"bfserver/internal/catalog"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	"bfserver/internal/overlay"
@@ -116,6 +117,7 @@ func newEnv(t *testing.T) *env {
 	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
 		DB: d, Log: quiet, Now: now})
 	mod := Module(Config{Engine: eng, Core: e.core, Overlay: func() *overlay.Service { return e.svc }, Catalog: func() *catalog.Snapshot { return snap },
+		HasContent: func(string) bool { return true }, Diag: diag.New(diag.Config{DB: d, Core: e.core, Log: quiet}),
 		Kick: func() { _, _ = e.core.RunDueCampaigns(ctx, false) }, Log: quiet, Now: now})
 	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{mod}})
 	if err != nil {
@@ -162,6 +164,7 @@ func (b *browser) get(path string) resp {
 var (
 	csrfRe   = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
 	baseRe   = regexp.MustCompile(`name="base" value="([^"]*)"`)
+	seenRe   = regexp.MustCompile(`name="seen" value="([0-9a-f]+)"`)
 	scriptRe = regexp.MustCompile(`<script[^>]*>`)
 )
 
@@ -176,6 +179,11 @@ func (b *browser) post(from, path string, form url.Values) resp {
 	if _, given := form["base"]; !given {
 		if bm := baseRe.FindStringSubmatch(page); bm != nil {
 			form.Set("base", bm[1])
+		}
+	}
+	if _, given := form["seen"]; !given {
+		if sm := seenRe.FindStringSubmatch(page); sm != nil {
+			form.Set("seen", sm[1])
 		}
 	}
 	req, _ := http.NewRequest(http.MethodPost, b.e.srv.URL+path, strings.NewReader(form.Encode()))
@@ -248,95 +256,81 @@ func checkPage(t *testing.T, label string, r resp, code int, want ...string) {
 	}
 }
 
+// draft prepares a draft through the journey's pages, up to the last step; it returns its id.
+// what, who and when are the fields of the first three steps.
+func (b *browser) draft(what, who, when url.Values) string {
+	b.e.t.Helper()
+	r := b.post("/gifts/new", "/gifts/new", what)
+	id, ok := strings.CutSuffix(strings.TrimPrefix(r.loc, "/gifts/campaigns/"), "/who")
+	if r.code != http.StatusSeeOther || !ok {
+		b.e.t.Fatalf("step What: %d %s\n%s", r.code, r.loc, r.body)
+	}
+	base := "/gifts/campaigns/" + id
+	if r = b.post(base+"/who", base+"/who", who); r.code != http.StatusSeeOther || r.loc != base+"/when" {
+		b.e.t.Fatalf("step Who: %d %s\n%s", r.code, r.loc, r.body)
+	}
+	if r = b.post(base+"/when", base+"/when", when); r.code != http.StatusSeeOther || r.loc != base+"/check" {
+		b.e.t.Fatalf("step When: %d %s\n%s", r.code, r.loc, r.body)
+	}
+	return id
+}
+
+func gemsOf(title, n string) url.Values {
+	return url.Values{"title": {title}, "lot0_type": {"gems"}, "lot0_n": {n}}
+}
+
 func TestCampaignPages(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "empty list", b.get("/gifts"), 200, "Gifts and bonuses", "No campaigns", "Outage compensation", "Event gift", "New campaign")
-	checkPage(t, "form", b.get("/gifts/new"), 200, "New campaign", `data-picker="/search/units"`, `data-picker="/search/items"`,
-		"Count the players", "Save the draft", `name="audience" value="all" checked`, "Also serve the players in Sandbox mode")
-	// Templates pre-fill the gifts, the text and the target.
-	checkPage(t, "outage template", b.get("/gifts/new?template=outage"), 200, "Template \"Outage compensation\"", `name="gems" type="number" min="0" max="9999" value="3"`,
-		`name="zel" type="number" min="0" max="99999999" value="50000"`, `value="Sorry for the downtime! Thank you for your patience."`,
-		`name="active_days" type="number" min="1" max="3650" value="30"`, `name="audience" value="selection" checked`)
-	checkPage(t, "event template", b.get("/gifts/new?template=event"), 200, "Template \"Event gift\"",
-		`name="summon_ticket" type="number" min="0" max="99" value="1"`, `name="audience" value="all" checked`)
+	checkPage(t, "empty list", b.get("/gifts"), 200, "Gifts and campaigns", "No campaigns", "Christmas", "Apology", "Welcome", "Give a gift")
+	checkPage(t, "first step", b.get("/gifts/new"), 200, "Give a gift", "Start from a model", "No gift yet", `value="add:gems"`, `value="add:summoner_arm"`,
+		"Nothing goes out before the last step.", `src="/gifts/journey.js?v=`)
+	// The models fill in the gifts and the message.
+	checkPage(t, "outage model", b.get("/gifts/new?template=outage"), 200, `name="lot0_type" value="gems"`, `name="lot1_type" value="zel"`, `value="50000"`,
+		"Sorry for the downtime! Thank you for your patience.</textarea>", `name="template" value="outage"`)
 	checkPage(t, "unknown campaign", b.get("/gifts/campaigns/99"), 404, "Campaign not found")
 	checkPage(t, "invalid id", b.get("/gifts/campaigns/abc"), 404, "Campaign not found")
+	if r := b.get("/gifts/journey.js"); r.code != 200 || !strings.Contains(r.body, "data-gift-journey") {
+		t.Errorf("script: %d", r.code)
+	}
 	// A viewer sees the list, without being able to create.
 	v := e.viewer()
 	page := v.get("/gifts")
 	checkPage(t, "viewer's list", page, 200, "No campaigns")
-	if strings.Contains(page.body, "Start from this template") || strings.Contains(page.body, `href="/gifts/new"`) {
+	if strings.Contains(page.body, "Start from a model") || strings.Contains(page.body, `href="/gifts/new"`) {
 		t.Errorf("the viewer sees the write actions")
 	}
 	if r := v.get("/gifts/new"); r.code != http.StatusForbidden {
-		t.Errorf("form for a viewer: %d", r.code)
+		t.Errorf("journey for a viewer: %d", r.code)
 	}
 }
 
 func TestCampaignFlow(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	form := func() url.Values {
-		return url.Values{"title": {"Outage of the 11th"}, "description": {"Sorry!"}, "gems": {"3"}, "zel": {"5 000"},
-			"item0_text": {"21000"}, "item0_n": {"2"}, "audience": {"all"}}
+	what := func(title string) url.Values {
+		return url.Values{"title": {title}, "description": {"Sorry!"}, "lot0_type": {"gems"}, "lot0_n": {"3"}, "lot1_type": {"zel"}, "lot1_n": {"5 000"},
+			"lot2_type": {"item"}, "lot2_id": {"21000"}, "lot2_n": {"2"}}
 	}
-	// Preview: the player count, nothing written.
-	f := form()
-	f.Set("op", "count")
-	r := b.post("/gifts/new", "/gifts/new", f)
-	checkPage(t, "preview", r, 200, "Preview of the targeted players", "Players targeted now", "Alice", "Bob", `value="Outage of the 11th"`)
-	if strings.Contains(r.body, "Cid") {
-		t.Errorf("the player in Sandbox mode is in the preview")
+	if id := b.draft(what("Outage of the 11th"), url.Values{"audience": {"all"}}, url.Values{"rhythm": {"now"}}); id != "1" {
+		t.Fatalf("draft %s", id)
 	}
-	if n := e.count("SELECT COUNT(*) AS n FROM admin_gift_campaigns;"); n != 0 {
-		t.Fatalf("the preview wrote %d campaign(s)", n)
+	r := b.get("/gifts/campaigns/1")
+	checkPage(t, "draft page", r, 200, "Outage of the 11th", "Draft", "Nothing has gone out.", "3 gems", "5,000 zel", "2 Potion", "All players", "Sandbox mode excluded", "Resume", "Alice", "Bob")
+	if r.refresh != "" || strings.Contains(r.body, ">Cid<") {
+		t.Errorf("draft page: refresh %q, or the Sandbox player listed", r.refresh)
 	}
-	// Preview of a selection: list with a Friend ID and an unknown one.
-	f = form()
-	f.Set("op", "count")
-	f.Set("audience", "selection")
-	f.Set("ids", "271 828 182\nnope")
-	r = b.post("/gifts/new", "/gifts/new", f)
-	checkPage(t, "preview of a list", r, 200, "1 id(s) of the list match no one", "nope", "Alice")
-	if strings.Contains(r.body, ">Bob<") {
-		t.Errorf("Bob is in the preview of the list")
-	}
-	// Rejection: no title, no gift, gems out of bounds, selection without filter; fields kept.
-	bad := url.Values{"op": {"save"}, "title": {""}, "gems": {"10000"}, "audience": {"selection"}, "scheduled_at": {"hier"}}
-	r = b.post("/gifts/new", "/gifts/new", bad)
-	checkPage(t, "rejection", r, 422, "error(s) to fix", "Give the campaign a title.", "count: between 1 and 9999 for gems",
-		"Choose \"all players\" or at least one filter.", "Start time: a date and a time (server time).", `value="10000"`)
-	r = b.post("/gifts/new", "/gifts/new", url.Values{"op": {"save"}, "title": {"Empty"}, "audience": {"all"}})
-	checkPage(t, "without a gift", r, 422, "Add at least one gift.")
-	if n := e.count("SELECT COUNT(*) AS n FROM admin_gift_campaigns;"); n != 0 {
-		t.Fatalf("a rejection wrote %d campaign(s)", n)
-	}
-	// Draft, then its detail page with the preview.
-	f = form()
-	f.Set("op", "save")
-	r = b.post("/gifts/new", "/gifts/new", f)
-	if r.code != http.StatusSeeOther || r.loc != "/gifts/campaigns/1?done=draft" {
-		t.Fatalf("draft: %d %s\n%s", r.code, r.loc, r.body)
-	}
-	r = b.get(r.loc)
-	checkPage(t, "draft detail", r, 200, "Outage of the 11th", "draft", "The draft is saved", "3 gems", "5,000 zel",
-		"item Potion (21000) ×2", "all players", "Sandbox mode excluded", "Send now", "Edit the draft", "Preview before sending")
-	if r.refresh != "" {
-		t.Errorf("a draft reloads: %s", r.refresh)
-	}
-	// Editing the draft.
-	checkPage(t, "draft form", b.get("/gifts/campaigns/1/edit"), 200, "Edit the draft", `value="Outage of the 11th"`, `value="21000"`)
-	f = form()
-	f.Set("op", "save")
-	f.Set("title", "Outage of the 12th")
-	if r = b.post("/gifts/campaigns/1/edit", "/gifts/campaigns/1/edit", f); r.code != http.StatusSeeOther {
+	// The first step again, on the draft.
+	checkPage(t, "first step of the draft", b.get("/gifts/campaigns/1/edit"), 200, `value="Outage of the 11th"`, `value="21000"`, "Potion", "for 2 players")
+	if r = b.post("/gifts/campaigns/1/edit", "/gifts/campaigns/1/edit", what("Outage of the 12th")); r.code != http.StatusSeeOther {
 		t.Fatalf("edit: %d\n%s", r.code, r.body)
 	}
 	// Sending: the scheduler (immediate here) serves the two players outside Sandbox.
-	if r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/launch", url.Values{}); r.code != http.StatusSeeOther || r.loc != "/gifts/campaigns/1?done=launched" {
+	if r = b.post("/gifts/campaigns/1/check", "/gifts/campaigns/1/launch", url.Values{}); r.code != http.StatusSeeOther || r.loc != "/gifts/campaigns/1/next" {
 		t.Fatalf("launch: %d %s\n%s", r.code, r.loc, r.body)
 	}
+	checkPage(t, "and now", b.get(r.loc), 200, "Your gift is on its way", "And now?", "/news/announce?model=gift", "/notifications?category=gift", "/calendar",
+		url.QueryEscape("A gift is waiting for you: 3 gems, 5,000 zel and 2 Potion."))
 	if n := e.count("SELECT COUNT(*) AS n FROM user_presents WHERE description = 'Sorry!';"); n != 6 {
 		t.Fatalf("gifts in the boxes: %d, want 6", n)
 	}
@@ -344,17 +338,17 @@ func TestCampaignFlow(t *testing.T) {
 		t.Errorf("the player in Sandbox mode received %d gift(s)", n)
 	}
 	r = b.get("/gifts/campaigns/1")
-	checkPage(t, "done detail", r, 200, "Outage of the 12th", "done", "Progress", "Players served", "Gifts created", "Cancel and withdraw the unclaimed gifts")
-	if strings.Contains(r.body, "Edit the draft") || strings.Contains(r.body, "Send now") {
-		t.Errorf("a done campaign can be edited or launched again")
+	checkPage(t, "done page", r, 200, "Outage of the 12th", "Ended", "2 of 2 players received it.", "0 of the 6 gifts have been claimed so far", "Cancel and withdraw the unclaimed gifts")
+	if strings.Contains(r.body, "/gifts/campaigns/1/launch") {
+		t.Errorf("a done campaign can be launched again")
 	}
 	if r = b.get("/gifts/campaigns/1/edit"); r.code != http.StatusSeeOther {
-		t.Errorf("form of a done campaign: %d", r.code)
+		t.Errorf("first step of a done campaign: %d", r.code)
 	}
 	if r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/launch", url.Values{}); r.code != http.StatusConflict {
 		t.Errorf("second launch: %d", r.code)
 	}
-	checkPage(t, "list", b.get("/gifts"), 200, "Outage of the 12th", "done", "all players")
+	checkPage(t, "list", b.get("/gifts"), 200, "Outage of the 12th", "Ended", "All players", "3 gems, 5,000 zel and 2 Potion")
 	// Cancellation: Alice has claimed her gems; everything else leaves the boxes.
 	if _, err := e.db.Exec(ctx, "UPDATE user_presents SET is_receipt = 1 WHERE user_id = 'P1' AND present_type = 8;"); err != nil {
 		t.Fatal(err)
@@ -365,7 +359,7 @@ func TestCampaignFlow(t *testing.T) {
 	if n := e.count("SELECT COUNT(*) AS n FROM user_presents WHERE description = 'Sorry!';"); n != 1 {
 		t.Errorf("after the cancellation: %d gift(s), want only the claimed one", n)
 	}
-	checkPage(t, "cancelled detail", b.get("/gifts/campaigns/1"), 200, "cancelled", "Withdrawn", "A cancelled campaign does not go out again")
+	checkPage(t, "cancelled page", b.get("/gifts/campaigns/1"), 200, "Cancelled. 1 gift had been claimed", "Withdrawn", "Give the same again")
 	if r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/cancel", url.Values{}); r.code != http.StatusConflict {
 		t.Errorf("second cancellation: %d", r.code)
 	}
@@ -386,50 +380,54 @@ func TestCampaignFlow(t *testing.T) {
 func TestCampaignSchedule(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	at := testNow.Add(2 * time.Hour).Format(localLayout)
-	f := url.Values{"op": {"save"}, "title": {"Party"}, "gems": {"1"}, "audience": {"selection"}, "min_level": {"20"}, "scheduled_at": {at}}
-	r := b.post("/gifts/new", "/gifts/new", f)
-	if r.code != http.StatusSeeOther {
-		t.Fatalf("draft: %d\n%s", r.code, r.body)
-	}
-	checkPage(t, "schedulable draft", b.get("/gifts/campaigns/1"), 200, "Schedule the start", "Scheduled start", "level 20 at least")
-	if r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/schedule", url.Values{}); r.code != http.StatusSeeOther || r.loc != "/gifts/campaigns/1?done=scheduled" {
+	local := testNow.Add(2 * time.Hour).In(gme.LocalZone())
+	dated := url.Values{"rhythm": {"once"}, "day": {local.Format(time.DateOnly)}, "time": {local.Format("15:04")}}
+	b.draft(gemsOf("Party", "1"), url.Values{"audience": {"filters"}, "min_level": {"20"}}, dated)
+	checkPage(t, "schedulable draft", b.get("/gifts/campaigns/1"), 200, "Goes out", "Level 20 at least", "not scheduled yet</span>")
+	r := b.post("/gifts/campaigns/1/check", "/gifts/campaigns/1/schedule", url.Values{})
+	if r.code != http.StatusSeeOther || r.loc != "/gifts/campaigns/1/next" {
 		t.Fatalf("scheduling: %d %s", r.code, r.loc)
 	}
+	checkPage(t, "and now", b.get(r.loc), 200, "Your gift is scheduled", "You can cancel until", "See it or cancel it")
 	// Waking the scheduler does not launch a campaign whose time has not come.
 	if n := e.count("SELECT COUNT(*) AS n FROM user_presents;"); n != 0 {
 		t.Fatalf("the scheduled campaign went out: %d gift(s)", n)
 	}
-	checkPage(t, "scheduled detail", b.get("/gifts/campaigns/1"), 200, "scheduled", "Back to draft", "Send now")
+	checkPage(t, "scheduled page", b.get("/gifts/campaigns/1"), 200, "Scheduled", "Back to draft", "Send without waiting", "Everything is ready.")
+	if strings.Contains(b.get("/gifts/campaigns/1").body, "not scheduled yet") {
+		t.Error("scheduled campaign shown as not scheduled")
+	}
 	if r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/draft", url.Values{}); r.code != http.StatusSeeOther {
 		t.Fatalf("back to draft: %d", r.code)
 	}
 	// A draft without a time cannot be scheduled.
-	f.Set("scheduled_at", "")
-	if r = b.post("/gifts/campaigns/1/edit", "/gifts/campaigns/1/edit", f); r.code != http.StatusSeeOther {
+	if r = b.post("/gifts/campaigns/1/when", "/gifts/campaigns/1/when", url.Values{"rhythm": {"now"}}); r.code != http.StatusSeeOther {
 		t.Fatalf("edit: %d\n%s", r.code, r.body)
 	}
-	r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/schedule", url.Values{})
+	r = b.post("/gifts/campaigns/1/check", "/gifts/campaigns/1/schedule", url.Values{})
 	checkPage(t, "scheduling without a time", r, 422, "Rejected: the start time is past or missing")
 	// A campaign that targets nobody does not go out.
-	f.Set("min_level", "900")
-	if r = b.post("/gifts/campaigns/1/edit", "/gifts/campaigns/1/edit", f); r.code != http.StatusSeeOther {
+	if r = b.post("/gifts/campaigns/1/who", "/gifts/campaigns/1/who", url.Values{"audience": {"filters"}, "min_level": {"900"}}); r.code != http.StatusSeeOther {
 		t.Fatalf("edit: %d", r.code)
 	}
-	checkPage(t, "empty preview", b.get("/gifts/campaigns/1"), 200, "No player matches these criteria")
-	r = b.post("/gifts/campaigns/1", "/gifts/campaigns/1/launch", url.Values{})
+	r = b.get("/gifts/campaigns/1/check")
+	checkPage(t, "nobody", r, 200, "Nobody would receive it", "Fix the point in red first.")
+	if strings.Contains(r.body, "Send now to") {
+		t.Error("a campaign for nobody can be sent")
+	}
+	r = b.post("/gifts/campaigns/1/check", "/gifts/campaigns/1/launch", url.Values{})
 	checkPage(t, "launch without a player", r, 422, "Rejected: no player matches these criteria")
 	// A viewer launches nothing.
 	v := e.viewer()
 	if r = v.post("/gifts/campaigns/1", "/gifts/campaigns/1/launch", url.Values{}); r.code != http.StatusForbidden {
 		t.Errorf("launch by a viewer: %d", r.code)
 	}
-	// Running: the detail page reloads by itself.
+	// Running: the page reloads by itself.
 	if _, err := e.db.Exec(ctx, "UPDATE admin_gift_campaigns SET state = 'running', started_at = 5 WHERE id = 1;"); err != nil {
 		t.Fatal(err)
 	}
 	r = b.get("/gifts/campaigns/1")
-	checkPage(t, "running detail", r, 200, "Sending in progress", "This page reloads every 3 seconds")
+	checkPage(t, "running page", r, 200, "Sending in progress", "This page reloads every 3 seconds")
 	if r.refresh != "3; url=/gifts/campaigns/1" {
 		t.Errorf("reload: %q", r.refresh)
 	}
@@ -450,16 +448,16 @@ func TestSettingsPages(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
 	checkPage(t, "settings", b.get("/gifts/settings"), 200, "Fusion and capture settings", "hot-reloaded", "SP chance on fusion (%)",
-		"empty: 20.", "Omni line (8) (%)", "Validate as a dry run", "No file in the overlay")
+		"empty: 20.", "Omni line (8) (%)", "Check without saving", ">Save</button>", "At once", "Technical details", "No file in the overlay")
 	checkPage(t, "capture", b.get("/gifts/capture"), 200, "Capture by unit and by mission", "New rule", `data-picker="/search/missions"`)
 	checkPage(t, "starter pack", b.get("/gifts/starter"), 200, "Starter pack", `name="gems" value="5"`, `name="zel" value="10000"`,
-		`name="item0_text" value="20000"`, "Cure.", "more row(s)")
-	checkPage(t, "boss", b.get("/gifts/boss"), 200, "Boss captures", "read at startup", `name="chance5" value="15"`, `name="merit" value="25"`)
+		`name="item0_text" value="20000"`, "<strong>Cure</strong>", "more row(s)", "What a new player finds")
+	checkPage(t, "boss", b.get("/gifts/boss"), 200, "Boss captures", "read at startup", "After a server restart", `name="chance5" value="15"`, `name="merit" value="25"`)
 	// A viewer reads, without write buttons, and cannot write anything.
 	v := e.viewer()
 	page := v.get("/gifts/settings")
-	checkPage(t, "viewer's settings", page, 200, "SP chance on fusion (%)")
-	if strings.Contains(page.body, "Validate as a dry run") {
+	checkPage(t, "viewer's settings", page, 200, "SP chance on fusion (%)", "Read-only: your role does not change the settings.", " readonly")
+	if strings.Contains(page.body, "Check without saving") {
 		t.Errorf("the viewer sees the write buttons")
 	}
 	if r := v.post("/gifts/settings", "/gifts/settings", url.Values{"op": {"save"}, "capture_floor_pct": {"50"}}); r.code != http.StatusForbidden {
@@ -498,8 +496,8 @@ func TestTuningEditor(t *testing.T) {
 	if tune, why := forge.ValidateTuning([]byte(want)); why != "" || tune.FusionSpChancePct != 35.5 || tune.DupEvoEnabled || tune.CaptureFloorPct != 55 || tune.BossDropPct[7] == nil {
 		t.Errorf("the server does not read the written file: %+v %s", tune, why)
 	}
-	checkPage(t, "reread", b.get(path+"?done=saved"), 200, "Written to the overlay", `name="fusion_sp_chance_pct" value="35.5"`,
-		`<option value="0" selected>forbidden</option>`, "Reset to the server's defaults")
+	checkPage(t, "reread", b.get(path+"?done=saved"), 200, "Your settings are saved.", `value="undo"`, `name="fusion_sp_chance_pct" value="35.5"`,
+		`<option value="0" selected>forbidden</option>`, "Back to the server's values")
 	// Identical: nothing is rewritten. An unknown key written by another tool is kept.
 	same := url.Values{"op": {"save"}, "fusion_sp_chance_pct": {"35.5"}, "dup_evo_enabled": {"0"}, "capture_floor_pct": {"55"}, "boss_drop_pct_r7": {"10"}}
 	if r = b.post(path, path, same); r.code != http.StatusSeeOther || r.loc != path+"?done=unchanged" {
@@ -606,7 +604,7 @@ func TestStarterEditor(t *testing.T) {
 	r := b.post(path, path, url.Values{"op": {"save"}, "gems": {"10000"}, "zel": {"0"}, "karma": {"0"},
 		"item0_text": {"21000"}, "item0_n": {"1000"}, "item1_text": {"21000"}, "item1_n": {"1"}, "item2_text": {"99999"}, "item2_n": {"1"}})
 	checkPage(t, "rejection", r, 422, "Gems: a whole number from 0 to 9,999.", "Item 1 quantity: a whole number from 1 to 999.",
-		"Item 2: item 21000 is already in the pack", "Item 3: item 99999 is not in item_mst.")
+		"Item 2: item 21000 is already in the pack", "Item 3: the game knows no item 99999.")
 	r = b.post(path, path, url.Values{"op": {"save"}, "gems": {"0"}, "zel": {"0"}, "karma": {"0"}})
 	checkPage(t, "empty pack", r, 422, "The pack gives nothing")
 	// Write: the server's strict format.
@@ -621,7 +619,7 @@ func TestStarterEditor(t *testing.T) {
 		parsed.Pack.Items[0].Count != 2 || parsed.Pack.Items[1].ID != 20000 || len(parsed.Pack.Units) != 0 {
 		t.Fatalf("starter.json: %s\n%+v", got, parsed)
 	}
-	checkPage(t, "reread", b.get(path), 200, `name="gems" value="10"`, `name="item0_text" value="21000"`, "Potion.", `name="item1_text" value="20000"`)
+	checkPage(t, "reread", b.get(path), 200, `name="gems" value="10"`, `name="item0_text" value="21000"`, "<strong>Potion</strong>", `name="item1_text" value="20000"`)
 	// A unit the archive does not know: the server rejects it, nothing is written.
 	ok.Del("base")
 	ok.Set("unit0_text", "10011")

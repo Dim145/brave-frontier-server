@@ -11,13 +11,17 @@ Page `/imagegen` of the web admin (group System): AI image generation for the cr
 
 From a workshop draft, a job is bound to one of its slots (the artwork of a unit, its alternate artwork, the alternate artwork of a game unit): the form proposes the references, a chosen candidate can have its background removed, then goes into the draft fitted to the slot (§ "From a workshop draft", batches IG3 and IG6).
 
+The pages follow the common frame of the admin (title, sentence and guide in the header band). A unit's step "Pictures"
+([workshop.md](workshop.md) § "The journey of a unit") offers "Generate with AI" on each artwork slot.
+
 ## What the page shows
 
 - **State**: whether an API key is usable and where it comes from (the key file, or "stored in the database"; a stored key the key file overrides is said to be unused); the local servers (label, kind, address, enabled or not); the date of the last save of the settings.
 - **This month**: the estimated spending of the month against the monthly cap (a gauge), what is left, and a note that the provider's own dashboard shows what was really billed. The month follows the server's time zone (`TZ`).
 - **Models**: label, family, server ("fal.ai" or a local server's label, "server off" when it is disabled or gone), endpoint, price per image ("estimate" when it is not the price fal lists for that endpoint, "free" for a local model at $0), enabled or not, the default one and the background removal one.
 - **Latest jobs**, 20 per page (`?draft=<id>`: the jobs of one workshop draft, with a link back to it): job number, date and author, model (and "background removal", the draft and the slot when they apply), start of the text, estimated cost ("not counted" when it does not count toward the cap, below), state (`queued`, `running`, `done`, `failed`) and the thumbnails of its candidates.
-- Warnings: no key (only while a fal.ai model is enabled), no overlay root (`BF_BALANCE_ROOT`), worker not running.
+- **Nothing can be drawn yet** (no key while a fal.ai model is enabled): the two ways to set it up, an account at fal.ai or a server of your own, with the button to the settings for an owner and "an owner sets it in the settings" for the others. While neither exists, that button is the gold one, not "Generate". The form says the same in one line, with a link here.
+- Warnings: a key file that cannot be read, no overlay root (`BF_BALANCE_ROOT`), worker not running.
 
 The links "Generate" (right `workshop.generate`), "Settings" and "ComfyUI workflows" (owner) show only to those who may use them.
 
@@ -223,6 +227,8 @@ Extension migration `20122026_ImageGen` (`internal/db/migration_imagegen.go`, SQ
 The extension migration `20122026_ImageGenLocal` adds the two columns (each only when missing, so that a retry passes) and the workflows table. The content export classifies `imagegen_settings` (it holds the key and the tokens) and `imagegen_workflows` (this server's configuration) with the admin accounts (`user`), and `imagegen_jobs` as a log (`journal`): none is exported.
 
 ## Tests
+
+`TestNothingSetUp` (`internal/webadmin/imagegen/nodata_test.go`): neither key, nor overlay root, nor worker, nor workshop: no page fails, for an owner and a viewer, and the first one says what to set up.
 
 - `internal/imagegen`: a fake fal (`httptest`, TLS) checks method, path, the key and the two privacy headers, the body of each family, data URIs and https results (fetched without the key), error bodies, timeouts, the key check and the listed prices; the settings (key write-only, revision, validation); the jobs end to end with a fake provider (references reduced and flattened, candidates and records written under `workshop/generated`, never under `content/`), the cap and the month, the restart recovery, the key file, the metrics.
 - `internal/webadmin/imagegen`: rights of each role, sensitive mode, 409, key never in a page or the audit log, the trial form (multipart) to the job page and its images (`no-store`), refusals, deletion, French; with a fake workshop (`draft_test.go`): the draft-bound form (header, proposed references, skeleton, ratio and 2K), the job's draft and references, the draft's job list, refusals; "Remove background" (job, source, cap, transparent result, no model) and "Use as artwork" (opaque refusal and "with its background", audit, redirect, unbound job, deleted draft, rights).

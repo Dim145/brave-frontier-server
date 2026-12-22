@@ -1,13 +1,16 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Confirm your identity") "level" 1)}}</div>
 <section class="panel measure" aria-labelledby="title-reauth">
   <h2 id="title-reauth" class="visually-hidden">{{tr "Re-enter the password"}}</h2>
-  <p class="lead">{{tr "This action is sensitive: re-enter your password. You will not have to do it again for 10 minutes."}}</p>
+  {{- if .Kept}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Your form is kept. Once your password is confirmed, you read it again and send it with one click. Nothing has been done yet."}}</p></div>
+  {{- else if .KeptID}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The form that waited for this password is no longer kept: it was already sent, ten minutes have passed, or it belongs to another sign-in. Check whether your change was made before you fill it in again."}}</p></div>
+  {{- else if .Posted}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "Nothing was done: the form you sent was not carried out. Once your password is confirmed, you go back to its page, where you must fill it in and send it again."}}</p></div>{{end}}
   {{- with .Error}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
   <form class="form" method="post" action="{{url "/reauth"}}">
     {{template "c-csrf" $.CSRF}}
     {{- if .Next}}<input type="hidden" name="next" value="{{.Next}}">{{end}}
+    {{- if .Posted}}<input type="hidden" name="posted" value="1">{{end}}
+    {{- if .KeptID}}<input type="hidden" name="kept" value="{{.KeptID}}">{{end}}
     <input type="text" name="username" value="{{.Login}}" autocomplete="username" hidden>
     {{template "c-password" (dict "id" "password" "name" "password" "label" (trs "Password") "autocomplete" "current-password" "required" true)}}
     {{- if .TOTP}}
@@ -18,8 +21,8 @@
     </div>
     {{- end}}
     <div class="form-actions">
-      <button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{tr "Confirm"}}</button>
-      <a class="btn btn-ghost" href="{{url "/"}}">{{tr "Cancel"}}</a>
+      <button type="submit" class="btn btn-gold">{{icon "shield-check"}}{{tr "Confirm"}}</button>
+      <a class="btn btn-ghost" href="{{url .Cancel}}">{{tr "Cancel"}}</a>
     </div>
   </form>
 </section>

@@ -1,0 +1,46 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$errs := .Errors}}
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url .Action}}" class="gc-two" data-gift-journey novalidate>
+  {{template "c-csrf" $csrf}}{{template "gc-enter"}}
+  <div class="gc-main gc-who">
+    {{template "cd-errors" .Errors}}
+    <fieldset class="gc-audiences"><legend>{{tr "Who will receive this gift?"}}</legend>
+      {{- range .Cards}}
+      <label class="choice-card"><input type="radio" id="aud-{{.ID}}" name="audience" value="{{.ID}}"{{if .Checked}} checked{{end}}>
+        <span><strong>{{.Label}}</strong>{{with .Note}}<small>{{.}}</small>{{end}}</span>
+        {{- if .Counted}}<b id="gc-n-{{.ID}}" data-live-part>{{num lang .N}} <small>{{if eq .N 1}}{{tr "player"}}{{else}}{{tr "players"}}{{end}}</small></b>{{end}}</label>
+      {{- end}}
+    </fieldset>
+    <div class="panel gc-fields" data-for="one">
+      <div class="field"><label for="player">{{tr "Which player?"}}</label>
+        <input class="input" id="player" name="player" value="{{.Player}}" data-pick="players" autocomplete="off"{{if .Errors.For "player"}} aria-invalid="true"{{end}} aria-describedby="player-hint{{if .Errors.For "player"}} player-err{{end}}">
+        <p class="hint" id="player-hint">{{tr "Player id or Friend ID. The button beside it searches by name."}}</p>
+        {{- template "c-field-error" (dict "id" "player-err" "text" (.Errors.For "player"))}}</div>
+    </div>
+    <div class="panel gc-fields" data-for="list filters">
+      <div class="field"><label for="ids">{{tr "Player ids or Friend IDs, one per line"}}</label>
+        <textarea class="input mono" id="ids" name="ids" rows="4" spellcheck="false" aria-describedby="gc-unknown{{if .Errors.For "ids"}} ids-err{{end}}"{{if .Errors.For "ids"}} aria-invalid="true"{{end}}>{{.IDs}}</textarea>
+        <p class="hint" id="gc-unknown" data-live-part>{{if .Unknown}}{{icon "triangle-alert"}} {{tr "These match nobody:"}} {{range $i, $id := .Unknown}}{{if $i}}, {{end}}<span class="mono">{{$id}}</span>{{end}}{{end}}</p>
+        {{- template "c-field-error" (dict "id" "ids-err" "text" (.Errors.For "ids"))}}</div>
+    </div>
+    <div class="panel gc-fields gc-criteria" data-for="filters">
+      <p class="hint">{{tr "A player must match everything you fill in."}}</p>
+      {{template "gc-num" (dict "id" "min_level" "label" (trs "Level, at least") "value" .MinLevel "max" 999 "errs" $errs)}}
+      {{template "gc-num" (dict "id" "max_level" "label" (trs "Level, at most") "value" .MaxLevel "max" 999 "errs" $errs)}}
+      {{template "gc-num" (dict "id" "active_days" "label" (trs "Seen in the last … days") "value" .ActiveDays "max" 3650 "errs" $errs)}}
+      {{template "gc-num" (dict "id" "inactive_days" "label" (trs "Not seen for … days") "value" .InactiveDays "max" 3650 "errs" $errs)}}
+      {{template "gc-num" (dict "id" "new_days" "label" (trs "Registered in the last … days") "value" .New "max" 3650 "errs" $errs)}}
+      {{template "gc-date" (dict "id" "registered_after" "label" (trs "Registered after") "value" .RegAfter "errs" $errs)}}
+      {{template "gc-date" (dict "id" "registered_before" "label" (trs "Registered before") "value" .RegBefore "errs" $errs)}}
+      <label class="check"><input type="checkbox" name="with_username" value="1"{{if .WithAccount}} checked{{end}}> <span>{{tr "Only players with a username account"}}</span></label>
+    </div>
+    <label class="check"><input type="checkbox" name="sandbox" value="1"{{if .Sandbox}} checked{{end}}> <span>{{tr "Also include the players in Sandbox mode"}}</span></label>
+  </div>
+  {{template "gc-side" .}}
+  {{template "gc-bar" (dict "back" .Back "draft" true)}}
+</form>
+<script src="{{url .Script}}" defer></script>
+{{end}}{{end}}
+{{define "gc-num"}}{{$e := .errs.For .id}}<div class="field"><label for="{{.id}}">{{.label}}</label><input class="input" type="number" min="1" max="{{.max}}" id="{{.id}}" name="{{.id}}" value="{{.value}}" inputmode="numeric"{{if $e}} aria-invalid="true" aria-describedby="{{.id}}-err"{{end}}>{{template "c-field-error" (dict "id" (print .id "-err") "text" $e)}}</div>{{end}}
+{{define "gc-date"}}{{$e := .errs.For .id}}<div class="field"><label for="{{.id}}">{{.label}}</label><input class="input" type="datetime-local" id="{{.id}}" name="{{.id}}" value="{{.value}}"{{if $e}} aria-invalid="true" aria-describedby="{{.id}}-err"{{end}}>{{template "c-field-error" (dict "id" (print .id "-err") "text" $e)}}</div>{{end}}

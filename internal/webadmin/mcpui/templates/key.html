@@ -1,17 +1,14 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$k := .Key}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Key \"%s\"" $k.Name) "level" 1)}}
-  <div class="page-head-actions">{{template "c-pill" (dict "kind" $k.Pill "text" (trs $k.State))}}</div>
-</div>
+<p>{{template "c-pill" (dict "kind" $k.Pill "text" (trs $k.State))}} {{if $k.Writes}}{{tr "Reads and changes the server."}}{{else}}{{tr "Reads only: it cannot change anything."}}{{end}}</p>
 <section class="panel measure stack-sm" aria-labelledby="title-key">
   <h2 id="title-key">{{icon "key-round"}} {{tr "The key"}}</h2>
   <dl class="kv">
     <dt>{{tr "Start of the secret"}}</dt><dd class="mono">{{$k.Hint}}</dd>
-    <dt>{{tr "Scopes"}}</dt><dd class="mono">{{range $i, $s := $k.Labels}}{{if $i}}, {{end}}{{$s}}{{end}}</dd>
+    <dt>{{tr "What it can do"}}</dt><dd><ul>{{range $k.Can}}<li>{{tr .}}</li>{{end}}</ul></dd>
     <dt>{{tr "Created##key"}}</dt><dd>{{dt lang $k.CreatedAt}} {{tr "by %s" (or $k.CreatorLogin (trs "unknown account"))}}</dd>
     <dt>{{tr "Expires"}}</dt><dd>{{dt lang $k.ExpiresAt}}</dd>
-    <dt>{{tr "Last use"}}</dt><dd>{{if $k.LastUsedAt}}{{dt lang $k.LastUsedAt}} {{tr "from##address"}} <span class="mono">{{$k.LastUsedIP}}</span>{{else}}{{tr "never"}}{{end}}</dd>
+    <dt>{{tr "Last use"}}</dt><dd>{{if $k.LastUsedAt}}{{ago lang $k.LastUsedAt}}, {{dt lang $k.LastUsedAt}} {{tr "from##address"}} <span class="mono">{{$k.LastUsedIP}}</span>{{else}}{{tr "never"}}{{end}}</dd>
     {{- if $k.RevokedAt}}<dt>{{tr "Revoked##key"}}</dt><dd>{{dt lang $k.RevokedAt}}</dd>{{end}}
   </dl>
   <p class="subtle">{{tr "A key's permissions follow its creator's: a lowered role takes away the scopes the creator no longer has; a disabled account, or one whose password is reset, turns off all its keys."}}</p>
@@ -31,21 +28,21 @@
       {{template "c-field-error" (dict "id" "name-err" "text" (index .Errors "name"))}}
     </div>
     <fieldset id="scopes">
-      <legend>{{tr "Scopes"}}</legend>
+      <legend>{{tr "What it can do"}}</legend>
       <div class="stack stack-sm">
         {{- range .Scopes}}
-        <label class="choice-card"><input type="checkbox" name="scopes" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Allowed}} disabled{{end}}><span><strong class="mono">{{.ID}}</strong><span>{{tr .Label}}{{if not .Allowed}} {{tr "(beyond your permissions)"}}{{end}}</span></span></label>
+        <label class="choice-card"><input type="checkbox" name="scopes" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Allowed}} disabled{{end}}><span><strong>{{tr .Label}}</strong><span>{{if .Write}}{{tr "Can change the server."}}{{else}}{{tr "Reads only."}}{{end}}{{if not .Allowed}} {{tr "(beyond your permissions)"}}{{end}} <span class="mono subtle">{{.ID}}</span></span></span></label>
         {{- end}}
       </div>
       {{template "c-field-error" (dict "id" "scopes-err" "text" (index .Errors "scopes"))}}
     </fieldset>
-    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "check"}}{{tr "Save"}}</button></div>
+    <div class="form-actions"><button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button></div>
   </form>
 </section>
 <section class="panel measure" aria-labelledby="title-revoke">
   <h2 id="title-revoke">{{icon "ban"}} {{tr "Revoke"}}</h2>
   <p>{{tr "The key stops working at once, for good. The log keeps its calls."}}</p>
-  <form method="post" action="{{url (print "/mcp-keys/" $k.ID "/revoke")}}" data-confirm="{{tr "Revoke the key \"%s\"? It will stop working at once." $k.Name}}">
+  <form method="post" action="{{url (print "/mcp-keys/" $k.ID "/revoke")}}" data-confirm="{{tr "Revoke the key \"%s\"? It will stop working at once." $k.Name}}"><input type="hidden" name="about" value="{{$k.Name}}">
     {{template "c-csrf" $csrf}}
     <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Revoke the key"}}</button>
   </form>

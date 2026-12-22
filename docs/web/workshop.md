@@ -13,6 +13,46 @@ The **workshop** (`/workshop`) creates content the game does not have: units, it
 - **A published content is not withdrawn** as long as a player could own it (the client would crash on an item it no longer knows). It is **modified** (new publication of its row); obtaining it is disabled through the modules that give it (Bazaar, shop, gifts).
 - **Empty overlay = identical to the C++.** Without a workshop publication, no file is written, no content root is added, no game response changes.
 
+## The guided pages (2026-12-22)
+
+| Page | What it does |
+|---|---|
+| `/workshop` | "What do you want to create?": one card per kind, by family (a character, something to own, a place to play, a raid), with a picture of the game, what it is for and what to have at hand. The creations, by state: `/workshop` (in progress), `?tab=published`, `?tab=fix`; each card shows its picture, its state, when it changed and its checklist ("4 of 6: 2 files to provide"). A draft that waits puts the creations first. The past publications are folded under "Published". |
+| `/workshop/unit/new` | The start of a unit: search the game's units by name, number, element or rarity, then name the new one, with or without the model's pictures. "Start from nothing" clears the texts and the skills; the game still needs a skeleton (the kind's default template), and the page says so. |
+| `/workshop/{id}/step/identity`, `stats`, `skills`, `images`, `check` | The journey of a unit, see below. |
+| `/workshop/{id}` | Everything on one page: the only page of the other kinds, and "Everything on one page" for a unit. The number and the model are folded under "Expert settings". |
+| `/workshop/publish` | Tick what goes (`?c=1&c=2`; without a choice: what is ready), read it back, publish. |
+| `/workshop/published/{id}` | "And now?": the restart, how many players hold it, and what usually comes next (a gate, a gift, the shop, a dungeon to create in an area, an announcement). The old address `/workshop?published=<id>` leads there. |
+
+### The journey of a unit
+
+`internal/webadmin/workshop/journey.go`. Each step is a page with its own address, and its form goes through the same
+`SaveWith` as the page that holds every field: a step sends its own fields, the others keep the value of the draft
+(`stepForm`), and the revision guards against two tabs. A refusal stays in the step, and a refusal on the field of another
+step links to it.
+
+- **Identity**: name, rarity, element, gender, cost, texts, evolution. Folded: number, model, selling price.
+- **Stats**: level 1 and maximum level, next to the model's figures and to the usual ones of the rarity
+  (`unit_stats_reference`: the middle 80% of the game's units). An unusual figure is only pointed out.
+- **Skills**: leader skill, bursts, extra skill, each the game's or a copy.
+- **Pictures**: the files, "Take the model's pictures" while some are missing, the crop, the three ways to make an
+  animation, "Generate with AI" when it is on.
+- **Check**: the unit as the game shows it, the read-back and the publication of this unit alone.
+
+The checklist of the draft (`workshop_check`, [diagnostics.md](diagnostics.md)) stays beside every step.
+
+### Publishing a part
+
+`PlanOf` and `PublishOf` (`internal/workshop/selection.go`) take the ids of the contents to publish; what they name and
+nobody has published yet goes with them (the area of a dungeon, the map of a raid quest), and the page names it. The files
+and tables shared by several contents only carry the chosen ones and what is already published. No id: everything, as before.
+
+### Withdrawing
+
+A published content cannot be withdrawn, since a player may hold it: it is changed and published again, under the same
+number. Only an alternate artwork can be withdrawn, from its page: its offer closes and its holders keep it, or it is
+taken back from them. The number of holders is known for a unit and an item; the page says "unknown" for the other kinds.
+
 ## Id ranges
 
 The workshop proposes the first free id of its range (neither in the server's tables, nor in the client's, nor in a draft). Another free id can be entered.
@@ -583,6 +623,23 @@ Code: `internal/workshop/selectors.go` (`PickEntries`: the contents of a kind, t
 Tests: `TestPickWorkshop`, `TestPickEntries` (`internal/workshop`: the scope of each field of the ten kinds; one content of each kind, its details, the Workshop or game area or dungeon it names, its filters, its uploaded or game thumbnail, the open content excluded); `TestWorkshopEntries` (`internal/webadmin/search`: resolution and search in the ten kinds, an id in service returned by the game, the Workshop at the top of the browsing and the pagination, the filters, the template, the palette, the search page and the selectors outside the Workshop unchanged, the Workshop unreadable); `TestSelectorsPendingZone`, `TestSelectorsEachKind` (`internal/webadmin/workshop`: a pending area created by the page, the new dungeon's page and its attributes, the response the chip receives, the open content, the template of an item without scope, an area published before and after the startup, the reader; a draft of each kind searched and resolved end to end).
 
 **Browser (2026-11-23)**, new separate stack `bf-ata` (image of the working tree, new database and overlay, removed afterwards), Playwright and axe-core (WCAG 2.2 AA; script outside the repository): an area created by the page; "New dungeon in this area": the chip of the "Area" field shows "Atelier Zone A", "Workshop: awaiting "Publish"", "Vortex" and "open" to its page, without warning; the template's chip remains the game's; the window opened with the keyboard (Alt+↓) offers the area at the top, "Atelier" typed then Enter picks it and gives the focus back to the field; an unknown id says "or of the Workshop"; the palette does not find it. **No axe violations** on the page and in the window, at 1,280 and 375 px; no horizontal scrolling, the badge wraps to the next line; with the keyboard, 54 stops, the field and the chip's link reached, focus always visible. Screenshots: a working directory outside the repository.
+
+### Duplicate, and what follows a publication (2026-12-22)
+
+**Duplicate** (`Service.Duplicate`, `POST /workshop/{id}/duplicate`, the button of each card; `content.write`): a new draft with the values and the files of another content, published or not. Its id is the next free one (the convention of the kind), " (copy)" follows its name, and the withdrawal or the sprite of the original is not taken. The files go through `CreateWith`, so through every check of a creation; those the server makes (portrait, thumbnail) are made again. An alternate artwork cannot be duplicated: a unit has one. MCP: `workshop_duplicate` (scope `workshop.write`). Audited as a creation.
+
+**And now?** The receipt of a publication leads to the exact place, already filled in:
+
+| Page | For | Leads to |
+|---|---|---|
+| `GET /workshop/{id}/next/gate` (`content.write`) | unit | the gate one chooses, `/gates/{gate}?unit={id}#pool-add`: the unit found and ticked |
+| `GET /workshop/{id}/next/player` (`players.write`) | unit, item | the player one finds, `/players/{player}/give?kind=…`: the gift filled in |
+| link | unit, item, ticket, token | `/gifts/new?kind=…&id=…&title=…` |
+| link | every kind | `/news/announce?title=…` |
+
+Both pages write nothing. They say when the creation is not published yet or waits for the restart, and when the server does not know the gates of the game.
+
+Tests: `TestDuplicate` (`internal/workshop`), `TestUnitPublication` (`internal/webadmin/workshop`: a unit published to the end on a small fixture, with encrypted client tables and a unit archive; its receipt; its duplicate), `TestWorkshopDuplicateTool` (`internal/mcpadmin`).
 
 ## Adding a kind (AT3, AT4)
 

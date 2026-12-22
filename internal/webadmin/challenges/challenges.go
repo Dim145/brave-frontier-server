@@ -49,6 +49,7 @@ import (
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
 	"bfserver/internal/content"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -91,6 +92,11 @@ type Config struct {
 	// Workshop is the creation workshop (batch AT8b): the "Raids: content" page rejects a quest of
 	// the workshop, which owns its raids.json entry; nil: no workshop.
 	Workshop func() *workshop.Service
+	// Diag says where the modes stand and reviews what is scheduled (internal/diag/challenges.go);
+	// nil: a service on Core, Overlay and Catalog.
+	Diag *diag.Service
+	// HasContent reports whether content/<rel> exists; nil: no picture.
+	HasContent func(string) bool
 	// Now is the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -101,6 +107,7 @@ type module struct {
 	log  *slog.Logger
 	now  func() time.Time
 	mux  *webadmin.Mux
+	diag *diag.Service
 }
 
 // Modules returns the "Challenges" and "Operations" modules, registered by
@@ -113,6 +120,9 @@ func Modules(cfg Config) (challengesModule, opsModule webadmin.Module) {
 	if m.now == nil {
 		m.now = time.Now
 	}
+	if m.diag = cfg.Diag; m.diag == nil {
+		m.diag = diag.New(diag.Config{Core: cfg.Core, Overlay: cfg.Overlay, Catalog: cfg.Catalog, Log: m.log, Metrics: cfg.Metrics})
+	}
 	if cfg.Engine != nil {
 		sub, _ := fs.Sub(templatesFS, "templates")
 		if err := cfg.Engine.AddPages(string(tr), sub, "internal/webadmin/challenges/templates"); err != nil {
@@ -121,9 +131,11 @@ func Modules(cfg Config) (challengesModule, opsModule webadmin.Module) {
 	}
 	challengesModule = webadmin.Module{ID: "challenges", Group: webadmin.GroupGame, Label: tr.N("Challenges"), Icon: "trophy",
 		Path: sectionChallenges, Order: 80, Perm: adminauth.PermView, Mount: m.mountChallenges, Domain: tr,
+		Tasks:    []webadmin.TaskEntry{{Group: webadmin.TaskSchedule, Order: 50, Guide: "challenges"}},
 		Upcoming: upcomingHunter} // dashboard block "Coming up", hunter_rotation.go
 	opsModule = webadmin.Module{ID: "operations", Group: webadmin.GroupSystem, Label: tr.N("Operations"), Icon: "activity",
-		Path: sectionOps, Order: 45, Perm: adminauth.PermView, Mount: m.mountOps, Domain: tr}
+		Path: sectionOps, Order: 45, Perm: adminauth.PermView, Mount: m.mountOps, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskServer, Order: 30, Label: tr.N("Server health")}}}
 	return challengesModule, opsModule
 }
 
@@ -157,6 +169,11 @@ func (m *module) mountChallenges(mux *webadmin.Mux) {
 	mux.Page("/challenges/frontier-hunter", adminauth.PermView, m.hunter)
 	mux.Page("/challenges/frontier-hunter/rewards", adminauth.PermView, m.rankRewards)
 	mux.Action("/challenges/frontier-hunter/rewards", adminauth.PermContentWrite, m.saveRankRewards)
+	mux.Page(hunterPlanPath, adminauth.PermContentWrite, m.hunterPlan)
+	mux.Page(hunterPlanPath+"/when", adminauth.PermContentWrite, m.hunterWhen)
+	mux.Page(hunterPlanPath+"/check", adminauth.PermContentWrite, m.hunterCheck)
+	mux.Action(hunterPlanPath, adminauth.PermContentWrite, m.saveHunterPlan)
+	mux.Page(hunterPlanPath+"/done", adminauth.PermContentWrite, m.hunterPlanned)
 	mux.Page(hunterEventPath, adminauth.PermView, m.hunterEvent)
 	mux.Action(hunterEventPath, adminauth.PermContentWrite, m.saveHunterEvent)
 	mux.Page("/challenges/colosseum", adminauth.PermView, m.colosseum)
@@ -209,7 +226,7 @@ func tabs(section, current string) []tab {
 		{"/challenges/colosseum", tr.N("Colosseum"), "shield-check", false}, {"/challenges/arena", tr.N("Arena"), "star", false},
 		{"/challenges/tasks", tr.N("Daily tasks"), "list-ordered", false}, {"/challenges/player", tr.N("A player"), "users", false}}
 	if section == sectionOps {
-		all = []tab{{"/operations", tr.N("Metrics"), "activity", false},
+		all = []tab{{"/operations", tr.N("Server health"), "activity", false},
 			{"/operations/missing-files", tr.N("Missing files"), "image", false}}
 	}
 	for i := range all {
@@ -240,6 +257,12 @@ func (m *module) page(r *http.Request, c *webadmin.Ctx, section, title string, c
 func same(s string) i18n.Msg { return i18n.Msg{ID: s} }
 
 func (m *module) render(w http.ResponseWriter, r *http.Request, status int, name string, p *web.Page) {
+	if intro, ok := intros[name]; ok && p.Lead == "" {
+		p.Lead = intro.lead.In(p.Lang)
+		if !intro.line.IsZero() && p.Problem == "" && p.Notice == "" {
+			webadmin.Guide(p, intro.line.In(p.Lang), web.MoodNeutral)
+		}
+	}
 	m.mux.Render(w, r, status, "challenges/"+name, p)
 }
 
@@ -267,6 +290,13 @@ func (m *module) fail(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, s
 	if errors.As(err, &form) {
 		m.message(w, r, c, section, http.StatusConflict, messageView{Icon: "file-json", Title: c.T("File to edit in expert mode"),
 			Text: c.Localize(form), Href: "/overlay/edit/" + form.Path, Link: c.T("Open expert mode")})
+		return
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		m.log.Warn("challenges: a table of the game is missing", "path", r.URL.Path, "error", err)
+		m.message(w, r, c, section, http.StatusConflict, messageView{Icon: "layers", Title: c.T("A table of the game is missing"),
+			Text: c.T("This page needs the data of the game, and the server does not have it. Whoever hosts the server puts it in the folder of the game data; the page works again after a restart."),
+			Href: "/operations/missing-files", Link: c.T("See the missing files")})
 		return
 	}
 	m.log.Error("challenges: error", "request", c.RequestID, "path", r.URL.Path, "error", err)

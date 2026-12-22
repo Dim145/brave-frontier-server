@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"bfserver/internal/announce"
 	"bfserver/internal/forge"
 	gmeboot "bfserver/internal/gme/boot"
 	"bfserver/internal/overlay"
@@ -21,7 +22,7 @@ import (
 func init() {
 	webModules = append(webModules, func(d WebModuleDeps) webadmin.Module {
 		cfg := d.Cfg
-		mc := news.Config{Engine: d.Engine, DB: d.DB, Log: d.Log, BaseURL: cfg.WebBaseURL,
+		mc := news.Config{Engine: d.Engine, DB: d.DB, Log: d.Log, BaseURL: cfg.WebBaseURL, Diag: newDiagnostics(d),
 			ServiceFunc: func() *overlay.Service {
 				if s := overlayService.Load(); s != nil {
 					return s
@@ -32,6 +33,13 @@ func init() {
 			}}
 		if d.Game != nil {
 			mc.Game = newsGameRenderer(d.Game)
+		}
+		if d.Content != nil {
+			mc.HasContent = d.Content.Has
+		}
+		if d.Ctx != nil {
+			// The notifications planned with an announcement.
+			go announce.New(announce.Config{DB: d.DB, Overlay: overlayService.Load, Log: d.Log}).Run(d.Ctx)
 		}
 		return news.Module(mc)
 	})

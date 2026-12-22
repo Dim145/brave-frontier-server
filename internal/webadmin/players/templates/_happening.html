@@ -1,0 +1,39 @@
+{{/* "What is happening?" (docs/web/players.md): the complaint, then what the server found. dict "v" (*sheetView) "csrf". */}}
+
+{{define "pl-happening"}}{{$v := .v}}{{$csrf := .csrf}}
+<section class="section" id="happening" aria-labelledby="title-happening">
+  <h2 id="title-happening">{{tr "What is happening?"}}</h2>
+  <ul class="complaints">
+    {{- range $v.Complaints}}
+    <li><a href="{{url .Href}}"{{if .Current}} aria-current="true"{{end}}>{{icon .Icon}}<span><strong>{{.Title}}</strong><small>{{.Hint}}</small></span></a></li>
+    {{- end}}
+  </ul>
+  {{- with $v.Diagnosis}}
+  <div class="panel answer" role="region" aria-labelledby="title-answer">
+    <h3 id="title-answer">{{if .Normal}}{{tr "Nothing out of the ordinary"}}{{else}}{{tr "What the server found"}}{{end}}</h3>
+    {{- if .AskUnit}}
+    <form class="answer-ask" method="get" action="{{url $v.Base}}#happening">
+      <input type="hidden" name="complaint" value="{{.Complaint}}">
+      <div class="field picker" data-picker="{{url "/search/units"}}">
+        <label for="lost-unit">{{tr "Which unit?"}} <span class="subtle">{{tr "(optional)"}}</span></label>
+        <input class="input" id="lost-unit" name="unit_id_q" role="combobox" aria-expanded="false" aria-controls="lost-unit-list" aria-autocomplete="list" autocomplete="off" value="{{.UnitQ}}" aria-describedby="lost-unit-help">
+        <input type="hidden" name="unit_id" value="{{.Unit}}">
+        <ul class="picker-results" id="lost-unit-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+        <p class="hint" id="lost-unit-help">{{if .UnitUnclear}}{{tr "This unit is unknown, or several bear this name: pick it in the list."}}{{else}}{{tr "Its name or its id: the answer is more precise."}}{{end}}</p>
+      </div>
+      <button type="submit" class="btn btn-ghost">{{icon "search"}}{{tr "Look for it"}}</button>
+    </form>
+    {{- end}}
+    {{- with .Problem}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
+    {{- if .Findings}}<ul class="findings">{{range .Findings}}{{template "pl-finding" (dict "f" . "csrf" $csrf)}}{{end}}</ul>{{end}}
+    {{- if .More}}
+    <details class="pl-more-settings"><summary>{{tr "%d other finding(s)" (len .More)}}</summary><ul class="findings">{{range .More}}{{template "pl-finding" (dict "f" . "csrf" $csrf)}}{{end}}</ul></details>
+    {{- end}}
+  </div>
+  {{- end}}
+</section>
+{{end}}
+
+{{define "pl-finding"}}{{$csrf := .csrf}}{{with .f}}<li class="finding finding-{{.Severity}}">{{icon .Icon}}
+  <div><p class="finding-title">{{.Title}}</p>{{with .Text}}<p class="finding-text">{{.}}</p>{{end}}</div>
+  {{- with .Repairs}}<div class="finding-repairs">{{range .}}{{if .Post}}<form method="post" action="{{url .Href}}" data-confirm="{{.Confirm}}" data-confirm-title="{{.Label}}" data-confirm-ok="{{.Label}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue btn-sm">{{.Label}}</button></form>{{else}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{.Label}}</a>{{end}}{{end}}</div>{{end}}</li>{{end}}{{end}}

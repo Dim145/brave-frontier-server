@@ -39,6 +39,9 @@ func IsExpansion(t string) bool {
 	return ok
 }
 
+// ExpansionMax returns the most slots a line of this expansion can give; 0: not an expansion.
+func ExpansionMax(t string) int64 { return expansionMax[t] }
+
 // Cost types.
 const (
 	CostGems        = "gems"

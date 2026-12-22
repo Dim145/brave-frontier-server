@@ -1,0 +1,50 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$s := .S}}
+<script type="module" src="{{url .Script}}"></script>
+{{template "c-wizard" .Steps}}
+<h2>{{tr "When should the game wear \"%s\"?" .Card.Name}}</h2>
+{{- if .Errors}}
+<div class="error-summary" role="alert" tabindex="-1"><h3>{{trn (len .Errors) "%d point to fix" "%d points to fix" (len .Errors)}}</h3>
+  <ul>{{range .Errors}}<li><a href="#th-{{.Field}}">{{.Msg}}</a></li>{{end}}</ul></div>
+{{- end}}
+<form method="get" action="{{url "/themes/dress/check"}}" class="th-when" data-dress-when data-live="{{url "/themes/dress/when"}}" data-offset="{{.Offset}}">
+  <input type="hidden" name="what" value="{{$s.What}}"><input type="hidden" name="asked" value="1">{{if $s.Win}}<input type="hidden" name="win" value="1">{{end}}
+  <div class="oc-two">
+    <div class="stack">
+      <fieldset class="oc-group mb-0"><legend class="visually-hidden">{{tr "When##step"}}</legend><div class="oc-pair">
+        <label class="choice-card"><input type="radio" name="when" value="dates"{{if eq $s.When "dates"}} checked{{end}}><div><strong>{{tr "On some days"}}</strong><span>{{tr "It comes and leaves by itself."}}</span></div></label>
+        <label class="choice-card"><input type="radio" name="when" value="now"{{if eq $s.When "now"}} checked{{end}}><div><strong>{{tr "Now"}}</strong><span>{{tr "At once, until you stop it or until a date."}}</span></div></label>
+      </div></fieldset>
+      <div class="panel stack">
+        <div data-for="dates" class="stack-sm">
+          <p class="mb-0" id="th-occasions">{{tr "Usual occasions"}}</p>
+          <div class="oc-choices" role="group" aria-labelledby="th-occasions">{{range .Occasions}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}"{{if .On}} aria-current="true"{{end}}>{{if .On}}{{icon "check"}}{{end}}{{.Label}}</a>{{end}}</div>
+        </div>
+        <div class="oc-hours" data-for="dates">
+          <div class="field"><label for="th-start">{{tr "First day and time"}}</label><input class="input" type="datetime-local" id="th-start" name="start" value="{{$s.Start}}" aria-describedby="th-zone">
+            <p class="hint" data-local-of="th-start" hidden><b></b> {{tr "where you are"}}</p></div>
+          <div class="field"><label for="th-end">{{tr "Last day and minute, included"}}</label><input class="input" type="datetime-local" id="th-end" name="end" value="{{$s.End}}" aria-describedby="th-zone">
+            <p class="hint" data-local-of="th-end" hidden><b></b> {{tr "where you are"}}</p></div>
+        </div>
+        <p class="mb-0" data-for="dates"><label class="check"><input type="checkbox" name="yearly" value="1"{{if $s.Yearly}} checked{{end}}> {{tr "Every year, on the same days"}}</label></p>
+        <div class="field" data-for="now"><label for="th-until">{{tr "Until (optional)"}}</label><input class="input" type="datetime-local" id="th-until" name="until" value="{{$s.Until}}" aria-describedby="th-zone">
+          <p class="hint" data-local-of="th-until" hidden><b></b> {{tr "where you are"}}</p>
+          <p class="hint">{{tr "Leave it empty: it stays until you stop it."}}</p></div>
+        <p class="hint mb-0" id="th-zone">{{tr "Type the server's time (%s)." .Zone}}</p>
+        <p class="mb-0" data-dress-refresh><button type="submit" class="btn btn-blue btn-sm" formaction="{{url "/themes/dress/when"}}">{{icon "refresh-cw"}}{{tr "Read it back"}}</button></p>
+      </div>
+    </div>
+    <div class="oc-side" id="th-live" data-live-part aria-live="polite">
+      {{- if .Read}}
+      {{template "c-readback" (dict "title" (trs "What you are asking for") "text" .Read)}}
+      {{- else}}
+      <section class="oc-note oc-note-info">{{icon "info"}}<h3>{{tr "The sentence appears here"}}</h3><p>{{range .Errors}}{{.Msg}} {{else}}{{tr "These days never come. Choose others."}}{{end}}</p></section>
+      {{- end}}
+      {{template "th-notes" .Notes}}
+      {{template "th-pair" (dict "home" .Card.Home "title" .Card.Title "name" .Card.Name "eager" true)}}
+    </div>
+  </div>
+  {{template "th-effect"}}
+  <div class="savebar"><p class="effect-mini">{{if .Saved}}{{tr "It is one of your themes: its dates will be replaced, at the last step only."}}{{else}}{{tr "Nothing changes before the last step."}}{{end}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url (index .Steps 0).Href}}">{{tr "Back##step"}}</a><button type="submit" class="btn btn-gold">{{tr "Continue"}}</button></div></div>
+</form>
+{{end}}{{end}}

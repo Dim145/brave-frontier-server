@@ -7,14 +7,19 @@
 // effects, atomic write, version, audit); the texts, through the database (audit in the same
 // transaction).
 //
-//	GET  /news                        visible, upcoming, past announcements; NEW badge; previews
-//	GET  /news/new, POST         new announcement: check (double preview), publish
+//	GET  /news                        drafts, scheduled, live, ended announcements; what players see now
+//	GET  /news/announce, POST         "Announce something", first step of a new draft; the address
+//	                                  takes title, text, link, image, start, end, push… (docs/web/news.md)
+//	GET  /news/announce/{id}/what, POST  the draft: what to say; then /where, /when, /check
+//	POST /news/announce/{id}/publish  published, notification sent or planned; GET …/done: and now?
+//	POST /news/announce/{id}/delete   the draft leaves
+//	GET  /news/new                    the same journey; its POST: check, publish in one form
 //	GET  /news/{id}, POST             one announcement: check, save, republish
 //	POST /news/{id}/remove           end now
 //	POST /news/{id}/delete         removed from the file
 //	GET  /news/page, POST             title, "nothing new" text, stylesheet of the data: page
 //	GET  /news/export                 posts.json (export of the domain = the file)
-//	GET  /news/preview/{key}/{view}     preview (cle: actuel or a draft's token; vue: jeu, data)
+//	GET  /news/preview/{key}/{view}     preview (key: current, draft-<id> or a token; view: game, data)
 //	GET  /links, POST /links/game, POST /links/links   game links, Links
 //	GET  /pages, GET POST /pages/{key}    page texts, by language
 package news
@@ -29,7 +34,9 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/announce"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	gmeboot "bfserver/internal/gme/boot"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
@@ -61,6 +68,10 @@ type Config struct {
 	BaseURL string
 	// Game is the preview of the in-game page; nil: only the data: page is shown.
 	Game GameRenderer
+	// Diag: the checks of an announcement and the audience of a notification (internal/diag).
+	Diag *diag.Service
+	// HasContent reports whether content/<rel> exists; nil: unknown.
+	HasContent func(rel string) bool
 }
 
 type module struct {
@@ -71,6 +82,7 @@ type module struct {
 	mux    *webadmin.Mux
 	drafts *drafts
 	texts  *Texts
+	ann    *announce.Service
 }
 
 // Module returns the "News" module, registered by cmd/bfserver/web_news.go. When mounted, it
@@ -85,6 +97,7 @@ func Module(cfg Config) webadmin.Module {
 	}
 	m.drafts = newDrafts(m.now)
 	m.texts = NewTexts(cfg.DB, m.now)
+	m.ann = announce.New(announce.Config{DB: cfg.DB, Overlay: func() *overlay.Service { return m.s }, Now: m.now, Log: m.log})
 	if cfg.Engine != nil {
 		sub, _ := fs.Sub(templatesFS, "templates")
 		if err := cfg.Engine.AddPages(string(tr), sub, "internal/webadmin/news/templates"); err != nil {
@@ -92,7 +105,11 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "news", Group: webadmin.GroupGame, Label: tr.N("News"), Icon: "megaphone",
-		Path: "/news", Order: 60, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/news", Order: 60, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{
+			{Group: webadmin.TaskTalk, Order: 10},
+			{Group: webadmin.TaskTalk, Order: 20, Label: tr.N("What players read"), Icon: "book-open", Path: "/pages"},
+			{Under: "/pages", Order: 10, Label: tr.N("Links##menu"), Icon: "external-link", Path: "/links"}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -104,6 +121,18 @@ func (m *module) mount(mux *webadmin.Mux) {
 		m.s.RegisterRecords(RecordsSection, m.texts.Section())
 	}
 	mux.Page("/news", adminauth.PermView, m.list)
+	mux.Page(announcePath, adminauth.PermContentWrite, m.announceNew)
+	mux.Action(announcePath, adminauth.PermContentWrite, m.announceCreate)
+	mux.Page(announcePath+"/announce.js", adminauth.PermView, m.announceScript)
+	mux.Page(announcePath+"/{id}", adminauth.PermContentWrite, m.announceStep("what"))
+	for _, step := range []string{"what", "where", "when"} {
+		mux.Page(announcePath+"/{id}/"+step, adminauth.PermContentWrite, m.announceStep(step))
+		mux.Action(announcePath+"/{id}/"+step, adminauth.PermContentWrite, m.announceSave(step))
+	}
+	mux.Page(announcePath+"/{id}/check", adminauth.PermContentWrite, m.announceStep("check"))
+	mux.Page(announcePath+"/{id}/done", adminauth.PermContentWrite, m.announceStep("done"))
+	mux.Action(announcePath+"/{id}/publish", adminauth.PermContentWrite, m.announcePublish)
+	mux.Action(announcePath+"/{id}/delete", adminauth.PermContentWrite, m.announceDelete)
 	mux.Page("/news/new", adminauth.PermContentWrite, m.newPost)
 	mux.Action("/news/new", adminauth.PermContentWrite, m.savePost)
 	mux.Page("/news/page", adminauth.PermView, m.pageForm)
@@ -126,18 +155,20 @@ func (m *module) mount(mux *webadmin.Mux) {
 
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
-	"published":   tr.N("Announcement published in news/posts.json (version kept, write logged). The server reloads it live: it is served from the next request, and the NEW badge lights up for each player at their next login."),
-	"scheduled":   tr.N("Announcement scheduled: it will appear at its start, and the NEW badge will then light up for each player at their next login."),
-	"saved":       tr.N("Announcement saved: the game serves the new version from the next request. An edit does not light the NEW badge again."),
-	"republished": tr.N("Announcement republished: the NEW badge lights up again for each player at their next login."),
-	"removed":     tr.N("Announcement withdrawn: its end is now; it stays in the file, among the past announcements."),
-	"deleted":     tr.N("Announcement deleted from news/posts.json; the previous version of the file stays in the overlay."),
-	"page":        tr.N("News page saved: title, text and stylesheet are served from the next request."),
-	"unchanged":   tr.N("Nothing to write: the content is identical to the current one."),
-	"game-links":  tr.N("Game links saved in the overlay. The game receives them after the next server restart; the title screen, at the next launch of the game."),
-	"links":       tr.N("Links saved in the overlay, sent in Initialize after the next restart. The client's Links screen keeps its downloaded table until a new version is published (batch W15)."),
-	"text":        tr.N("Text saved (logged)."),
-	"default":     tr.N("Text restored to its default value (logged)."),
+	"published":     tr.N("Announcement published: players see it from now on, and the NEW badge lights up at their next login."),
+	"scheduled":     tr.N("Announcement scheduled: it will appear at its start, and the NEW badge will light up at the next login of each player."),
+	"saved":         tr.N("Announcement saved: players read the new text from now on. The NEW badge does not light up again."),
+	"republished":   tr.N("Announcement republished: the NEW badge lights up again for each player at their next login."),
+	"removed":       tr.N("Announcement withdrawn: players no longer see it. It stays in the list, under \"Ended\"."),
+	"deleted":       tr.N("Announcement deleted. The previous version of the news is kept."),
+	"draft":         tr.N("Draft kept: take it up again whenever you like."),
+	"draft-deleted": tr.N("Draft deleted."),
+	"page":          tr.N("News page saved: title, text and stylesheet are served from the next request."),
+	"unchanged":     tr.N("Nothing to write: the content is identical to the current one."),
+	"game-links":    tr.N("Addresses saved: the game receives them after the next restart of the server; the title screen, one launch later."),
+	"links":         tr.N("Links saved: they go out after the next restart of the server. The Links screen of the game keeps its downloaded table until a new version of it is published."),
+	"text":          tr.N("Text saved (logged)."),
+	"default":       tr.N("Text restored to its default value (logged)."),
 }
 
 type tab struct {
@@ -146,8 +177,8 @@ type tab struct {
 }
 
 func (m *module) tabs(c *webadmin.Ctx, current string) []tab {
-	all := []tab{{"/news", c.T("News"), "megaphone", false}, {"/news/page", c.T("Page and stylesheet"), "palette", false},
-		{"/links", c.T("Links and Links"), "external-link", false}, {"/pages", c.T("Page texts"), "book-open", false}}
+	all := []tab{{"/pages", c.T("Page texts"), "book-open", false}, {"/news/page", c.T("News page"), "palette", false},
+		{"/links", c.T("Links of the game"), "external-link", false}}
 	for i := range all {
 		all[i].Current = all[i].Href == current
 	}
@@ -184,6 +215,7 @@ type messageView struct {
 
 func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v messageView) {
 	p := m.page(r, c, v.Title, web.Crumb{Label: v.Title})
+	p.Lead = c.T("This page cannot be shown. The reason is below, with the way back.")
 	p.Data = v
 	m.render(w, r, status, "message", p)
 }

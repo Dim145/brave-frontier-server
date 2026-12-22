@@ -1,0 +1,26 @@
+{{/* Parts of the home page and of the guided pages (docs/web/challenges.md). */}}
+
+{{/* A mode. Argument: modeCard. */}}
+{{define "df-mode"}}<li class="mode"><span class="mode-pic">{{if .Src}}<img src="{{url .Src}}" alt="" loading="lazy" decoding="async">{{else}}{{icon .Icon}}{{end}}</span>
+  <div class="mode-text"><h3><a href="{{url .Href}}">{{.Title}}</a>{{if .State}}{{template "c-state" .State}}{{else}}<span class="state">{{icon "circle-x"}}{{tr .Off}}</span>{{end}}</h3>
+    <p>{{tr .Now}}</p>{{if .Next.ID}}<p class="subtle">{{tr .Next}}</p>{{end}}{{if .Why.ID}}<p class="subtle">{{tr .Why}}</p>{{end}}
+    {{- range .Problems}}<p class="mode-fix">{{icon "triangle-alert"}}<span><strong>{{.What}}.</strong> {{.Why}} {{if .Href}}<a href="{{url .Href}}">{{.Action}}</a>{{end}}</span></p>{{end}}
+    {{- if .Label}}<p class="mode-act"><a class="btn {{if .Gold}}btn-gold{{else}}btn-ghost btn-sm{{end}}" href="{{url .Action}}">{{.Label}}</a></p>{{end}}</div></li>{{end}}
+
+{{define "df-note"}}<section class="oc-note{{if eq .Kind "err"}} oc-note-err{{else if eq .Kind "info"}} oc-note-info{{end}}">{{icon .Icon}}<h3>{{.Title}}</h3><p>{{.Text}}</p>
+  {{- if .Href}}<div class="oc-choices"><a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{.Link}}</a></div>{{end}}</section>{{end}}
+
+{{/* What each place wins. Argument: []tierView. */}}
+{{define "df-tiers"}}<table class="prizes"><caption class="visually-hidden">{{tr "What each place wins"}}</caption><tbody>
+  {{- range .}}<tr><th scope="row">{{.Places}}</th><td><ul class="lots">{{range .Lots}}<li{{if .Unknown}} class="lot-unknown"{{end}}>{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}<span>{{.Text}}{{if .Unknown}} {{tr "(unknown to the game)"}}{{end}}</span></li>{{end}}</ul></td></tr>{{end}}</tbody></table>{{end}}
+
+{{define "df-extra"}}{{with .}}<p class="hint mb-0">{{tr "Lucky places, one more lot each: %s." .}}</p>{{end}}{{end}}
+
+{{define "df-read"}}{{template "c-readback" (dict "title" .title "text" (tr .v.Read) "end" (tr .v.End))}}{{end}}
+
+{{/* When players see the event. Argument: hunterPlanView. */}}
+{{define "df-plan-effect"}}<section class="panel stack-sm"><h2>{{tr "When players will see it"}}</h2>
+  {{- if .Restart}}{{template "c-effect" (dict "key" "restart" "note" (trs "The server restarts by itself on that date, right after the change. Players in the game are asked to come back."))}}
+  {{- else}}{{template "c-effect" (dict "key" "restart" "note" (trs "The server reads its event when it starts. Restart it once the change is written."))}}{{end}}</section>{{end}}
+
+{{define "df-plan-hidden"}}<input type="hidden" name="event" value="{{.Event}}"><input type="hidden" name="from" value="{{.From}}"><input type="hidden" name="weeks" value="{{.Weeks}}">{{end}}

@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "New MCP key") "level" 1)}}</div>
 <section class="panel measure" aria-labelledby="title-new">
   <h2 id="title-new" class="visually-hidden">{{tr "Create an MCP key"}}</h2>
   <p class="lead">{{range trParts "The key's secret (%s, 256 random bits) is shown only once, then only its digest is kept. Give each AI its own key, with only the scopes it needs." "bfmcp_…"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
@@ -17,10 +16,10 @@
       {{template "c-field-error" (dict "id" "name-err" "text" (index .Errors "name"))}}
     </div>
     <fieldset id="scopes">
-      <legend>{{tr "Scopes"}}</legend>
+      <legend>{{tr "What it can do"}}</legend>
       <div class="stack stack-sm">
         {{- range .Scopes}}
-        <label class="choice-card"><input type="checkbox" name="scopes" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Allowed}} disabled{{end}}><span><strong class="mono">{{.ID}}</strong><span>{{tr .Label}}{{if not .Allowed}} {{tr "(beyond your permissions)"}}{{end}}</span></span></label>
+        <label class="choice-card"><input type="checkbox" name="scopes" value="{{.ID}}"{{if .Checked}} checked{{end}}{{if not .Allowed}} disabled{{end}}><span><strong>{{tr .Label}}</strong><span>{{if .Write}}{{tr "Can change the server."}}{{else}}{{tr "Reads only."}}{{end}}{{if not .Allowed}} {{tr "(beyond your permissions)"}}{{end}} <span class="mono subtle">{{.ID}}</span></span></span></label>
         {{- end}}
       </div>
       {{template "c-field-error" (dict "id" "scopes-err" "text" (index .Errors "scopes"))}}
@@ -35,7 +34,7 @@
       {{template "c-field-error" (dict "id" "duration-err" "text" (index .Errors "duration"))}}
     </div>
     <div class="form-actions">
-      <button type="submit" class="btn btn-blue">{{icon "key-round"}}{{tr "Create the key"}}</button>
+      <button type="submit" class="btn btn-gold">{{icon "key-round"}}{{tr "Create the key"}}</button>
       <a class="btn btn-ghost" href="{{url "/mcp-keys"}}">{{tr "Cancel"}}</a>
     </div>
   </form>

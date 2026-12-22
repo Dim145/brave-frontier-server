@@ -130,20 +130,21 @@
 {{/* A field of a setting. Argument: sField. */}}
 {{define "cd-field"}}{{$f := .}}
 {{- if eq .Kind "check"}}
-<div class="field"><label class="check"><input type="checkbox" name="{{.ID}}" value="1"> {{.Label}}</label></div>
+<div class="field"><label class="check"><input type="checkbox" name="{{.ID}}" value="1"{{if .Off}} disabled{{end}}> {{.Label}}</label></div>
 {{- else if eq .Kind "picker"}}
 <div class="field picker" data-picker="{{url .Picker}}">
   <label for="{{.ID}}_text">{{.Label}}</label>
-  <input class="input" id="{{.ID}}_text" name="{{.ID}}_text" value="{{.Value}}" role="combobox" aria-expanded="false" aria-controls="{{.ID}}-list" aria-autocomplete="list" autocomplete="off"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  <input class="input" id="{{.ID}}_text" name="{{.ID}}_text" value="{{.Value}}" role="combobox" aria-expanded="false" aria-controls="{{.ID}}-list" aria-autocomplete="list" autocomplete="off"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Off}} readonly{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
   <input type="hidden" name="{{.ID}}">
   <ul class="picker-results" id="{{.ID}}-list" role="listbox" aria-label="{{.List}}" hidden></ul>
+  {{template "cd-chosen" .}}
   {{- with .Hint}}<p class="hint" id="{{$f.ID}}-help">{{.}}</p>{{end}}
   {{template "c-field-error" (dict "id" (print .ID "-err") "text" .Err)}}
 </div>
 {{- else if eq .Kind "select"}}
 <div class="field">
   <label for="{{.ID}}">{{.Label}}</label>
-  <select class="select" id="{{.ID}}" name="{{.ID}}"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  <select class="select" id="{{.ID}}" name="{{.ID}}"{{if .Off}} disabled{{end}}{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
     {{- range .Options}}
     <option value="{{.Value}}"{{if eq .Value $f.Value}} selected{{end}}>{{.Label}}</option>
     {{- end}}
@@ -154,11 +155,15 @@
 {{- else}}
 <div class="field">
   <label for="{{.ID}}">{{.Label}}</label>
-  <input class="input" id="{{.ID}}" name="{{.ID}}" value="{{.Value}}"{{if eq .Kind "number"}} type="number" min="{{.Min}}" max="{{.Max}}" step="{{.Step}}" inputmode="decimal"{{else}} maxlength="{{.Max}}"{{end}} autocomplete="off"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  <input class="input" id="{{.ID}}" name="{{.ID}}" value="{{.Value}}"{{if eq .Kind "number"}} type="number" min="{{.Min}}" max="{{.Max}}" step="{{.Step}}" inputmode="decimal"{{else}}{{with .Max}} maxlength="{{.}}"{{end}}{{end}}{{if .Off}} readonly{{end}} autocomplete="off"{{if .Hint}} aria-describedby="{{.ID}}-help"{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{template "cd-chosen" .}}
   {{- with .Hint}}<p class="hint" id="{{$f.ID}}-help">{{.}}</p>{{end}}
   {{template "c-field-error" (dict "id" (print .ID "-err") "text" .Err)}}
 </div>
 {{- end}}{{end}}
+
+{{/* The content a field holds: its picture and its name. Argument: sField. */}}
+{{define "cd-chosen"}}{{if .Name}}<p class="cluster cluster-sm mb-0">{{if .Src}}{{template "c-art" (dict "src" .Src "size" 32)}}{{end}}<strong>{{.Name}}</strong></p>{{end}}{{end}}
 
 {{/* A repeated row of a setting. Argument: sRow. */}}
 {{define "cd-row"}}<fieldset class="stack-sm">

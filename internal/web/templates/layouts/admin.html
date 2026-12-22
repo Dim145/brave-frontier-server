@@ -1,4 +1,4 @@
-{{/* Admin: sidebar (1024 px and wider), top bar, breadcrumb, banners. */}}
+{{/* Admin: menu (sidebar from 1024 px, window below), top bar, banners, header band of the page, content. */}}
 {{define "layout/admin"}}<!doctype html>
 <html lang="{{lang}}" class="{{.ArtClass}}">
 <head>
@@ -11,9 +11,11 @@
 <link rel="icon" href="{{url (asset "icons/favicon.svg")}}" type="image/svg+xml">
 <link rel="preload" href="{{url (asset "fonts/fira-sans-latin-400-normal.woff2")}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{url (asset "admin.css")}}">
+{{- /* A module whose pages need a sheet of their own defines "sheet" in one of its _*.html files. */}}
+{{- block "sheet" .}}{{end}}
 <script type="module" src="{{url (asset "js/admin.js")}}"></script>
 </head>
-<body class="admin" data-base="{{url "/"}}">
+<body class="admin{{with .Shell}}{{with .Place}} place-{{.}}{{end}}{{end}}" data-base="{{url "/"}}" data-js-json="{{url (asset "js/json-editor.js")}}" data-js-workshop="{{url (asset "js/workshop.js")}}" data-icons="{{url (asset "icons/sprite.svg")}}">
 <a class="skip-link" href="#content">{{tr "Skip to content"}}</a>
 <div class="admin-shell">
   <aside class="sidebar" aria-label="{{tr "Admin menu"}}">
@@ -22,15 +24,17 @@
   </aside>
   <div class="main-col">
     <header class="topbar">
-      <button type="button" class="btn btn-ghost btn-sm menu-btn" commandfor="nav-dialog" command="show-modal" aria-haspopup="dialog">{{icon "menu"}}<span>Menu</span></button>
-      {{template "c-breadcrumb" .Crumbs}}
+      <button type="button" class="btn btn-ghost menu-btn" commandfor="nav-dialog" command="show-modal" aria-haspopup="dialog">{{icon "menu"}}<span>Menu</span></button>
       {{- if .Shell}}
-      <button type="button" class="btn btn-ghost btn-sm palette-btn" data-palette hidden aria-keyshortcuts="Control+K /">{{icon "search"}}<span class="palette-btn-text">{{tr "Search…"}}</span><kbd>Ctrl K</kbd></button>
+      <a class="palette-btn" href="{{url "/search"}}">{{icon "search"}}<span class="palette-btn-text">{{tr "What do you want to do?"}}</span></a>
+      <button type="button" class="palette-btn" data-palette hidden aria-keyshortcuts="Control+K /">{{icon "search"}}<span class="palette-btn-text">{{tr "What do you want to do?"}}</span><kbd>Ctrl K</kbd></button>
+      {{- template "admin-pending" .}}
       {{- end}}
       {{template "admin-account" .}}
     </header>
     {{range .Banners}}{{template "c-banner" .}}{{end}}
     <main id="content" class="admin-main" tabindex="-1">
+      {{template "admin-band" .}}
       {{template "c-flash" .}}
       {{template "content" .}}
     </main>
@@ -53,33 +57,89 @@
 
 {{define "admin-brand"}}<a class="brand" href="{{url "/"}}">
   <span class="brand-mark">{{icon "swords"}}</span>
-  <span><span class="brand-name gold-text">Brave Frontier</span><span class="brand-sub">{{tr "Server admin"}}</span></span>
+  <span><span class="brand-name">Brave Frontier</span><span class="brand-sub">{{tr "Server admin"}}</span></span>
 </a>{{end}}
 
-{{define "admin-nav"}}<nav class="nav" aria-label="{{tr "Main menu"}}">
-  {{- $path := .Path}}
-  {{- range .Shell.Nav}}
+{{/* Header band: breadcrumb, title (the only h1 of the page), lead, scenery of the menu group, guide. An error page keeps its own
+     heading and has no band (Title is still the title of the window). */}}
+{{define "admin-band"}}<header class="band">
+  {{- $art := ""}}{{with .Shell}}{{$art = placeArt .Place}}{{end}}
+  {{- if $art}}<img class="band-art" src="{{url $art}}" width="640" height="230" alt="">{{end}}
+  <div class="band-text">
+    {{- if gt (len .Crumbs) 1}}{{template "c-breadcrumb" .Crumbs}}{{end}}
+    <h1 class="band-title">{{.Title}}</h1>
+    {{- with .Lead}}<p class="band-lead">{{.}}</p>{{end}}
+    {{- with .Shell}}{{with .Help}}<p class="band-help"><a href="{{url (print "/help#" .)}}">{{icon "book-open"}}{{tr "Help on this page"}}</a></p>{{end}}{{end}}
+  </div>
+  {{- $page := .}}{{with .Shell}}{{$folded := .GuideFolded}}{{with .Guide}}
+  <details class="guide"{{if not $folded}} open{{end}}>
+    <summary><span class="guide-face">{{with guideArt .Key .Mood}}<img src="{{url .}}" width="168" height="200" alt="">{{else}}{{icon "info"}}{{end}}</span><span class="guide-name">{{tr "Advice from %s" .Name}}</span></summary>
+    <div class="guide-bubble"><p>{{.Line}}</p>
+      <form method="post" action="{{url "/preferences"}}">{{template "c-csrf" $page.CSRF}}<input type="hidden" name="next" value="{{$page.Path}}">
+        <button type="submit" class="btn btn-link btn-sm" name="guide" value="{{if $folded}}open{{else}}folded{{end}}">{{if $folded}}{{tr "Always show the advice"}}{{else}}{{tr "Keep the advice folded"}}{{end}}</button></form></div>
+  </details>
+  {{- end}}{{end}}
+</header>{{end}}
+
+{{/* Menu. A group of the menu by task is a <details>: it folds without a script, the group of the page is open. The badge stays
+     outside the link, whose text is its label alone (the palette reads it). */}}
+{{define "admin-nav"}}{{$page := .}}{{with .Shell}}<nav class="nav" aria-label="{{tr "Main menu"}}">
+  <form class="nav-view" method="post" action="{{url "/preferences"}}" aria-label="{{tr "View of the menu"}}">
+    {{template "c-csrf" $page.CSRF}}<input type="hidden" name="next" value="{{$page.Path}}">
+    <button type="submit" name="menu" value="tasks" aria-pressed="{{if .Advanced}}false{{else}}true{{end}}">{{tr "By task"}}</button>
+    <button type="submit" name="menu" value="advanced" aria-pressed="{{if .Advanced}}true{{else}}false{{end}}">{{tr "Advanced"}}</button>
+  </form>
+  {{- range .Nav}}
+  {{- if .Fold}}
+  <details class="nav-group"{{if .Open}} open{{end}}>
+    <summary>{{icon "chevron-right"}}<span class="nav-group-title">{{.Title}}</span>{{template "admin-nav-badge" .Badge}}</summary>
+    {{template "admin-nav-items" .Items}}
+  </details>
+  {{- else}}
   <div class="nav-group">
     {{- if .Title}}<p class="nav-group-title">{{.Title}}</p>{{end}}
-    <ul>
-      {{- range .Items}}
-      <li><a href="{{url .Href}}"{{if active $path .Href}} aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Label}}</span>{{if .Soon}}<span class="soon">{{tr "soon"}}</span>{{end}}</a></li>
-      {{- end}}
-    </ul>
+    {{template "admin-nav-items" .Items}}
   </div>
   {{- end}}
-</nav>{{end}}
+  {{- end}}
+</nav>{{end}}{{end}}
+
+{{define "admin-nav-items"}}<ul>
+      {{- range .}}{{$here := .Current}}
+      <li><a href="{{url .Href}}"{{if .Current}} aria-current="{{or .Aria "page"}}"{{end}}>{{icon .Icon}}<span>{{.Label}}</span>{{if .Soon}}<span class="soon">{{tr "soon"}}</span>{{end}}</a>{{template "admin-nav-badge" .Badge}}</li>
+      {{- range .Sub}}
+      <li class="nav-sub"{{if not $here}} hidden{{end}}><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Label}}</span></a></li>
+      {{- end}}{{end}}
+    </ul>{{end}}
+
+{{define "admin-nav-badge"}}{{if .}}<span class="nav-badge"><span aria-hidden="true">{{.}}</span><span class="visually-hidden">{{trn . "%d thing waits for you" "%d things wait for you" .}}</span></span>{{end}}{{end}}
+
+{{/* "Going live": the changes saved but not yet in the game, and the way to put them there. Argument: the page. */}}
+{{define "admin-pending"}}{{with .Shell}}{{$n := len .Pending}}{{if $n}}
+      <button type="button" class="live-btn" popovertarget="going-live">{{icon "power"}}<span><strong>{{tr "Going live"}}</strong><span class="live-long">{{trn $n ": %d change waits for a restart" ": %d changes wait for a restart" $n}}</span><span class="live-short"> ({{$n}})</span></span>{{icon "chevron-down"}}</button>
+      <div class="pop pop-live" id="going-live" popover>
+        <h2>{{trn $n "%d change waits for a restart" "%d changes wait for a restart" $n}}</h2>
+        <p class="subtle">{{tr "They are saved, but not in the game yet."}}</p>
+        <ul class="pop-list">{{range $i, $f := .Pending}}{{if lt $i 8}}<li><a href="{{url $f.Href}}">{{$f.Label}}</a><span class="mono subtle">{{$f.Path}}</span></li>{{end}}{{end}}</ul>
+        {{- if gt $n 8}}<p class="subtle">{{tr "and %d more" (sub $n 8)}}</p>{{end}}
+        {{- if not (.Can "restart")}}<p>{{template "c-restart" false}}</p>
+        {{- else if .CanRestart}}<p><a class="btn btn-blue" href="{{url "/restart"}}">{{icon "power"}}{{tr "Go live…"}}</a></p>
+        {{- else}}<p>{{tr "The restart from the admin is switched off (BF_WEB_RESTART): restart the container."}}</p>{{end}}
+      </div>
+{{- end}}{{end}}{{end}}
 
 {{define "admin-account"}}{{with .Shell}}<div class="account">
-  <span class="account-name">{{.Name}}</span>
-  <span class="pill {{if eq .Role "owner"}}pill-owner{{else}}pill-info{{end}}">{{icon "shield-user"}}{{.RoleLabel}}</span>
-  <a class="btn btn-ghost btn-sm" href="{{url "/password"}}" title="{{tr "Change my password"}}">{{icon "key-round"}}<span class="visually-hidden">{{tr "My password"}}</span></a>
-  <a class="btn btn-ghost btn-sm" href="{{url "/two-factor"}}" title="{{tr "Two-factor authentication of my account"}}">{{icon "shield-check"}}<span class="visually-hidden">{{tr "My two-factor authentication"}}</span></a>
-  {{template "admin-lang" $}}
-  <form method="post" action="{{url "/logout"}}">
-    {{template "c-csrf" $.CSRF}}
-    <button type="submit" class="btn btn-ghost btn-sm">{{icon "log-out"}}<span class="btn-text">{{tr "Sign out"}}</span></button>
-  </form>
+  <button type="button" class="account-btn" popovertarget="account-menu"><span class="account-mark">{{icon "shield-user"}}</span><span class="account-text"><span class="account-name">{{.Name}}</span><small>{{.RoleLabel}}</small></span>{{icon "chevron-down"}}<span class="visually-hidden">{{tr "My account"}}</span></button>
+  <div class="pop pop-account" id="account-menu" popover>
+    <p class="mb-0"><strong>{{.Name}}</strong><br><span class="subtle">{{.RoleLabel}}</span></p>
+    <a class="btn btn-ghost" href="{{url "/password"}}">{{icon "key-round"}}{{tr "Change my password"}}</a>
+    <a class="btn btn-ghost" href="{{url "/two-factor"}}">{{icon "shield-check"}}{{tr "My two-factor authentication"}}</a>
+    {{template "admin-lang" $}}
+    <form method="post" action="{{url "/logout"}}">
+      {{template "c-csrf" $.CSRF}}
+      <button type="submit" class="btn btn-ghost">{{icon "log-out"}}{{tr "Sign out"}}</button>
+    </form>
+  </div>
 </div>{{end}}{{end}}
 
 {{/* Language switch (POST /lang): one button for the other language. Argument: the page. */}}
@@ -87,8 +147,8 @@
     {{- if .CSRF}}{{template "c-csrf" .CSRF}}{{end}}
     <input type="hidden" name="next" value="{{.Path}}">
     {{- if eq lang "fr"}}
-    <button type="submit" class="btn btn-ghost btn-sm" name="lang" value="en" title="{{tr "Show the admin in English"}}">{{icon "globe"}}<span class="btn-text" lang="en">EN</span></button>
+    <button type="submit" class="btn btn-ghost" name="lang" value="en" title="{{tr "Show the admin in English"}}">{{icon "globe"}}<span lang="en">English</span></button>
     {{- else}}
-    <button type="submit" class="btn btn-ghost btn-sm" name="lang" value="fr" title="{{tr "Show the admin in French"}}">{{icon "globe"}}<span class="btn-text" lang="fr">FR</span></button>
+    <button type="submit" class="btn btn-ghost" name="lang" value="fr" title="{{tr "Show the admin in French"}}">{{icon "globe"}}<span lang="fr">Français</span></button>
     {{- end}}
   </form>{{end}}

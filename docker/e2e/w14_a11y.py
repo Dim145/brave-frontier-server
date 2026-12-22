@@ -110,7 +110,24 @@ AXE_JS = """async () => {
         id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length,
         targets: v.nodes.slice(0, 4).map(n => n.target.join(' ')),
         details: v.nodes.slice(0, 2).map(n => (n.failureSummary || '').replace(/\\s+/g, ' ').slice(0, 260))}));
-    return {wcag: await run(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']), practice: await run(['best-practice'])};
+    const wcag = await run(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+    // A sticky save bar can cut a control at the position where the page happens to be: axe then
+    // measures the part left. Each target named too small is measured again at the middle of the
+    // window; what is still too small there stays a violation.
+    const small = wcag.find(v => v.id === 'target-size');
+    if (small && small.nodes <= small.targets.length) {
+        const still = [];
+        for (const target of small.targets) {
+            const el = document.querySelector(target);
+            el?.scrollIntoView({block: 'center', behavior: 'instant'});
+            const again = el ? await axe.run(el, {runOnly: {type: 'rule', values: ['target-size']}}) : null;
+            if (!again || again.violations.length) still.push(target);
+        }
+        window.scrollTo({top: 0, behavior: 'instant'});
+        small.targets = still;
+        small.nodes = still.length;
+    }
+    return {wcag: wcag.filter(v => v.nodes > 0), practice: await run(['best-practice'])};
 }"""
 
 # Structure: what axe does not say, or says less precisely. Each finding: [level, criterion,
@@ -516,6 +533,7 @@ BOUNTIES = {"format": "bf-bounties", "version": 1, "bounties": [
 def enable_bounty(page):
     """Enables the bounties page and its automatic section, then imports three bounties."""
     page.goto(ADMIN + "/public-site")
+    page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
     if page.locator("#bounty-enabled-en").count() == 0:
         note("bounties: switch missing from \"Public site\" (site in French by default?); /bounty is not audited")
         return
@@ -584,7 +602,7 @@ def admin_space(browser, context):
             continue
         goto(rpage, ADMIN + href)
         record("admin", audit_page(page, "admin", form, wide, motion=rpage))
-        if confirm_page is None and page.locator("form[data-confirm] button[type=submit]:not([disabled])").count() > 0:
+        if confirm_page is None and page.locator("form[data-confirm] button[type=submit]:not([disabled]) >> visible=true").count() > 0:
             confirm_page = href
 
     # Form error in a module: the Frontier Hunter event rejected next to its field.
@@ -605,7 +623,7 @@ def admin_space(browser, context):
     # Confirmation dialog: focus on opening, Escape, focus back.
     if confirm_page:
         page.goto(ADMIN + confirm_page)
-        button = page.locator("form[data-confirm] button[type=submit]:not([disabled])").first
+        button = page.locator("form[data-confirm] button[type=submit]:not([disabled]) >> visible=true").first
         button.focus()
         page.keyboard.press("Enter")
         try:

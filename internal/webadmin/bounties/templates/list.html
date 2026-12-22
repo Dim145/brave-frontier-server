@@ -1,97 +1,59 @@
 {{template "layout/admin" .}}
-{{/* Bounties: the state of the public page, the bounties by category (state, order, edit), the texts of the
-     page, import and export. */}}
+{{/* Bounties: the board by category (state, order), the state of the public page, its texts, import and export. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$cw := .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Bounties") "level" 1)}}
-  <div class="page-head-actions">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "page on") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "page off") "icon" "power")}}{{end}}</div>
-</div>
-<p class="lead">{{tr "What the server is missing and the community can help find. The public site shows it under"}} <span class="mono">/bounty</span> {{tr "when the page is on. It takes no file: a bounty says what to look for, and the \"How to send\" text says whom to write to."}}</p>
+{{- if .Receipt}}{{template "c-receipt" (dict "text" .Receipt "note" (trs "The public site shows it at the next visit.") "undo" .Undo "csrf" $csrf "fields" .UndoFields)}}{{end}}
 {{- if .NoDB}}
 <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: no bounties, read-only."}}</p></div>
-{{- end}}
-
-<section class="section stack-sm" aria-labelledby="title-state">
-  <h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2>
-  <div class="panel">
-    <dl class="kv">
-      <dt>{{tr "Public page"}}</dt>
-      <dd>{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "on") "icon" "circle-check")}} {{tr "served and listed in the site navigation"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "the path"}} <span class="mono">/bounty</span> {{tr "does not exist: bounties are written here without being shown"}}{{end}} <span class="subtle">· {{tr "the switch is on"}} <a href="{{url "/public-site"}}#settings">{{tr "Public site"}}</a> (<span class="mono">bounty.enabled</span>)</span>{{if not .SiteOn}} <span class="subtle">· {{tr "the public site itself is off"}} (<span class="mono">BF_WEB_PUBLIC</span>)</span>{{end}}</dd>
-      <dt>{{tr "Automatic section"}}</dt>
-      <dd>{{if .Auto}}{{template "c-pill" (dict "kind" "ok" "text" (trs "shown") "icon" "circle-check")}} {{tr "requested and missing files, missions without a battle, units with a missing image"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "only the bounties written here are shown"}}{{end}} <span class="subtle">· <span class="mono">bounty.auto</span>, {{tr "in the same place"}}</span></dd>
-      <dt>{{tr "Bounties##count"}}</dt>
-      <dd>{{tr "%s: %d wanted, %d partly found, %d found" (num lang .Total) .Wanted .Partial .Found}}</dd>
-      {{- if .Enabled}}
-      <dt>{{tr "On the site"}}</dt>
-      <dd><span class="cluster cluster-sm">{{range .Open}}{{if .Href}}<a class="btn btn-ghost btn-sm" href="{{.Href}}" rel="noopener noreferrer">{{icon "external-link"}}{{tr "Open"}}<span class="visually-hidden"> {{tr "the bounties page"}}</span> ({{.Lang}})</a>{{else}}<span class="mono">{{.Path}}</span>{{end}}{{end}}</span></dd>
-      {{- end}}
-    </dl>
-  </div>
-  <p class="cluster">
-    {{- if $cw}}
-    <a class="btn btn-gold" href="{{url "/bounties/new"}}">{{icon "plus"}}{{tr "New bounty"}}</a>
-    <a class="btn btn-ghost" href="{{url "/bounties/import"}}">{{icon "upload"}}{{tr "Import"}}</a>
-    {{- end}}
-    <a class="btn btn-ghost" href="{{url "/bounties/export"}}">{{icon "download"}}{{tr "Export (JSON)"}}</a>
-  </p>
-</section>
-
-{{- if .Groups}}
-{{- range .Groups}}{{$g := .}}
-<section class="section stack-sm" aria-labelledby="section-{{.Key}}">
-  <h2 id="section-{{.Key}}">{{icon .Icon}} {{.Label}} ({{len .Rows}})</h2>
-  <div class="table-wrap" role="region" aria-label="{{tr "Bounties: %s" .Label}}" tabindex="0">
-    <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "Bounty"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Priority"}}</th><th scope="col">{{tr "Content"}}</th>{{if $cw}}<th scope="col">{{tr "Order"}}</th>{{end}}<th scope="col">{{tr "Actions"}}</th></tr></thead>
-      <tbody>
-        {{- range .Rows}}
-        <tr id="bounty-{{.ID}}">
-          <th scope="row"><span class="mono gold-text">{{.Code}}</span><br><span lang="{{.TitleLang}}">{{.Title}}</span></th>
-          <td data-label="{{tr "State"}}">
-            {{- if $cw}}
-            <form method="post" action="{{url (print "/bounties/" .ID)}}/state" class="cluster cluster-sm">
-              {{template "c-csrf" $csrf}}
-              <label class="visually-hidden" for="state-{{.ID}}">{{tr "State of %s" .Code}}</label>
-              <select class="select" id="state-{{.ID}}" name="state">
-                {{- $state := .State}}{{range $v.States}}
-                <option value="{{.Value}}"{{if eq .Value $state}} selected{{end}}>{{.Label}}</option>
-                {{- end}}
-              </select>
-              <button type="submit" class="btn btn-ghost btn-sm">{{icon "check"}}{{tr "Change"}}<span class="visually-hidden"> {{tr "the state of %s" .Code}}</span></button>
-            </form>
-            {{- else}}{{template "c-pill" (dict "kind" .StatePill "text" .StateLabel "icon" .StateIcon)}}{{end}}
-          </td>
-          <td data-label="{{tr "Priority"}}">{{.Priority}}</td>
-          <td data-label="{{tr "Content"}}">{{.Langs}}{{if .Lines}} · {{tr "list of %s line(s)" (num lang .Lines)}}{{end}}{{if .Links}} · {{tr "%d link(s)" (len .Links)}}{{end}}</td>
-          {{- if $cw}}
-          <td data-label="{{tr "Order"}}">
-            <form method="post" action="{{url (print "/bounties/" .ID)}}/order" class="cluster cluster-sm">
-              {{template "c-csrf" $csrf}}
-              <button type="submit" name="direction" value="up" class="btn btn-ghost btn-sm"{{if .First}} disabled{{end}}>{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move %s up" .Code}}</span></button>
-              <button type="submit" name="direction" value="down" class="btn btn-ghost btn-sm"{{if .Last}} disabled{{end}}>{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move %s down" .Code}}</span></button>
-            </form>
-          </td>
-          {{- end}}
-          <td data-label="{{tr "Actions"}}"><a class="btn btn-ghost btn-sm" href="{{url (print "/bounties/" .ID)}}">{{icon "pencil"}}{{if $cw}}{{tr "Edit"}}{{else}}{{tr "See"}}{{end}}<span class="visually-hidden"> {{.Code}}</span></a></td>
-        </tr>
-        {{- end}}
-      </tbody>
-    </table>
-  </div>
-</section>
-{{- end}}
 {{- else}}
-<section class="section">
-  {{- if $cw}}
-  {{template "c-empty" (dict "icon" "search" "title" (trs "No bounties") "text" (trs "Write the first one, or import the example shipped with the server (docs/web/examples/bounties.json).") "href" "/bounties/new" "link" (trs "New bounty"))}}
-  {{- else}}
-  {{template "c-empty" (dict "icon" "search" "title" (trs "No bounties") "text" (trs "No bounty has been written."))}}
-  {{- end}}
+<div class="gc-note {{if .Enabled}}gc-note-ok{{else}}gc-note-warn{{end}}">{{if .Enabled}}{{icon "circle-check"}}<h2>{{tr "Everyone can read this board"}} {{template "c-pill" (dict "kind" "ok" "text" (trs "page on") "icon" "circle-check")}}</h2>
+  <p class="cluster cluster-sm">{{range .Open}}{{if .Href}}<a class="btn btn-ghost btn-sm" href="{{.Href}}" rel="noopener noreferrer">{{icon "external-link"}}{{if eq .Lang "fr"}}{{tr "See it in French"}}{{else}}{{tr "See it in English"}}{{end}}</a>{{else}}<span class="mono">{{.Path}}</span>{{end}}{{end}}</p>
+  {{- else}}{{icon "eye-off"}}<h2>{{tr "Nobody sees this board yet"}} {{template "c-pill" (dict "kind" "off" "text" (trs "page off") "icon" "power")}}</h2>
+  <p>{{tr "Prepare your bounties in peace, then turn the page on."}} <a href="{{url "/public-site"}}#settings">{{tr "Turn it on in \"Public site\""}}</a></p>{{end}}</div>
+{{- end}}
+<div class="gc-head sh-head">
+  {{- if .Total}}
+  <nav aria-label="{{tr "Filter the bounties"}}"><ul class="gt-nav">{{range .Filters}}<li><a href="{{url "/bounties"}}{{if .Key}}?state={{.Key}}{{end}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <span class="subtle">{{.Count}}</span></a></li>{{end}}</ul></nav>
+  {{- if $cw}}<a class="btn btn-gold" href="{{url "/bounties/new"}}">{{icon "plus"}}{{tr "New bounty"}}</a>{{end}}{{end}}
+</div>
+{{- range .Groups}}{{$g := .}}
+<section class="section sh-shelf" aria-labelledby="section-{{.Key}}">
+  <h2 id="section-{{.Key}}">{{.Label}} ({{len .Rows}})</h2>
+  <ul class="sh-cards">
+    {{- range .Rows}}
+    <li class="sh-card bo-card{{if eq .State "found"}} bo-done{{end}}" id="bounty-{{.ID}}">{{template "c-art" (dict "src" "" "size" 48 "icon" .Icon)}}
+      <div class="sh-card-text"><h3><a href="{{url (print "/bounties/" .ID)}}" lang="{{.TitleLang}}">{{.Title}}</a></h3>{{with .What}}<p lang="{{$.Lang}}">{{.}}</p>{{end}}</div>
+      <div class="sh-state">{{template "c-pill" (dict "kind" .StatePill "text" .StateLabel "icon" .StateIcon)}}<small>{{.Code}}, {{tr "priority: %s" .Priority}}{{if .Lines}}, {{tr "list of %s line(s)" (num lang .Lines)}}{{end}}{{if .Links}}, {{tr "%d link(s)" (len .Links)}}{{end}}, {{.Langs}}</small></div>
+      {{- if $cw}}
+      <div class="bo-acts">
+        <form method="post" action="{{url (print "/bounties/" .ID)}}/state" class="cluster cluster-sm">{{template "c-csrf" $csrf}}
+          {{- if ne .State "found"}}{{if eq .State "wanted"}}<button type="submit" class="btn btn-ghost btn-sm" name="state" value="partial">{{tr "Partly found##button"}}<span class="visually-hidden"> {{.Code}}</span></button>{{end}}<button type="submit" class="btn btn-ghost btn-sm" name="state" value="found">{{icon "check"}}{{tr "Found!##button"}}<span class="visually-hidden"> {{.Code}}</span></button>{{else}}<button type="submit" class="btn btn-ghost btn-sm" name="state" value="wanted">{{icon "search"}}{{tr "Search again##button"}}<span class="visually-hidden"> {{.Code}}</span></button>{{end}}</form>
+        {{- if and (eq $v.Filter "") (not (and .First .Last))}}
+        <form method="post" action="{{url (print "/bounties/" .ID)}}/order" class="sh-move">{{template "c-csrf" $csrf}}
+          <button type="submit" name="direction" value="up" class="btn btn-ghost btn-sm"{{if .First}} disabled{{end}}>{{icon "arrow-up"}}<span class="visually-hidden">{{tr "Move %s up" .Code}}</span></button>
+          <button type="submit" name="direction" value="down" class="btn btn-ghost btn-sm"{{if .Last}} disabled{{end}}>{{icon "arrow-down"}}<span class="visually-hidden">{{tr "Move %s down" .Code}}</span></button></form>
+        {{- end}}</div>
+      {{- end}}</li>
+    {{- end}}
+  </ul>
 </section>
 {{- end}}
+{{- if not .Total}}
+{{- if $cw}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No bounties") "text" (trs "The board is empty, and the public page would be too. Write the first bounty from a model, or import the example shipped with the server (docs/web/examples/bounties.json).") "href" "/bounties/new" "link" (trs "New bounty"))}}
+{{- else}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No bounties") "text" (trs "No bounty has been written."))}}
+{{- end}}
+{{- else if not .Groups}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No bounty in this state") "text" (trs "The others are one click away, above."))}}
+{{- end}}
 
-<section class="section stack-sm" aria-labelledby="title-texts">
-  <h2 id="title-texts">{{icon "book-open"}} {{tr "Texts of the page"}}</h2>
+<section class="section" aria-labelledby="title-copy">
+  <h2 id="title-copy">{{tr "Copy the board"}}</h2>
+  <p>{{tr "The export is a file with every bounty, to keep or to give to another server. The import reads such a file and shows what would change before writing."}}</p>
+  <p class="cluster"><a class="btn btn-ghost" href="{{url "/bounties/export"}}">{{icon "download"}}{{tr "Export (JSON)"}}</a>{{if $cw}}<a class="btn btn-ghost" href="{{url "/bounties/import"}}">{{icon "upload"}}{{tr "Import"}}</a>{{end}}</p>
+</section>
+
+<details class="gt-fold"><summary><h2>{{icon "chevron-right"}} {{tr "Texts of the page"}}</h2></summary>
   <p class="hint">{{tr "In English and in French, in restricted Markdown; they are written in the"}} <a href="{{url "/pages"}}">{{tr "Page texts"}}</a>. {{tr "Without a saved text, the page uses the default text. The Discord button of \"How to send\" only shows when the site's Discord link is filled in."}}</p>
   <div class="table-wrap" role="region" aria-label="{{tr "Texts of the bounties page, by language"}}" tabindex="0">
     <table class="table table-stack">
@@ -108,5 +70,15 @@
       </tbody>
     </table>
   </div>
-</section>
+</details>
+<details class="gt-fold"><summary><h2>{{icon "chevron-right"}} {{tr "Settings of the page"}}</h2></summary>
+    <dl class="kv">
+      <dt>{{tr "Public page"}}</dt>
+      <dd>{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "on") "icon" "circle-check")}} {{tr "served and listed in the site navigation"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "the path"}} <span class="mono">/bounty</span> {{tr "does not exist: bounties are written here without being shown"}}{{end}} <span class="subtle">· {{tr "the switch is on"}} <a href="{{url "/public-site"}}#settings">{{tr "Public site"}}</a> (<span class="mono">bounty.enabled</span>)</span>{{if not .SiteOn}} <span class="subtle">· {{tr "the public site itself is off"}} (<span class="mono">BF_WEB_PUBLIC</span>)</span>{{end}}</dd>
+      <dt>{{tr "Automatic section"}}</dt>
+      <dd>{{if .Auto}}{{template "c-pill" (dict "kind" "ok" "text" (trs "shown") "icon" "circle-check")}} {{tr "requested and missing files, missions without a battle, units with a missing image"}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "off") "icon" "power")}} {{tr "only the bounties written here are shown"}}{{end}} <span class="subtle">· <span class="mono">bounty.auto</span>, {{tr "in the same place"}}</span></dd>
+      <dt>{{tr "Bounties##count"}}</dt>
+      <dd>{{tr "%s: %d wanted, %d partly found, %d found" (num lang .Total) .Wanted .Partial .Found}}</dd>
+    </dl>
+</details>
 {{end}}{{end}}

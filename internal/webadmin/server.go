@@ -35,11 +35,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/audit"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 )
@@ -154,6 +156,19 @@ type Config struct {
 	Dashboard func(ctx context.Context) Dashboard
 	// Preview renders the in-game pages (nil: no preview).
 	Preview Previewer
+	// Pending returns the overlay changes that wait for a restart (top bar of every page,
+	// pending.go); nil: no indicator.
+	Pending func(ctx context.Context) Pending
+	// Todo is the queue "what needs an action now" (internal/diag): the "To do" list of the home
+	// page and the numbers of the menu, kept a few seconds (todo.go); nil: neither.
+	Todo func(ctx context.Context, o diag.TodoOptions) diag.Todo
+	// Setup checks the first steps of an install (internal/diag), shown to the owners on the home
+	// page (setup.go); nil: no block.
+	Setup func(ctx context.Context) diag.Setup
+	// Badges gives the menu its numbers; nil: those of Todo, and the pending restart.
+	Badges BadgeSource
+	// Home returns what the home page shows beyond the figures (home.go); nil: nothing more.
+	Home func(ctx context.Context, now time.Time) Home
 	// Modules lists the registered domains (cmd/bfserver/web_<module>.go).
 	Modules []Module
 	Log     *slog.Logger
@@ -175,12 +190,20 @@ type Server struct {
 	log  *slog.Logger
 	mux  *http.ServeMux
 	// patterns are those registered, in order (Patterns).
-	patterns []string
-	cop      *http.CrossOriginProtection
-	modules  []Module
-	origin   *url.URL
-	prefix   string // BF_WEB_ADMIN_PREFIX ("/admin"); "": none
-	lang     string // Config.Lang, or DefaultLang
+	patterns   []string
+	perms      map[string]adminauth.Permission // of each pattern (Ctx.Opens)
+	cop        *http.CrossOriginProtection
+	modules    []Module
+	origin     *url.URL
+	prefix     string // BF_WEB_ADMIN_PREFIX ("/admin"); "": none
+	lang       string // Config.Lang, or DefaultLang
+	pending    *lastRead[Pending]
+	todo       todoQueue             // todo.go
+	kept       keptPosts             // kept_post.go
+	firstSteps *lastRead[diag.Setup] // setup.go
+	// The answers of the search by task, listed once (finder.go).
+	placesOnce sync.Once
+	found      []Found
 }
 
 // New builds the server and its routes; a template error stops startup.
@@ -192,6 +215,12 @@ func New(cfg Config) (*Server, error) {
 		cop: http.NewCrossOriginProtection(), prefix: cfg.Engine.AdminPrefix()}
 	if s.log == nil {
 		s.log = slog.Default()
+	}
+	s.pending = &lastRead[Pending]{read: cfg.Pending, what: "pending changes", log: s.log}
+	s.todo = newTodoQueue(cfg.Todo, s.log)
+	s.firstSteps = &lastRead[diag.Setup]{read: cfg.Setup, what: "first steps", log: s.log}
+	if s.cfg.Badges == nil && cfg.Todo != nil {
+		s.cfg.Badges = s.todoBadges
 	}
 	if s.lang = cfg.Lang; s.lang == "" {
 		s.lang = DefaultLang
@@ -623,6 +652,9 @@ func (s *Server) wrap(rt route, h HandlerFunc) http.Handler {
 			return
 		}
 		h(w, r, c)
+		if isUnsafe(r.Method) {
+			s.dropStates() // the next page counts the change just saved
+		}
 	})
 }
 
@@ -641,10 +673,23 @@ func (s *Server) requireFresh(w http.ResponseWriter, r *http.Request, c *Ctx) bo
 			next = ref
 		}
 	}
-	to := "/reauth"
+	q := ""
 	if next != "" {
-		to += "?next=" + url.QueryEscape(next)
+		q = "?next=" + url.QueryEscape(next)
 	}
+	if r.Method != http.MethodGet {
+		// The form is kept when it can be (kept_post.go); the page says whether it is.
+		id := s.keepPost(r, c, next)
+		if q == "" {
+			q = "?posted=1"
+		} else {
+			q += "&posted=1"
+		}
+		if id != "" {
+			q += "&kept=" + id
+		}
+	}
+	to := "/reauth" + q
 	http.Redirect(w, r, to, http.StatusSeeOther)
 	return false
 }
@@ -674,7 +719,7 @@ func safeNext(next string) string {
 		strings.HasPrefix(next, "/\\") || strings.ContainsAny(next, "\r\n\t\\") {
 		return ""
 	}
-	if p := strings.SplitN(next, "?", 2)[0]; p == "/login" || p == "/logout" || p == "/reauth" {
+	if p := strings.SplitN(next, "?", 2)[0]; p == "/login" || p == "/logout" || p == "/reauth" || p == "/reauth/resume" {
 		return ""
 	}
 	return next
@@ -684,6 +729,25 @@ func safeNext(next string) string {
 func (s *Server) handle(pattern string, rt route, h HandlerFunc) {
 	s.mux.Handle(pattern, s.wrap(rt, h))
 	s.patterns = append(s.patterns, pattern)
+	if s.perms == nil {
+		s.perms = map[string]adminauth.Permission{}
+	}
+	s.perms[pattern] = rt.perm
+}
+
+// Opens tells whether the account may open a page of the admin (path without the prefix, with or
+// without a query): a link that would only answer "forbidden" is not shown.
+func (c *Ctx) Opens(href string) bool {
+	if c.s == nil || c.Account == nil {
+		return true
+	}
+	r, err := http.NewRequest(http.MethodGet, href, nil)
+	if err != nil {
+		return false
+	}
+	_, pattern := c.s.mux.Handler(r)
+	perm, known := c.s.perms[pattern]
+	return !known || perm == "" || c.Account.Can(perm)
 }
 
 // Patterns returns the patterns registered by the core and the modules ("GET /players/{id}"…),
@@ -732,14 +796,56 @@ func (s *Server) page(r *http.Request, c *Ctx, title string, crumbs ...web.Crumb
 		for _, perm := range allPerms {
 			perms[string(perm)] = c.Account.Can(perm)
 		}
-		p.Shell = &web.AdminShell{Nav: s.nav(c), Login: c.Account.Login, Name: c.Account.Name(),
-			Role: string(c.Account.Role), RoleLabel: c.Text(c.Account.Role.Label()), Perms: perms}
+		sh := &web.AdminShell{Login: c.Account.Login, Name: c.Account.Name(),
+			Role: string(c.Account.Role), RoleLabel: c.Text(c.Account.Role.Label()), Perms: perms,
+			Advanced: prefers(r, c.HTTPS, "menu"), GuideFolded: prefers(r, c.HTTPS, "guide")}
+		p.Lead = s.fillShell(r, c, sh)
+		p.Shell = sh
 		if !c.HTTPS && !c.Loopback {
 			p.Banners = append(p.Banners, web.Banner{Kind: "warn",
 				Text: c.T("Unencrypted connection outside the local loopback (BF_WEB_ADMIN_ALLOW_HTTP): passwords and cookies travel in clear.")})
 		}
 	}
 	return p
+}
+
+// fillShell sets the menu, the place, the guide and the pending changes of a page, and returns
+// the sentence of its menu entry: the header of a page that says nothing better.
+func (s *Server) fillShell(r *http.Request, c *Ctx, sh *web.AdminShell) (lead string) {
+	if isUnsafe(r.Method) {
+		s.dropStates() // a page rendered by the write itself shows its effect
+	}
+	pending := s.pending.get(r.Context())
+	sh.CanRestart = pending.CanRestart
+	for _, f := range pending.Files {
+		sh.Pending = append(sh.Pending, web.PendingChange{Label: c.Text(f.Label), Path: f.Path, Href: "/overlay/file/" + f.Path})
+	}
+	tasks, badges := s.tasks(), s.badges(r, c, len(pending.Files))
+	menu := menuPath(r)
+	_, guide := place(tasks, r.URL.Path)
+	sh.Place, _ = place(tasks, menu)
+	sh.Guide = guideOf(c, guide)
+	sh.Help = helpOf(tasks, r.URL.Path)
+	if sh.Advanced {
+		sh.Nav = s.nav(c, menu, badges)
+	} else {
+		sh.Nav = s.taskNav(c, tasks, menu, badges)
+	}
+	if menu != r.URL.Path { // the entry is the place of the page, not the page
+		for _, g := range sh.Nav {
+			for i := range g.Items {
+				if g.Items[i].Current {
+					g.Items[i].Aria = "true"
+				}
+			}
+		}
+	}
+	for _, e := range tasks {
+		if e.Path == r.URL.Path && e.Text.ID != "" {
+			return c.Text(e.Text)
+		}
+	}
+	return ""
 }
 
 var allPerms = []adminauth.Permission{adminauth.PermView, adminauth.PermConfig, adminauth.PermAudit,
@@ -763,7 +869,8 @@ type errorView struct {
 // otherwise without menu.
 func (s *Server) renderError(w http.ResponseWriter, r *http.Request, c *Ctx, status int, heading, text string) {
 	p := s.page(r, c, heading)
-	p.Notice = ""
+	p.Notice, p.Lead = "", ""
+	NoGuide(p)
 	p.Data = errorView{Status: status, Heading: heading, Text: text, Bare: c.Account == nil || c.Account.MustChange}
 	s.render(w, r, status, "error", p)
 }

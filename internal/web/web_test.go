@@ -282,7 +282,7 @@ var (
 func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 	e := newEngine(t)
 	a := e.Assets()
-	for _, name := range []string{"admin.css", "public.css", "game.css"} {
+	for _, name := range []string{"admin.css", "workshop.css", "public.css", "game.css"} {
 		u := a.URL(name)
 		if !regexp.MustCompile(`^/static/[a-z]+\.[0-9a-f]{8}\.css$`).MatchString(u) {
 			t.Fatalf("%s: address %q", name, u)
@@ -292,6 +292,9 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 		// comments stripped, gzip at best compression. The public bundle (shell, home, week,
 		// gates, units, unit and the other pages) weighs about 37 KiB.
 		budget := 40 << 10
+		if name == "workshop.css" { // on top of admin.css, on the pages of the workshop only
+			budget = 7 << 10
+		}
 		if gz > budget {
 			t.Errorf("%s: %d compressed bytes (budget %.1f KiB)", name, gz, float64(budget)/1024)
 		}
@@ -301,8 +304,9 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 	// batch 133, which adds the modal picker, the command palette and the rewards editor; 20
 	// until batch UN2, which adds the framing of a workshop unit; 21 until the admin became
 	// bilingual, each text of the script now existing in English and in French), almost
-	// nothing for the public site, none for the in-game pages; and no other embedded script.
-	for name, budget := range map[string]int{"js/admin.js": 22 << 10, "js/public.js": 3 << 10} {
+	// nothing for the public site, none for the in-game pages; and no other embedded script. What
+	// only some pages of the admin use is in files of its own, fetched by admin.js when needed.
+	for name, budget := range map[string]int{"js/admin.js": 22 << 10, "js/json-editor.js": 2 << 10, "js/workshop.js": 7 << 10, "js/public.js": 3 << 10} {
 		raw, gz := a.Size(name)
 		if gz == 0 || gz > budget {
 			t.Errorf("%s: %d compressed bytes (budget %d)", name, gz, budget)
@@ -318,8 +322,8 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 			fonts += len(a.files[p].body)
 		}
 	}
-	if scripts != 2 {
-		t.Errorf("%d embedded script(s), want 2 (admin.js, public.js)", scripts)
+	if scripts != 4 {
+		t.Errorf("%d embedded script(s), want 4 (admin.js, json-editor.js, workshop.js, public.js)", scripts)
 	}
 	// Fonts: about 360 KiB, served once (one-year cache). 380 KiB since the public redesign,
 	// which adds the display face of the public site (Cormorant Garamond, three Latin faces,
@@ -328,6 +332,11 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 		t.Errorf("fonts: %d bytes (budget 380 KiB)", fonts)
 	}
 	t.Logf("fonts: %d bytes", fonts)
+	// The filters of the audit log have a field named "action": in the script, form.action is that
+	// field, not the address of the form.
+	if js, err := staticFS.ReadFile("static/js/admin.js"); err != nil || strings.Contains(string(js), "= form.action") {
+		t.Errorf("admin.js: form.action read as an address (%v)", err)
+	}
 	// The in-game pages load no script.
 	if game, err := templatesFS.ReadFile("templates/layouts/game.html"); err != nil || strings.Contains(string(game), "<script") {
 		t.Errorf("game page template: script present, or unreadable template (%v)", err)
@@ -347,11 +356,13 @@ func TestAssetsBudgetsAndFingerprints(t *testing.T) {
 			t.Errorf("%s: font without a fingerprint", sheet)
 		}
 	}
-	// The display face of the public site stays out of the admin and in-game sheets.
-	for _, sheet := range []string{"admin.css", "game.css"} {
-		if strings.Contains(string(a.files[a.URL(sheet)].body), "Cormorant") {
-			t.Errorf("%s: declares the public display face", sheet)
-		}
+	// The display face stays out of the in-game sheet; the admin loads one of its files, for the
+	// page title (admin-fonts.css).
+	if strings.Contains(string(a.files[a.URL("game.css")].body), "Cormorant") {
+		t.Error("game.css: declares the display face")
+	}
+	if n := strings.Count(string(a.files[a.URL("admin.css")].body), "/cormorant-garamond"); n != 1 {
+		t.Errorf("admin.css: %d Cormorant files, expected 1", n)
 	}
 }
 

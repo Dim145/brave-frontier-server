@@ -20,7 +20,10 @@ import (
 func init() {
 	webModules = append(webModules, func(d WebModuleDeps) webadmin.Module {
 		core := admincore.New(admincore.Options{DB: d.DB, Log: d.Log})
-		cfg := gifts.Config{Engine: d.Engine, Core: core, Overlay: overlayService.Load, Catalog: catalog.Current, Log: d.Log}
+		cfg := gifts.Config{Engine: d.Engine, Core: core, Overlay: overlayService.Load, Catalog: catalog.Current, Log: d.Log, Diag: newDiagnostics(d)}
+		if d.Content != nil {
+			cfg.HasContent = d.Content.Has
+		}
 		if d.Ctx != nil {
 			sched := admincore.NewScheduler(core, admincore.SchedulerInterval)
 			go sched.Run(d.Ctx)

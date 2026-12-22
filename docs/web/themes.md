@@ -22,9 +22,19 @@ Completed on 2026-11-21 (§ "The game and what goes with it"): the timeline show
 
 ### Home (`/themes`)
 
-- **"Two launches per switch" banner**, always visible. A client that is not rebuilt (patched or original APK) only sees the theme on the second launch of the game after the switch. On the first, it deletes its files without downloading them again: black background, footer invisible but active. The rebuilt client (module `reload.c`) sees it from the first launch. The page recommends a "restart the game" announcement and few switches (study § 7).
+What the game wears comes first; everything technical is folded under "Expert" (`#expert`).
+
+- **The game wears now** (`#state`): the title screen and the home screen in pictures, the name, why (planned until…, chosen by hand until…, no theme planned), what comes next (`diag.ThemesPlan`).
+  - "Dress the game for an occasion" opens the journey below: the only filled button of the page.
+  - "Stop it now" on a planned theme is the manual switch "no theme" until the end of its dates; the other themes keep theirs. On a theme chosen by hand, it is "follow the calendar". "Let the calendar decide" undoes a stop.
+- **The coming weeks**: five weeks, what the game wears in each, and a second line for what is planned but hidden (lower priority, or a look chosen by hand); then the next theme beyond, if any.
+- **Your themes**: a card each, in pictures, with its state (draft, scheduled, live, ending soon, ended, to fix), its dates and what it changes in words.
+
+Under "Expert":
+
+- **"Two launches per switch"**. A client that is not rebuilt (patched or original APK) only sees the theme on the second launch of the game after the switch. On the first, it deletes its files without downloading them again: black background, footer invisible but active. The rebuilt client (module `reload.c`) sees it from the first launch. Make few switches (study § 7). The journey says it in one sentence next to "When players will see it".
 - **Service disabled**: if the game's `F_RELOAD_FILE_MST` table is missing, the service's message (`Problem`) is at the top. No theme can then reach the phones.
-- **Served now** (`#etat`):
+- **Technical state** (`#technical`):
   - theme served, or "original files";
   - last switch: reason and date;
   - id of the switch, version of `F_RELOAD_FILE_MST` announced;
@@ -39,7 +49,6 @@ Completed on 2026-11-21 (§ "The game and what goes with it"): the timeline show
   - an optional end, in server time; at that date, the calendar takes over again;
   - confirmation in the browser, then sensitive mode.
 - **Force a reload** (write): a new switch, same theme. It is the remedy when phones have kept a wrong file (corrected file, proxy that kept the old one). Rejected as long as no switch has happened.
-- **Themes**: thumbnail of the background (menu background, otherwise title screen background), name, rule in plain words (`themes.DescribeRule`), priority, state (enabled, served, without a file), number of files. Sort by name, priority and number of files.
 - **Twelve-month timeline** (`#timeline`), from the first day of the current month, server time:
   - a **table**, one row per window of a theme (`Service.Calendar`): theme, start, end (last minute included), number of days, state (in progress, past, upcoming; theme disabled). The predicted occurrences of a "during an event" theme fit on a single row: the current or next one, "predicted (13 times on the timeline)", and all of them in the bar;
   - in the last column, the place in the year: a gold bar for an enabled theme, blue for a disabled theme, a light line for today. This bar is hidden from screen readers: the dates in the table say the same thing;
@@ -49,12 +58,30 @@ Completed on 2026-11-21 (§ "The game and what goes with it"): the timeline show
 - **Start from an archive theme** (write): gumi's four themes (`themes.Presets`: Christmas 2016, Christmas 2015, Halloween 2015, 2nd anniversary 2015). Each has its game files, its title background and its dates for each year. A link leads to the themes already created from it.
 - **Import a theme** (write): the zip of an export. Each file is checked before creation: a rejected zip leaves nothing.
 
+### Dress the game for an occasion (`/themes/dress`)
+
+Three steps, then the receipt. The addresses carry the choices, nothing is written before the last button, and every step works without a script.
+
+1. **What**: the themes of the admin, then gumi's archived looks not created yet, each with its title screen and its home screen composed by the server, and the list of what it changes. A theme changes pictures only: the page says that the music stays the game's. A file the server lacks is counted.
+2. **When**: "On some days" (two dates in server time, the reader's time beside each, the last minute included; links for Christmas, all December, New Year, Halloween, anniversary, at their next occurrence; "every year, on the same days") or "Now" (until someone stops it, or until a date). The dates of the theme, or the usual occasion of an archived look, are suggested. The sentence and the notes follow what is typed (`dress.js` fetches the same page; "Read it back" does it without a script).
+3. **Check**: the sentence to read back, the checklist (`diag.ThemeProposalReview`), what the dates run into and who wins, the two screens. When another theme would hide this one, two links choose: leave it, or show this one instead (its priority becomes the other's plus one). Dates already over, no picture at all or a disabled service leave no button.
+
+The last step on dates posts to `POST /themes/dress`: an archived look is created as by `POST /themes/preset`, then the theme is saved with `Service.Update` (enabled, window or yearly rule, revision required for a theme that exists). "Now" posts to `/themes/switch`, with its password; `from=dress` leads to the receipt and `preset` creates the archived look first.
+
+The receipt undoes it: the previous rule, dates, priority and state go back through `POST /themes/{id}` (a draft for a look just created), the previous manual switch through `/themes/switch`. "Announce it" opens the announcement journey with an English text and the dates filled in.
+
+On the cards, the two screens are drawn at half their size (`?small=1` on the preview and picture routes: a JPEG of about 40 KB made by the server and kept in memory, `small.go`). A screen whose pictures are missing on this server shows the frame of the phone with an icon, and one sentence says so; it is never an empty box.
+
+A viewer reads all of this; the links that lead to a form are not shown.
+
 ### A theme (`/themes/{id}`, `/themes/new`)
+
+The page opens on the two screens, the state, the rule in words, "Choose when players see it" and "Show it now" (both lead to the journey), what stands in the way, and the checklist "5 of 6" (`diag.ThemeReview`). Then the files; the settings, the footer sheet, the export and the deletion are folded under "Expert" (`#expert`), open when the form was rejected.
 
 - **Settings**: name (80 characters), priority (-1000 to 1000), description, "Enabled", activation rule, and a hidden revision.
   - A rejection by the service is shown under its field and in the error summary (name, priority, start, end, condition, links).
   - A stale revision (another tab, another account): 409, nothing is written, the page shows the current state.
-- **Activation rule**: four choice cards, then one group of fields per rule. Without script, all the groups are visible; only that of the chosen rule counts.
+- **Activation rule**: four choice cards, then the fields of the chosen rule only (CSS `:has()`, no script).
 
   | Rule | Fields | Format |
   |---|---|---|
@@ -64,16 +91,16 @@ Completed on 2026-11-21 (§ "The game and what goes with it"): the timeline show
   | Manual | none | active as soon as it is enabled and has a file |
 
 - **What goes with it** (batch T4): in the form, one list per link (8 at most), with the same choices as the conditions; a list on "—" is ignored, and two more empty lists come with each save. Under the form (`#links`), for the rule's condition and each link: kind, name (link to its page), current or next occurrence in the year, and the three following ones. A kind that is unpredictable or unknown to the server is stated.
-- **Theme files** (`#slots`): one card per slot, and the title screen background. Each card shows:
-  - its label, its help, the expected dimensions, the served path;
+- **Theme files** (`#slots`): one row per picture, those of the theme first, then "The game keeps its own here". Each row shows:
+  - its label, its source and dimensions; a file the server lacks is said in red;
   - side by side, the theme's file and the game's (`/themes/game/file/{slot}`, read by `Find`, never a theme's);
   - for a slot that tolerates other dimensions (the frame), the service's warning as long as the dimensions differ;
-  - three forms (write): **Upload** (multipart, 4 MiB, PNG or JPEG depending on the slot, decoded and measured by `themes.CheckImage`); **Take this game file** (a path under `content/`, image picker of the slot's directory, with a list of the archive themes' files for this slot); **Remove** (the game's file will be served).
+  - folded, its help, the expected dimensions, the served path, and three forms (write): **Upload** (multipart, 4 MiB, PNG or JPEG depending on the slot, decoded and measured by `themes.CheckImage`); **Take this game file** (a path under `content/`, image picker of the slot's directory, with a list of the archive themes' files for this slot); **Remove** (the game's file will be served).
 - **Footer sprite sheet** (`#footer`):
   - the theme's `footer_btn.png` sheet, otherwise the game's;
   - on top, in SVG, the 26 frames of the game's frame layout (`content/footer/footer_btn.plist`, TexturePacker format 2: a frame rotated a quarter turn occupies its place lying down);
   - a collapsible table: name, place, size, rotated or not, the six home buttons marked. A theme's sheet must keep this layout.
-- **Home preview** (`#preview`): an **approximation**, and the page says so; the truth is the emulator.
+- **Home preview**: an **approximation**, and the page says so; the truth is the emulator.
   - A JPEG image composed server side (`/themes/{id}/preview`) on a 640 × 1136 screen, with the theme's files (the game's when missing).
   - The menu background full screen; the squad frame centred around y = 335; the six footer buttons (Home, Unit, Town, Shop, Summon, Social), cut out of the sheet and set upright, on the last 108 pixels.
   - The header and the footer strip, which the theme does not change, are darkened. The units, banners and texts are missing.
@@ -87,10 +114,14 @@ Completed on 2026-11-21 (§ "The game and what goes with it"): the timeline show
 | Route | Permission | Role |
 |---|---|---|
 | `GET /themes` | view | home |
+| `GET /themes/dress`, `/themes/dress/when`, `/themes/dress/check`, `/themes/dress/done` | `content.write` | the journey (`what`: `theme-<id>` or `archive-<key>`; `when`: `dates` or `now`; `start`, `end`, `yearly`, `until`, `win`) |
+| `POST /themes/dress` | `content.write` | gives the theme its dates (same fields, `revision`) |
+| `GET /themes/dress/dress.js` | view | script of the "When" step |
+| `GET /themes/archive/preview/{key}`, `/themes/archive/title/{key}`, `/themes/game/preview` | view | home and title screens of an archived look; home screen of the game |
 | `GET POST /themes/new` | `content.write` | form for a new theme, creation |
 | `POST /themes/preset` | `content.write` | theme taken from an archive (`cle`), disabled |
 | `POST /themes/import` | `content.write` (upload of 40 MiB at most) | import of an export zip, disabled |
-| `POST /themes/switch` | `content.write`, sensitive mode | manual switch (`mode`: `auto`, `theme`, `none`; `theme`; `until`) |
+| `POST /themes/switch` | `content.write`, sensitive mode | manual switch (`mode`: `auto`, `theme`, `none`; `theme`; `until`; from the journey, `from=dress` and `preset`) |
 | `POST /themes/reload` | `content.write`, sensitive mode | force a reload |
 | `GET POST /themes/{id}` | view; save: `content.write` | a theme |
 | `POST /themes/{id}/file` | `content.write` (5 MiB) | upload the file of a slot (`emplacement`, `fichier`) |
@@ -162,6 +193,8 @@ The kinds of event conditions (`themes.RegisterCondition`, registered by `cmd/bf
 
 ## MCP tools
 
+`themes_plan` and `theme_review` (`themes.read`) are the plan and the review of these pages ([diagnostics.md](diagnostics.md)).
+
 The admin MCP server ([mcp.md](mcp.md)) calls the same service, with two scopes: `themes.read` (view right) and `themes.write` (`content.write` right). Code: `internal/mcpadmin/tools_themes.go`.
 
 | Tool | Scope | What it does |
@@ -198,6 +231,8 @@ Creating, modifying and setting a file take one step, as on the page. When the w
   - `TestAbsent`, `TestNoGameTable`: service absent, service disabled;
   - `TestPlistAndRotation`, `TestTimeline`: plist frame layout, rotated button set upright again, timeline bounded to twelve months;
   - `TestLinksAndGameTimeline`, `TestTimelinePredicted`, `TestGameTimeline` (`links_test.go`, a test condition kind): list of links, unknown kind rejected under the fieldset, links saved then emptied, "What goes with it" with the occurrences, timeline with the theme's predicted occurrences, the game over the same period, extra rows left out and counted.
+  - `TestDressDates`, `TestDressConflict`, `TestDressNow`, `TestThemeReview` (`dress_test.go`): the journey from the archived look to the receipt and its undo, dates refused, nothing written before the last step, the revision, who wins on the same days, "now" and its stop, one filled button per page, a viewer kept out.
+- **Diagnostics** (`internal/diag/themes_test.go`, `internal/mcpadmin/tools_diag_themes_test.go`): plan, review, proposal, "To do" rows. `internal/themes/plan_test.go`: at any instant the plan says what the re-examination chooses.
 - **Service** (`internal/themes/links_test.go`): `TestPredictedOccurrences` (joined occurrences, "predicted" calendar, next change, service following the condition), `TestLinks` (cleaned links, rejections, replacement, description, export and import, unknown kind on import), `TestMergeIntervals`.
 - **Calendar** (`internal/webadmin/calendar`, `TestCalendar`): "Themes" column, theme of the rules now, predicted theme at a viewed date, disabled theme shown as such.
 - **MCP** (`TestThemesTools`): links set, kept when `links` is absent, removed by `[]`, unknown kind rejected.

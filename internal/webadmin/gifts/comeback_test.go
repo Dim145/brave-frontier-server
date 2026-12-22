@@ -49,7 +49,7 @@ func TestComebackEditor(t *testing.T) {
 		p.Gift.Gifts[1] != (forge.ComebackGiftLine{Type: "item", ID: "21000", Count: 2}) {
 		t.Fatalf("comeback_gift.json: %s\n%+v", got, p)
 	}
-	checkPage(t, "reread", b.get(path), 200, `name="days" value="7"`, `name="gift1_id" value="21000"`, "Potion.",
+	checkPage(t, "reread", b.get(path), 200, `name="days" value="7"`, `name="gift1_id" value="21000"`, "<strong>Potion</strong>",
 		`<option value="on" selected>`)
 
 	// Off: the file stays, the gift is not given.

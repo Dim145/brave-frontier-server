@@ -1,0 +1,26 @@
+{{template "layout/admin" .}}
+{{/* The next Frontier Hunter, first step: the events, by their boss and their quests. */}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+<form class="oc-find" method="get" action="{{url "/challenges/frontier-hunter/plan"}}" role="search">
+  <div class="field"><label for="q">{{tr "Find an event"}}</label><input class="input" id="q" name="q" value="{{.Query}}" placeholder="96"></div>
+  <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search"}}</button>
+</form>
+{{- if .Events}}
+<form method="get" action="{{url "/challenges/frontier-hunter/plan/when"}}">
+  <fieldset class="oc-group"><legend>{{trn .Total "%d event" "%d events" .Total}}</legend><div class="oc-grid">
+    {{- range .Events}}
+    <label class="choice-card ev-card"><input type="radio" name="event" value="{{.ID}}"{{if .On}} checked{{end}}>{{template "c-art" (dict "src" .Src "size" 64 "icon" "crown")}}
+      <div><strong>{{if .Name}}{{.Name}}{{else}}{{tr "Event %d" .ID}}{{end}}</strong>
+        {{if .Boss}}<small>{{tr "Boss:"}} <span lang="en">{{.Boss}}</span></small><br>{{end}}<small>{{tr "Event %d" .ID}}, {{trn (len .Quests) "%d quest" "%d quests" (len .Quests)}}{{if not .Rewards}}, {{tr "no reward"}}{{end}}</small>
+        {{- if .Now}}{{template "c-state" "live"}}{{end}}</div></label>
+    {{- end}}
+  </div></fieldset>
+  {{template "c-pagination" .Pager}}
+  <p class="hint">{{tr "Do you want several events to follow one another, week after week?"}} <a href="{{url "/challenges/frontier-hunter/event"}}">{{tr "Set events in turn"}}</a></p>
+  <div class="savebar"><p class="effect-mini">{{tr "Nothing is written before the last step."}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/challenges/frontier-hunter"}}">{{tr "Cancel"}}</a><button type="submit" class="btn btn-gold">{{tr "Continue"}}</button></div></div>
+</form>
+{{- else}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No event by that name") "text" (trs "Try its number, or part of a quest's name.") "href" "/challenges/frontier-hunter/plan" "link" (trs "See every event"))}}
+{{- end}}
+{{end}}{{end}}

@@ -1,26 +1,20 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (or (and .New (trs "New announcement")) .Form.Title) "level" 1)}}
-  {{- if not .New}}<div class="page-head-actions">{{template "c-pill" (dict "kind" .Line.StatusPill "text" (trs .Line.StatusLabel) "icon" .Line.StatusIcon)}}</div>{{end}}
-</div>
-<p class="lead">{{if .New}}{{tr "A game announcement: a title, a body in restricted Markdown, a start and an end (in server time, %s), a priority. A past or present start publishes it at once; a future start schedules it." zone}}{{else}}{{tr "Announcement"}} <span class="mono">#{{.ID}}</span> {{tr "of news/posts.json."}}{{if .Line.Published}} {{tr "Published on"}} <span class="mono">{{.Line.Published}}</span> UTC.{{end}} {{tr "An edit is served from the next request, without lighting the NEW badge again."}}{{end}}</p>
-{{template "an-tabs" .Tabs}}
-<section class="section" aria-label="{{tr "News file"}}">{{template "an-files" (dict "Files" .Files "Pending" false)}}</section>
-
+{{- if not .New}}<div class="nw-head"><div class="cluster">{{if .Src}}{{template "c-art" (dict "src" .Src "size" 64)}}{{end}}{{template "c-state" .State}}{{with .PushLine}}<span class="subtle">{{.}}</span>{{end}}</div>
+  {{- if .CanWrite}}<a class="btn btn-ghost btn-sm" href="{{url (print "/news/announce?copy=" .ID)}}">{{icon "copy"}}{{tr "Duplicate"}}</a>{{end}}</div>{{end}}
 <form method="post" action="{{if .New}}{{url "/news/new"}}{{else}}{{url (print "/news/" .ID)}}{{end}}" class="panel stack" data-focus-first-error aria-label="{{tr "Announcement"}}">
-  {{template "an-default" "check"}}
+  {{if not $ro}}{{template "an-default" "check"}}{{end}}
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="base" value="{{.Base}}">
   {{template "an-errors" .Errors}}
   <div class="field">
     <label for="title">{{tr "Title"}} <span class="req" aria-hidden="true">*</span></label>
     <input class="input" id="title" name="title" value="{{.Form.Title}}" maxlength="200" required autocomplete="off" aria-describedby="title-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "title"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-    <p class="hint" id="title-help">{{tr "In English, like the game; at the top of the announcement in the page."}}</p>
+    <p class="hint" id="title-help">{{tr "Players read it word for word: write it in their language."}}</p>
     {{template "an-field-error" (dict "id" "title-err" "text" ($v.ErrFor "title"))}}
   </div>
   <div class="field">
-    <label for="body">{{tr "Body (restricted Markdown)"}}</label>
+    <label for="body">{{tr "Text"}}</label>
     <textarea class="textarea" id="body" name="body" rows="10" aria-describedby="body-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Form.Body}}</textarea>
     <details id="body-help" class="hint">
       <summary>{{tr "Allowed syntax"}}</summary>
@@ -38,42 +32,37 @@
       {{template "an-field-error" (dict "id" "end-err" "text" ($v.ErrFor "end"))}}
     </div>
   </div>
+  {{- if and (not .New) (not $ro)}}
+  <label class="check"><input type="checkbox" name="republish" value="1"{{if .Form.Republish}} checked{{end}}><span>{{tr "Republish: light the NEW badge again for the players (at their next login)"}}</span></label>
+  {{- end}}
+  <details{{if ne .Form.Priority "0"}} open{{end}}><summary>{{tr "Its rank in the list"}}</summary>
   <div class="field">
     <label for="priority">{{tr "Priority"}}</label>
     <input class="input num" id="priority" name="priority" value="{{.Form.Priority}}" type="number" inputmode="numeric" aria-describedby="priority-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "priority"}} aria-invalid="true" data-server-invalid="1"{{end}}>
     <p class="hint" id="priority-help">{{tr "The highest goes to the top; on a tie, the most recent start."}}</p>
     {{template "an-field-error" (dict "id" "priority-err" "text" ($v.ErrFor "priority"))}}
   </div>
-  {{- if and (not .New) (not $ro)}}
-  <label class="check"><input type="checkbox" name="republish" value="1"{{if .Form.Republish}} checked{{end}}><span>{{tr "Republish: light the NEW badge again for the players (at their next login)"}}</span></label>
-  {{- end}}
+  </details>
   {{- if not $ro}}
-  <div class="form-actions cluster">
-    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Check and see the preview"}}</button>
-    {{- if .New}}
-    <button type="submit" name="op" value="publish" class="btn btn-gold">{{icon "megaphone"}}{{tr "Publish"}}</button>
-    {{- else}}
-    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
-    {{- end}}
-    <span class="subtle">{{tr "live: served from the next request"}}</span>
-  </div>
+  {{template "c-savebar" (dict "effect" "now" "note" (trs "in the game and on the site") "op" (or (and .New "publish") "save") "save" (or (and .New (trs "Publish")) (trs "Save")) "check" (trs "See the preview") "cancel" "/news")}}
   {{- end}}
 </form>
 
 {{- if .Preview}}
 <section class="section stack-sm" aria-labelledby="title-preview-pages">
   <h2 id="title-preview-pages">{{tr "Preview in the game"}}</h2>
-  <p class="hint">{{tr "The proposed file, at"}} {{dt lang .PreviewAt}}{{tr ": the game page (rendered by the same code as the served page) and the data: page of NoticeInfo, at the size of the WebView (320 × 464). Nothing is written yet."}}</p>
+  <p class="hint">{{tr "What players would read on"}} {{dt lang .PreviewAt}}. {{tr "Nothing is written yet."}}</p>
   <div class="cluster">
-    {{- if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/" .Preview "/game") "title" (trs "Game page (News, INFO, Menu)"))}}{{end}}
-    {{template "c-phone" (dict "id" "preview-data" "src" (print "/news/preview/" .Preview "/data") "title" (trs "data: page (raids, patched clients)"))}}
+    {{- if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/" .Preview "/game") "title" (trs "The News page of the game"))}}{{end}}
+    {{template "c-phone" (dict "id" "preview-data" "src" (print "/news/preview/" .Preview "/data") "title" (trs "The same news, on the raid screen"))}}
   </div>
 </section>
 {{- end}}
-{{- with .Report}}{{template "an-report" .}}{{end}}
+{{- with .Report}}{{if and .Changed (not .Blocked) (not .Conflict)}}<details class="panel panel-tight nw-tech"><summary>{{tr "Technical details"}}</summary>{{template "an-report" .}}</details>{{else}}{{template "an-report" .}}{{end}}{{end}}
+{{- if not .New}}<details class="panel panel-tight nw-tech"><summary>{{tr "The file"}}</summary>{{template "an-files" (dict "Files" .Files "Pending" false)}}</details>{{end}}
 
 {{- if and (not .New) (not $ro)}}
-<form method="post" action="{{url (print "/news/" .ID)}}/delete" class="section" data-confirm="{{tr "\"%s\" will leave news/posts.json: the game page no longer shows it from the next request. The previous version of the file stays in the overlay." .Form.Title}}" data-confirm-title="{{tr "Delete the announcement"}}" data-confirm-ok="{{tr "Delete"}}">
+<form method="post" action="{{url (print "/news/" .ID)}}/delete" class="section" data-confirm="{{tr "\"%s\" disappears from the game, from the site and from this list. The previous version of the news is kept." .Form.Title}}" data-confirm-title="{{tr "Delete the announcement"}}" data-confirm-ok="{{tr "Delete"}}">
   {{template "c-csrf" $csrf}}<input type="hidden" name="base" value="{{.Base}}">
   <button type="submit" class="btn btn-red">{{icon "trash-2"}}{{tr "Delete the announcement"}}</button>
 </form>

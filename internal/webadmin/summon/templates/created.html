@@ -1,0 +1,15 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$g := print "/gates/" .ID}}
+{{- if .CanWrite}}{{template "c-receipt" (dict "text" (trs "%s is created." .Title) "note" (trs "Undoing removes the gate and its place on the rail.") "undo" $g "csrf" $csrf "fields" (dict "op" "image" "base_mst" .BaseMst "base_gacha" .BaseGacha))}}
+{{- else}}{{template "c-receipt" (dict "text" (trs "%s is created." .Title))}}{{end}}
+<p>{{template "gt-art" .Art}}</p>
+<section class="section" aria-labelledby="t-next"><h2 id="t-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">
+    {{- if .Rotating}}<li>{{template "c-task" (dict "href" (print "/rotation?gate=" .ID "#edit") "icon" "rotate-ccw" "title" (trs "See its week in the rotation") "text" (trs "Move it earlier, or change its image."))}}</li>
+    {{- else}}<li>{{template "c-task" (dict "href" "/gates/tiles" "icon" "layout-dashboard" "title" (trs "Place its tile") "text" (trs "Choose where it comes on the summon screen."))}}</li>{{end}}
+    <li>{{template "c-task" (dict "href" .Announce "icon" "megaphone" "title" (trs "Announce it") "text" (trs "Write the news players read when they log in."))}}</li>
+    <li>{{template "c-task" (dict "href" (print "/gates/tickets?id=new&gate=" .ID) "icon" "badge-check" "title" (trs "Make a ticket for it") "text" (trs "Then give it as a present."))}}</li>
+    <li>{{template "c-task" (dict "href" $g "icon" "pencil" "title" (trs "Open the gate") "text" (trs "Its pool, its price and its checklist."))}}</li>
+  </ul>
+</section>
+{{end}}{{end}}

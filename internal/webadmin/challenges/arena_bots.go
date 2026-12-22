@@ -55,6 +55,38 @@ type arenaBotsView struct {
 	Files     []fileView
 	Errors    errList
 	Report    *overlay.Report
+	Models    []choice // ready-made settings, ?bots=
+}
+
+// botModels are ready-made settings, from the gentlest to the hardest. The names are kept.
+var botModels = []struct {
+	Code        string
+	Title, Text i18n.Msg
+	Bots        forge.ArenaBots
+}{
+	{"soft", tr.N("Gentle"), tr.N("A little weaker than the player, with common units"),
+		forge.ArenaBots{Enabled: true, SharePct: 0, LevelPct: 80, StatsPct: 90, RarityMin: 3, RarityMax: 5, Style: forge.ArenaBotStyleBalanced, Elements: forge.ArenaBotElementsMixed}},
+	{"even", tr.N("At their level"), tr.N("As strong as the player, one search in four even when somebody fits"),
+		forge.ArenaBots{Enabled: true, SharePct: 25, LevelPct: 100, StatsPct: 100, RarityMin: 4, RarityMax: 7, Style: forge.ArenaBotStyleBalanced, Elements: forge.ArenaBotElementsMixed}},
+	{"hard", tr.N("Demanding"), tr.N("Stronger, rare units, with the element that beats the player's leader"),
+		forge.ArenaBots{Enabled: true, SharePct: 25, LevelPct: 110, StatsPct: 125, RarityMin: 6, RarityMax: 8, Style: forge.ArenaBotStyleOffensive, Elements: forge.ArenaBotElementsCounter}},
+}
+
+// models lists the ready-made settings; code fills the form with one of them.
+func (v *arenaBotsView) models(c *webadmin.Ctx, code string) {
+	for _, x := range botModels {
+		f := arenaBotsFormOf(x.Bots)
+		f.Names = v.Form.Names
+		if x.Code == code {
+			v.Form = f
+		}
+		v.Models = append(v.Models, choice{Value: x.Code, Title: c.Text(x.Title), Text: c.Text(x.Text)})
+	}
+	for i, x := range botModels {
+		f := arenaBotsFormOf(x.Bots)
+		f.Names = v.Form.Names
+		v.Models[i].On = f == v.Form
+	}
 }
 
 func (m *module) arenaBotsView(r *http.Request, c *webadmin.Ctx) (arenaBotsView, error) {

@@ -75,6 +75,7 @@ type Diff struct {
 	Added, Removed, Changed int
 	// Truncated: only the first lines are kept.
 	Truncated bool
+	limit     int // lines kept, 0: maxDiffLines
 }
 
 // Empty reports whether there is no difference.
@@ -107,7 +108,11 @@ func (d *Diff) add(l DiffLine) {
 	case OpMod:
 		d.Changed++
 	}
-	if len(d.Lines) >= maxDiffLines {
+	limit := d.limit
+	if limit == 0 {
+		limit = maxDiffLines
+	}
+	if len(d.Lines) >= limit {
 		d.Truncated = true
 		return
 	}

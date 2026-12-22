@@ -1,0 +1,14 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+{{template "c-receipt" (dict "text" (trs "The import is written."))}}
+{{- if .Gates}}<ul class="gt-models">{{range .Gates}}<li><a href="{{url (print "/gates/" .ID)}}">{{template "gt-art" .Art}}<strong>{{.Title}}</strong><small>{{.Price}}, {{trn .Units "%d unit" "%d units" .Units}}</small></a></li>{{end}}</ul>{{end}}
+{{- if .Files}}<section class="section" aria-labelledby="t-back"><h2 id="t-back">{{tr "To go back"}}</h2>
+  <ul class="stack-sm">{{range .Files}}<li>{{.Name}}{{tr ":##sep"}} <a href="{{url .Href}}">{{.Link}}</a></li>{{end}}</ul></section>{{end}}
+<section class="section" aria-labelledby="t-next"><h2 id="t-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">
+    {{- if $.Shell.Can "restart"}}<li>{{template "c-task" (dict "href" "/restart" "icon" "power" "title" (trs "Put it in the game") "text" (trs "Restart the server when it suits the players."))}}</li>{{end}}
+    {{- with .Announce}}<li>{{template "c-task" (dict "href" . "icon" "megaphone" "title" (trs "Announce it") "text" (trs "Write the news players read when they log in."))}}</li>{{end}}
+    <li>{{template "c-task" (dict "href" "/rotation" "icon" "rotate-ccw" "title" (trs "See the rotation") "text" (trs "The weeks in which it comes to the front."))}}</li>
+    <li>{{template "c-task" (dict "href" "/gates" "icon" "sparkles" "title" (trs "Back to the gates") "text" (trs "What players find on the summon screen."))}}</li>
+  </ul></section>
+{{end}}{{end}}

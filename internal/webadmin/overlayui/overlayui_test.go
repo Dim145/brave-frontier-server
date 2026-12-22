@@ -357,7 +357,7 @@ func TestEditorFlow(t *testing.T) {
 	if got := e.read("server/tuning.json"); got != "{\n  \"fusion_sp_chance_pct\": 45\n}\n" {
 		t.Fatalf("file: %q", got)
 	}
-	if r := b.get(r.loc); !strings.Contains(r.body, "File saved") || !strings.Contains(r.body, `data-label="Origin">admin`) {
+	if r := b.get(r.loc); !strings.Contains(r.body, "File saved") || !strings.Contains(r.body, "admin changed it") {
 		t.Fatalf("file page: %d", r.code)
 	}
 	// Conflict: the form carries the old hash.
@@ -551,6 +551,28 @@ func TestExportAndRoles(t *testing.T) {
 	if r := owner.get("/overlay"); !strings.Contains(r.body, "Pending restart") {
 		t.Fatal("list: pending state missing")
 	}
+	// Whoever cannot restart gets a sentence, not a link to a page they cannot use (the tab of
+	// the section stays).
+	const mustRestart = "An owner must restart the server"
+	// The content of the page alone: the menu (before it, and after it in the phone panel) always
+	// holds "Going live".
+	content := func(b *browser, path string) string {
+		_, body, _ := strings.Cut(b.get(path).body, "<main")
+		body, _, _ = strings.Cut(body, "</main>")
+		return body
+	}
+	if body := content(owner, "/overlay"); strings.Contains(body, mustRestart) || strings.Count(body, `href="/restart"`) != 2 {
+		t.Errorf("list (owner): %d link(s) to the restart, want 2 (tab, button)", strings.Count(body, `href="/restart"`))
+	}
+	links := map[string]int{"editor": 2, "viewer": 1} // the tab; "Ask an owner" for those who may
+	for name, b := range map[string]*browser{"editor": editor, "viewer": viewer} {
+		if body := content(b, "/"); !strings.Contains(b.get("/").body, mustRestart) || strings.Contains(body, `href="/restart"`) {
+			t.Errorf("dashboard (%s): link to the restart, or no sentence", name)
+		}
+		if body := content(b, "/overlay"); !strings.Contains(b.get("/overlay").body, mustRestart) || strings.Count(body, `href="/restart"`) != links[name] {
+			t.Errorf("list (%s): link to the restart, or no sentence", name)
+		}
+	}
 	// Owner: controlled restart, audited.
 	r = owner.post("/restart", "/restart", nil)
 	if r.code != http.StatusOK || e.restarts != 1 || !strings.Contains(r.body, "Restart requested") {
@@ -589,4 +611,106 @@ func TestRestartDisabledAndOverlayOff(t *testing.T) {
 	if r := b2.get("/overlay"); r.code != http.StatusOK || !strings.Contains(r.body, "BF_BALANCE_ROOT is empty") {
 		t.Fatalf("overlay disabled: %d", r.code)
 	}
+}
+
+// TestGoingLive: the waiting change in words, the request of an editor, the answer of an owner.
+func TestGoingLive(t *testing.T) {
+	e := newEnv(t, true, map[string]string{"server/archive/boss_drops.json": `{"chance_by_line_rarity": [0,1,2,3,4,5,6,7,8], "drop_merit_percent": 10}`})
+	owner := e.owner()
+	marie := e.as(owner, "marie", adminauth.RoleEditor)
+	if r := marie.get("/restart"); !strings.Contains(r.body, "Nothing waits") || strings.Contains(r.body, "/restart/request") {
+		t.Fatal("nothing waits: the page offers a request, or does not say it")
+	}
+	if r := marie.post("/restart", "/restart/request", url.Values{"note": {"x"}}); r.code != http.StatusConflict || !strings.Contains(r.body, "nothing to ask for") {
+		t.Fatalf("request for nothing: %d", r.code)
+	}
+	if _, _, err := e.svc.Write(ctx, overlay.Actor{ID: 2, Login: "marie"}, overlay.OriginAdmin, "more merit", []overlay.Change{{Path: "server/archive/boss_drops.json",
+		Content: []byte(`{"chance_by_line_rarity": [0,1,2,3,4,5,6,7,8], "drop_merit_percent": 25}`), AnyBase: true}}); err != nil {
+		t.Fatal(err)
+	}
+	r := owner.get("/restart")
+	for _, want := range []string{"1 change waits", "By marie", "more merit", "Drop merit percent", "<del>10</del>", "<ins>25</ins>",
+		"3 players are in the game now.", "Restart and put live", "After a server restart", "Undo this change before it goes live"} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("page of the owner: %q missing", want)
+		}
+	}
+	_, body, _ := strings.Cut(r.body, "<main")
+	if n := strings.Count(body, "btn-gold"); n != 1 || strings.Contains(body, "server/archive/boss_drops.json</a>") {
+		t.Errorf("%d gold button(s), want 1", n)
+	}
+	noInline(t, "/restart", r.body)
+	if r = marie.get("/restart"); strings.Contains(r.body, "Restart and put live") || !strings.Contains(r.body, "Ask an owner to put this live") {
+		t.Fatal("editor: no request offered")
+	}
+	// Too long: refused, the text stays.
+	long := strings.Repeat("a", overlay.RequestNoteMax+1)
+	if r = marie.post("/restart", "/restart/request", url.Values{"note": {long}}); r.code != http.StatusConflict || !strings.Contains(r.body, long) {
+		t.Fatalf("note too long: %d", r.code)
+	}
+	if r = marie.post("/restart", "/restart/request", url.Values{"note": {"For tonight <b>"}}); r.code != http.StatusSeeOther || r.loc != "/restart?done=asked" {
+		t.Fatalf("request: %d %s", r.code, r.loc)
+	}
+	if r = marie.get("/restart"); !strings.Contains(r.body, "Withdraw my request") || strings.Contains(r.body, "Ask an owner to put this live") {
+		t.Error("the author does not see their request")
+	}
+	if r = owner.get("/restart"); !strings.Contains(r.body, "marie asks you") || !strings.Contains(r.body, "For tonight &lt;b&gt;") {
+		t.Error("the owner does not see the request")
+	}
+	// Only an owner declines.
+	if r = marie.post("/restart", "/restart/requests/1/decline", nil); r.code != http.StatusForbidden {
+		t.Fatalf("editor declines: %d", r.code)
+	}
+	viewer := e.as(owner, "reader", adminauth.RoleViewer)
+	if r = viewer.post("/restart", "/restart/request", nil); r.code != http.StatusForbidden {
+		t.Fatalf("viewer asks: %d", r.code)
+	}
+	if r = owner.post("/restart", "/restart/requests/1/decline", url.Values{"reason": {"Tomorrow"}}); r.code != http.StatusSeeOther {
+		t.Fatalf("decline: %d", r.code)
+	}
+	if r = owner.post("/restart", "/restart/requests/1/decline", nil); r.code != http.StatusConflict {
+		t.Fatalf("declined twice: %d", r.code)
+	}
+	if r = marie.get("/restart"); !strings.Contains(r.body, "admin declined your request") || !strings.Contains(r.body, "Tomorrow") {
+		t.Error("the author does not read the answer")
+	}
+	// A new request, withdrawn; another, answered by the restart.
+	marie.post("/restart", "/restart/request", nil)
+	if r = marie.post("/restart", "/restart/requests/2/withdraw", nil); r.code != http.StatusSeeOther {
+		t.Fatalf("withdraw: %d", r.code)
+	}
+	marie.post("/restart", "/restart/request", nil)
+	if r = owner.post("/restart", "/restart", nil); r.code != http.StatusOK || e.restarts != 1 {
+		t.Fatalf("restart: %d", r.code)
+	}
+	if r = marie.get("/restart"); !strings.Contains(r.body, "admin restarted the server after your request") {
+		t.Error("the author does not read that the server restarted")
+	}
+}
+
+// TestHistoryWords: the versions as sentences, the difference as fields and values.
+func TestHistoryWords(t *testing.T) {
+	e := newEnv(t, false, map[string]string{"server/tuning.json": `{"capture_floor_pct": 5}`})
+	b := e.owner()
+	for _, pct := range []string{"10", "20"} {
+		if _, _, err := e.svc.Write(ctx, overlay.Actor{ID: 1, Login: "admin"}, overlay.OriginAdmin, "try "+pct, []overlay.Change{{Path: "server/tuning.json",
+			Content: []byte(`{"capture_floor_pct": ` + pct + `}`), AnyBase: true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vs, _ := e.svc.Versions(ctx, "server/tuning.json", 0)
+	r := b.get("/overlay/file/server/tuning.json")
+	for _, want := range []string{"admin changed it", "Changed outside the admin", "try 20", "in the file today", "See or go back"} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("history: %q missing", want)
+		}
+	}
+	r = b.get("/overlay/versions/" + itoa(vs[1].ID))
+	for _, want := range []string{"try 10", "Capture floor pct", "<del>5</del>", "<ins>10</ins>", "<del>20</del>", "The file becomes again what it was",
+		`aria-current="true">At once`, "raw differences"} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("version: %q missing", want)
+		}
+	}
+	noInline(t, "version", r.body)
 }

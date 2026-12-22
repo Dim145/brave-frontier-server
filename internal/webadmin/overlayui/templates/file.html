@@ -1,20 +1,18 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs .F.Spec.Label) "level" 1)}}
-  <div class="page-head-actions">
+<div class="cluster cluster-between">
+  {{template "ov-tabs" .Tabs}}
+  <div class="cluster cluster-sm">
     {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url .EditURL}}">{{icon "pencil"}}{{tr "Edit (JSON)"}}</a>{{end}}
     {{- if .F.Present}}<a class="btn btn-ghost btn-sm" href="{{url .ExportURL}}">{{icon "download"}}{{tr "Export"}}</a>{{end}}
   </div>
 </div>
-<p class="lead mono">{{.F.Spec.Path}}</p>
-{{template "ov-tabs" .Tabs}}
 
 <div class="grid-2">
   <section class="panel stack-sm" aria-labelledby="title-state">
     <div class="panel-header"><h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2></div>
     <p class="cluster cluster-sm mb-0">{{template "ov-state" .F}}{{if .F.External}}{{template "c-pill" (dict "kind" "warn" "text" (trs "changed outside the admin") "icon" "git-compare")}}{{end}}</p>
-    <p class="mb-0">{{tr .F.Detail}}</p>
+    {{with .Effect}}{{template "c-effect-mini" (dict "key" .)}}{{end}}
     {{- if and .F.External .F.Present}}
     <p class="hint mb-0">{{tr "The current content is not the last version saved by the admin (written by hand or by a tool). It will be kept as an \"outside the admin\" version before any write."}}</p>
     {{- end}}
@@ -27,6 +25,7 @@
   <section class="panel stack-sm" aria-labelledby="title-sheet">
     <div class="panel-header"><h2 id="title-sheet">{{icon "file-json"}} {{tr "Record"}}</h2></div>
     <dl class="kv">
+      <dt>{{tr "File"}}</dt><dd class="mono">{{.F.Spec.Path}}</dd>
       <dt>{{tr "Kind"}}</dt><dd>{{tr .F.Spec.Kind.Label}}</dd>
       {{- if not .F.Spec.Kind.Format.IsZero}}<dt>{{tr "Format"}}</dt><dd>{{tr .F.Spec.Kind.Format}}</dd>{{end}}
       <dt>{{tr "Read"}}</dt><dd>{{if .F.Spec.Unread}}{{tr "never"}}{{tr ":"}} <span lang="en">{{.F.Spec.Unread}}</span>{{else}}{{template "ov-apply" .F.Spec}}{{if eq .F.Spec.Kind.Apply 0}} {{tr .F.Spec.Kind.Reload}}{{end}}{{end}}</dd>
@@ -38,6 +37,18 @@
     </dl>
   </section>
 </div>
+
+<section class="section stack-sm" aria-labelledby="title-versions">
+  <div class="cluster cluster-between">
+    <h2 id="title-versions" class="mb-0">{{tr "Versions"}}</h2>
+    <span class="subtle">{{tr "50 versions kept per file"}}</span>
+  </div>
+  {{- if .Versions}}
+  {{template "ov-history" (dict "rows" .Versions "can" .CanImport "file" false)}}
+  {{- else}}
+  <p class="subtle">{{tr "No version: this file was never written by the admin."}}</p>
+  {{- end}}
+</section>
 
 <section class="section stack-sm" aria-labelledby="title-content">
   <h2 id="title-content">{{tr "Content"}}</h2>
@@ -60,34 +71,6 @@
   {{template "ov-diff" .}}
 </section>
 {{- end}}
-
-<section class="section stack-sm" aria-labelledby="title-versions">
-  <div class="cluster cluster-between">
-    <h2 id="title-versions" class="mb-0">{{tr "Versions"}}</h2>
-    <span class="subtle">{{tr "50 versions kept per file"}}</span>
-  </div>
-  {{- if .Versions}}
-  <div class="table-wrap" role="region" aria-labelledby="title-versions" tabindex="0">
-    <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Origin"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col">{{tr "Fingerprint"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th></tr></thead>
-      <tbody>
-        {{- range .Versions}}
-        <tr>
-          <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .CreatedAt}}</td>
-          <td data-label="{{tr "Origin"}}">{{tr .OriginLabel}}{{if .Current}} {{template "c-pill" (dict "kind" "ok" "text" (trs "current") "icon" "check")}}{{end}}</td>
-          <td data-label="{{tr "Who"}}">{{if .By}}{{.By}}{{else}}<span class="subtle">—</span>{{end}}</td>
-          <td data-label="{{tr "Fingerprint"}}" class="mono">{{if .Deleted}}<span class="subtle">{{tr "deleted"}}</span>{{else}}{{short 12 .SHA}}{{end}}</td>
-          <td data-label="{{tr "Size"}}" class="num">{{if .Deleted}}—{{else}}{{tr "%s B" (num lang .Size)}}{{end}}</td>
-          <td data-label="{{tr "Actions"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url .URL}}">{{icon "eye"}}{{if $.Data.CanImport}}{{tr "See or restore"}}{{else}}{{tr "See"}}{{end}}</a></td>
-        </tr>
-        {{- end}}
-      </tbody>
-    </table>
-  </div>
-  {{- else}}
-  <p class="subtle">{{tr "No version: this file was never written by the admin."}}</p>
-  {{- end}}
-</section>
 
 {{- if and .CanWrite .F.Present}}
 <section class="panel panel-tight measure stack-sm" aria-labelledby="title-delete">

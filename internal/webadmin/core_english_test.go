@@ -32,7 +32,8 @@ func TestCoreEnglish(t *testing.T) {
 	e := newEnv(t, func(c *Config) { c.Lang = "en" })
 	check := func(what string, r resp, want ...string) {
 		t.Helper()
-		text := visibleText(r.body)
+		// The language button names the other language in that language.
+		text := visibleText(strings.ReplaceAll(r.body, `<span lang="fr">Français</span>`, ""))
 		if loc := frenchRe.FindStringIndex(text); loc != nil {
 			from := max(0, loc[0]-60)
 			t.Errorf("%s: French text left: %q", what, text[from:min(len(text), loc[1]+60)])

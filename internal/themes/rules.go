@@ -289,14 +289,16 @@ func (t *Theme) activeAt(now time.Time, loc *time.Location) (bool, time.Time) {
 	return false, time.Time{}
 }
 
+// cand is a theme active at an instant, and since when.
+type cand struct {
+	t     *Theme
+	since time.Time
+}
+
 // choose returns the theme the calendar serves at now among themes (enabled, with at least
 // one file or a title background): the highest priority, then the most recent occurrence,
 // then the smallest id. nil: none.
 func choose(themes []*Theme, now time.Time, loc *time.Location) *Theme {
-	type cand struct {
-		t     *Theme
-		since time.Time
-	}
 	var cs []cand
 	for _, t := range themes {
 		if !t.Enabled || !t.serves() {
@@ -306,9 +308,15 @@ func choose(themes []*Theme, now time.Time, loc *time.Location) *Theme {
 			cs = append(cs, cand{t, since})
 		}
 	}
+	return first(cs)
+}
+
+// first returns the theme that wins among those active at the same time (nil: none).
+func first(cs []cand) *Theme {
 	if len(cs) == 0 {
 		return nil
 	}
+	cs = append([]cand(nil), cs...)
 	sort.SliceStable(cs, func(i, j int) bool {
 		if cs[i].t.Priority != cs[j].t.Priority {
 			return cs[i].t.Priority > cs[j].t.Priority

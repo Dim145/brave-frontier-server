@@ -153,6 +153,8 @@ func (m *module) renderWorkflows(w http.ResponseWriter, r *http.Request, c *weba
 	p := m.mux.NewPage(r, c, c.T("ComfyUI workflows"), web.Crumb{Label: c.T("Image generation"), Href: path},
 		web.Crumb{Label: c.T("ComfyUI workflows")})
 	p.Path = path
+	p.Lead = c.T("The recipes your own image server follows.")
+	webadmin.NoGuide(p)
 	p.Problem = problem
 	if msg, ok := workflowDone[r.URL.Query().Get("done")]; ok && status == http.StatusOK {
 		p.Notice = c.Text(msg)
@@ -269,7 +271,9 @@ func (m *module) renderWorkflow(w http.ResponseWriter, r *http.Request, c *webad
 		MaxMiB: ig.MaxWorkflowBytes >> 20}
 	p := m.mux.NewPage(r, c, c.T("Workflow %s", wf.ID), web.Crumb{Label: c.T("Image generation"), Href: path},
 		web.Crumb{Label: c.T("ComfyUI workflows"), Href: path + "/workflows"}, web.Crumb{Label: wf.ID})
+	p.Lead = c.T("What this recipe of ComfyUI contains, and which places the server fills in.")
 	p.Path = path
+	webadmin.NoGuide(p)
 	p.Problem = problem
 	p.Data = v
 	m.mux.Render(w, r, status, "imagegen/workflow", p)

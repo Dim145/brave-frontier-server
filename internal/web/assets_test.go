@@ -94,7 +94,7 @@ func TestCSSBundlesWithoutComments(t *testing.T) {
 		t.Fatal(err)
 	}
 	for mode, a := range map[string]*Assets{"embedded": embedded, "disk": disk} {
-		for _, name := range []string{"admin.css", "public.css", "game.css"} {
+		for _, name := range []string{"admin.css", "workshop.css", "public.css", "game.css"} {
 			css := string(a.files[a.URL(name)].body)
 			if i := strings.Index(cssOutsideStrings(css), "/*"); i >= 0 {
 				t.Errorf("%s %s: comment left at byte %d: %.60q", mode, name, i, css[i:])

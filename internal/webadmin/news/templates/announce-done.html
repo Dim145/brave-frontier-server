@@ -1,0 +1,10 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<div class="receipt" role="status">{{icon "circle-check"}}<div><p><strong>{{.Read}}</strong></p>{{with .PushLine}}<p>{{.}}</p>{{end}}
+  {{- if .Counts}}<ul class="nw-counts">{{range .Counts}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>
+  {{- if .A.PostID}}<a class="btn btn-ghost btn-sm" href="{{url (print "/news/" .A.PostID)}}">{{icon "pencil"}}{{tr "Correct or withdraw it"}}</a>{{end}}</div>
+<section class="section" aria-labelledby="nw-next"><h2 id="nw-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">
+    {{- range .Next}}<li>{{template "c-task" (dict "href" .Href "icon" .Icon "title" .Title "text" .Text)}}</li>{{end}}
+  </ul></section>
+{{end}}{{end}}

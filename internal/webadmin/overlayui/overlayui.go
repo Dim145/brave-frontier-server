@@ -15,7 +15,8 @@
 //	GET  /import/{token}                     preview of an import
 //	POST /import/{token}/apply           import, all or nothing (re-authentication, single-use token)
 //	GET  /export, GET /export/download    export by file, by domain, full (audited)
-//	GET  /restart, POST /restart       controlled restart (owner, BF_WEB_RESTART)
+//	GET  /restart, POST /restart       "Going live": what waits, controlled restart (owner, BF_WEB_RESTART)
+//	POST /restart/request                ask an owner for a restart; …/requests/{id}/decline, withdraw
 //	GET  /overlay/schedule/{token}, /overlay/scheduled…   scheduled changes (extension X31, schedule.go)
 package overlayui
 
@@ -31,6 +32,7 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -45,6 +47,8 @@ type Config struct {
 	Engine  *web.Engine
 	Service *overlay.Service
 	Log     *slog.Logger
+	// Diag names the records and says what a restart does (internal/diag); nil: built from Service.
+	Diag *diag.Service
 	// Now is the token clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -70,6 +74,9 @@ func Module(cfg Config) webadmin.Module {
 		now = time.Now
 	}
 	m.pending = newPendingStore(now)
+	if m.cfg.Diag == nil {
+		m.cfg.Diag = diag.New(diag.Config{Overlay: func() *overlay.Service { return cfg.Service }, Log: m.log})
+	}
 	if cfg.Engine != nil {
 		sub, _ := fs.Sub(templatesFS, "templates")
 		if err := cfg.Engine.AddPages(string(tr), sub, "internal/webadmin/overlayui/templates"); err != nil {
@@ -78,6 +85,12 @@ func Module(cfg Config) webadmin.Module {
 	}
 	return webadmin.Module{ID: "overlay", Group: webadmin.GroupSystem, Label: tr.N("Overlay"), Icon: "layers",
 		Path: "/overlay", Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{
+			{Group: webadmin.TaskSchedule, Order: 80, Label: tr.N("Scheduled changes"), Icon: "timer", Path: "/overlay/scheduled"},
+			{Group: webadmin.TaskServer, Order: 10, Label: tr.N("Going live"), Icon: "power", Path: "/restart"},
+			{Under: "/restart", Order: 10, Label: tr.N("Overlay files")},
+			{Under: "/restart", Order: 20, Label: tr.N("Import##menu"), Icon: "upload", Path: "/import", Perm: adminauth.PermImport},
+			{Under: "/restart", Order: 30, Label: tr.N("Export##menu"), Icon: "download", Path: "/export"}},
 		Upcoming: m.upcoming} // the scheduled changes in the dashboard's "Coming up" block (schedule.go)
 }
 
@@ -104,6 +117,9 @@ func (m *module) mount(mux *webadmin.Mux) {
 	mux.Page("/export/download", adminauth.PermView, m.exportDownload)
 	mux.Page("/restart", adminauth.PermView, m.restartPage)
 	mux.Sensitive("/restart", adminauth.PermRestart, m.restart)
+	mux.Action("/restart/request", adminauth.PermContentWrite, m.askRestart)
+	mux.Action("/restart/requests/{id}/decline", adminauth.PermRestart, m.declineRestart)
+	mux.Action("/restart/requests/{id}/withdraw", adminauth.PermContentWrite, m.withdrawRestart)
 	m.mountSchedule(mux) // extension X31
 }
 
@@ -116,6 +132,9 @@ var done = map[string]i18n.Msg{
 	"reverted":  tr.N("Version restored. The replaced content stays in the history."),
 	"import":    tr.N("Import applied: each file has its version and its line in the log."),
 	"unchanged": tr.N("Nothing to write: the content is identical to the current one."),
+	"asked":     tr.N("Your request is sent: the owners see it on their home page."),
+	"declined":  tr.N("Request declined. Its author reads your answer on this page."),
+	"withdrawn": tr.N("Your request is withdrawn."),
 	"scheduled": tr.N("Change scheduled: the server writes it at its date, on your behalf, with its version and its line in the log."),
 	"cancelled": tr.N("Scheduled change cancelled, with its return to the previous content if it had one."),
 }
@@ -132,7 +151,7 @@ func (m *module) tabs(c *webadmin.Ctx, current string) []tab {
 	if c.Account.Can(adminauth.PermImport) {
 		all = append(all, tab{"/import", c.T("Import##noun"), "upload", false})
 	}
-	all = append(all, tab{"/export", c.T("Export##noun"), "download", false}, tab{"/restart", c.T("Restart##noun"), "power", false})
+	all = append(all, tab{"/export", c.T("Export##noun"), "download", false}, tab{"/restart", c.T("Going live"), "power", false})
 	for i := range all {
 		all[i].Current = all[i].Href == current
 	}
@@ -150,6 +169,13 @@ func (m *module) page(r *http.Request, c *webadmin.Ctx, title string, crumbs ...
 	if msg, ok := done[r.URL.Query().Get("done")]; ok {
 		p.Notice = c.Text(msg)
 	}
+	return p
+}
+
+// editPage is the page of the raw editor, which says what it does before anything is typed.
+func (m *module) editPage(r *http.Request, c *webadmin.Ctx, title string, crumbs ...web.Crumb) *web.Page {
+	p := m.page(r, c, title, crumbs...)
+	p.Lead = c.T("Expert mode: the file as the server reads it, in the forge's format. \"Check\" validates it as a dry run with the same checks as the server, on the proposed state of the whole overlay, and shows the differences; nothing is written before \"Save\".")
 	return p
 }
 
@@ -177,6 +203,7 @@ func (m *module) disabled(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		return false
 	}
 	p := m.page(r, c, c.T("Overlay"))
+	p.Lead = c.T("Every file the admin wrote over the original game. You rarely need this page: each form of the admin writes its own file.")
 	p.Data = errorView{Tabs: m.tabs(c, "/overlay"),
 		Text: c.T("BF_BALANCE_ROOT is empty: the balance overlay is disabled, the server reads no override and the admin writes none. Set BF_BALANCE_ROOT (for example ./balance) and restart the server.")}
 	m.render(w, r, http.StatusOK, "disabled", p)

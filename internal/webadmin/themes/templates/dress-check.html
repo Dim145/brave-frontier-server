@@ -1,0 +1,25 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{template "c-wizard" .Steps}}
+<h2 class="visually-hidden">{{tr "Check##step"}}</h2>
+<form method="post" action="{{if .Now}}{{url "/themes/switch"}}{{else}}{{url "/themes/dress"}}{{end}}">
+  {{template "c-csrf" $csrf}}
+  {{- if .Now}}
+  <input type="hidden" name="about" value="{{tr "%s, now" .Card.Name}}"><input type="hidden" name="from" value="dress"><input type="hidden" name="mode" value="theme"><input type="hidden" name="until" value="{{.S.Until}}">
+  {{- if .ThemeID}}<input type="hidden" name="theme" value="{{.ThemeID}}">{{else}}<input type="hidden" name="preset" value="{{slice .Card.Key 8}}">{{end}}
+  {{- else}}{{template "th-hidden" .Hidden}}<input type="hidden" name="revision" value="{{.Revision}}">{{end}}
+  <div class="oc-two">
+    <div class="stack">
+      {{template "c-readback" (dict "text" .Read "end" (tr "Players see it at their next launch of the game. The music does not change."))}}
+      {{with .Notes}}<div>{{template "th-notes" .}}</div>{{end}}
+      <section class="panel stack-sm"><h2>{{tr "Checks##noun"}}</h2>{{template "c-checklist" .Checks}}</section>
+    </div>
+    <section class="stack-sm"><h2>{{tr "What players will see"}}</h2>
+      {{template "th-pair" (dict "home" .Card.Home "title" .Card.Title "name" .Card.Name "eager" true)}}
+      <p class="hint">{{tr "The title screen, then the home screen (approximate)."}}</p></section>
+  </div>
+  {{template "th-effect"}}
+  <div class="savebar"><p class="effect-mini">{{if .Now}}{{tr "You can stop it at any time. Your password may be asked again."}}{{else}}{{tr "You can go back on this at any time."}}{{end}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url (index .Steps 1).Href}}">{{tr "Back##step"}}</a>
+    {{- if not .Blocked}}<button type="submit" class="btn btn-gold">{{.Button}}</button>{{end}}</div></div>
+</form>
+{{end}}{{end}}

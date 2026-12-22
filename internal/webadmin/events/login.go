@@ -33,6 +33,8 @@ type prizeRow struct {
 	Name    string
 	Target  catalog.Target
 	NeedsID bool
+	// Src and Icon are its picture; Label, its kind in the reader's language.
+	Src, Icon, Label string
 }
 
 type dayView struct {
@@ -41,11 +43,10 @@ type dayView struct {
 	bad    bool // a form error concerns this day or one of its prizes
 }
 
-// weekView is seven days of the calendar, in a fold (<details>).
+// weekView is seven days of the calendar, in a fold (<details>) of the list of every day.
 type weekView struct {
 	From, To int32 // first and last day
 	Prizes   int
-	Open     bool
 	Days     []dayView
 }
 
@@ -57,13 +58,20 @@ type calendarView struct {
 	FromOverlay bool
 	Problem     string
 	Days        []dayView
-	// Weeks are the same days by week. Beyond one week, each is in a closed fold, except the
-	// one with an error and the one of the day just touched (OpenDay, or ?day=); Unfold:
-	// everything is unfolded on request; Folded: at least one fold is closed.
-	Weeks          []weekView
-	OpenDay        int32
-	Unfold, Folded bool
-	InService      int
+	// Grid is the calendar as the players see it, with the day OpenDay open in the composer
+	// (login_grid.go). Unfold: every day in a list instead, by week (Weeks).
+	Grid    []gridDay
+	Weeks   []weekView
+	OpenDay int32
+	Unfold  bool
+	// Families are the kinds one can add; Tokens, those of the event tokens.
+	Families    []prizeFamily
+	Tokens      []tokenOption
+	Review      *reviewView
+	RepeatLabel i18n.Msg
+	Extended    bool // a week has just been added
+	CanExtend   bool
+	InService   int
 	// Repeat: the cycle of the draft (extension X26); ServedCycle: the one in service.
 	Repeat      string
 	ServedCycle i18n.Msg
@@ -145,7 +153,9 @@ func (m *module) checkCalendar(c *webadmin.Ctx, days []overlay.LoginDay) errList
 			if p.Count < 1 {
 				errs.add("pc-"+id, c.T("Day %d: the quantity is at least 1.", d.Day))
 			}
-			if t := cat.LoginPrizeTarget(p.Kind, p.ID); !t.Known {
+			if t := cat.LoginPrizeTarget(p.Kind, p.ID); !t.Known && p.ID == 0 {
+				errs.add("pi-"+id, c.T("Day %d: choose what to give.", d.Day))
+			} else if !t.Known {
 				errs.add("pi-"+id, c.T("Day %d: %s %d is not in the game.", d.Day, strings.ToLower(c.Text(catalog.LoginKindLabel(p.Kind))), p.ID))
 			} else if p.Kind == "item" {
 				// E41 fix: an item the client does not know crashes their game.
@@ -174,7 +184,8 @@ func (m *module) calendarPage(r *http.Request, c *webadmin.Ctx, st overlay.Login
 		dv := dayView{Day: d.Day}
 		for _, p := range d.Rewards {
 			pr := prizeRow{Index: row, Kind: p.Kind, ID: p.ID, Count: p.Count, Name: p.Name, Target: cat.LoginPrizeTarget(p.Kind, p.ID)}
-			pr.Target.Thumb = m.thumb(pr.Target.Thumb)
+			pr.Src, pr.Icon = m.prizeArt(p, pr.Target)
+			pr.Label = c.Text(catalog.LoginKindLabel(p.Kind))
 			for _, k := range catalog.LoginKinds {
 				if k.Kind == p.Kind {
 					pr.NeedsID = k.NeedsID
@@ -188,17 +199,15 @@ func (m *module) calendarPage(r *http.Request, c *webadmin.Ctx, st overlay.Login
 		dv.bad = dv.bad || v.Errors.For("day-"+strconv.Itoa(int(d.Day))) != ""
 		v.Days = append(v.Days, dv)
 	}
-	for i := 0; i < len(v.Days); i += weekDays {
+	for i := 0; v.Unfold && i < len(v.Days); i += weekDays {
 		wk := weekView{Days: v.Days[i:min(i+weekDays, len(v.Days))]}
 		wk.From, wk.To = wk.Days[0].Day, wk.Days[len(wk.Days)-1].Day
-		wk.Open = v.Unfold || len(v.Days) <= weekDays || v.OpenDay >= wk.From && v.OpenDay <= wk.To
 		for _, d := range wk.Days {
 			wk.Prizes += len(d.Prizes)
-			wk.Open = wk.Open || d.bad
 		}
-		v.Folded = v.Folded || !wk.Open
 		v.Weeks = append(v.Weeks, wk)
 	}
+	m.gridOf(r, c, &v, days)
 	v.Dirty = v.Repeat != st.Repeat ||
 		!slices.EqualFunc(days, st.Days, func(a, b overlay.LoginDay) bool { return a.Day == b.Day && slices.Equal(a.Rewards, b.Rewards) })
 	return v
@@ -225,7 +234,10 @@ func calendarBack(code string, unfold bool) string {
 
 func (m *module) renderCalendar(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v calendarView, problem string) {
 	p := m.page(r, c, sectionLogin, c.T("Login calendar"))
+	p.Lead = c.T("One gift for each day a player logs in, at their own pace.")
 	p.Problem = problem
+	line, mood := v.guide(c)
+	webadmin.Guide(p, line, mood)
 	p.Data = v
 	m.render(w, r, status, "calendar", p)
 }
@@ -250,15 +262,33 @@ func (m *module) saveCalendar(w http.ResponseWriter, r *http.Request, c *webadmi
 	if convErr != nil {
 		n = -1
 	}
-	// The folds: "expand" and "collapse" redraw the draft without losing any of it; the day
-	// an action touches keeps its week open.
+	// "expand" and "collapse" redraw the draft as a list or as a grid without losing any of it;
+	// the day an action touches is the one open.
 	v := calendarView{Unfold: r.PostFormValue("expand") != "", Repeat: r.PostFormValue("repeat")}
+	v.OpenDay, _ = atoi32(r.PostFormValue("open"))
 	moved := true
 	switch verb {
 	case "expand":
 		v.Unfold = true
 	case "collapse":
 		v.Unfold = false
+	case "day": // n: the day to open
+		v.OpenDay = int32(n)
+	case "add": // arg: the kind, for the open day
+		open, _ := strconv.Atoi(r.PostFormValue("open"))
+		if open >= 1 && open <= len(days) && !catalog.LoginKindLabel(arg).IsZero() {
+			days[open-1].Rewards = append(days[open-1].Rewards, overlay.LoginPrize{Kind: arg, Count: 1})
+			v.OpenDay = int32(open)
+		}
+	case "extend": // one more week, like the last one
+		if last := days[max(0, len(days)-weekDays):]; len(days)+len(last) <= maxLoginDays && len(last) > 0 {
+			v.OpenDay, v.Extended = int32(len(days)+1), true
+			for _, d := range slices.Clone(last) {
+				days = append(days, overlay.LoginDay{Day: int32(len(days) + 1), Rewards: slices.Clone(d.Rewards)})
+			}
+		} else {
+			v.Errors.add("day-add", c.T("The form stops at %d days; beyond that, use expert mode.", maxLoginDays))
+		}
 	case "batch-add": // n: the day
 		if n >= 1 && n <= len(days) {
 			days[n-1].Rewards = append(days[n-1].Rewards, overlay.LoginPrize{Kind: "gem", Name: "Gem", Count: 1})
@@ -359,7 +389,7 @@ func (m *module) saveCalendar(w http.ResponseWriter, r *http.Request, c *webadmi
 type iconRow struct {
 	Day   int32
 	Image string
-	Thumb string
+	Src   string // its picture; "": not in the game
 }
 
 type campaignView struct {
@@ -406,7 +436,7 @@ func (m *module) campaignPage(r *http.Request, c *webadmin.Ctx, v campaignView, 
 	for _, ic := range icons {
 		row := iconRow{Day: ic.Day, Image: ic.Image}
 		if m.cfg.HasContent != nil && m.contentImage(ic.Image) {
-			row.Thumb = strings.TrimPrefix(ic.Image, "/")
+			row.Src = "/content" + ic.Image
 		}
 		v.Icons = append(v.Icons, row)
 	}
@@ -452,6 +482,23 @@ func (m *module) campaign(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 
 func (m *module) renderCampaign(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v campaignView, problem string) {
 	p := m.page(r, c, sectionLogin, c.T("Campaign window and icons"), webCrumb(c.T("Window and icons")))
+	p.Lead = c.T("What the game shows around the calendar: its countdown, its banner and the picture of each day.")
+	missing := 0
+	for _, ic := range v.Icons {
+		if ic.Src == "" {
+			missing++
+		}
+	}
+	switch {
+	case len(v.Errors) > 0:
+		webadmin.Guide(p, c.T("One thing at a time: the first line to fix is just below."), web.MoodWorried)
+	case v.ImageThumb == "" && m.cfg.HasContent != nil:
+		webadmin.Guide(p, c.T("The banner is not among the files of the game: players may see an empty one. Choose another."), web.MoodWorried)
+	case missing > 0 && m.cfg.HasContent != nil:
+		webadmin.Guide(p, tr.Plural(c.Lang, missing, "%d day has no picture yet.", "%d days have no picture yet.", missing), web.MoodWorried)
+	default:
+		webadmin.Guide(p, c.T("Every day has its picture. The gifts themselves are chosen in the calendar."), web.MoodHappy)
+	}
 	p.Problem = problem
 	p.Data = v
 	m.render(w, r, status, "campaign", p)

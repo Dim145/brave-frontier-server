@@ -638,6 +638,7 @@ func TestFightEditorRefusals(t *testing.T) {
 	viewer := e.viewer()
 	r = viewer.get(page)
 	checkPage(t, "viewer", r, 200, "Read-only")
+	checkPage(t, "a rule, for a viewer", viewer.get("/missions/rules/window"), 200, "Read-only", `<fieldset class="gt-plain" disabled>`)
 	if strings.Contains(r.body, `value="save"`) || strings.Contains(r.body, `value="up:`) {
 		t.Error("the viewer sees the write buttons")
 	}

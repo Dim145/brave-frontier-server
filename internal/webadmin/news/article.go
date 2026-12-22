@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"bfserver/internal/announce"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
 )
@@ -25,11 +26,7 @@ import (
 // field of posts.json): its title, the day it starts and its body in restricted Markdown,
 // rendered as safe HTML. The data: page of NoticeInfo shows it as is; the in-game page
 // recognizes it (ArticleBody) and takes only its body.
-func ArticleHTML(title, start, body string) string {
-	date := start[:min(10, len(start))]
-	return "<article><h2>" + template.HTMLEscapeString(title) + "</h2><p class=\"date\">" +
-		template.HTMLEscapeString(date) + "</p>" + strings.TrimRight(string(web.Markdown(body)), "\n") + "</article>"
-}
+func ArticleHTML(title, start, body string) string { return announce.ArticleHTML(title, start, body) }
 
 // ArticleBody returns the body to show in the in-game page (its template already displays
 // the title and the date) when html is exactly the fragment the admin writes for this

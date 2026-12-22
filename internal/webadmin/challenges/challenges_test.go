@@ -28,6 +28,7 @@ import (
 	"bfserver/internal/catalog"
 	"bfserver/internal/content"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	"bfserver/internal/gme/events"
@@ -110,6 +111,12 @@ func (e *env) setMetrics(text string) { e.opsMu.Lock(); e.metrics = text; e.opsM
 
 // newEnv returns a new, migrated database (Alice P1, Bob P2, Cara P3), the game tables written
 // by hand in the cache, the game time and the admin time frozen together.
+// What a test changes in the server of newEnvOn: a restart it can do, a game without a table.
+var (
+	restartHook func() error
+	noGame      bool
+)
+
 func newEnv(t *testing.T) *env { return newEnvWith(t, true) }
 
 // newEnvWith: with overlayOn false, the overlay is disabled (BF_BALANCE_ROOT empty).
@@ -168,11 +175,18 @@ func newEnvOn(t *testing.T, c *cache.ServerCache, root, mst, archive string) *en
 		t.Fatal(err)
 	}
 	e.root = root
-	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: mst, ArchiveRoot: archive, DB: d, Log: quiet, Now: clk.now})
+	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: mst, ArchiveRoot: archive, DB: d, Log: quiet, Now: clk.now, Restart: restartHook})
 	e.core = admincore.New(admincore.Options{DB: d, Log: quiet, Now: clk.now})
 	e.workshop = workshop.New(workshop.Config{DB: d, Overlay: e.svc, Log: quiet})
 	snap := catalog.Build(testSources())
-	ch, ops := Modules(Config{Engine: eng, Core: e.core, Overlay: func() *overlay.Service { return e.svc },
+	if noGame {
+		snap = catalog.Build(catalog.Sources{})
+	}
+	figures := func(b *bytes.Buffer) { e.opsMu.Lock(); defer e.opsMu.Unlock(); b.WriteString(e.metrics) }
+	ch, ops := Modules(Config{Engine: eng, Core: e.core,
+		Diag: diag.New(diag.Config{DB: e.db, Core: e.core, Overlay: func() *overlay.Service { return e.svc }, Catalog: func() *catalog.Snapshot { return snap }, Log: quiet,
+			Metrics: figures}),
+		Overlay: func() *overlay.Service { return e.svc },
 		Catalog: func() *catalog.Snapshot { return snap },
 		Misses: func() map[string]int {
 			e.opsMu.Lock()
@@ -183,7 +197,7 @@ func newEnvOn(t *testing.T, c *cache.ServerCache, root, mst, archive string) *en
 			}
 			return out
 		},
-		Metrics: func(b *bytes.Buffer) { e.opsMu.Lock(); defer e.opsMu.Unlock(); b.WriteString(e.metrics) },
+		Metrics: figures,
 		Record: func(context.Context) ([]content.MissRecord, bool, error) {
 			e.opsMu.Lock()
 			defer e.opsMu.Unlock()

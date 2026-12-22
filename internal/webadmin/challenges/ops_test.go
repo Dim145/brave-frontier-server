@@ -54,7 +54,7 @@ func testRegistry() *metrics.Registry {
 }
 
 func TestMetricsSummary(t *testing.T) {
-	v := summarize(parseMetrics([]byte(registryText(testRegistry()))))
+	v := summarize(metrics.Parse([]byte(registryText(testRegistry()))))
 	if !v.Known || v.GameCalls != 21 || v.GameErrors != 2 || v.Sessions != 7 || v.HTTPCalls != 5 || v.HTTPErrors != 1 || v.InFlight != 0 {
 		t.Fatalf("totals: %+v", v)
 	}
@@ -95,7 +95,7 @@ func TestMetricsSummary(t *testing.T) {
 			reg.ObserveHandler("H"+strconv.Itoa(i), time.Millisecond, false)
 		}
 	}
-	v = summarize(parseMetrics([]byte(registryText(reg))))
+	v = summarize(metrics.Parse([]byte(registryText(reg))))
 	if len(v.Handlers) != metricsTop || len(v.MoreHandlers) != 2 || v.Handlers[0].Name != "H"+strconv.Itoa(metricsTop+1) ||
 		v.MoreHandlers[1].Name != "H0" || v.MoreHandlers[1].Calls != 1 {
 		t.Errorf("folding: %d at once, %d folded, %+v", len(v.Handlers), len(v.MoreHandlers), v.MoreHandlers)
@@ -112,25 +112,25 @@ func TestParseMetricsLines(t *testing.T) {
 		"bf_game_requests_total{handler=\"a\\\\b\\\"c\\nd\",result=\"error\"} 1e+00\n" +
 		"no_value\n" + "unreadable_value{x=\"y\"} abc\n" + "open_brace{x=\"y\n" + "{} 4\n" + "\n" +
 		"bf_http_requests_in_flight +Inf\n"
-	got := parseMetrics([]byte(text))
+	got := metrics.Parse([]byte(text))
 	if len(got) != 5 {
 		t.Fatalf("%d series read: %+v", len(got), got)
 	}
-	if got[0].name != "go_goroutines" || got[0].value != 12 || len(got[0].labels) != 0 {
+	if got[0].Name != "go_goroutines" || got[0].Value != 12 || len(got[0].Labels) != 0 {
 		t.Errorf("series without label: %+v", got[0])
 	}
-	if got[1].labels["handler"] != "A" || got[1].labels["result"] != "ok" || got[1].value != 3 {
+	if got[1].Labels["handler"] != "A" || got[1].Labels["result"] != "ok" || got[1].Value != 3 {
 		t.Errorf("series with labels: %+v", got[1])
 	}
-	if got[2].labels["handler"] != "a\\b\"c\nd" || got[2].labels["result"] != "error" || got[2].value != 1 {
+	if got[2].Labels["handler"] != "a\\b\"c\nd" || got[2].Labels["result"] != "error" || got[2].Value != 1 {
 		t.Errorf("escaped label: %+v", got[2])
 	}
-	if got[3].name != "" || got[3].value != 4 {
+	if got[3].Name != "" || got[3].Value != 4 {
 		t.Errorf("series without name: %+v", got[3])
 	}
 	// Nothing, or a text without series: metrics unknown, no panic.
 	for _, empty := range []string{"", "# nothing\n", "\n\n"} {
-		if v := summarize(parseMetrics([]byte(empty))); v.Known || v.Handlers != nil || v.ErrorRate != "—" || v.GameMean != "—" {
+		if v := summarize(metrics.Parse([]byte(empty))); v.Known || v.Handlers != nil || v.ErrorRate != "—" || v.GameMean != "—" {
 			t.Errorf("%q: %+v", empty, v)
 		}
 	}
@@ -184,7 +184,7 @@ func TestOpsPages(t *testing.T) {
 	// The reader reads everything: nothing is written here.
 	v := e.viewer()
 	r := v.get("/operations")
-	checkPage(t, "unknown metrics", r, 200, "Server metrics", "Metrics unavailable", `href="/operations/missing-files"`,
+	checkPage(t, "unknown metrics", r, 200, "Server health", "Metrics unavailable", `href="/operations/missing-files"`,
 		`<a href="/operations" aria-current="page">`, "Operations")
 	r = v.get("/operations/missing-files")
 	checkPage(t, "no gap", r, 200, "Missing files", "No missing file", "dlc_404.log", "Filling a gap",
@@ -194,9 +194,9 @@ func TestOpsPages(t *testing.T) {
 	// The metrics: the registry's text, summarised.
 	e.setMetrics(registryText(testRegistry()))
 	r = v.get("/operations")
-	checkPage(t, "metrics", r, 200, "Game requests by handler", "MissionStart", "153.8 ms", "≤ 50 ms", "10.0%", "9.5% of the requests",
-		"more than 30 s", "Active sessions", `<span class="stat-value">7</span>`, "HTTP requests by route", "/gme/action", "200 × 3", "404 × 1",
-		"/users/{id}", "1 in 4xx or 5xx · 0 in progress", "goroutine(s)", "MiB")
+	checkPage(t, "metrics", r, 200, "Game requests by handler", "MissionStart", "153.8 ms", "≤ 50 ms", "10.0%",
+		"more than 30 s", "Players in the game", "<strong>7</strong>", "too few requests to judge", "9.5%", "HTTP requests by route", "/gme/action", "200 × 3", "404 × 1",
+		"/users/{id}", "Tasks in progress", "MiB", "normal: up to")
 	absent(t, "metrics", r, "Metrics unavailable", "See the", oddHandler)
 	// The name to escape comes out escaped, without breaking the page.
 	if !strings.Contains(r.body, "odd&#34;name\\with") {
@@ -267,7 +267,7 @@ func TestOpsPages(t *testing.T) {
 	checkPage(t, "page out of bounds", v.get("/operations/missing-files?page=99"), 200, "Page 5 of 5", "other.dat")
 
 	// The menu carries the section, and the challenges pages do not change.
-	checkPage(t, "menu", v.get("/challenges"), 200, `href="/operations"`, "Operations")
+	checkPage(t, "menu", v.get("/challenges"), 200, `href="/operations"`, "Server health")
 }
 
 // TestOpsRecordAndReload checks the record of the missing files (extension X24): the files

@@ -6,7 +6,8 @@
 // overlay (internal/overlay): dry-run validation, differences, effects, atomic write,
 // version and audit; they are read at startup, the game serves them after a restart.
 //
-//	GET  /events, POST               rotation: weeks, ordered pool, settings
+//	GET  /events, POST               event of a week (?week=, folder.go); rotation: weeks, pool, settings
+//	GET  /events/swap?a=&b=, POST    exchange of two weeks
 //	GET  /events/event/{n}, POST an event of the pool (n: its place, or "new")
 //	GET  /events/bazaar, POST         permanent Bazaar: offers, one offer, removal
 //	GET  /events/player?q=           a player's tokens and purchases (read-only)
@@ -30,6 +31,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -52,7 +54,11 @@ type Config struct {
 	// Elgifs returns the known Elgif skills (extra_passive_skill_mst); nil: only the dry-run
 	// validation judges them.
 	Elgifs func() map[int32]bool
-	Log    *slog.Logger
+	// Diag checks the event of a week and prepares the exchange of two (folder.go), and reviews the
+	// login calendar; nil: the pages do without. Banners is the picture of each Vortex dungeon.
+	Diag    *diag.Service
+	Banners func() map[int32]string
+	Log     *slog.Logger
 	// Now is the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -83,9 +89,11 @@ func Modules(cfg Config) (eventsModule, loginModule webadmin.Module) {
 		}
 	}
 	eventsModule = webadmin.Module{ID: "events", Group: webadmin.GroupGame, Label: tr.N("Events"), Icon: "party-popper",
-		Path: "/events", Order: 40, Perm: adminauth.PermView, Mount: m.mountEvents, Domain: tr}
+		Path: "/events", Order: 40, Perm: adminauth.PermView, Mount: m.mountEvents, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskSchedule, Order: 30, Guide: "events"}}}
 	loginModule = webadmin.Module{ID: "login-calendar", Group: webadmin.GroupGame, Label: tr.N("Login"), Icon: "calendar-check",
 		Path: "/login-calendar", Order: 50, Perm: adminauth.PermView, Mount: m.mountLogin, Domain: tr,
+		Tasks:    []webadmin.TaskEntry{{Group: webadmin.TaskSchedule, Order: 70, Label: tr.N("Login calendar"), Guide: "events"}},
 		Upcoming: m.upcomingLogin} // dashboard block "Coming up", upcoming.go
 	return eventsModule, loginModule
 }
@@ -94,6 +102,8 @@ func (m *module) mountEvents(mux *webadmin.Mux) {
 	m.mux = mux
 	mux.Page("/events", adminauth.PermView, m.rotation)
 	mux.Action("/events", adminauth.PermContentWrite, m.saveRotation)
+	mux.Page("/events/swap", adminauth.PermContentWrite, m.swap)
+	mux.Action("/events/swap", adminauth.PermContentWrite, m.saveSwap)
 	mux.Page("/events/event/{n}", adminauth.PermView, m.event)
 	mux.Action("/events/event/{n}", adminauth.PermContentWrite, m.saveEvent)
 	mux.Page("/events/bazaar", adminauth.PermView, m.bazaar)
@@ -137,7 +147,7 @@ const (
 )
 
 func tabs(section, current string) []tab {
-	all := []tab{{"/events", tr.N("Rotation"), "rotate-ccw", false}, {"/events/bazaar", tr.N("Bazaar"), "gem", false},
+	all := []tab{{"/events", tr.N("Event of the week"), "party-popper", false}, {"/events/bazaar", tr.N("Bazaar"), "gem", false},
 		{"/events/player", tr.N("A player's purchases"), "users", false}}
 	if section == sectionLogin {
 		all = []tab{{"/login-calendar", tr.N("Calendar"), "calendar-check", false}, {"/login-calendar/campaign", tr.N("Window and icons"), "image", false},
@@ -183,6 +193,7 @@ type messageView struct {
 
 func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, section string, status int, v messageView) {
 	p := m.page(r, c, section, v.Title)
+	p.Lead = c.T("There is nothing to show here for now: the reason is just below.")
 	v.Tabs = tabs(section, "")
 	p.Data = v
 	m.render(w, r, status, "message", p)
@@ -195,6 +206,10 @@ func (m *module) fail(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, s
 	if errors.As(err, &form) {
 		m.message(w, r, c, section, http.StatusConflict, messageView{Icon: "file-json", Title: c.T("File to edit in expert mode"),
 			Text: c.Localize(form), Href: "/overlay/edit/" + form.Path, Link: c.T("Open expert mode")})
+		return
+	}
+	if v, ok := c.NoGameFile(err); ok {
+		m.message(w, r, c, section, webadmin.NoGameFileStatus(r), messageView{Icon: v.Icon, Title: v.Title, Text: v.Text, Href: v.Href, Link: v.Link})
 		return
 	}
 	m.log.Error("events: error", "request", c.RequestID, "path", r.URL.Path, "error", err)

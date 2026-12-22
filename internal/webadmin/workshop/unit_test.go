@@ -72,7 +72,7 @@ func TestUnitPages(t *testing.T) {
 	e := newEnv(t)
 	withUnitTables(t, e)
 	b := e.owner()
-	checkPage(t, "/workshop", b.get("/workshop"), "Units (0)", `href="/workshop/new?kind=unit"`)
+	checkPage(t, "/workshop", b.get("/workshop"), `href="/workshop/unit/new"`)
 	page := b.get("/workshop/new?kind=unit&template=10011")
 	checkPage(t, "new unit", page, `name="id" value="910011"`, `data-pick="units"`, `data-pick="bb"`, `data-pick="leaders"`,
 		`data-pick="skills"`, `<legend>Brave Burst</legend>`, `<summary>Artwork frames</summary>`,
@@ -102,7 +102,7 @@ func TestUnitPages(t *testing.T) {
 	if r = b.post("/workshop/new?kind=unit", "/workshop/new", form); r.code != http.StatusSeeOther {
 		t.Fatalf("creation: %d\n%s", r.code, r.body)
 	}
-	checkPage(t, "created unit", b.get(r.loc), "Unit 910011", "Copy the 6 missing file(s) from the template",
+	checkPage(t, "created unit", b.get(r.loc), "Atelier Vargas", "Copy the 6 missing file(s) from the template",
 		`action="/workshop/1/copy-template"`, `<svg class="at-screen" viewBox="0 0 640 960" role="img"`,
 		`<image href="/workshop/1/preview/illustration" x="-34" y="146" width="808" height="630"`, `src="/workshop/1/preview/idle"`,
 		`src="/workshop/1/preview/move"`, `src="/workshop/1/preview/atk"`, `class="at-screen at-screen-crop" viewBox="311 -39 174 475"`, `width="256" height="256"`,

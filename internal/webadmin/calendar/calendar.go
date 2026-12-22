@@ -6,7 +6,8 @@
 // nothing is recomputed alongside; the themes come from their service (dated windows and
 // planned occurrences of their conditions, batch T4).
 //
-//	GET /calendar            the current week and the next ones; ?at=: the game at this date
+//	GET /calendar            the coming weeks (plan.go) and the details; ?at=: from this date on;
+//	                         ?details=1: the details open
 package calendar
 
 import (
@@ -15,12 +16,14 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
@@ -52,7 +55,13 @@ type Config struct {
 	Schedules func() []forge.ScheduleRule
 	// Themes is the seasonal themes service (nil, or returning nil: no column).
 	Themes func() *themes.Service
-	Log    *slog.Logger
+	// Diag gives the coming weeks with what is missing (plan.go); nil: only the details.
+	Diag *diag.Service
+	// HasContent reports whether content/<rel> exists; Banners is the picture of each Vortex
+	// dungeon. nil: no pictures.
+	HasContent func(rel string) bool
+	Banners    func() map[int32]string
+	Log        *slog.Logger
 	// Now is the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -76,7 +85,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "calendar", Group: webadmin.GroupGame, Label: tr.N("Calendar"), Icon: "calendar-days",
-		Path: "/calendar", Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/calendar", Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskSchedule, Order: 10, Guide: "missions"}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -109,6 +119,18 @@ type WindowCell struct {
 	Periods []catalog.Interval
 }
 
+// RuleHref is the page of the window (template).
+func (c WindowCell) RuleHref() string { return ruleHref(c.ID) }
+
+// ruleHref is the page where a window is edited; the item of a rotation has none, its rotation
+// is listed on the rules page.
+func ruleHref(id string) string {
+	if forge.IsRotationItem(id) {
+		return "/missions/rules#title-rotations"
+	}
+	return "/missions/rules/window?id=" + url.QueryEscape(id)
+}
+
 // WeekRow is a game week of the calendar.
 type WeekRow struct {
 	catalog.Moment
@@ -125,6 +147,9 @@ type WindowLine struct {
 	catalog.Window
 	State catalog.WindowState
 }
+
+// RuleHref is the page of the window (template).
+func (l WindowLine) RuleHref() string { return ruleHref(l.ID) }
 
 // View is the unified calendar and the game at an instant (Compute).
 type View struct {
@@ -161,6 +186,12 @@ func (m *module) calendar(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	}
 	p := m.mux.NewPage(r, c, c.T("Calendar"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Calendar")})
 	p.Path = "/calendar"
+	p.Lead = c.T("What the players will find in the coming weeks, and what is still missing.")
+	if pv.Plan = m.plan(r, c, now, at); pv.Plan != nil {
+		line, mood := pv.Plan.guide(c)
+		webadmin.Guide(p, line, mood)
+	}
+	pv.Details = pv.Plan == nil || r.URL.Query().Get("details") != ""
 	p.Data = pv
 	m.mux.Render(w, r, http.StatusOK, "calendar/calendar", p)
 }
@@ -168,6 +199,10 @@ func (m *module) calendar(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 // pageView is the calendar of the page: that of the MCP server (View), plus the themes.
 type pageView struct {
 	View
+	// Plan: the timeline (plan.go), nil without the diagnostics. Details: the section with the
+	// tables is open.
+	Plan      *planView
+	Details   bool
 	HasThemes bool
 	// WeekThemes are the themes of each week (same order as Weeks); AtThemes, those of the
 	// viewed instant; Served, the theme the last switch serves (now).

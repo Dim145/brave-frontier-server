@@ -19,13 +19,16 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/admincore"
 	"bfserver/internal/audit"
 	"bfserver/internal/cache"
 	"bfserver/internal/cache/cachetest"
 	"bfserver/internal/catalog"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/overlay"
+	"bfserver/internal/packets"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
@@ -66,6 +69,7 @@ func testDB(t *testing.T) *db.DB {
 var testNow = time.Unix(1_800_000_000, 0)
 
 type env struct {
+	keys []packets.DungeonKeyMst
 	t    *testing.T
 	srv  *httptest.Server
 	auth *adminauth.Service
@@ -83,9 +87,14 @@ func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, nil) }
 // newEnvWith is newEnv with the game state of the test changed by set before the module reads it.
 func newEnvWith(t *testing.T, set func(*catalog.MissionLive)) *env {
 	t.Helper()
-	l := cachetest.Load(t)
+	return newEnvOn(t, cachetest.Load(t).Cache, set)
+}
+
+// newEnvOn is newEnvWith on another game cache (cache.New(): no table was read, a new install).
+func newEnvOn(t *testing.T, tables *cache.ServerCache, set func(*catalog.MissionLive)) *env {
+	t.Helper()
 	prev := cache.Instance()
-	cache.SetInstance(l.Cache)
+	cache.SetInstance(tables)
 	t.Cleanup(func() { cache.SetInstance(prev) })
 	d := testDB(t)
 	now := func() time.Time { return testNow }
@@ -101,8 +110,8 @@ func newEnvWith(t *testing.T, set func(*catalog.MissionLive)) *env {
 	}
 	dir := t.TempDir()
 	e := &env{t: t, auth: auth, db: d, root: filepath.Join(dir, "balance"), pw: gen}
-	e.cat = catalog.Build(catalog.Sources{Areas: l.Cache.AreaMst(), Dungeons: l.Cache.DungeonMst(), Missions: l.Cache.MissionMst(),
-		Units: l.Cache.UnitMst()})
+	e.cat = catalog.Build(catalog.Sources{Areas: tables.AreaMst(), Dungeons: tables.DungeonMst(), Missions: tables.MissionMst(),
+		Units: tables.UnitMst()})
 	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
 		DB: d, Log: quiet, Now: now})
 	// The rules "in service": those of the written file, read as the game would read them.
@@ -121,7 +130,10 @@ func newEnvWith(t *testing.T, set func(*catalog.MissionLive)) *env {
 	if set != nil {
 		set(&live)
 	}
-	mod := Module(Config{Engine: eng, Service: e.svc, Catalog: func() *catalog.Snapshot { return e.cat }, Live: &live, Log: quiet, Now: now})
+	diagnostics := diag.New(diag.Config{DB: d, Core: admincore.New(admincore.Options{DB: d, Now: now, Log: quiet}), Rules: live.Rules,
+		Overlay: func() *overlay.Service { return e.svc }, Catalog: func() *catalog.Snapshot { return e.cat }, Mission: func() catalog.MissionLive { return live },
+		Keys: func() []packets.DungeonKeyMst { return e.keys }, Log: quiet})
+	mod := Module(Config{Engine: eng, Service: e.svc, Catalog: func() *catalog.Snapshot { return e.cat }, Live: &live, Diag: diagnostics, Log: quiet, Now: now})
 	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{mod}})
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +282,7 @@ func TestRulesEditor(t *testing.T) {
 	id1, id2 := strconv.Itoa(int(m1.ID)), strconv.Itoa(int(m2.ID))
 	dungeon := strconv.Itoa(int(m2.Dungeon))
 
-	checkPage(t, "/missions/rules", b.get("/missions/rules"), 200, "No window", "No condition", "No squad rule", "server/rules.json")
+	checkPage(t, "/missions/rules", b.get("/missions/rules"), 200, "No rule yet", "Everything the game offers stays open all the time.", "server/rules.json")
 	checkPage(t, "form", b.get("/missions/rules/window?mission="+id1), 200, `value="`+id1+`"`, "Validate as a dry run", "Weekly time slots", m1.Name)
 	if r := b.get("/missions/rules/unknown"); r.code != http.StatusNotFound {
 		t.Errorf("unknown kind: %d", r.code)
@@ -317,7 +329,7 @@ func TestRulesEditor(t *testing.T) {
 
 	// Write.
 	valid.Set("op", "save")
-	if r = b.post(form, form, valid); r.code != http.StatusSeeOther || r.loc != "/missions/rules?done=saved" {
+	if r = b.post(form, form, valid); r.code != http.StatusSeeOther || r.loc != "/missions/rules?done=saved&version=1" {
 		t.Fatalf("write: %d %s\n%s", r.code, r.loc, main(r.body))
 	}
 	parsed := forge.ValidateRules([]byte(e.rulesFile()))
@@ -329,8 +341,8 @@ func TestRulesEditor(t *testing.T) {
 		rule.Open == nil || *rule.Open != time.Date(2027, 1, 1, 8, 0, 0, 0, time.UTC).Unix() || rule.Message != "Closed for now." {
 		t.Fatalf("written rule: %+v", rule)
 	}
-	checkPage(t, "list", b.get("/missions/rules?done=saved"), 200, "w6-test", "Written to the overlay", "closed", "Saturday 00:00 → Sunday 23:59", "Closed for now.")
-	checkPage(t, "simulated list", b.get("/missions/rules?at=2027-01-16T10:00"), 200, "(simulation)", "open")
+	checkPage(t, "list", b.get("/missions/rules?done=saved"), 200, "w6-test", "Written to the overlay", "every week, Saturday 00:00 → Sunday 23:59", "Its hours open next on Sat 16 Jan at 00:00.", "Closed for now.", "Live")
+	checkPage(t, "simulated list", b.get("/missions/rules?at=2027-01-16T10:00"), 200, "(simulation)", "Its hours are open now, until Sun 17 Jan at 23:59.")
 
 	// Edit with a rename; then a conflict on a stale base.
 	edit := "/missions/rules/window?id=w6-test"
@@ -382,7 +394,7 @@ func TestRulesEditor(t *testing.T) {
 	if u := parsed.Snapshot.Unlocks[0]; u.NeedsAll || len(u.Needs) != 1 {
 		t.Fatalf("written condition: %+v", u)
 	}
-	checkPage(t, "full list", b.get("/missions/rules"), 200, "w6-test-2", "c1", "s1", "a single one is enough", "cost ≤ 30", "elements: Fire, Earth", m1.Name)
+	checkPage(t, "full list", b.get("/missions/rules"), 200, "w6-test-2", "c1", "s1", "must have finished one of these missions", "cost ≤ 30", "elements: Fire, Earth", m1.Name)
 	checkPage(t, "squad edit", b.get("/missions/rules/squad?id=s1"), 200, `value="30"`, `value="friends_only" selected`, `value="3" checked`)
 
 	// The viewer sees without being able to write.
@@ -408,8 +420,11 @@ func TestRulesEditor(t *testing.T) {
 
 	// Removals: once the last rule is removed, the file disappears (empty overlay).
 	for _, x := range [][2]string{{"window", "w6-test-2"}, {"condition", "c1"}, {"squad", "s1"}} {
-		page := b.get("/missions/rules")
+		page := b.get("/missions/rules/remove?kind=" + x[0] + "&id=" + x[1])
 		base := regexp.MustCompile(`name="base" value="([0-9a-f]+)"`).FindStringSubmatch(page.body)
+		if base == nil {
+			t.Fatalf("removal page of %s: %d", x[1], page.code)
+		}
 		if r = b.post("/missions/rules", "/missions/rules/remove", url.Values{"kind": {x[0]}, "id": {x[1]}, "base": {base[1]}}); r.code != http.StatusSeeOther {
 			t.Fatalf("removal of %s: %d\n%s", x[1], r.code, main(r.body))
 		}
@@ -438,7 +453,9 @@ func TestTreeAndVortex(t *testing.T) {
 	id1 := strconv.Itoa(int(m1.ID))
 	checkPage(t, "lands", b.get("/missions"), 200, "Lands (", "Vortex and special modes", "Without a battle", "/missions?land=1")
 	land := "/missions?land=" + strconv.Itoa(int(m1.Land))
-	checkPage(t, "land, filtered", b.get(land+"&filter="+strconv.Itoa(int(m1.Area))), 200, m1.AreaName, "/missions?zone="+strconv.Itoa(int(m1.Area)), "area(s) for")
+	checkPage(t, "land, filtered", b.get(land+"&filter="+strconv.Itoa(int(m1.Area))), 200, m1.AreaName, "/missions?zone="+strconv.Itoa(int(m1.Area)), "Open all the time: nothing limits it.")
+	checkPage(t, "land, closed only", b.get(land+"&state=closed"), 200, "No area")
+	checkPage(t, "dungeon by name", b.get("/missions?q="+url.QueryEscape(m1.DungeonName)), 200, "Dungeons and areas", m1.DungeonName, "Open now")
 	checkPage(t, "land, filter without a match", b.get(land+"&filter=zzzzzz"), 200, "No area")
 	// A land with more than 30 areas is paginated: page 2 exists and links back to the first.
 	for _, l := range e.cat.Lands() {
@@ -450,7 +467,7 @@ func TestTreeAndVortex(t *testing.T) {
 		}
 	}
 	zone := "/missions?zone=" + strconv.Itoa(int(m1.Area))
-	checkPage(t, "area", b.get(zone), 200, m1.Name, m1.DungeonName, "open", "/missions/"+id1, "Window on the area", "mission(s)")
+	checkPage(t, "area", b.get(zone), 200, m1.Name, m1.DungeonName, "open", "/missions/"+id1, "Open or close the whole area", "what=dungeon-"+strconv.Itoa(int(m1.Dungeon)), "mission(s)")
 	// Folds: the dungeon targeted by ?dungeon= and "unfold all" open the missions.
 	if n := len(e.cat.DungeonsOf(m1.Area)); n > unfoldedDungeons {
 		if body := b.get(zone).body; strings.Contains(body, "<details open>") || !strings.Contains(body, "Unfold all the missions") {
@@ -464,7 +481,7 @@ func TestTreeAndVortex(t *testing.T) {
 		}
 	}
 	checkPage(t, "search", b.get("/missions?q="+url.QueryEscape(m1.Name)), 200, m1.Name, "mission(s) for")
-	checkPage(t, "mission", b.get("/missions/"+id1), 200, m1.Name, "open", "No rule of rules.json", "/missions/rules/window?mission="+id1)
+	checkPage(t, "mission", b.get("/missions/"+id1), 200, m1.Name, "open", "No rule limits this mission", "Nobody has finished it yet.", "/missions/rules/window?mission="+id1)
 	for _, p := range []string{"/missions?land=424242", "/missions?zone=424242", "/missions/424242", "/missions/abc"} {
 		if r := b.get(p); r.code != http.StatusNotFound {
 			t.Errorf("%s: %d", p, r.code)
@@ -481,7 +498,8 @@ func TestTreeAndVortex(t *testing.T) {
 	if _, _, err := e.svc.Write(ctx, overlay.Actor{Login: "test"}, overlay.OriginAdmin, "test", []overlay.Change{change}); err != nil {
 		t.Fatal(err)
 	}
-	checkPage(t, "closed mission", b.get("/missions/"+id1), 200, "closed", "/missions/rules/window?id=we", "Weekend only.", "window on its dungeon", "next opening")
+	checkPage(t, "closed mission", b.get("/missions/"+id1), 200, "closed", "/missions/rules/window?id=we", "Weekend only.", "every Saturday and Sunday, all day", "It opens on Sat 16 Jan at 00:00.", "Its hours open next on")
+	checkPage(t, "closed dungeon", b.get(zone+"&state=closed"), 200, m1.DungeonName, "Closed now")
 	checkPage(t, "closed area", b.get(zone), 200, "closed by a window")
 	checkPage(t, "lands, one closed", b.get("/missions"), 200, "closed by a window")
 	checkPage(t, "mission, simulated Saturday", b.get("/missions/"+id1+"?at=2027-01-16T10:00"), 200, "open", "simulation")

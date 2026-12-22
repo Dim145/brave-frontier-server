@@ -58,6 +58,9 @@ func seasonRewardGems(position int32) int32 {
 	return 10
 }
 
+// SeasonGems returns the gems a finished season pays for a final position (the admin says it).
+func (colosseumNS) SeasonGems(position int32) int32 { return seasonRewardGems(position) }
+
 // finalPosition is 1 + the players above points in a FINISHED season: those already closed
 // (user_colosseum_season) and those who have not come back since, in the pool of userId
 // (Sandbox).

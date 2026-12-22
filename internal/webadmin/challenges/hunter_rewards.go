@@ -22,10 +22,6 @@ import (
 	"bfserver/internal/webadmin"
 )
 
-// rankKinds are the reward types of a row: the Hunter Rank (10), or a present that the
-// Presents box pays.
-var rankKinds = []int64{10, 3, 4, 5, 6, 7, 8, 9, 11, 12, 17, 18, 8000, 8001, 8002, 8004, 8005}
-
 type option struct {
 	Value, Label string
 }
@@ -88,13 +84,14 @@ type rankRewardsView struct {
 	Removed  []string // rows of the image that the override removes
 	Form     *rankForm
 	Boards   []option
-	Kinds    []option
+	Lot      *lotForm // the reward of Form, with its picture (rank_lot.go)
 	Base     string
 	Files    []fileView
 	Pending  bool
 	Problem  string // the override does not read in rows mode
 	Errors   errList
 	Report   *overlay.Report
+	Readable tiersView // what each place wins (rank_tiers.go)
 }
 
 func (m *module) rankBoards(c *webadmin.Ctx, ev admincore.HunterEvent) []option {
@@ -141,9 +138,6 @@ func (m *module) rankView(r *http.Request, c *webadmin.Ctx, s *overlay.Service) 
 	ev := admincore.HunterEventNow()
 	v := rankRewardsView{Tabs: tabs(sectionChallenges, "/challenges/frontier-hunter"), Event: ev, Enabled: s != nil,
 		CanWrite: s != nil && c.Account.Can(adminauth.PermContentWrite), Boards: m.rankBoards(c, ev)}
-	for _, k := range rankKinds {
-		v.Kinds = append(v.Kinds, option{itoa(k), itoa(k) + " · " + c.Text(presentKinds[k])})
-	}
 	served := map[int64]admincore.HunterRankReward{}
 	for _, rw := range admincore.HunterRankRewards() {
 		served[rw.ID] = rw
@@ -240,6 +234,21 @@ func (m *module) renderRank(w http.ResponseWriter, r *http.Request, c *webadmin.
 		return "/challenges/frontier-hunter/rewards?page=" + strconv.Itoa(page) + "#title-lines"
 	})
 	v.Rows = v.Rows[from:to]
+	name := m.diag.HunterEventName(questIDs(v.Event))
+	if name == "" {
+		name = c.T("Event %d", v.Event.ID)
+	}
+	p.Lead = c.T("For the event in service, %s. A player wins every reward their place is part of, once the week is over.", name)
+	if v.Form != nil {
+		v.Lot = m.lotForm(c, v.Form)
+	} else {
+		v.Readable = m.tiersView(r, c, v.Event)
+	}
+	if slices.ContainsFunc(v.Readable.Notes, func(n planNote) bool { return n.Kind == "err" }) {
+		webadmin.Guide(p, c.T("One of these rewards does not exist in the game. Let us replace it."), web.MoodWorried)
+	} else {
+		webadmin.Guide(p, c.T("Good rewards all the way down keep everybody hunting, not only the best."), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, status, "rank-rewards", p)
 }
@@ -316,6 +325,18 @@ func (m *module) saveRankRewards(w http.ResponseWriter, r *http.Request, c *weba
 		}
 		existing = row
 		form.InImage, form.Overridden = tab.Base[form.ID], tab.Overlay[form.ID]
+	}
+
+	// Another kind of reward: the form comes back with it, nothing is checked yet.
+	if kind, ok := strings.CutPrefix(op, "kind:"); ok {
+		if n, err := strconv.ParseInt(kind, 10, 64); err == nil && slices.Contains(slices.Concat(rankKinds, rankMoreKinds), n) && kind != form.Type {
+			form.Type, form.Target = kind, "0"
+			if q, ok := wholeNumber(form.Count); !ok || q == 0 {
+				form.Count = "1"
+			}
+		}
+		m.renderRank(w, r, c, http.StatusOK, v, "")
+		return
 	}
 
 	var edit overlay.MstEdit

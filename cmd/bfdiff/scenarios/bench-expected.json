@@ -53,6 +53,15 @@
     {
       "deviation": "E25",
       "scenario": "l8-events",
+      "steps": [5],
+      "request": "EventTokenExchangeInfo",
+      "fields": ["a3vSYuq2.c2Sls4DD[*].qBAb07rh"],
+      "optional": "only in the weeks when the Bazaar of token 48 is open: it sells two Elgifs (seen in the week of 2026-12-21)",
+      "why": "the reward of an Elgif offer carries its skill as a sixth field (6:50792:1:0:0:8000204); the C++ server writes five"
+    },
+    {
+      "deviation": "E25",
+      "scenario": "l8-events",
       "steps": [8, 9, 10],
       "request": "EventTokenExchangePurchase",
       "fields": ["a3vSYuq2.c2Sls4DD[*].qBAb07rh"],

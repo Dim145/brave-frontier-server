@@ -1,9 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Arena") "level" 1)}}
-</div>
-<p class="lead">{{tr "The classic Arena has no season: each player keeps their points, their rank follows their points (arena_rank_mst), and their place is 1 plus the number of players who have more points. Everything is read-only."}}</p>
 {{template "df-tabs" .Tabs}}
 
 <section class="section" aria-labelledby="title-figures">
@@ -68,10 +64,15 @@
     {{template "c-csrf" $csrf}}
     <input type="hidden" name="base" value="{{.Base}}">
     {{template "df-errors" .Errors}}
+    <div role="group" aria-labelledby="bots-models"><p id="bots-models" class="mb-0"><strong>{{tr "Start from a model"}}</strong></p>
+      <ul class="oc-grid gr-presets">{{range .Models}}<li><a class="choice-card" href="{{url (print "/challenges/arena?bots=" .Value "#bots")}}"{{if .On}} aria-current="true"{{end}}>{{if .On}}{{icon "circle-check"}}{{else}}{{icon "swords"}}{{end}}<div><strong>{{.Title}}</strong><span>{{.Text}}</span></div></a></li>{{end}}</ul></div>
     <div class="grid-2">
       {{template "arena-bots-select" (dict "id" "bots-enabled" "label" (trs "Generated bots") "value" .Form.Enabled "errs" .Errors "options" (list (dict "Value" "0" "Label" (trs "off: the npc_mst bots")) (dict "Value" "1" "Label" (trs "on: generated squads"))))}}
       {{template "arena-bots-number" (dict "id" "bots-share" "label" (trs "Share of bots (%)") "value" .Form.Share "errs" .Errors "min" 0 "max" 100 "hint" (trs "The chance, at each search, to meet a bot even when a player fits. 0: a bot only when nobody fits."))}}
       {{template "arena-bots-number" (dict "id" "bots-level" "label" (trs "Level (%)") "value" .Form.Level "errs" .Errors "min" 10 "max" 200 "hint" (trs "The level of the bot's units, as a share of the player's level (capped at 100), then by each unit's max level. 100: the player's level."))}}
+    </div>
+    <details{{if .Errors}} open{{end}}><summary>{{tr "Fine tuning: strength, rarities, style, names"}}</summary>
+    <div class="grid-2 section">
       {{template "arena-bots-number" (dict "id" "bots-stats" "label" (trs "Stats (%)") "value" .Form.Stats "errs" .Errors "min" 50 "max" 300 "hint" (trs "HP, ATK, DEF and REC of the bot's units, as a share of their stats at that level. 100: unchanged."))}}
       {{template "arena-bots-select" (dict "id" "bots-rarity-min" "label" (trs "Lowest rarity") "value" .Form.RarityMin "errs" .Errors "options" .Rarities)}}
       {{template "arena-bots-select" (dict "id" "bots-rarity-max" "label" (trs "Highest rarity") "value" .Form.RarityMax "errs" .Errors "options" .Rarities)}}
@@ -84,6 +85,8 @@
       <p class="hint" id="bots-names-help">{{tr "One name per line, 32 at most. Empty: the server's names (Akras Recruit, Wandering Summoner…)."}}</p>
       {{template "c-field-error" (dict "id" "bots-names-err" "text" (.Errors.For "bots-names"))}}
     </div>
+    </details>
+    {{template "c-effect" (dict "key" "now" "note" (trs "At the next search for an opponent, without a restart."))}}
     <p class="hint mb-0">{{tr "A bot's units are ordinary units of these rarities that have an AI and a Brave Burst. The battle the player starts keeps the squad shown at the search; a change of settings in between can change it."}}</p>
     <div class="form-actions cluster">
       <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>

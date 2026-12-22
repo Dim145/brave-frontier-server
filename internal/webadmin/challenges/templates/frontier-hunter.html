@@ -1,13 +1,12 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" "Frontier Hunter" "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">
+    {{- if .CanEdit}}<a class="btn btn-gold btn-sm" href="{{url "/challenges/frontier-hunter/plan"}}">{{icon "crown"}}{{tr "Choose the next event"}}</a>{{end}}
     <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/event"}}">{{icon "crown"}}{{tr "Event in service"}}</a>
     <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter/rewards"}}">{{icon "gift"}}{{tr "Rank rewards"}}</a>
   </div>
 </div>
-<p class="lead">{{tr "One investigation per week, from Monday at midnight (server time, %s) to the next Monday. The score of a quest becomes Frontier Service; the ranking of the week is the total service. The ranking of a finished week is final, and its rank rewards are claimed in the game from the next week on." zone}}</p>
 {{template "df-tabs" .Tabs}}
 {{- if and .Features.Known (not .Features.FrontierHunter)}}
 <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "The Frontier Hunter is disabled: the %s flag of %s is false." "frontierhunter" "BF_FEATURES"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>

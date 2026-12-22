@@ -5,6 +5,7 @@ Audit of the three areas of the web interface ([../web.md](../web.md)): the admi
 - **Target**: WCAG 2.2, level AA.
 - **Date**: 2026-11-11.
 - **Result**: 205 pages audited, no axe-core violation and no error after fixes; 14 interactions out of 14 checked.
+- **Redesigned admin** (2026-12-22, admin, public site and in-game pages on a copy of a player database): 306 pages audited, no axe-core violation and no error. Fixed on the way: tabs of the announcements wider than the page at 320 px, figures of a player card at 320 px, phone preview of the summon tiles not reachable by keyboard, heading levels of the mission window rule and of the Frontier Hunter event, field written twice in the bounty form.
 - **Not done**: no pass with a real screen reader. See [What remains](#what-remains).
 
 ## Method
@@ -23,7 +24,7 @@ It also runs through `scripts/web-e2e.sh` on a stack that is already up (`BF_E2E
 
 | Check | How | Criteria |
 |---|---|---|
-| Automatic rules | axe-core 4.10.3, rules `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`; the "best practices" are recorded separately | contrast 1.4.3, names and roles 4.1.2, targets 2.5.8… |
+| Automatic rules | axe-core 4.10.3, rules `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`; the "best practices" are recorded separately. A target named too small (2.5.8) is measured again at the middle of the window: a sticky save bar can cut it at the position where the page happens to be | contrast 1.4.3, names and roles 4.1.2, targets 2.5.8… |
 | Structure | language, page title, a single `h1`, heading levels without a skip, a single `<main>`, skip link, images without `alt`, fields without a name, field in error without a linked message, tables without headers, scrolling regions without keyboard access or without a name, duplicate `id`, ARIA references to a missing `id` | 1.1.1, 1.3.1, 2.4.1, 2.4.2, 3.1.1, 3.3.1, 3.3.2, 4.1.2 |
 | Keyboard | the Tab key followed to the end: skip link first, focus indicator (on the element, on its card, or inside the frame of a preview), focus entirely hidden by a sticky bar, trap | 2.1.1, 2.1.2, 2.4.3, 2.4.7, 2.4.11 |
 | Reduced width | 320 px, then 640 px (a 200% zoom on 1280 px): no horizontal scrolling, no content cut off outside a scrolling region | 1.4.4, 1.4.10 |

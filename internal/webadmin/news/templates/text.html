@@ -1,18 +1,14 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}{{$k := .Key}}{{$lang := .Lang}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs .Key.Label) "level" 1)}}
-  <div class="page-head-actions">{{if .Stored}}{{template "c-pill" (dict "kind" "info" "text" (trs "edited") "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default") "icon" "circle-dot")}}{{end}}</div>
-</div>
-<p class="lead"><span class="mono">{{.Key.Key}}</span>{{tr ":##sep"}} {{tr .Key.Help}}{{if .Stored}} {{tr "Edited on"}} {{dt lang .UpdatedAt}}.{{end}}</p>
 {{template "an-tabs" .Tabs}}
+<p class="cluster cluster-sm">{{if .Stored}}{{template "c-pill" (dict "kind" "info" "text" (trs "edited") "icon" "pencil")}}<span class="subtle">{{tr "Edited on"}} {{dt lang .UpdatedAt}}</span>{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "default") "icon" "circle-dot")}}<span class="subtle">{{tr "Players read the text that comes with the server."}}</span>{{end}}</p>
 <nav aria-label="{{tr "Language of the text"}}"><ul class="tabs">
   {{- range .Langs}}
   <li><a href="{{url (print "/pages/" $k.Key)}}?lang={{.}}"{{if eq . $lang}} aria-current="page"{{end}}>{{if eq . "en"}}{{tr "English"}}{{else}}{{tr "French"}}{{end}}</a></li>
   {{- end}}
 </ul></nav>
 <form method="post" action="{{url (print "/pages/" .Key.Key)}}" class="panel stack" data-focus-first-error aria-label="{{tr "Text"}}">
-  {{template "an-default" "preview"}}
+  {{if not $ro}}{{template "an-default" "preview"}}{{end}}
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="lang" value="{{.Lang}}">
   {{template "an-errors" .Errors}}
@@ -23,7 +19,7 @@
     {{template "an-field-error" (dict "id" "title-err" "text" ($v.ErrFor "title"))}}
   </div>
   <div class="field">
-    <label for="body">{{tr "Text (restricted Markdown)"}}</label>
+    <label for="body">{{tr "Text"}}</label>
     <textarea class="textarea" id="body" name="body" rows="12" lang="{{.Lang}}" aria-describedby="body-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Body}}</textarea>
     <p class="hint" id="body-help">{{tr "<code>**bold**</code>, <code>*italic*</code>, <code>[text](https://…)</code>, <code>- item</code>, <code>1. item</code>, <code>&#35;&#35; Title</code>, empty line: paragraph. No HTML."}}</p>
     {{template "an-field-error" (dict "id" "body-err" "text" ($v.ErrFor "body"))}}
@@ -32,8 +28,8 @@
   <div class="field">
     <label for="body">{{tr "Value"}}</label>
     <select class="select" id="body" name="body"{{if $ro}} disabled{{end}}>
-      <option value="false"{{if ne .Body "true"}} selected{{end}}>{{tr "No (false)"}}</option>
-      <option value="true"{{if eq .Body "true"}} selected{{end}}>{{tr "Yes (true)"}}</option>
+      <option value="false"{{if ne .Body "true"}} selected{{end}}>{{tr "No"}}</option>
+      <option value="true"{{if eq .Body "true"}} selected{{end}}>{{tr "Yes"}}</option>
     </select>
   </div>
   {{- else}}
@@ -44,10 +40,9 @@
   </div>
   {{- end}}
   {{- if not $ro}}
-  <div class="form-actions cluster">
+  <div class="savebar">{{template "c-effect-mini" (dict "key" "now")}}<div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/pages"}}">{{tr "Cancel"}}</a>
     {{- if eq .Key.Kind "markdown"}}<button type="submit" name="op" value="preview" class="btn btn-blue">{{icon "eye"}}{{tr "Preview"}}</button>{{end}}
-    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
-  </div>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button></div></div>
   {{- end}}
 </form>
 {{- if .Preview}}

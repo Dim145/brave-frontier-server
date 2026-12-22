@@ -17,6 +17,7 @@ func init() {
 		cfg := players.Config{Engine: d.Engine, Service: admincore.New(admincore.Options{DB: d.DB, Log: d.Log}),
 			Catalog: catalog.Current, Log: d.Log}
 		cfg.Shop = shopService(d.DB, d.Log) // "Shop" tab (batch B2, shop.go)
+		cfg.Diag = newDiagnostics(d)        // "What is happening?" (web_diag.go)
 		if d.Content != nil {
 			cfg.HasContent = d.Content.Has
 		}

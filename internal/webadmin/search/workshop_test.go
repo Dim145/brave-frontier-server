@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -188,6 +189,7 @@ func TestWorkshopEntries(t *testing.T) {
 			}
 		}
 	}
+	groups = slices.DeleteFunc(groups, func(g paletteGroup) bool { return g.Key == "do" || g.Key == "pages" || g.Key == "help" })
 	if len(groups) != 1 || groups[0].Key != "units" || len(groups[0].Items) != 1 || groups[0].Items[0].ID != "910011" {
 		t.Errorf("palette: %+v", groups)
 	}

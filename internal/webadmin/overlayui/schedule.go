@@ -120,6 +120,7 @@ func (m *module) schedulePage(w http.ResponseWriter, r *http.Request, c *webadmi
 func (m *module) renderSchedule(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, v scheduleView, status int, problem string) {
 	p := m.page(r, c, c.T("Schedule a change"), web.Crumb{Label: c.T("Scheduled changes"), Href: "/overlay/scheduled"},
 		web.Crumb{Label: c.T("Schedule a change")})
+	p.Lead = c.T("The server writes this change at the date you give, on your behalf: version, line in the log and verdict, as for a write by hand. If a file changed in the meantime, or if the server would then reject the change, nothing is written and the change shows as failed in \"Coming up\" on the dashboard.")
 	if v.Gone && problem == "" {
 		problem = c.Localize(overlay.ErrDraftGone)
 		if status == http.StatusOK {
@@ -194,6 +195,7 @@ func (m *module) scheduledPage(w http.ResponseWriter, r *http.Request, c *webadm
 		return
 	}
 	p := m.page(r, c, c.T("Scheduled changes"), web.Crumb{Label: c.T("Scheduled changes")})
+	p.Lead = c.T("A change checked in any form of the admin can wait for its date. The server writes it then, on behalf of whoever scheduled it.")
 	p.Data = scheduledView{Tabs: m.tabs(c, "/overlay/scheduled"), Pending: pending, Past: past,
 		CanWrite: c.Account.Can(adminauth.PermContentWrite)}
 	m.render(w, r, http.StatusOK, "scheduled", p)

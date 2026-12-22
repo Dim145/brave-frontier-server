@@ -1,7 +1,6 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-{{template "pl-head" (dict "v" .)}}
-{{template "pl-tabs" .Tabs}}
+{{template "pl-head" (dict "v" . "csrf" $csrf)}}
 {{- with .Password}}
 <div class="alert alert-ok" role="status">{{icon "key-round"}}<p>{{tr "Generated password:"}} <span class="mono secret" id="pl-password">{{.}}</span> <button type="button" class="btn btn-ghost btn-sm" data-copy="#pl-password" hidden>{{icon "copy"}}{{tr "Copy"}}</button><br><span class="subtle">{{tr "Shown only once: it is neither logged nor kept in clear text."}}</span></p></div>
 {{- end}}
@@ -15,4 +14,5 @@
 {{- else if eq .Tab "shop"}}{{template "pl-tab-shop" (dict "v" . "csrf" $csrf)}}
 {{- else if eq .Tab "audit-log"}}{{template "pl-tab-audit-log" (dict "v" . "csrf" $csrf)}}
 {{- end}}
+{{if or .Give .Units}}<script type="module" src="{{url .ScriptURL}}"></script>{{end}}
 {{end}}{{end}}

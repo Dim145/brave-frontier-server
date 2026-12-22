@@ -1,21 +1,23 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Event rotation") "level" 1)}}
-  <div class="page-head-actions">
-    <a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=events">{{icon "download"}}{{tr "Export the domain"}}</a>
-    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/events/event/new"}}">{{icon "plus"}}{{tr "New event"}}</a>{{end}}
-  </div>
-</div>
-<p class="lead">{{range trParts "event_rotation.json · switches on Monday at midnight, server time. Each week features the next event of the pool, then starts again: %s. Only the week's event pays its token and opens its Bazaar (grace period after the switch). The rotation opens and closes no dungeon: for that, a window of rules.json." (trs "the order of the pool is the calendar")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
+<div class="page-head"><div class="page-head-actions">
+  <a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=events">{{icon "download"}}{{tr "Export the domain"}}</a>
+  {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/events/event/new"}}">{{icon "plus"}}{{tr "New event"}}</a>{{end}}
+</div></div>
 {{template "ev-tabs" .Tabs}}
+{{if and .Folder .Pending}}{{template "ev-pending" ($.Shell.Can "restart")}}{{end}}
+{{template "ev-folder" (dict "F" .Folder "csrf" $csrf "CanRestart" ($.Shell.Can "restart"))}}
+
+<details class="cal-details" id="rotation"{{if .Open}} open{{end}}>
+<summary>{{icon "chevron-right"}}<h2>{{tr "The whole rotation"}}</h2><span class="subtle">{{tr "order of the events, first week, files"}}</span></summary>
+<p class="hint">{{range trParts "event_rotation.json · switches on Monday at midnight, server time. Each week features the next event of the pool, then starts again: %s. Only the week's event pays its token and opens its Bazaar (grace period after the switch). During that week, the event's dungeons also stay open when a window of rules.json closes them or their area (a window on a quest still applies). The rotation closes no dungeon: for that, a window of rules.json." (trs "the order of the pool is the calendar")}}{{if .Value}}<strong>{{.Text}}</strong>{{else}}{{.Text}}{{end}}{{end}}</p>
 <section class="section stack-sm" aria-labelledby="title-service">
   <h2 id="title-service">{{icon "party-popper"}} {{tr "In service"}}</h2>
   <dl class="kv">
     <dt>{{tr "This week"}}</dt><dd>{{with .Live}}<strong>{{.Name}}</strong> · {{tr "token %d %s" .Token .TokenName}} · {{tr "%d paying mission(s)" (len .Payouts)}} · {{tr "%d offer(s)" .Offers}} · {{tr "until %s" (dt lang .Ends)}}{{else}}<span class="subtle">{{tr "no featured event"}}</span>{{end}}</dd>
     <dt>{{tr "Next week"}}</dt><dd>{{with .LiveNext}}<strong>{{.Name}}</strong> · {{tr "token %d %s" .Token .TokenName}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</dd>
   </dl>
-  {{template "ev-files" (dict "Files" .Files "Pending" .Pending)}}
+  {{template "ev-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}
   <p class="hint">{{if .FromOverlay}}{{tr "The rotation of the overlay."}}{{else}}{{tr "The rotation of the image: writing it creates its override in the overlay."}}{{end}}{{with .Problem}} {{tr "%s: the image is shown." .}}{{end}}</p>
 </section>
 
@@ -102,7 +104,7 @@
     <button type="submit" name="op" value="preview" class="btn btn-ghost">{{icon "eye"}}{{tr "Recompute the weeks"}}</button>
     <button type="submit" name="op" value="realign" class="btn btn-ghost" aria-describedby="realign-help">{{icon "calendar-check"}}{{tr "Keep this week"}}</button>
     <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
-    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-blue">{{icon "check"}}{{tr "Write"}}</button>
     <a class="btn btn-link" href="{{url "/events"}}">{{tr "Discard the draft"}}</a>
   </div>
   {{- end}}
@@ -119,4 +121,5 @@
 {{- end}}
 
 {{- with .Report}}{{template "ev-report" .}}{{end}}
+</details>
 {{end}}{{end}}

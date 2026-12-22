@@ -8,12 +8,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
+	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -38,13 +43,28 @@ var dungeonTypes = map[int32]i18n.Msg{1: tr.N("Frontier Hunter"), 2: tr.N("lab")
 
 type landLine struct {
 	catalog.Land
-	C catalog.MissionCounts
+	C     catalog.MissionCounts
+	Src   string
+	Cover bool // Src is a tall map, cropped
 }
 
 type areaLine struct {
 	catalog.Area
+	Card     openCard
 	Dungeons int
 	C        catalog.MissionCounts
+}
+
+// missionLine is a mission with its picture, and why it is closed or when it changes.
+type missionLine struct {
+	catalog.MissionState
+	Src, Why string
+}
+
+// placeLine is a dungeon or an area found by its name.
+type placeLine struct {
+	openCard
+	Href, Where string
 }
 
 type dungeonBlock struct {
@@ -54,7 +74,8 @@ type dungeonBlock struct {
 	Days      string
 	OpenToday bool
 	C         catalog.MissionCounts
-	Missions  []catalog.MissionState
+	Missions  []missionLine
+	Card      openCard
 	// Unfolded: its missions are unfolded (short area, dungeon targeted by ?dungeon=, or
 	// ?expand=1); otherwise they are in a fold, for a short page on a phone.
 	Unfolded bool
@@ -83,10 +104,16 @@ type treeView struct {
 	Land     *catalog.Land
 	Areas    []areaLine
 	Area     *catalog.Area
+	Card     openCard // of the area
 	AreaLand int32
 	Dungeons []dungeonBlock
 	Query    string
-	Results  []catalog.MissionState
+	Places   []placeLine
+	Results  []missionLine
+	CanWrite bool
+	// State keeps what is open ("open") or closed ("closed") at the date of the page.
+	State  string
+	States []ruleTab
 	// Area: Unfold: everything is unfolded (?expand=1); Folded: some dungeons are folded;
 	// Focus: the targeted dungeon (?dungeon=). Land: Filter (?filter=) and the pagination.
 	Unfold bool
@@ -94,6 +121,8 @@ type treeView struct {
 	Focus  int32
 	Filter string
 	Pager  pager
+	// Missing: the server read no mission; nil: it did.
+	Missing *webadmin.NoGameFile
 }
 
 // vortexDays returns "Mon Wed", "every day", "with a key", in the language lang.
@@ -131,15 +160,73 @@ func (m *module) tree(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		byArea[ms.Area] = append(byArea[ms.Area], ms.ID)
 		all = append(all, ms.ID)
 	}
+	var rules *forge.RulesSnapshot
+	if m.live.Rules != nil {
+		rules = m.live.Rules()
+	}
+	v.CanWrite = c.Account.Can(adminauth.PermContentWrite) && m.s.Enabled()
+	if s := q.Get("state"); s == "open" || s == "closed" {
+		v.State = s
+	}
+	banners, at := m.banners(), gme.GameTime(v.At.At)
+	keep := func(open bool) bool { return v.State == "" || open == (v.State == "open") }
+	cards := func(subs []diag.Subject) []openCard { return m.openCardsAt(r, c, rules, subs, at) }
+	lines := func(subs []diag.Subject) []missionLine {
+		var out []missionLine
+		for _, card := range cards(subs) {
+			sub, _ := openState{What: card.Key}.subject()
+			st, ok := eval.State(sub.ID)
+			if !ok || !keep(card.Open) {
+				continue
+			}
+			line := missionLine{MissionState: st, Src: card.Src}
+			if !card.Open || card.Changes {
+				line.Why = card.Why
+			}
+			out = append(out, line)
+		}
+		return out
+	}
+	for _, x := range []ruleTab{{Label: c.T("Open and closed")}, {Label: c.T("Open now"), Href: "open"}, {Label: c.T("Closed now"), Href: "closed"}} {
+		x.Current = x.Href == v.State
+		to := url.Values{}
+		for _, k := range []string{"q", "land", "zone", "dungeon", "expand", "filter", "at"} {
+			if q.Get(k) != "" {
+				to.Set(k, q.Get(k))
+			}
+		}
+		if x.Href != "" {
+			to.Set("state", x.Href)
+		}
+		x.Href = "/missions?" + to.Encode()
+		v.States = append(v.States, x)
+	}
 	crumbs := []web.Crumb{}
 	title := c.T("Missions and Vortex")
 	switch {
 	case v.Query != "":
-		for _, ms := range cat.SearchMissions(catalog.ParseQuery(v.Query), 50) {
-			if st, ok := eval.State(ms.ID); ok {
-				v.Results = append(v.Results, st)
+		query := catalog.ParseQuery(v.Query)
+		var places, missions []diag.Subject
+		where := map[string]string{}
+		for _, a := range cat.SearchAreas(query, 6) {
+			places = append(places, diag.Subject{Kind: diag.SubjectArea, ID: a.ID})
+		}
+		for _, d := range cat.SearchDungeons(query, 12) {
+			places = append(places, diag.Subject{Kind: diag.SubjectDungeon, ID: d.ID})
+			if a, ok := cat.Area(d.Area); ok {
+				where["dungeon-"+strconv.Itoa(int(d.ID))] = a.Name
 			}
 		}
+		for _, card := range cards(places) {
+			if keep(card.Open) {
+				sub, _ := openState{What: card.Key}.subject()
+				v.Places = append(v.Places, placeLine{openCard: card, Href: m.placeHref(sub), Where: where[card.Key]})
+			}
+		}
+		for _, ms := range cat.SearchMissions(query, 50) {
+			missions = append(missions, diag.Subject{Kind: diag.SubjectMission, ID: ms.ID})
+		}
+		v.Results = lines(missions)
 		title = c.T("Mission search")
 		crumbs = append(crumbs, web.Crumb{Label: c.T("Search##noun")})
 	case q.Get("zone") != "":
@@ -153,6 +240,17 @@ func (m *module) tree(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		v.Unfold = q.Get("expand") == "1"
 		v.Focus, _ = parseInt32(q.Get("dungeon"))
 		dungeons := cat.DungeonsOf(id)
+		v.Filter = strings.TrimSpace(q.Get("filter"))
+		needle := strings.ToLower(v.Filter)
+		var places []diag.Subject
+		for _, d := range dungeons {
+			places = append(places, diag.Subject{Kind: diag.SubjectDungeon, ID: d.ID})
+		}
+		byKey := map[string]openCard{}
+		for _, card := range cards(append(places, diag.Subject{Kind: diag.SubjectArea, ID: id})) {
+			byKey[card.Key] = card
+		}
+		v.Card = byKey["area-"+strconv.Itoa(int(id))]
 		for _, d := range dungeons {
 			b := dungeonBlock{Dungeon: d, TypeLabel: dungeonTypes[d.Type], C: eval.Count(d.Missions)}
 			b.Unfolded = v.Unfold || len(dungeons) <= unfoldedDungeons || d.ID == v.Focus
@@ -160,9 +258,21 @@ func (m *module) tree(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			if vd, ok := eval.Vortex().Dungeon(d.ID); ok {
 				b.InVortex, b.Days, b.OpenToday = true, vortexDays(c.Lang, vd), vd.OpenOn(eval.Weekday)
 			}
-			for _, mid := range d.Missions {
-				if st, ok := eval.State(mid); ok {
-					b.Missions = append(b.Missions, st)
+			b.Card = byKey["dungeon-"+strconv.Itoa(int(d.ID))]
+			if !keep(b.Card.Open) || !named(needle, d.Name, d.ID) {
+				continue
+			}
+			if b.Unfolded { // the state of the folded ones is enough
+				var subs []diag.Subject
+				for _, mid := range d.Missions {
+					subs = append(subs, diag.Subject{Kind: diag.SubjectMission, ID: mid})
+				}
+				b.Missions = lines(subs)
+			} else {
+				for _, mid := range d.Missions {
+					if st, ok := eval.State(mid); ok {
+						b.Missions = append(b.Missions, missionLine{MissionState: st})
+					}
 				}
 			}
 			v.Dungeons = append(v.Dungeons, b)
@@ -185,11 +295,26 @@ func (m *module) tree(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		// Filter by name or id, then one page of areas: only its areas are evaluated.
 		v.Filter = strings.TrimSpace(q.Get("filter"))
 		needle := strings.ToLower(v.Filter)
+		byKey := map[string]openCard{}
+		explain := func(list []catalog.Area) {
+			var subs []diag.Subject
+			for _, a := range list {
+				subs = append(subs, diag.Subject{Kind: diag.SubjectArea, ID: a.ID})
+			}
+			for _, card := range cards(subs) {
+				byKey[card.Key] = card
+			}
+		}
+		keyOf := func(a catalog.Area) string { return "area-" + strconv.Itoa(int(a.ID)) }
 		var areas []catalog.Area
 		for _, a := range v.Land.Areas {
-			if needle == "" || strings.Contains(strings.ToLower(a.Name), needle) || strings.Contains(strconv.Itoa(int(a.ID)), needle) {
+			if named(needle, a.Name, a.ID) {
 				areas = append(areas, a)
 			}
+		}
+		if v.State != "" {
+			explain(areas)
+			areas = slices.DeleteFunc(areas, func(a catalog.Area) bool { return !keep(byKey[keyOf(a)].Open) })
 		}
 		v.Pager = pager{Page: 1, Pages: (len(areas) + areasPerPage - 1) / areasPerPage, Total: len(areas)}
 		if n, err := strconv.Atoi(q.Get("page")); err == nil && n > 1 && n <= v.Pager.Pages {
@@ -200,6 +325,9 @@ func (m *module) tree(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			if v.Filter != "" {
 				href += "&filter=" + url.QueryEscape(v.Filter)
 			}
+			if v.State != "" {
+				href += "&state=" + v.State
+			}
 			return href
 		}
 		if v.Pager.Page > 1 {
@@ -209,31 +337,72 @@ func (m *module) tree(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			v.Pager.Next = pageLink(v.Pager.Page + 1)
 		}
 		from := (v.Pager.Page - 1) * areasPerPage
-		for _, a := range areas[min(from, len(areas)):min(from+areasPerPage, len(areas))] {
-			v.Areas = append(v.Areas, areaLine{Area: a, Dungeons: len(cat.DungeonsOf(a.ID)), C: eval.Count(byArea[a.ID])})
+		shown := areas[min(from, len(areas)):min(from+areasPerPage, len(areas))]
+		if v.State == "" {
+			explain(shown)
+		}
+		for _, a := range shown {
+			v.Areas = append(v.Areas, areaLine{Area: a, Card: byKey[keyOf(a)], Dungeons: len(cat.DungeonsOf(a.ID)), C: eval.Count(byArea[a.ID])})
 		}
 		title = c.T("Land %d: %s", id, c.Text(v.Land.Name))
 		crumbs = append(crumbs, web.Crumb{Label: c.T("Land %d", id)})
 	default:
 		v.Total = eval.Count(all)
 		for _, l := range cat.Lands() {
-			v.Lands = append(v.Lands, landLine{Land: l, C: eval.Count(byLand[l.ID])})
+			line := landLine{Land: l, C: eval.Count(byLand[l.ID])}
+			line.Src, line.Cover = m.landPicture(l, banners)
+			v.Lands = append(v.Lands, line)
 		}
 	}
+	v.Missing = m.noMissions(c)
 	p := m.page(r, c, title, crumbs...)
+	p.Lead = c.T("Every land, dungeon and mission of the game, with what is open now and why.")
+	switch {
+	case v.Missing != nil:
+		webadmin.Guide(p, c.T("The server has no quest to show yet. Give it the tables of the game first."), web.MoodWorried)
+	case v.Query != "" && len(v.Places)+len(v.Results) == 0:
+		webadmin.Guide(p, c.T("Nothing has this name. Try a shorter word, or the id."), web.MoodNeutral)
+	case v.Area != nil:
+		webadmin.Guide(p, c.T("\"Open or close\" on a dungeon asks when, then shows the result before writing anything."), web.MoodNeutral)
+	default:
+		webadmin.Guide(p, c.T("Search by name: it is the quickest way to a dungeon or a mission."), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "tree", p)
 }
 
+// noMissions says why the server has no mission at all: its table is missing, or empty. nil: it has some.
+func (m *module) noMissions(c *webadmin.Ctx) *webadmin.NoGameFile {
+	if len(m.catalog().Missions()) > 0 {
+		return nil
+	}
+	if v, ok := c.NoGameFile(m.s.GameTable("mission_mst.json")); ok {
+		return &v
+	}
+	return &webadmin.NoGameFile{Icon: "file-json", Title: c.T("No mission in the game"),
+		Text: c.T("The table mission_mst.json was read and holds no mission. Check it, then restart the server.")}
+}
+
+func named(needle, name string, id int32) bool {
+	return needle == "" || strings.Contains(strings.ToLower(name), needle) || strings.Contains(strconv.Itoa(int(id)), needle)
+}
+
+// placeHref returns the page of the tree that shows an area or a dungeon.
+func (m *module) placeHref(sub diag.Subject) string {
+	n := strconv.Itoa(int(sub.ID))
+	if sub.Kind == diag.SubjectArea {
+		return "/missions?zone=" + n
+	}
+	d, _ := m.catalog().Dungeon(sub.ID)
+	return "/missions?zone=" + strconv.Itoa(int(d.Area)) + "&dungeon=" + n + "#d" + n
+}
+
 // ---- Mission page --------------------------------------------------------------------------
 
-type ruleRef struct {
-	Kind  string // fenetre, condition, escouade
-	ID    string
-	Level string // mission, dungeon, area
-	Known bool
-	State catalog.WindowState
-	Text  string
+// enemyGroup is the same enemy several times in a wave.
+type enemyGroup struct {
+	Name, Src string
+	N         int
 }
 
 type enemyLine struct {
@@ -247,6 +416,17 @@ type enemyLine struct {
 type waveLine struct {
 	Boss    bool
 	Enemies []enemyLine
+	Groups  []enemyGroup
+}
+
+// giftLink prefills "Give" (docs/web/players.md) with a reward of the mission.
+type giftLink struct{ Label, Query string }
+
+// clearLine is a player on the page of a mission: who cleared it, or who was searched.
+type clearLine struct {
+	ID, Name string
+	Level    int64
+	Note     string
 }
 
 type clearStats struct {
@@ -260,7 +440,15 @@ type missionView struct {
 	CanWrite bool
 	St       catalog.MissionState
 	Days     string
-	Rules    []ruleRef
+	Card     openCard
+	Hours    bool // a window names the mission itself
+	Rules    []ruleCard
+	Who      *admincore.MissionClears
+	WhoText  string
+	Last     []clearLine
+	Player   string // searched
+	Found    []clearLine
+	Gifts    []giftLink
 	Waves    []waveLine
 	Enemies  int
 	Clears   *clearStats
@@ -282,13 +470,87 @@ type missionView struct {
 	Needs []target
 }
 
-func hasID(list []int32, id int32) bool {
-	for _, x := range list {
-		if x == id {
-			return true
+// rulesOver returns the rules of the file that reach a mission: on it, its dungeon or its area.
+// hours: a window names the mission itself. None when the file is unreadable (the page of the
+// rules says so).
+func (m *module) rulesOver(r *http.Request, c *webadmin.Ctx, st catalog.MissionState, at time.Time) (out []ruleCard, hours bool, err error) {
+	f, _, err := m.s.Rules()
+	if err != nil {
+		return nil, false, nil
+	}
+	review, err := m.reviewer().RulesCheck(r.Context(), at)
+	if err != nil {
+		return nil, false, err
+	}
+	for i, card := range m.ruleCards(r, c, f, review, at) {
+		for _, on := range review.Rules[i].On {
+			mine := on.Kind == diag.SubjectMission && on.ID == st.ID
+			if mine || on.Kind == diag.SubjectDungeon && on.ID == st.Dungeon || on.Kind == diag.SubjectArea && on.ID == st.Area {
+				out = append(out, card)
+				hours = hours || mine && card.Kind == diag.RuleWindow
+				break
+			}
 		}
 	}
-	return false
+	return out, hours, nil
+}
+
+// giftKinds are the rewards that "Give" sends to one player, by type code of the list.
+var giftKinds = map[string]string{"3": "zel", "8": "gems", "11": "karma", "6": "unit", "4": "item", "5": "item", "7": "item"}
+
+// missionPlayers fills who cleared the mission, the player searched (?player=) and the links that
+// give them its reward.
+func (m *module) missionPlayers(r *http.Request, c *webadmin.Ctx, v *missionView) error {
+	if m.cfg.Diag == nil {
+		return nil
+	}
+	who, err := m.cfg.Diag.MissionClears(r.Context(), v.St.ID, 8)
+	if err != nil {
+		return err
+	}
+	v.Who = &who
+	v.WhoText = tr.Plural(c.Lang, int(who.Players), "%d player has finished it", "%d players have finished it", who.Players) + ", " +
+		tr.Plural(c.Lang, int(who.Clears), "%d victory in all.", "%d victories in all.", who.Clears)
+	if who.Players > int64(len(who.Last)) {
+		v.WhoText += " " + c.T("The latest:")
+	}
+	now := m.serverNow()
+	for _, x := range who.Last {
+		line := clearLine{ID: x.ID, Name: x.Username, Level: x.Level, Note: tr.Plural(c.Lang, int(x.Count), "%d victory", "%d victories", x.Count)}
+		if x.LastAt > 0 {
+			line.Note += " · " + c.T("last on %s", longInstant(c.Lang, x.LastAt, now))
+		}
+		v.Last = append(v.Last, line)
+	}
+	if !c.Account.Can(adminauth.PermPlayersWrite) {
+		return nil
+	}
+	for _, e := range v.FirstList {
+		parts := strings.Split(e.Raw, ":")
+		kind := giftKinds[parts[0]]
+		if kind == "" || len(parts) < 3 || len(v.Gifts) == 3 {
+			continue
+		}
+		q := url.Values{"kind": {kind}, "count": {parts[2]}, "text": {v.St.Name}}
+		if kind == "unit" || kind == "item" {
+			q.Set(kind+"_id", parts[1])
+		}
+		name := e.Name
+		if name == "" {
+			name = c.Text(e.Label)
+		}
+		v.Gifts = append(v.Gifts, giftLink{Label: c.T("Give %s × %s", parts[2], name), Query: q.Encode()})
+	}
+	if v.Player = strings.TrimSpace(r.URL.Query().Get("player")); v.Player != "" {
+		found, err := m.cfg.Diag.FindPlayers(r.Context(), v.Player, 8)
+		if err != nil {
+			return err
+		}
+		for _, x := range found {
+			v.Found = append(v.Found, clearLine{ID: x.ID, Name: x.Username, Level: x.Level})
+		}
+	}
+	return nil
 }
 
 // median renders a median from forgeClears.php (number or null) as text.
@@ -319,38 +581,15 @@ func (m *module) mission(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 	if m.live.Rules != nil {
 		rules = m.live.Rules()
 	}
-	if rules != nil {
-		for i := range rules.Schedules {
-			s := &rules.Schedules[i]
-			level := ""
-			switch {
-			case hasID(s.Targets.Missions, id):
-				level = "mission"
-			case hasID(s.Targets.Dungeons, st.Dungeon):
-				level = "dungeon"
-			case hasID(s.Targets.Areas, st.Area):
-				level = "zone"
-			}
-			if level != "" {
-				v.Rules = append(v.Rules, ruleRef{Kind: "window", ID: s.ID, Level: level, Known: true, State: catalog.WindowAt(s, v.At.At)})
-			}
-		}
-		for i := range rules.Unlocks {
-			u := &rules.Unlocks[i]
-			if u.Missions.Contains(id) {
-				mode := c.T("all##missions")
-				if !u.NeedsAll {
-					mode = c.T("only one")
-				}
-				names := make([]string, 0, len(u.Needs))
-				for _, n := range u.Needs {
-					names = append(names, cat.MissionName(n))
-				}
-				v.Rules = append(v.Rules, ruleRef{Kind: "condition", ID: u.ID, Text: c.T("to finish (%s): %s", mode, strings.Join(names, ", "))})
-			}
-		}
-		for _, s := range rules.SquadRulesFor(id) {
-			v.Rules = append(v.Rules, ruleRef{Kind: "squad", ID: s.ID, Text: s.Message})
+	at := gme.GameTime(v.At.At)
+	if cards := m.openCardsAt(r, c, rules, []diag.Subject{{Kind: diag.SubjectMission, ID: id}}, at); len(cards) > 0 {
+		v.Card = cards[0]
+	}
+	if m.s.Enabled() {
+		var err error
+		if v.Rules, v.Hours, err = m.rulesOver(r, c, st, at); err != nil {
+			m.fail(w, r, c, err)
+			return
 		}
 	}
 	if m.live.Record != nil {
@@ -358,6 +597,17 @@ func (m *module) mission(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 			for _, stage := range rec.Stages {
 				wave := waveLine{Boss: stage.IsBoss}
 				for _, e := range stage.BattleMonsters {
+					src := "unit/img/unit_ills_thum_" + strconv.Itoa(int(e.UnitID)) + ".png"
+					if i := slices.IndexFunc(wave.Groups, func(g enemyGroup) bool { return g.Name == e.Name }); i >= 0 {
+						wave.Groups[i].N++
+					} else {
+						if m.cfg.HasContent == nil || !m.cfg.HasContent(src) {
+							src = ""
+						} else {
+							src = "/content/" + src
+						}
+						wave.Groups = append(wave.Groups, enemyGroup{e.Name, src, 1})
+					}
 					wave.Enemies = append(wave.Enemies, enemyLine{Name: e.Name, HP: uint32(e.Hp), Atk: uint32(e.Atk), Def: uint32(e.Def),
 						AI: uint32(e.AiID), CapturePct: uint32(e.UnitDropChance), ChestPct: uint32(e.TreasureChestChance)})
 				}
@@ -400,7 +650,20 @@ func (m *module) mission(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 			v.Waiting = next.First != v.First || next.Repeat != v.Repeat
 		}
 	}
+	if err := m.missionPlayers(r, c, &v); err != nil {
+		m.fail(w, r, c, err)
+		return
+	}
 	p := m.page(r, c, st.Name, web.Crumb{Label: st.AreaName, Href: "/missions?zone=" + strconv.Itoa(int(st.Area)) + v.At.Amp}, web.Crumb{Label: st.Name})
+	p.Lead = c.T("A mission of %s, in %s.", st.DungeonName, st.AreaName)
+	switch {
+	case v.Card.Open:
+		webadmin.Guide(p, c.T("Players can enter now. Below, what it gives and who has finished it."), web.MoodNeutral)
+	case !st.Archived:
+		webadmin.Guide(p, c.T("The game does not show a mission without a battle. Compose one in the wave editor."), web.MoodWorried)
+	default:
+		webadmin.Guide(p, c.T("It is closed for now. \"Open or close\" lets you choose its hours."), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "mission", p)
 }
@@ -450,6 +713,7 @@ type vortexView struct {
 	Asked       int
 	WeekendAsk  string // "": the configuration's; "yes", "no" (codes)
 	Boot        forge.VortexStatus
+	Missing     *webadmin.NoGameFile // the server read no mission
 }
 
 // askedText returns what the file asks for the dungeon id, in the language lang; "" if it
@@ -561,7 +825,14 @@ func (m *module) vortex(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 			v.Shown = append(v.Shown, row)
 		}
 	}
+	v.Missing = m.noMissions(c)
 	p := m.page(r, c, c.T("Vortex"), web.Crumb{Label: c.T("Vortex")})
+	p.Lead = c.T("The dungeons of the Vortex, day by day, and what is open today.")
+	if len(v.Today) == 0 {
+		webadmin.Guide(p, c.T("No dungeon of the Vortex is open that day: players find the portal empty."), web.MoodWorried)
+	} else {
+		webadmin.Guide(p, c.T("Each dungeon has its days. To open one at chosen hours, go through \"Open or close something\"."), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "vortex", p)
 }

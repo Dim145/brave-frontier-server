@@ -1,0 +1,29 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+<h2 class="visually-hidden">{{tr "Check##step"}}</h2>
+{{- range .Errors}}<div class="alert alert-err" role="alert" id="oc-check">{{icon "octagon-alert"}}<p>{{tr "Nothing can be written: the game refuses this rule."}} <span lang="en">{{.Msg}}</span></p></div>{{end}}
+{{- if .Nothing}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "Nothing to schedule: these are already its hours."}}</p></div>{{end}}
+<form method="post" action="{{url "/missions/open"}}">
+  {{template "c-csrf" $csrf}}{{template "oc-hidden" .Hidden}}<input type="hidden" name="base" value="{{.Base}}">
+  <div class="oc-two">
+    <div class="stack">
+      {{template "oc-read" (dict "title" (trs "Read this before you schedule") "read" .Read "end" .ReadEnd)}}
+      <section class="panel stack-sm"><h2>{{tr "What changes"}}</h2>
+        <dl class="oc-change"><dt>{{tr "Today##change"}}</dt><dd>{{.Before}}</dd><dt>{{tr "After##change"}}</dt><dd>{{.Read}}</dd></dl></section>
+      {{- if .Events}}
+      <section class="panel stack-sm"><h2>{{tr "What will happen"}}</h2>
+        <ol class="oc-events">{{range .Events}}<li><span>{{.When}}</span>{{icon .Icon}}<div>{{.Text}}</div></li>{{end}}</ol></section>
+      {{- end}}
+    </div>
+    <div class="stack">
+      <section class="panel stack-sm"><h2>{{tr "Checks##noun"}}</h2>{{template "c-checklist" .Checks}}</section>
+      <details class="panel panel-tight"><summary>{{tr "Technical details"}}</summary>
+        <p class="mono">server/rules.json</p><p>{{range .IDs}}<span class="mono">{{.}}</span> {{end}}</p>
+        {{- range .Report.Files}}{{template "ms-diff" .Diff}}{{end}}</details>
+    </div>
+  </div>
+  {{template "oc-effect"}}
+  {{template "oc-bar" (dict "back" .Back "note" (trs "You can go back on this at any time.") "label" (and .CanWrite (trs "Schedule##verb")))}}
+</form>
+{{end}}{{end}}

@@ -87,7 +87,9 @@ The domain ids were French before 2026-12-06 (`regles`, `portails`, `evenements`
 | `GET /import`, `POST /import` | import | upload of an envelope or a single file (16 MiB), then preview |
 | `GET /import/{token}`, `POST /import/{token}/apply` | import, **sensitive mode** | file-by-file preview; all-or-nothing application, single-use token |
 | `GET /export`, `GET /export/download?all=1 \| domain= \| path=` | view | full export, by domain, by file (audited) |
-| `GET /restart`, `POST /restart` | view; owner, **sensitive mode** | files awaiting restart, game sessions, controlled restart |
+| `GET /restart`, `POST /restart` | view; owner, **sensitive mode** | "Going live": the changes that wait, in words, what a restart does, controlled restart |
+| `POST /restart/request`, `POST /restart/requests/{id}/withdraw` | content (own request) | asks an owner to restart, with an optional note; takes the request back |
+| `POST /restart/requests/{id}/decline` | owner | answers no, with an optional reason |
 | `GET /overlay/schedule/{token}`, `POST /overlay/schedule/{token}` | content; the restart: owner, **sensitive mode** | give a date (and a return date) to a change checked as a dry run (extension X31) |
 | `GET /overlay/scheduled`, `POST /overlay/scheduled/{id}/cancel` | view; content | the changes waiting, the last ones written, failed or cancelled; cancel one |
 
@@ -98,6 +100,10 @@ Two-step operations (import, return to a version) carry a **single-use token**: 
 - Table `admin_overlay_versions` (migration `09112026_AdminWeb`): path, digest, size, content, origin (`admin`, `import`, `rollback`, `external`), audit line, date, account. A deletion is a version with an empty digest. **50 versions per path**; beyond 16 MiB (or a content that is not UTF-8 without a null byte), the digest and the size are kept without the content (no return possible).
 - Audit: `overlay.write`, `overlay.delete`, `overlay.import`, `overlay.rollback`, `overlay.reject` (validation), `overlay.export`, `server.restart`. Target `file` and the path; before and after: digests, size, verdict; **never the content**.
 - The overlay is not in `pg_dump`: back up the volume (`bfbalance`) or replicate the bucket; the versions in the database cover most of it. The full export is a backup that can be reimported as is.
+
+### A version in words
+
+`overlay.Readable` turns the difference between two contents into records and fields: the record by its name, the field by a word (`price` is "Price"), the value before and after, a date as a date. The pages of a file, of the versions and of "Going live" show it; the raw difference stays folded under "Technical details". "Go back to this version" reads back what the file becomes and when players see it; today's content stays in the versions. What it cannot name keeps the field's name in the file; a content that was not kept is said so.
 
 ## Import and export
 
@@ -119,7 +125,15 @@ Envelope (plan § 4.13):
 
 ## Controlled restart
 
-`BF_WEB_RESTART=true` (default `false`) shows "Restart" to an owner. The server stops as on `SIGTERM` (listeners closed cleanly, S3 writes sent, database closed), then exits with **code 3**, which Docker's `unless-stopped`, `always` and `on-failure` policies all restart. Before confirming, the page shows the pending files and the number of open game sessions. Without the variable: `docker compose restart bfserver`.
+`BF_WEB_RESTART=true` (default `false`) shows "Restart" to an owner. The server stops as on `SIGTERM` (listeners closed cleanly, S3 writes sent, database closed), then exits with **code 3**, which Docker's `unless-stopped`, `always` and `on-failure` policies all restart. Without the variable: `docker compose restart bfserver`.
+
+### "Going live" (`/restart`)
+
+- **The changes that wait** (`Service.PendingChanges`): one entry per file changed since startup, with its name, who wrote it, when, the audit note, and what differs from what the server read at startup, in words. Each says when players get it and leads to the version to go back to.
+- **What a restart does**: how many players are in the game now, and what they lose (a network error for a few seconds, a battle in progress that may not count; nothing saved is lost).
+- A file that would stop the server from starting takes the first place, with "Fix the file"; the restart is then folded under "Restart all the same".
+- **Requests**: an account that writes content but cannot restart (editor) asks an owner. Table `admin_restart_requests` (author, note of 300 characters at most, date, state `pending`, `done`, `declined`, `withdrawn`, who answered and why); one pending request per account. Owners see it on this page and in the home page's queue. A restart from the admin closes every pending request as done; a refusal gives its reason. The author reads the answer here for seven days. The permission matrix is unchanged.
+- Audit: `server.restart.request`, `server.restart.decline`, `server.restart.withdraw`. MCP tools: `going_live`, `restart_request`, `restart_request_decline` ([diagnostics.md](diagnostics.md)).
 
 ## Scheduled changes (extension X31)
 
@@ -131,7 +145,7 @@ A change the server would accept can be written later, by itself (`internal/over
 - The scheduler (`RunScheduler`, started with the overlay, every 30 seconds) writes each change whose date has come through `Service.Write`, origin `schedule`, on behalf of its author: version, audit line, verdict. A file changed meanwhile or a change now rejected fails with its reason; a return runs only if its change was written. Several scheduled changes of one file chain (a change prepared on today's file is accepted on what an earlier scheduled change left).
 - Each change is taken (`running`) by one scheduler before it is written, so several instances on one database write it once. A change still `running` ten minutes later was cut by a stop and fails with that reason.
 - Audit: `overlay.schedule`, `overlay.schedule.cancel`, `overlay.schedule.fail`; the writes themselves are `overlay.write` lines.
-- The dashboard's "Coming up" block shows the changes of the next 14 days and the failures of the last 14 days.
+- The home page's "Coming up" list shows the changes of the next 14 days and the failures of the last 14 days.
 
 ## For the domain batches (W6 to W10)
 

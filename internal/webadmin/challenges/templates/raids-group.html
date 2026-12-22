@@ -2,12 +2,11 @@
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}
 {{- $action := print $href "/route/new"}}{{$title := trs "New group"}}{{if not .New}}{{$action = print $href "/route/" .Index}}{{$title = trs "Group %d" .Index}}{{end}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" $title "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">
     <a class="btn btn-ghost btn-sm" href="{{url $href}}#title-route">{{icon "chevron-left"}}{{.Mission.Name}}</a>
   </div>
 </div>
-<p class="lead">{{tr "A route enemy group of quest %s" .Mission.Name}} (<span class="mono">{{.Mission.ID}}</span>){{tr ", in##file"}} <span class="mono">server/raids.json</span>{{tr ": 1 to 6 enemies, at their figures, without scaling by the raid class. A route battle draws a group of the quest by its battle number; it pays nothing in battle."}}</p>
+<p class="hint">{{tr "A route enemy group of quest %s" .Mission.Name}} (<span class="mono">{{.Mission.ID}}</span>){{tr ", in##file"}} <span class="mono">server/raids.json</span>{{tr ": 1 to 6 enemies, at their figures, without scaling by the raid class. A route battle draws a group of the quest by its battle number; it pays nothing in battle."}}</p>
 {{template "df-tabs" .Tabs}}
 {{template "df-raid-files" .}}
 {{- if .CodeFirst}}

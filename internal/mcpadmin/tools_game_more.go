@@ -273,11 +273,7 @@ func (h *Handler) gameMoreTools() []tool {
 						return nil, refusal{"\"version\" required to modify an offer (the one shop_offers returns)"}
 					}
 					c.target = "offer " + strconv.FormatInt(in.ID, 10)
-					o, err := sh.SaveOffer(ctx, c.coreActor(), in.ID, in.Version, shop.OfferInput{CategoryID: in.Category, Channels: in.Channels,
-						TitleEN: in.TitleEN, TitleFR: in.TitleFR, TextEN: in.TextEN, TextFR: in.TextFR, Image: in.Image, Icon: in.Icon,
-						Rewards: in.Rewards, Cost: in.Cost, PlayerLimit: in.PlayerLimit, LimitReset: in.Renewal,
-						MaxPerPurchase: in.MaxPerPurchase, GlobalStock: in.Stock, MinLevel: in.MinLevel, Sandbox: in.Sandbox, Always: in.Always,
-						Periods: in.Periods, SortOrder: in.Order})
+					o, err := sh.SaveOffer(ctx, c.coreActor(), in.ID, in.Version, in.content())
 					if err != nil {
 						return nil, err
 					}
@@ -320,7 +316,7 @@ func (h *Handler) gameMoreTools() []tool {
 					return map[string]any{"status": "done", "category": cat}, nil
 				}),
 			add(h, spec{Name: "shop_purchase_refund", Title: "Refund a purchase", Scope: mcpkeys.ScopePlayersWrite, Destructive: true,
-				Desc: "Refunds a shop purchase (cost returned through the Presents box, unclaimed gifts removed), like the admin, which files it under joueurs.ecrire. " +
+				Desc: "Refunds a shop purchase (cost returned through the Presents box, unclaimed gifts removed), like the admin, which files it under players.write. " +
 					"Two steps: without \"confirmation\", the purchase and a token; with the token and the same arguments, the refund."},
 				func(ctx context.Context, c *call, in refundInput) (any, error) {
 					c.target = "purchase " + strconv.FormatInt(in.Purchase, 10)

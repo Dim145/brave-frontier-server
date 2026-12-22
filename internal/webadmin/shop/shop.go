@@ -5,20 +5,21 @@
 // through the overlay (internal/overlay: dry-run validation, version, audit). Without script:
 // the confirmations (data-confirm) and the entity selectors are only enhancements.
 //
-//	GET  /shop                                  offers: state, channels, category, period, cost, sales, stock; filters
-//	GET  /shop/new, POST                   draft; "Validate as a dry run": preview and problems, nothing written
-//	GET  /shop/offers/{id}                      detail: content, cost, periods, statistics, sales per day, latest purchases
-//	GET  /shop/offers/{id}/edit, POST       modification (version + 1; a stale version is rejected)
-//	POST /shop/offers/{id}/{action}             activate, suspend, archive, duplicate
-//	GET  /shop/categories, POST                 categories; creation
-//	GET  /shop/categories/{id}, POST            a category; modification
-//	POST /shop/categories/{id}/{state}           activate, draft, archive
-//	GET  /shop/purchases                           purchase log, filters
-//	GET  /shop/purchases/export                    CSV export (joueurs.exporter)
-//	GET  /shop/purchases/{id}                      a purchase: cost, content, gifts
-//	POST /shop/purchases/{id}/refund           refund (joueurs.ecrire, sensitive mode)
-//	GET  /shop/statistics                     per day and per offer
-//	GET  /shop/expansions, POST            native prices of Unit+, Item+, Friend+… (overlay)
+//	GET  /shop                                 the shop in its order, ?filter=on-sale|soon|problems|…
+//	GET  /shop/new, POST                       a new offer: ?model=, ?from=<id>, ?dates=weekend|week|month, ?category= (sell.go)
+//	GET  /shop/offers/{id}                     an offer: sentence, player's page, checks, figures, latest purchases
+//	GET  /shop/offers/{id}/edit, POST          modification (version + 1; a stale version is rejected)
+//	POST /shop/offers/{id}/order               one place up or down (direction=up|down); same for /shop/categories/{id}/order
+//	POST /shop/offers/{id}/{action}            activate, suspend, archive, duplicate
+//	GET  /shop/categories, POST                sections (categories); creation
+//	GET  /shop/categories/{id}, POST           a section; modification
+//	POST /shop/categories/{id}/{state}         activate, draft, archive
+//	GET  /shop/purchases                       purchases as sentences, filters
+//	GET  /shop/purchases/export                CSV export (players.export, sensitive mode)
+//	GET  /shop/purchases/{id}                  a purchase: what a refund would do
+//	POST /shop/purchases/{id}/refund           refund (players.write, sensitive mode)
+//	GET  /shop/statistics                      per day and per offer
+//	GET  /shop/expansions, POST                native prices of Unit+, Item+, Friend+… (overlay)
 package shop
 
 import (
@@ -33,6 +34,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
@@ -56,7 +58,11 @@ type Config struct {
 	Overlay func() *overlay.Service
 	// Catalog is the live catalog (names of units and items); nil: catalog.Current.
 	Catalog func() *catalog.Snapshot
-	Log     *slog.Logger
+	// HasContent reports whether a file is under content/ (pictures); nil: none is shown.
+	HasContent func(rel string) bool
+	// Diag reviews the offers (price, dates, missing content); nil: no opinion.
+	Diag *diag.Service
+	Log  *slog.Logger
 	// Now is the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -86,7 +92,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "shop", Group: webadmin.GroupGame, Label: tr.N("Shop"), Icon: "gem",
-		Path: section, Order: 75, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: section, Order: 75, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskEconomy, Order: 10}}}
 }
 
 const section = "/shop"
@@ -94,21 +101,24 @@ const section = "/shop"
 func (m *module) mount(mux *webadmin.Mux) {
 	m.mux = mux
 	mux.Page("/shop", adminauth.PermView, m.list)
+	mux.Page("/shop/sell.js", adminauth.PermView, m.script)
 	mux.Page("/shop/new", adminauth.PermContentWrite, m.form)
 	mux.Action("/shop/new", adminauth.PermContentWrite, m.save)
 	mux.Page("/shop/offers/{id}", adminauth.PermView, m.show)
 	mux.Page("/shop/offers/{id}/edit", adminauth.PermContentWrite, m.form)
 	mux.Action("/shop/offers/{id}/edit", adminauth.PermContentWrite, m.save)
+	mux.Action("/shop/offers/{id}/order", adminauth.PermContentWrite, m.order("offer"))
 	mux.Action("/shop/offers/{id}/{action}", adminauth.PermContentWrite, m.act)
 	mux.Page("/shop/categories", adminauth.PermView, m.categories)
 	mux.Action("/shop/categories", adminauth.PermContentWrite, m.saveCategory)
 	mux.Page("/shop/categories/{id}", adminauth.PermView, m.category)
 	mux.Action("/shop/categories/{id}", adminauth.PermContentWrite, m.saveCategory)
+	mux.Action("/shop/categories/{id}/order", adminauth.PermContentWrite, m.order("category"))
 	mux.Action("/shop/categories/{id}/{state}", adminauth.PermContentWrite, m.categoryState)
 	mux.Page("/shop/purchases", adminauth.PermView, m.purchases)
 	mux.Page("/shop/purchases/export", adminauth.PermPlayersExport, m.export)
 	mux.Page("/shop/purchases/{id}", adminauth.PermView, m.purchase)
-	// The refund touches a player (gifts removed, costs given back): joueurs.ecrire and the
+	// The refund touches a player (gifts removed, costs given back): players.write and the
 	// password re-entered less than 10 minutes ago (batch W14).
 	mux.Sensitive("/shop/purchases/{id}/refund", adminauth.PermPlayersWrite, m.refund)
 	mux.Page("/shop/statistics", adminauth.PermView, m.stats)
@@ -120,18 +130,17 @@ func (m *module) mount(mux *webadmin.Mux) {
 
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
-	"draft":      tr.N("The draft is saved. Nothing is on sale: activate it when it is ready."),
-	"modified":   tr.N("The offer is saved (new version). A confirmation page open on the previous version will reject the purchase."),
-	"active":     tr.N("The offer is on sale, on its channels and during its periods."),
-	"suspended":  tr.N("The offer is paused: it no longer sells. You can activate it again."),
-	"archive":    tr.N("The offer is archived: this is final. Duplicate it to sell it again."),
-	"duplicated": tr.N("Copy created as a draft (sales at zero, version 1). Review it, then activate it."),
-	"category":   tr.N("The category is saved."),
-	"cat-state":  tr.N("The state of the category has changed."),
-	"refunded":   tr.N("The purchase is refunded: its unclaimed gifts are removed, the costs go back to the player as gifts, the stock and the player's limit are given back."),
-	"saved":      tr.N("Written to the overlay: a version is kept and the write is logged. The client will see the prices at the next server startup."),
-	"unchanged":  tr.N("Nothing to write: the prices are the same as the current ones."),
-	"image":      tr.N("The price override is removed: at the next startup, the prices of the image come back."),
+	"draft":      tr.N("The draft is saved. Nobody sees it yet."),
+	"modified":   tr.N("The offer is saved. The past purchases do not change."),
+	"active":     tr.N("The offer is on sale."),
+	"suspended":  tr.N("The offer is paused: it no longer sells. You can put it back on sale."),
+	"archive":    tr.N("The offer is archived, for good. Copy it to sell it again."),
+	"duplicated": tr.N("The copy is a draft. Read it, then put it on sale."),
+	"order":      tr.N("The order has changed. Players see it when they next open the shop."),
+	"category":   tr.N("The section is saved."),
+	"cat-state":  tr.N("The state of the section has changed."),
+	"refunded":   tr.N("The purchase is refunded."),
+	"unchanged":  tr.N("Nothing to save: these are already the current prices."),
 }
 
 type tab struct {
@@ -143,11 +152,11 @@ type tab struct {
 
 func tabs(current string) []tab {
 	all := []tab{
-		{section, tr.N("Offers"), "gem", false},
-		{"/shop/categories", tr.N("Categories"), "list-ordered", false},
+		{section, tr.N("The shop##tab"), "gem", false},
+		{"/shop/categories", tr.N("Sections"), "list-ordered", false},
 		{"/shop/purchases", tr.N("Purchases"), "history", false},
 		{"/shop/statistics", tr.N("Statistics"), "activity", false},
-		{"/shop/expansions", tr.N("Native expansions"), "layers", false},
+		{"/shop/expansions", tr.N("Slots and energy"), "layers", false},
 	}
 	for i := range all {
 		all[i].Current = all[i].Href == current
@@ -184,6 +193,7 @@ type messageView struct {
 
 func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v messageView) {
 	p := m.page(r, c, v.Title, web.Crumb{Label: v.Title})
+	p.Lead = c.T("This page cannot be shown. The reason is below, with the way back.")
 	v.Tabs = tabs("")
 	p.Data = v
 	m.render(w, r, status, "message", p)
@@ -191,6 +201,10 @@ func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 
 // fail renders an internal error, logged with the request id.
 func (m *module) fail(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, err error) {
+	if v, ok := c.NoGameFile(err); ok {
+		m.message(w, r, c, webadmin.NoGameFileStatus(r), messageView{Icon: v.Icon, Title: v.Title, Text: v.Text, Href: v.Href, Link: v.Link})
+		return
+	}
 	m.log.Error("shop: error", "request", c.RequestID, "path", r.URL.Path, "error", err)
 	m.message(w, r, c, http.StatusInternalServerError, messageView{Icon: "octagon-alert", Title: c.T("Error"),
 		Text: c.T("An error occurred (ref. %s). The details are in the server log.", c.RequestID)})
@@ -200,7 +214,7 @@ func (m *module) notFound(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	v := messageView{Icon: "gem", Title: c.T("Offer not found"), Text: c.T("This offer does not exist."), Href: section, Link: c.T("All offers")}
 	switch what {
 	case "category":
-		v = messageView{Icon: "list-ordered", Title: c.T("Category not found"), Text: c.T("This category does not exist."), Href: "/shop/categories", Link: c.T("All categories")}
+		v = messageView{Icon: "list-ordered", Title: c.T("Section not found"), Text: c.T("This section does not exist."), Href: "/shop/categories", Link: c.T("All sections")}
 	case "purchase":
 		v = messageView{Icon: "history", Title: c.T("Purchase not found"), Text: c.T("This purchase does not exist."), Href: "/shop/purchases", Link: c.T("All purchases")}
 	case "page":
@@ -250,15 +264,6 @@ func (l errList) For(field string) string {
 		}
 	}
 	return ""
-}
-
-// picked returns the id chosen by an entity selector (hidden field filled by the script), or
-// entered in the visible field (without script).
-func picked(r *http.Request, name string) string {
-	if v := strings.TrimSpace(r.PostFormValue(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(r.PostFormValue(name + "_text"))
 }
 
 // wholeNumber parses an entered positive or zero integer ("": 0, ok); thin and non-breaking
@@ -324,13 +329,4 @@ func zoneDay(text string) (int64, bool) {
 		return 0, false
 	}
 	return gme.GameDayStart(gme.GameDayDate(day.Year(), day.Month(), day.Day())), true
-}
-
-// zoneText returns "14/11/2026 à 20:00 CET" or "14 Nov 2026, 20:00 CET" (server time, in the
-// language lang); a dash for 0.
-func zoneText(lang string, unix int64) string {
-	if unix == 0 {
-		return "—"
-	}
-	return shopsvc.FormatDate(lang, unix)
 }

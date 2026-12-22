@@ -111,13 +111,13 @@
 {{/* State of an overlay file. Argument: fileView (overlay.FileState, Dir, Name). */}}
 {{define "df-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
 
-{{/* The files of a page and their state; the "pending restart" banner. dict "Files" "Pending". */}}
+{{/* The files of a page and their state; the "pending restart" banner. dict "Files" "Pending" "CanRestart". */}}
 {{define "df-files"}}<div class="stack-sm">
   <p class="cluster cluster-sm mb-0">
     {{- range .Files}}<span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Dir}}<wbr>{{.Name}}</a> {{template "df-state" .}}</span>{{end}}
   </p>
   {{- if .Pending}}
-  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "This file is read at startup: the game still serves its previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "This file is read at startup: the game still serves its previous version."}} {{template "c-restart" .CanRestart}}</p></div>
   {{- end}}
 </div>{{end}}
 

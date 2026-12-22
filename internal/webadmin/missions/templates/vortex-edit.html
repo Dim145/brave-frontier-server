@@ -1,21 +1,21 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (or (and .Dungeon .Dungeon.Name) (trs "Weekend effect")) "level" 1)}}
   <div class="page-head-actions">{{template "c-pill" (dict "kind" "warn" "text" (trs "at startup") "icon" "power")}}</div>
 </div>
 {{- if .Dungeon}}
-<p class="lead">{{tr "The days of the dungeon"}} {{if .Dungeon.HasArea}}<a href="{{url "/missions"}}?zone={{.Dungeon.Area}}&amp;dungeon={{.Dungeon.ID}}#d{{.Dungeon.ID}}">{{.Dungeon.Name}}</a>{{else}}{{.Dungeon.Name}}{{end}} <span class="mono subtle">{{.Dungeon.ID}}</span>{{with .Dungeon.AreaName}} ({{.}}){{end}} {{tr "in the Vortex. In service:"}} <strong>{{if .Service}}{{.Service}}{{else}}{{tr "no day"}}{{end}}</strong>{{with .Dungeon.Banner}}{{tr ", banner"}} <span class="mono">{{.}}</span>{{end}}. {{tr "The request is written to server/vortex.json, which the server reads at startup. Without it, the banner and BF_VORTEX_ALWAYS_OPEN_DUNGEONS decide."}}</p>
+<p>{{tr "The days of the dungeon"}} {{if .Dungeon.HasArea}}<a href="{{url "/missions"}}?zone={{.Dungeon.Area}}&amp;dungeon={{.Dungeon.ID}}#d{{.Dungeon.ID}}">{{.Dungeon.Name}}</a>{{else}}{{.Dungeon.Name}}{{end}} <span class="mono subtle">{{.Dungeon.ID}}</span>{{with .Dungeon.AreaName}} ({{.}}){{end}} {{tr "in the Vortex. In service:"}} <strong>{{if .Service}}{{.Service}}{{else}}{{tr "no day"}}{{end}}</strong>{{with .Dungeon.Banner}}{{tr ", banner"}} <span class="mono">{{.}}</span>{{end}}. {{tr "The request is written to server/vortex.json, which the server reads at startup. Without it, the banner and BF_VORTEX_ALWAYS_OPEN_DUNGEONS decide."}}</p>
 {{- else}}
-<p class="lead">{{tr "The weekend effect in the Vortex: Saturday and Sunday also open the dungeons of the week. In service:"}} <strong>{{if .WeekendLive}}{{tr "active"}}{{else}}{{tr "off##masc"}}{{end}}</strong>. {{tr "The request is written to server/vortex.json, which the server reads at startup. Without it, BF_VORTEX_WEEKEND_OPENS_ALL decides."}}</p>
+<p>{{tr "The weekend effect in the Vortex: Saturday and Sunday also open the dungeons of the week. In service:"}} <strong>{{if .WeekendLive}}{{tr "active"}}{{else}}{{tr "off##masc"}}{{end}}</strong>. {{tr "The request is written to server/vortex.json, which the server reads at startup. Without it, BF_VORTEX_WEEKEND_OPENS_ALL decides."}}</p>
 {{- end}}
 {{template "ms-tabs" .Tabs}}
-<div class="section">{{template "ms-files" (dict "Files" .Files "Pending" .Pending)}}</div>
+<div class="section">{{template "ms-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}</div>
 
 <form method="post" action="{{url "/missions/vortex/edit"}}" class="panel stack section" data-focus-first-error aria-labelledby="title-request">
   <div class="panel-header"><h2 id="title-request">{{icon "calendar-days"}} {{tr "Request"}}</h2></div>
   {{template "ms-default" "check"}}
   {{template "c-csrf" $csrf}}
+  {{if not .CanWrite}}<fieldset class="gt-plain" disabled><legend class="visually-hidden">{{tr "Read-only: your role does not change the contents."}}</legend>{{end}}
   <input type="hidden" name="base" value="{{.Base}}">
   <input type="hidden" name="dungeon" value="{{with .Dungeon}}{{.ID}}{{end}}">
   {{- if .Errors}}
@@ -61,6 +61,7 @@
   {{- else}}
   <p class="hint">{{tr "Read-only: your role does not change the contents."}}</p>
   {{- end}}
+  {{if not .CanWrite}}</fieldset>{{end}}
 </form>
 {{- with .Report}}{{template "ms-report" .}}{{end}}
 {{end}}{{end}}

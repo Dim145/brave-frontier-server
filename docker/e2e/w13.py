@@ -139,6 +139,9 @@ def reauth(page):
     if "/reauth" in page.url:
         page.fill("input[type=password]", NEW_PASSWORD)
         submit(page, "form[action='/reauth'] button[type=submit]")
+        # The form was kept: "Here is what you were about to do", sent with one click.
+        if "/reauth/resume" in page.url:
+            submit(page, "button[name=op][value=send]")
         return True
     return False
 
@@ -185,7 +188,7 @@ def hunter_event(page, ctx, context):
           "event in service: the list, the original event, the warning, the form")
     check("pending restart" not in content.lower() and "pending restart" not in content and page.locator(back).count() == 0,
           "event in service: nothing pending on an empty overlay")
-    served = page.inner_text("section[aria-labelledby=title-service] dl dd:first-of-type .mono")
+    served = page.inner_text("section[aria-labelledby=title-service] dl .mono")
     shot(page, "fh-event-1280")
     axe(page, "fh-event")
 
@@ -215,7 +218,7 @@ def hunter_event(page, ctx, context):
     content = page.content()
     check("done=event" in page.url and "Pending restart." in content and page.locator(back).count() == 1,
           "event in service: written, pending restart")
-    check(page.inner_text("section[aria-labelledby=title-service] dl dd:first-of-type .mono") == served,
+    check(page.inner_text("section[aria-labelledby=title-service] dl .mono") == served,
           "event in service: the game still serves the previous event")
     # The "In service" panel describes what the game serves (tables loaded at startup): its
     # quests, its dungeon, and the chosen event announced for the next startup.
@@ -392,7 +395,7 @@ def main():
         shot(page, "player-hunter-1280")
         axe(page, "player-hunter")
         page.goto(ADMIN + "/challenges/frontier-hunter/rewards")
-        check("New row" in page.content(), "rank rewards: editable")
+        check("Add a reward" in page.content(), "rank rewards: editable")
         shot(page, "rewards-rank-1280")
         axe(page, "rewards-rank")
         submit(page, "tbody tr:first-child td.actions a")
@@ -443,7 +446,7 @@ def main():
               "missing files: text list")
         page.goto(ADMIN + "/operations")
         content = page.content()
-        check(all(t in content for t in ("HTTP requests by route", "/content/w13/absent.png", "404 × 2", "Active sessions")),
+        check(all(t in content for t in ("HTTP requests by route", "/content/w13/absent.png", "404 × 2", "Players in the game")),
               "metrics: routes of the game port and codes")
         shot(page, "metrics-1280")
         axe(page, "metrics")

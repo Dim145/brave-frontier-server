@@ -7,18 +7,18 @@
 //	GET  /workshop/new?kind=&template=  form for new content (content.write; &dungeon= or
 //	                                       &zone=: the location of a new mission or dungeon,
 //	                                       batch AT7b)
-//	POST /workshop/new                  create the draft (contenus.ecrire; attached files:
+//	POST /workshop/new                  create the draft (content.write; attached files:
 //	                                       40 MiB in all, batch UN1)
 //	GET  /workshop/publish                  preview of the publication (import)
 //	POST /workshop/publish                  publish (import, sensitive mode)
 //	GET  /workshop/{id}                     one content: form, dry-run verdict, files
-//	POST /workshop/{id}                     save the draft (contenus.ecrire; attached files:
+//	POST /workshop/{id}                     save the draft (content.write; attached files:
 //	                                       40 MiB)
-//	POST /workshop/{id}/delete           delete a never-published draft (contenus.ecrire)
-//	POST /workshop/{id}/file             upload a file (contenus.ecrire, 9 MiB)
-//	POST /workshop/{id}/copy              copy a file from the game (contenus.ecrire)
+//	POST /workshop/{id}/delete           delete a never-published draft (content.write)
+//	POST /workshop/{id}/file             upload a file (content.write, 9 MiB)
+//	POST /workshop/{id}/copy              copy a file from the game (content.write)
 //	POST /workshop/{id}/copy-template       copy the missing files from the template
-//	                                       (contenus.ecrire, batch AT5)
+//	                                       (content.write, batch AT5)
 //	GET  /workshop/{id}/file/{slot}      the uploaded or published file (preview)
 //	GET  /workshop/{id}/preview/{name}        a unit: its composed animation (idle, atk, move)
 //	                                       or its artwork (batch AT5); portrait or thumbnail
@@ -26,6 +26,9 @@
 //	                                       (?square=x,y,side&element=, batch UN2); the sprite,
 //	                                       or an animation generated from it (sprite,
 //	                                       sprite-<seq>?sprite_<setting>=, batch UN5)
+//	POST /workshop/{id}/duplicate        a new draft with the same values and files (next.go)
+//	GET  /workshop/{id}/next/gate             choose the gate whose pool receives a unit
+//	GET  /workshop/{id}/next/player           choose the player who receives a creation
 //	GET  /workshop/guide/{file}          the numbered guide, the layer or the sheet of a model to repaint
 //	                                       (guide_<model>.png, layer_…, sheet_…, batch UN6)
 package workshop
@@ -46,8 +49,9 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
-	"bfserver/internal/overlay"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 	core "bfserver/internal/workshop"
@@ -63,6 +67,13 @@ type Config struct {
 	// factories have run: the shared overlay is set).
 	Service func() *core.Service
 	Log     *slog.Logger
+	// Diag gives the checklist of a draft and the usual figures of a rarity (internal/diag); nil:
+	// one of its own, without the game's catalog.
+	Diag *diag.Service
+	// Catalog is the game's units, for "start from an existing unit"; nil: none.
+	Catalog func() *catalog.Snapshot
+	// HasFile reports whether content/<rel> is served (the pictures of the cards); nil: none.
+	HasFile func(rel string) bool
 	// Generation links the draft page to the AI image generation (batches IG3 and IG6); nil:
 	// BF_IMAGEGEN off, no link.
 	Generation Generation
@@ -93,6 +104,15 @@ func Module(cfg Config) webadmin.Module {
 	if m.log == nil {
 		m.log = slog.Default()
 	}
+	if m.cfg.Diag == nil {
+		m.cfg.Diag = diag.New(diag.Config{Workshop: m.svc, Log: m.log, Started: time.Now().Unix()})
+	}
+	if m.cfg.Catalog == nil {
+		m.cfg.Catalog = func() *catalog.Snapshot { return nil }
+	}
+	if m.cfg.HasFile == nil {
+		m.cfg.HasFile = func(string) bool { return false }
+	}
 	if cfg.Engine != nil {
 		sub, _ := fs.Sub(templatesFS, "templates")
 		if err := cfg.Engine.AddPages(string(tr), sub, "internal/webadmin/workshop/templates"); err != nil {
@@ -100,7 +120,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "workshop", Group: webadmin.GroupGame, Label: tr.N("Workshop"), Icon: "image", Path: "/workshop",
-		Order: 90, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Order: 90, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskCreate, Order: 10, Icon: "pencil"}}}
 }
 
 // maxUpload is one uploaded file, plus the form envelope.
@@ -119,9 +140,18 @@ func (m *module) mount(mux *webadmin.Mux) {
 	mux.Upload("/workshop/new", adminauth.PermContentWrite, maxForm, false, m.create)
 	mux.Page("/workshop/publish", adminauth.PermImport, m.preview)
 	mux.Sensitive("/workshop/publish", adminauth.PermImport, m.publish)
+	mux.Page("/workshop/published/{id}", adminauth.PermView, m.published)
+	// The journey of a unit (journey.go).
+	mux.Page("/workshop/unit/new", adminauth.PermContentWrite, m.unitNew)
+	mux.Action("/workshop/unit/new", adminauth.PermContentWrite, m.unitCreate)
+	mux.Page("/workshop/{id}/step/{step}", adminauth.PermView, m.step)
+	mux.Upload("/workshop/{id}/step/{step}", adminauth.PermContentWrite, maxForm, false, m.stepSave)
 	mux.Page("/workshop/{id}", adminauth.PermView, m.content)
 	mux.Upload("/workshop/{id}", adminauth.PermContentWrite, maxForm, false, m.save)
 	mux.Action("/workshop/{id}/delete", adminauth.PermContentWrite, m.remove)
+	mux.Action("/workshop/{id}/duplicate", adminauth.PermContentWrite, m.duplicate)
+	mux.Page("/workshop/{id}/next/gate", adminauth.PermContentWrite, m.pickGate)
+	mux.Page("/workshop/{id}/next/player", adminauth.PermPlayersWrite, m.pickPlayer)
 	mux.Upload("/workshop/{id}/file", adminauth.PermContentWrite, maxUpload, false, m.deposit)
 	mux.Action("/workshop/{id}/copy", adminauth.PermContentWrite, m.copyFile)
 	mux.Action("/workshop/{id}/copy-template", adminauth.PermContentWrite, m.copyModel)
@@ -150,6 +180,8 @@ func actorOf(c *webadmin.Ctx) core.Actor {
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
 	"created":       tr.N("Draft created: nothing goes into the game before \"Publish\"."),
+	"started":       tr.N("The draft is saved. You can stop at any step and come back from the workshop."),
+	"duplicated":    tr.N("Here is the copy, as a draft: give it its own name. The original has not changed."),
 	"saved":         tr.N("Draft saved and validated as a dry run: nothing goes into the game before \"Publish\"."),
 	"unchanged":     tr.N("Nothing to save: the form is identical to the draft."),
 	"deleted":       tr.N("Draft deleted."),
@@ -236,63 +268,6 @@ func (m *module) disabled(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 func pathID(r *http.Request) (int64, bool) {
 	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	return n, err == nil && n > 0
-}
-
-// ---- list ------------------------------------------------------------------------------
-
-type kindGroup struct {
-	Info   core.KindInfo
-	Drafts []*core.Draft
-}
-
-type listView struct {
-	CanWrite, CanPublish bool
-	Enabled              bool
-	Groups               []kindGroup
-	// Empty holds the kinds without content (batch UN1: one row each, plus an empty block each).
-	Empty        []kindGroup
-	Pending      int
-	Counts       map[string]int
-	Publications []core.Publication
-	Published    int64 // ?published=<id>: the publication just made
-	Restart      bool
-}
-
-func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	s := m.svc()
-	v := listView{CanWrite: c.Account.Can(adminauth.PermContentWrite), CanPublish: c.Account.Can(adminauth.PermImport),
-		Enabled: s.Enabled(), Restart: s.Enabled() && s.RestartEnabled()}
-	drafts, err := s.List(r.Context())
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	for _, k := range s.Kinds() {
-		g := kindGroup{Info: k.Info()}
-		for _, d := range drafts {
-			if d.Kind == g.Info.ID {
-				g.Drafts = append(g.Drafts, d)
-			}
-		}
-		v.Groups = append(v.Groups, g)
-		if len(g.Drafts) == 0 {
-			v.Empty = append(v.Empty, g)
-		}
-	}
-	for _, d := range drafts {
-		if d.Pending() {
-			v.Pending++
-		}
-	}
-	v.Counts = core.Counts(drafts)
-	if v.Publications, err = s.Publications(r.Context(), 10); err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	v.Published, _ = strconv.ParseInt(r.URL.Query().Get("published"), 10, 64)
-	p := m.page(r, c, c.T("Content workshop"))
-	p.Data = v
-	m.render(w, r, http.StatusOK, "list", p)
 }
 
 // ---- one content item --------------------------------------------------------------------
@@ -415,6 +390,12 @@ type contentView struct {
 	Sprite *spriteView
 	// Repaint is the model's sheet to repaint (batch UN6); nil for the other kinds.
 	Repaint *repaintView
+	// Art is the address of its picture ("": none).
+	Art string
+	// Check is the checklist of the draft (readiness.go); nil: new content, or overlay disabled.
+	Check *checkView
+	// Step is the current page of the journey of a unit (journey.go); "": everything on one page.
+	Step string
 }
 
 // childLink is a link to new content placed inside this one.
@@ -533,8 +514,8 @@ func (v contentView) decimal(s string) string {
 	return s
 }
 
-func (m *module) contentPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, k core.Kind, d *core.Draft,
-	form core.Form, errs []core.FieldError, j *core.Judgment, problem string) {
+// viewOf builds what the page of a content shows, the steps of its form included.
+func (m *module) viewOf(r *http.Request, c *webadmin.Ctx, k core.Kind, d *core.Draft, form core.Form, errs []core.FieldError, j *core.Judgment) contentView {
 	info := k.Info()
 	v := contentView{text: c.Text, lang: c.Lang, Info: info, Draft: d, New: d == nil, Errors: errs, Judgment: j, Enabled: m.svc().Enabled(),
 		CanWrite: c.Account.Can(adminauth.PermContentWrite), CanPublish: c.Account.Can(adminauth.PermImport),
@@ -543,6 +524,7 @@ func (m *module) contentPage(w http.ResponseWriter, r *http.Request, c *webadmin
 		v.Revision = d.Revision
 		v.CanDelete = v.CanWrite && !d.IsPublished()
 		v.WorkshopID = d.ID
+		v.Art = m.artOf(d)
 		v.Unit = m.unitPreviewView(r, c, d)
 		v.Fight = m.svc().MissionFightSummary(r.Context(), d)
 		v.Gen = m.genOf(r, c, d, v.Enabled)
@@ -646,13 +628,29 @@ func (m *module) contentPage(w http.ResponseWriter, r *http.Request, c *webadmin
 			}
 		}
 	}
+	if d != nil && j != nil {
+		m.readiness(r, c, &v, d, j)
+	}
+	return v
+}
+
+func (m *module) contentPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, k core.Kind, d *core.Draft,
+	form core.Form, errs []core.FieldError, j *core.Judgment, problem string) {
+	if step := r.PathValue("step"); step != "" && d != nil { // a refusal in the journey stays in the journey
+		m.stepPage(w, r, c, status, k, d, form, errs, j, problem, step)
+		return
+	}
+	v := m.viewOf(r, c, k, d, form, errs, j)
+	info := v.Info
 	title := c.T("New: %s", strings.ToLower(c.Text(info.Label)))
 	crumb := web.Crumb{Label: c.T("New")}
 	if d != nil {
-		title = c.Text(info.Label) + " " + d.Ident
-		crumb = web.Crumb{Label: c.Text(info.Label) + " " + d.Ident}
+		title = d.Name()
+		crumb = web.Crumb{Label: title}
 	}
 	p := m.page(r, c, title, crumb)
+	p.Lead = c.Text(purposes[info.ID].Text)
+	m.guideFor(p, c, v)
 	if problem != "" {
 		p.Problem = problem
 	}
@@ -853,6 +851,9 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	}
 	rev, _ := strconv.ParseInt(r.PostFormValue("revision"), 10, 64)
 	f := formOf(r, k.Info())
+	if step := r.PathValue("step"); step != "" {
+		f = stepForm(k.Info(), d.Form, f, step)
+	}
 	// Lots AA4 and AA5: the "Withdraw the alternate artwork" dialog.
 	altAction := r.PostFormValue("alt_action")
 	switch altAction {
@@ -929,7 +930,7 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	case altAction == "unpublish" || altAction == "delete":
 		code = "alt-" + altAction
 	}
-	http.Redirect(w, r, "/workshop/"+strconv.FormatInt(d.ID, 10)+"?done="+code, http.StatusSeeOther)
+	http.Redirect(w, r, m.after(r, d.ID, code), http.StatusSeeOther)
 }
 
 func (m *module) remove(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -964,7 +965,7 @@ func (m *module) fileResult(w http.ResponseWriter, r *http.Request, c *webadmin.
 		m.fail(w, r, c, err)
 		return
 	}
-	http.Redirect(w, r, "/workshop/"+strconv.FormatInt(d.ID, 10)+"?done=file#files", http.StatusSeeOther)
+	http.Redirect(w, r, backTo(r, d.ID)+"?done=file#files", http.StatusSeeOther)
 }
 
 func (m *module) deposit(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -1012,7 +1013,7 @@ func (m *module) copyModel(w http.ResponseWriter, r *http.Request, c *webadmin.C
 	}
 	_, err := m.svc().CopyModelFiles(r.Context(), actorOf(c), d.ID)
 	if err == nil {
-		http.Redirect(w, r, "/workshop/"+strconv.FormatInt(d.ID, 10)+"?done=template#files", http.StatusSeeOther)
+		http.Redirect(w, r, backTo(r, d.ID)+"?done=template#files", http.StatusSeeOther)
 		return
 	}
 	m.fileResult(w, r, c, d, k, err)
@@ -1077,68 +1078,6 @@ func (m *module) fileData(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	h.Set("Cache-Control", "private, no-cache")
 	h.Set("Content-Disposition", "inline; filename=\""+path.Base(f.Path)+"\"")
 	_, _ = w.Write(data)
-}
-
-// ---- publication ----------------------------------------------------------------------
-
-type publishView struct {
-	Plan    *core.Plan
-	Restart bool
-	Changed bool // the plan has changed since the preview sent
-}
-
-func (m *module) publishPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v publishView, problem string) {
-	v.Restart = m.svc().RestartEnabled()
-	p := m.page(r, c, c.T("Publish"), web.Crumb{Label: c.T("Publish")})
-	if problem != "" {
-		p.Problem = problem
-	}
-	p.Data = v
-	m.render(w, r, status, "publish", p)
-}
-
-func (m *module) preview(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.disabled(w, r, c) {
-		return
-	}
-	plan, err := m.svc().Plan(r.Context())
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	m.publishPage(w, r, c, http.StatusOK, publishView{Plan: plan}, "")
-}
-
-func (m *module) publish(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.disabled(w, r, c) {
-		return
-	}
-	pub, err := m.svc().Publish(r.Context(), actorOf(c), r.PostFormValue("plan"))
-	var changed *core.PlanChangedError
-	var refused *core.RefusedError
-	var ovConflict *overlay.ConflictError
-	var ovRefused *overlay.RefusedError
-	switch {
-	case errors.As(err, &changed):
-		m.publishPage(w, r, c, http.StatusConflict, publishView{Plan: changed.Plan, Changed: true},
-			c.T("What goes has changed since the preview (a draft, a file or the overlay): nothing was published. Review this new preview."))
-	case errors.As(err, &refused):
-		m.publishPage(w, r, c, http.StatusUnprocessableEntity, publishView{Plan: refused.Plan},
-			c.T("Publication rejected: nothing was written. The reasons are listed below."))
-	case errors.As(err, &ovConflict), errors.As(err, &ovRefused):
-		plan, perr := m.svc().Plan(r.Context())
-		if perr != nil {
-			m.fail(w, r, c, perr)
-			return
-		}
-		m.publishPage(w, r, c, http.StatusConflict, publishView{Plan: plan}, c.T("The overlay refused the write: nothing was published (%s).", c.Localize(err)))
-	case errors.Is(err, core.ErrNothing):
-		http.Redirect(w, r, "/workshop", http.StatusSeeOther)
-	case err != nil:
-		m.fail(w, r, c, err)
-	default:
-		http.Redirect(w, r, "/workshop?published="+strconv.FormatInt(pub.ID, 10), http.StatusSeeOther)
-	}
 }
 
 // sameFiles reports whether the two states of the content have the same files (slot, hash).

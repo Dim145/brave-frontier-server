@@ -1,0 +1,54 @@
+{{/* Identity card and receipt (docs/web/players.md). dict "v" (*sheetView) "csrf". */}}
+
+{{define "pl-card"}}{{$v := .v}}{{$p := $v.P}}{{$k := $v.Card}}
+<section class="panel pl-card{{if ne $v.Tab ""}} pl-card-short{{end}}" aria-label="{{tr "Player identity and state"}}">
+  <div class="pl-who">
+    {{- with $k.Leader}}<a class="pl-face" href="{{url .Href}}">{{template "c-art" (dict "src" .Thumb "size" (or (and (ne $v.Tab "") 56) 96) "icon" "swords" "alt" (trs "Squad leader: %s" .Name))}}</a>{{else}}{{template "c-art" (dict "size" (or (and (ne $v.Tab "") 56) 96) "icon" "users")}}{{end}}
+    <div>
+      <p class="pl-level">{{tr "Level %d" $p.Level}}{{if $p.SandboxAt}} {{template "c-pill" (dict "kind" "info" "text" (trs "Sandbox") "icon" "layers")}}{{end}}{{if not $p.TutorialEnd}} {{template "c-pill" (dict "kind" "draft" "text" (trs "tutorial in progress") "icon" "book-open")}}{{end}}</p>
+      {{- if eq $v.Tab ""}}
+      <div class="pl-bars">
+      {{- if $p.LevelInfo.Next}}{{template "c-rate" (dict "label" "EXP" "value" $v.ExpPct "text" (printf "%s / %s" (num lang $p.Exp) (num lang $p.LevelInfo.Next)) "blue" true)}}
+      {{- else if $p.LevelInfo.AtMax}}<p class="subtle">{{tr "Max level (%d) reached." $p.LevelInfo.Max}}</p>
+      {{- else}}<p class="subtle">{{tr "Level table missing: tier unknown."}}</p>{{end}}
+      {{- if $p.EnergyKnown}}{{template "c-rate" (dict "label" (trs "Energy") "value" $v.EnergyPct "text" (printf "%v / %v" $p.Energy $p.LevelInfo.EnergyMax))}}{{with $v.EnergyFullIn}}<p class="subtle">{{tr "Energy full in %s" .}}</p>{{end}}
+      {{- else}}<p class="subtle">{{tr "Energy"}} {{$p.EnergyStored}} {{tr "(stored value)"}}</p>{{end}}
+      </div>
+      {{- with $k.Leader}}<p class="pl-leader">{{tr "Squad leader: %s" .Name}} <span class="subtle">{{tr "level %d" .Level}}</span></p>{{else}}<p class="pl-leader subtle">{{if $p.UnitsOwned}}{{tr "No squad leader"}}{{else}}{{tr "No unit yet"}}{{end}}</p>{{end}}
+      {{- end}}
+    </div>
+  </div>
+  <ul class="pl-coins">
+    {{- range $k.Coins}}<li>{{template "c-art" (dict "src" .Thumb "size" 32 "icon" .Icon)}}<span><strong class="num">{{num lang .Value}}</strong><small>{{.Label}}</small></span></li>{{end}}
+  </ul>
+  {{- if eq $v.Tab ""}}
+  <dl class="kv pl-ids">
+    <dt>{{tr "ID"}}</dt><dd><span class="mono" id="pl-id">{{$p.ID}}</span> <button type="button" class="btn btn-link btn-sm" data-copy="#pl-id" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the ID"}}</span></button></dd>
+    <dt>{{tr "Friend ID"}}</dt><dd>{{if $p.FriendID}}<span class="mono" id="pl-friend">{{$p.FriendID}}</span> <button type="button" class="btn btn-link btn-sm" data-copy="#pl-friend" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the Friend ID"}}</span></button>{{else}}<span class="subtle">{{tr "not assigned yet"}}</span>{{end}}</dd>
+    <dt>{{tr "gumi account"}}</dt><dd><span class="mono" id="pl-gumi">{{$p.GumiUserID}}</span> <button type="button" class="btn btn-link btn-sm" data-copy="#pl-gumi" hidden>{{icon "copy"}}<span class="visually-hidden">{{tr "Copy the gumi account"}}</span></button></dd>
+    <dt>{{tr "Username##player"}}</dt><dd>{{if $p.AccountName}}{{$p.AccountName}}{{else}}<span class="subtle">{{tr "no username account"}}</span>{{end}}</dd>
+    <dt>{{tr "Registered"}}</dt><dd>{{if $k.Registered}}{{date lang $k.Registered}}{{else}}<span class="subtle">{{tr "unknown"}}</span>{{end}}</dd>
+    <dt>{{tr "Last login"}}</dt><dd>{{if $p.Activity.LastLogin}}{{date lang $p.Activity.LastLogin}}{{if gt $k.Streak 1}}<br><span class="subtle">{{tr "%d days in a row" $k.Streak}}</span>{{end}}{{else}}<span class="subtle">{{tr "never recorded"}}</span>{{end}}</dd>
+  </dl>
+  {{- end}}
+  {{- if $v.Give}}
+  <details class="give">
+    <summary class="btn btn-gold">{{icon "gift"}}{{tr "Give…"}}</summary>
+    {{template "pl-give-form" (dict "g" $v.Give "csrf" .csrf)}}
+  </details>
+  {{- end}}
+</section>
+{{end}}
+
+{{/* What the last write changed, its undo, and when the player sees it. dict "v" "csrf". */}}
+{{define "pl-receipt"}}{{$v := .v}}{{with $v.Receipt}}
+{{template "c-receipt" (dict "text" .Text "note" .Note "undo" .Undo "csrf" $.csrf "fields" .Fields)}}
+{{- end}}{{with $v.Effect}}
+<section class="pl-effect" aria-labelledby="title-effect">
+  <h2 id="title-effect">{{tr "When will they see it?"}}</h2>
+  {{template "c-effect" (dict "key" .Key "note" .Note)}}
+  {{- if .EndButton}}
+  <div class="pl-sooner"><p>{{tr "To make it sooner, end their session."}} {{.EndCost}}</p>{{template "pl-end-session" $}}</div>
+  {{- end}}
+</section>
+{{- end}}{{end}}

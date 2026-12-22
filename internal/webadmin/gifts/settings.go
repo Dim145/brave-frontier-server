@@ -34,7 +34,7 @@ type sOption struct {
 
 // sField is a field of a settings form.
 type sField struct {
-	ID      string // field id and name (a picker: <ID>_texte visible, <ID> hidden)
+	ID      string // field id and name (a picker: <ID>_text visible, <ID> hidden)
 	Label   string
 	Value   string
 	Hint    string
@@ -46,6 +46,9 @@ type sField struct {
 	Picker  string // /search/units, /search/items, /search/missions
 	List    string // name of the picker's list ("Units")
 	Err     string
+	Name    string // name of the content chosen (its id is the value)
+	Src     string // its picture
+	Off     bool   // read only: the account does not write
 }
 
 // Field returns the id of the visible field (the one that carries the error).
@@ -89,7 +92,11 @@ type editor struct {
 	Icon    string
 	Path    string
 	Title   i18n.Msg
-	Lead    i18n.Msg
+	Lead    i18n.Msg // what the setting is for
+	Tech    i18n.Msg // the file, in the technical details
+	Guide   i18n.Msg
+	Effect  string // when players see it (c-effect)
+	Note    i18n.Msg
 	Hot     bool     // hot-reloaded; otherwise read at startup
 	Default i18n.Msg // what "reset to defaults" restores
 	load    func(m *module) (form settingForm, base string, present bool, err error)
@@ -100,7 +107,10 @@ type editor struct {
 var editors = []editor{
 	{Href: "/gifts/settings", Tab: tr.N("Settings"), Icon: "settings", Path: overlay.PathTuning, Hot: true,
 		Title:   tr.N("Fusion and capture settings"),
-		Lead:    tr.N("server/tuning.json: percentages the server reloads as soon as the file changes, without a restart. An empty field keeps the server's default value; a file without any value leaves the overlay."),
+		Lead:    tr.N("How often a fusion teaches something, whether a duplicate can evolve a unit, and how easily units are captured."),
+		Tech:    tr.N("server/tuning.json: percentages the server reloads as soon as the file changes, without a restart. An empty field keeps the server's default value; a file without any value leaves the overlay."),
+		Guide:   tr.N("Leave a field empty to keep the server's own value. Change one at a time: you will know what did what."),
+		Effect:  "now",
 		Default: tr.N("the server goes back to all its default values"),
 		load: func(m *module) (settingForm, string, bool, error) {
 			f, base, err := m.svc().Tuning()
@@ -112,7 +122,11 @@ var editors = []editor{
 		parse: parseTuning},
 	{Href: "/gifts/capture", Tab: tr.N("Capture"), Icon: "star", Path: overlay.PathCapture, Hot: true,
 		Title:   tr.N("Capture by unit and by mission"),
-		Lead:    tr.N("server/capture.json: which units can be captured, and how often. MissionStart applies these rules to the battle it serves, after the draws and the capture floor; missions 1 and 2 of the tutorial are left alone. Reloaded as soon as the file changes."),
+		Lead:    tr.N("Which units players can capture in battle, and how often, everywhere or in one mission."),
+		Tech:    tr.N("server/capture.json: which units can be captured, and how often. MissionStart applies these rules to the battle it serves, after the draws and the capture floor; missions 1 and 2 of the tutorial are left alone. Reloaded as soon as the file changes."),
+		Guide:   tr.N("A rule for one mission wins over the rule for the unit everywhere."),
+		Effect:  "now",
+		Note:    tr.N("for the next battle started"),
 		Default: tr.N("each unit goes back to the archive's chance"),
 		load: func(m *module) (settingForm, string, bool, error) {
 			f, base, err := m.svc().Capture()
@@ -124,7 +138,11 @@ var editors = []editor{
 		parse: parseCapture},
 	{Href: "/gifts/starter", Tab: tr.N("Starter pack"), Icon: "gift", Path: overlay.PathStarter, Hot: true,
 		Title:   tr.N("Starter pack"),
-		Lead:    tr.N("server/starter.json: what the player finds in the Presents box on finishing the tutorial, on top of what account creation gives everyone. Reloaded at the next end of tutorial. A gift campaign does not reach the players created after its start: this pack serves them."),
+		Lead:    tr.N("What a new player finds in the Presents box after the tutorial."),
+		Tech:    tr.N("server/starter.json: what the player finds in the Presents box on finishing the tutorial, on top of what account creation gives everyone. Reloaded at the next end of tutorial. A gift campaign does not reach the players created after its start: this pack serves them."),
+		Guide:   tr.N("This pack is the first present of your server. The gift campaigns already gone do not reach the players who arrive later."),
+		Effect:  "now",
+		Note:    tr.N("for players who finish the tutorial from now on"),
 		Default: tr.N("the server's pack comes back: 5 gems, 10,000 zel and three items 20000"),
 		load: func(m *module) (settingForm, string, bool, error) {
 			f, base, present, err := m.svc().Starter()
@@ -137,7 +155,10 @@ var editors = []editor{
 	comebackEditor, // extension X29, comeback.go
 	{Href: "/gifts/boss", Tab: tr.N("Bosses"), Icon: "crown", Path: overlay.PathBossDrops,
 		Title:   tr.N("Boss captures"),
-		Lead:    tr.N("server/archive/boss_drops.json: the chance that a boss drops the base form of its evolution line, by the highest rarity of that line. The file replaces the image's one entirely and is read at startup: the game serves it after a server restart."),
+		Lead:    tr.N("How often a boss lets itself be captured, by the rarity of its evolution line."),
+		Tech:    tr.N("server/archive/boss_drops.json: the chance that a boss drops the base form of its evolution line, by the highest rarity of that line. The file replaces the image's one entirely and is read at startup: the game serves it after a server restart."),
+		Guide:   tr.N("These chances wait for the next restart. For a change right away, the Settings tab has the same ones."),
+		Effect:  "restart",
 		Default: tr.N("the image's policy comes back at the next startup"),
 		load: func(m *module) (settingForm, string, bool, error) {
 			f, base, present, err := m.svc().BossDrops()
@@ -176,6 +197,8 @@ type settingView struct {
 	Problem  string
 	Report   *overlay.Report
 	CanWrite bool
+	Receipt  string // after a write
+	Undo     bool   // the previous version can come back
 }
 
 // disabled reports whether the overlay is disabled (BF_BALANCE_ROOT empty): nothing can be
@@ -196,7 +219,12 @@ func (m *module) renderSetting(w http.ResponseWriter, r *http.Request, c *webadm
 		v.File = &fileView{FileState: st, Dir: e.Path[:i], Name: e.Path[i:]}
 		v.Pending = st.State == overlay.StatePending
 	}
+	if !v.CanWrite {
+		readOnly(v.Groups)
+	}
 	p := m.page(r, c, c.Text(e.Title), web.Crumb{Label: c.Text(e.Tab)})
+	p.Path, p.Lead = section+"/settings", c.Text(e.Lead)
+	webadmin.Guide(p, c.Text(e.Guide), web.MoodNeutral)
 	if v.Problem != "" {
 		p.Problem = v.Problem
 	} else if len(v.Errors) > 0 {
@@ -216,7 +244,36 @@ func (m *module) setting(e editor) webadmin.HandlerFunc {
 			m.fail(w, r, c, err)
 			return
 		}
-		m.renderSetting(w, r, c, http.StatusOK, e, settingView{Groups: form.groups(m, c, nil), Base: base, Present: present})
+		v := settingView{Groups: form.groups(m, c, nil), Base: base, Present: present}
+		if msg, ok := receipts[r.URL.Query().Get("done")]; ok {
+			v.Receipt = c.Text(msg)
+			v.Undo = r.URL.Query().Get("done") != "undone" && c.Account.Can(adminauth.PermContentWrite)
+		}
+		m.renderSetting(w, r, c, http.StatusOK, e, v)
+	}
+}
+
+// receipts holds what a setting page says after a write (?done=<code>).
+var receipts = map[string]i18n.Msg{
+	"saved":   tr.N("Your settings are saved."),
+	"default": tr.N("The server is back to its own values."),
+	"undone":  tr.N("The previous settings are back."),
+}
+
+// readOnly closes the fields of a form for an account that does not write.
+func readOnly(groups []sGroup) {
+	for i := range groups {
+		for j := range groups[i].Fields {
+			groups[i].Fields[j].Off = true
+		}
+		for _, rows := range [][]sRow{groups[i].Rows, groups[i].More} {
+			for _, row := range rows {
+				for j := range row.Fields {
+					row.Fields[j].Off = true
+				}
+			}
+		}
+		groups[i].More = nil // empty rows to fill in: nothing to read
 	}
 }
 
@@ -229,10 +286,19 @@ func (m *module) saveSetting(e editor) webadmin.HandlerFunc {
 		}
 		s, op, base := m.svc(), r.PostFormValue("op"), r.PostFormValue("base")
 		_, _, present, _ := e.load(m)
-		if op == "default" {
-			// Reset to defaults: the file leaves the overlay.
-			_, rep, err := s.Write(r.Context(), actorOverlay(c), overlay.OriginAdmin, i18n.Encode(tr.M("%s: reset to defaults", e.Title)),
-				[]overlay.Change{{Path: e.Path, Delete: true, BaseSHA: base}})
+		if op == "default" || op == "undo" {
+			// Reset to defaults: the file leaves the overlay. Undo: its previous version.
+			change, origin := overlay.Change{Path: e.Path, Delete: true, BaseSHA: base}, overlay.OriginAdmin
+			summary, code := tr.M("%s: reset to defaults", e.Title), "default"
+			var rep *overlay.Report
+			var err error
+			if op == "undo" {
+				summary, code, origin = tr.M("%s: last change undone", e.Title), "undone", overlay.OriginRollback
+				change, err = s.UndoChange(r.Context(), e.Path, base)
+			}
+			if err == nil {
+				_, rep, err = s.Write(r.Context(), actorOverlay(c), origin, i18n.Encode(summary), []overlay.Change{change})
+			}
 			if err != nil {
 				msg := writeError(c, err)
 				if msg == "" {
@@ -247,7 +313,7 @@ func (m *module) saveSetting(e editor) webadmin.HandlerFunc {
 				m.renderSetting(w, r, c, http.StatusConflict, e, settingView{Groups: form.groups(m, c, nil), Base: cur, Present: present, Problem: msg, Report: rep})
 				return
 			}
-			http.Redirect(w, r, e.Href+"?done=default", http.StatusSeeOther)
+			http.Redirect(w, r, e.Href+"?done="+code, http.StatusSeeOther)
 			return
 		}
 		form, errs, err := e.parse(m, r, c)
@@ -332,6 +398,17 @@ func bounded(text string, lo, hi int64) (int64, bool) {
 	return n, ok && text != "" && n >= lo && n <= hi
 }
 
+// nameField writes under a field the name and the picture of the content it holds.
+func (m *module) nameField(f *sField, kind string) {
+	if kind == "mission" { // no picture of its own
+		f.Name = m.nameOf(kind, f.Value)
+		return
+	}
+	if f.Name = m.rewardName(kind, f.Value); f.Name != "" {
+		f.Src, _ = m.rewardArt(kind, f.Value)
+	}
+}
+
 func errOf(errs errList, f *sField) {
 	f.Err = errs.For(f.Field())
 }
@@ -380,7 +457,7 @@ var tuningLabels = map[string]struct{ Label, Hint i18n.Msg }{
 	"dup_evo_enabled":               {tr.N("Evolution by duplicate"), tr.N("Evolve a unit by consuming a copy of itself, instead of the materials.")},
 	"dup_evo_zel_pct":               {tr.N("Zel of the evolution by duplicate (%)"), tr.N("The zel asked, as a percentage of the normal recipe. 0: free.")},
 	"dup_evo_karma_pct":             {tr.N("Karma of the evolution by duplicate (%)"), tr.N("The karma asked, as a percentage of the normal recipe. 0: free.")},
-	"capture_floor_pct":             {tr.N("Capture floor (%)"), tr.N("No capturable unit of a battle falls below this chance. Applied at MissionStart, before the rules of the Capture tab.")},
+	"capture_floor_pct":             {tr.N("Capture floor (%)"), tr.N("No capturable unit of a battle falls below this chance. The rules of the Capture tab still win over it.")},
 	"boss_drop_merit_pct":           {tr.N("Value of a captured copy (%)"), tr.N("What a captured boss copy is worth, as a percentage of a summoned unit (merit).")},
 }
 
@@ -405,14 +482,14 @@ func (t *tuningForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup {
 		case spec.Default != "":
 			f.Hint = c.T("%s From 0 to 100; empty: %s.", c.Text(l.Hint), spec.Default)
 		default:
-			f.Hint = c.T("%s From 0 to 100; empty: the value of boss_drops.json.", c.Text(l.Hint))
+			f.Hint = c.T("%s From 0 to 100; empty: the value of the Bosses tab.", c.Text(l.Hint))
 		}
 		errOf(errs, &f)
 		return f
 	}
-	boss := sGroup{ID: "boss", Title: c.T("Boss captures, hot-reloaded"), Icon: "crown",
-		Help: []string{c.T("The chance that a boss drops the base form of its evolution line, by the highest rarity of that line. A value written here wins right away over boss_drops.json (Bosses tab), which is only read at startup."),
-			c.T("Whole numbers from 0 to 100; an empty field leaves the value of boss_drops.json.")}}
+	boss := sGroup{ID: "boss", Title: c.T("Boss captures, without a restart"), Icon: "crown",
+		Help: []string{c.T("The chance that a boss drops the base form of its evolution line, by the highest rarity of that line. A value written here wins at once over the one of the Bosses tab, which waits for a restart."),
+			c.T("Whole numbers from 0 to 100; an empty field leaves the value of the Bosses tab.")}}
 	for rarity := 1; rarity <= 8; rarity++ {
 		key := "boss_drop_pct_r" + strconv.Itoa(rarity)
 		f := sField{ID: key, Label: rarityLabel(c, rarity) + " (%)", Value: t.vals[key], Kind: "number", Min: "0", Max: "100", Step: "1"}
@@ -495,7 +572,7 @@ func parseBoss(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, errLis
 func (b *bossForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup {
 	g := sGroup{ID: "chances", Title: c.T("Capture chance by rarity of the evolution line"), Icon: "crown",
 		Help: []string{c.T("A boss is a monster that carries at least half of the hit points of its wave. It can drop the least rare form of its evolution line; the chance is read at the highest rarity of that line."),
-			c.T("Server defaults: %d%% up to 4★, %d%% at 5★, %d%% at 6★, %d%% at 7★, %d%% for an Omni line. The hot settings of the Settings tab win when they are written.", 20, 15, 8, 4, 2),
+			c.T("Server defaults: %d%% up to 4★, %d%% at 5★, %d%% at 6★, %d%% at 7★, %d%% for an Omni line. A value written in the Settings tab wins over these.", 20, 15, 8, 4, 2),
 			c.T("Whole numbers from 0 to 100; 0: never.")}}
 	for i := 1; i < 9; i++ {
 		f := sField{ID: "chance" + strconv.Itoa(i), Label: rarityLabel(c, i) + " (%)", Value: b.chances[i], Kind: "number", Min: "0", Max: "100", Step: "1"}
@@ -505,7 +582,7 @@ func (b *bossForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup {
 	merit := sField{ID: "merit", Label: c.Text(tuningLabels["boss_drop_merit_pct"].Label), Value: b.merit, Kind: "number", Min: "0", Max: "100", Step: "1",
 		Hint: c.T("What a captured copy is worth, as a percentage of a summoned unit (merit). Whole number from 0 to 100; server default: 25.")}
 	note := sField{ID: "note", Label: c.T("Note (optional)"), Value: b.note, Kind: "text", Max: "500",
-		Hint: c.T("A comment kept in the file; the game does not read it.")}
+		Hint: c.T("For you and the other admins: players never see it.")}
 	errOf(errs, &merit)
 	errOf(errs, &note)
 	return []sGroup{g, {ID: "value", Title: c.T("Value and note"), Icon: "gem", Fields: []sField{merit, note}}}
@@ -576,7 +653,7 @@ func parseStarter(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, err
 		case seen[id]:
 			errs.add(p+"_text", c.T("Item %d: item %s is already in the pack; raise its quantity.", i+1, line.id))
 		case cat != nil && len(cat.Items()) > 0 && !knownItem(cat, id):
-			errs.add(p+"_text", c.T("Item %d: item %s is not in item_mst.", i+1, line.id))
+			errs.add(p+"_text", c.T("Item %d: the game knows no item %s.", i+1, line.id))
 		default:
 			// Fix E41: an item the client does not know crashes its game.
 			if err := admincore.CheckItemKnownToClient(id); err != nil {
@@ -600,7 +677,7 @@ func parseStarter(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, err
 		}
 	}
 	if total == 0 && len(errs) == 0 {
-		errs.add("gems", c.T("The pack gives nothing: the last dialog of the tutorial promises gifts. To get the server's pack back, reset the file to defaults."))
+		errs.add("gems", c.T("The pack gives nothing: the last dialog of the tutorial promises gifts. To get the server's pack back, use \"Back to the server's values\"."))
 	}
 	return s, errs, nil
 }
@@ -634,16 +711,13 @@ func (s *starterForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup 
 		errOf(errs, &f)
 		return f
 	}
-	name := m.nameOf
 	var items, units []sRow
 	rowErr := false
 	for i, line := range s.items {
 		p := "item" + strconv.Itoa(i)
 		pick := sField{ID: p, Label: c.T("Item %d", i+1), Value: line.id, Kind: "picker", Picker: "/search/items", List: c.T("Items"),
 			Hint: c.T("Name or id; without script, type the id.")}
-		if n := name("item", line.id); n != "" {
-			pick.Hint = n + ". " + pick.Hint
-		}
+		m.nameField(&pick, "item")
 		qty := sField{ID: p + "_n", Label: c.T("Quantity"), Value: line.count, Kind: "number", Min: "1", Max: strconv.Itoa(overlay.StarterMaxItemCount), Step: "1"}
 		errOf(errs, &pick)
 		errOf(errs, &qty)
@@ -653,10 +727,8 @@ func (s *starterForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup 
 	for i, id := range s.units {
 		p := "unit" + strconv.Itoa(i)
 		pick := sField{ID: p, Label: c.T("Unit %d", i+1), Value: id, Kind: "picker", Picker: "/search/units", List: c.T("Units"),
-			Hint: c.T("Name or id; without script, type the id. The unit must be in the unit archive.")}
-		if n := name("unit", id); n != "" {
-			pick.Hint = n + ". " + pick.Hint
-		}
+			Hint: c.T("Name or id; without script, type the id.")}
+		m.nameField(&pick, "unit")
 		errOf(errs, &pick)
 		rowErr = rowErr || pick.Err != ""
 		units = append(units, sRow{Legend: c.T("Unit %d", i+1), Fields: []sField{pick}})
@@ -790,7 +862,7 @@ func parseCapture(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, err
 
 func (cf *captureForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup {
 	g := sGroup{ID: "rules", Title: c.T("Capture rules"), Icon: "star",
-		Help: []string{c.T("A rule without a mission applies to the unit everywhere; with a mission, it wins in that mission. A unit the file does not name keeps the archive's chance (%d%% at least, the floor of the Settings tab).", 40),
+		Help: []string{c.T("A rule without a mission applies to the unit everywhere; with a mission, it wins in that mission. A unit without a rule keeps the archive's chance (%d%% at least, the floor of the Settings tab).", 40),
 			c.T("\"Forbidden\" removes the capture; a rate sets the chance from 0 to %d%%. To remove a rule, tick \"Remove\"; empty rows are ignored.", 100)},
 		Hidden: map[string]string{"rules": strconv.Itoa(len(cf.lines))}}
 	var rows []sRow
@@ -801,12 +873,8 @@ func (cf *captureForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup
 			Hint: c.T("Name or id; without script, type the id.")}
 		mission := sField{ID: p + "_mission", Label: c.T("Mission (optional)"), Value: line.mission, Kind: "picker", Picker: "/search/missions", List: c.T("Missions"),
 			Hint: c.T("Empty: all missions.")}
-		if name := m.nameOf("unit", line.unit); name != "" {
-			unit.Hint = name + ". " + unit.Hint
-		}
-		if name := m.nameOf("mission", line.mission); name != "" {
-			mission.Hint = name + ". " + mission.Hint
-		}
+		m.nameField(&unit, "unit")
+		m.nameField(&mission, "mission")
 		enabled := sField{ID: p + "_enabled", Label: c.T("Capture"), Value: line.enabled, Kind: "select",
 			Options: []sOption{{"", c.T("not said (follows the rate)")}, {"1", c.T("allowed")}, {"0", c.T("forbidden")}}}
 		rate := sField{ID: p + "_rate", Label: c.T("Rate (%)"), Value: line.rate, Kind: "number", Min: "0", Max: "100", Step: "1",

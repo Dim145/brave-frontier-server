@@ -10,6 +10,10 @@ import (
 
 func init() {
 	webModules = append(webModules, func(d WebModuleDeps) webadmin.Module {
-		return guildraids.Module(guildraids.Config{Engine: d.Engine, DB: d.DB, Log: d.Log})
+		cfg := guildraids.Config{Engine: d.Engine, DB: d.DB, Log: d.Log, Diag: newDiagnostics(d)}
+		if d.Content != nil {
+			cfg.HasContent = d.Content.Has
+		}
+		return guildraids.Module(cfg)
 	})
 }

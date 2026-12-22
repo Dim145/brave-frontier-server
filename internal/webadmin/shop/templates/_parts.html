@@ -9,33 +9,76 @@
 
 {{/* Summary of the errors, links to the fields. Argument: []fieldErr. */}}
 {{define "bq-errors"}}{{if .}}<div class="error-summary" role="alert" tabindex="-1">
-  <h2>{{tr "%d error(s) to fix" (len .)}}</h2>
+  <h2>{{trn (len .) "%d point to fix" "%d points to fix" (len .)}}</h2>
   <ul>{{range .}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul>
 </div>{{end}}{{end}}
 
 {{/* State of an offer. Argument: dict "pill" "label". */}}
 {{define "bq-state"}}{{$icon := "pencil"}}{{if eq .pill "ok"}}{{$icon = "circle-check"}}{{else if eq .pill "scheduled"}}{{$icon = "clock"}}{{else if eq .pill "warn"}}{{$icon = "hourglass"}}{{else if eq .pill "off"}}{{$icon = "ban"}}{{end}}{{template "c-pill" (dict "kind" .pill "text" .label "icon" $icon)}}{{end}}
 
-{{/* A table of purchases. Argument: dict "Rows" ([]purchaseRow) "Label" (name of the region) "Offer" (offer column). */}}
-{{define "bq-purchases"}}<div class="table-wrap" role="region" aria-label="{{.Label}}" tabindex="0">
-  <table class="table table-stack">
-    <thead><tr><th scope="col">{{tr "Purchase"}}</th><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Player"}}</th>{{if .Offer}}<th scope="col">{{tr "Offer"}}</th>{{end}}<th scope="col" class="num">{{tr "Quantity"}}</th><th scope="col">{{tr "Cost"}}</th><th scope="col">{{tr "Content"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
-    <tbody>
-      {{- range .Rows}}
-      <tr>
-        <th scope="row" data-label="{{tr "Purchase"}}"><a href="{{url (print "/shop/purchases/" .ID)}}"><strong>{{tr "no. %d" .ID}}</strong></a> <span class="subtle">{{if eq .Channel "native"}}{{tr "native"}}{{else}}{{tr "page"}}{{end}}</span></th>
-        <td data-label="{{tr "Date"}}" class="nowrap">{{dt lang .CreatedAt}}</td>
-        <td data-label="{{tr "Player"}}"><a class="mono" href="{{url (print "/players/" .UserID)}}">{{.UserID}}</a></td>
-        {{- if $.Offer}}<td data-label="{{tr "Offer"}}"><a href="{{url (print "/shop/offers/" .OfferID)}}">{{if .Offer}}{{.Offer}}{{else}}{{tr "offer %d" .OfferID}}{{end}}</a> <span class="subtle">v{{.OfferVersion}}</span></td>{{end}}
-        <td data-label="{{tr "Quantity"}}" class="num">{{num lang .Quantity}}</td>
-        <td data-label="{{tr "Cost"}}">{{short 80 .Cost}}</td>
-        <td data-label="{{tr "Content"}}">{{short 80 .Rewards}}</td>
-        <td data-label="{{tr "State"}}">{{if eq .State "refunded"}}{{template "c-pill" (dict "kind" "off" "text" (trs "refunded") "icon" "rotate-ccw")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "done") "icon" "check")}}{{end}}</td>
-      </tr>
-      {{- end}}
-    </tbody>
-  </table>
+{{/* Rows of the content or of the price, and what can be added. dict "v" (formView) "rows" ([]lot) "op" ("" or "cost") "at" (anchor)
+     "add" (id of the group of buttons) "none" (text without a row) "families" "more" ([]family). */}}
+{{define "bq-lots"}}{{$E := .v.Errors}}{{$to := print .v.Action "#" .at}}{{$op := .op}}<div class="gc-lots">
+  {{- range .rows}}{{$id := .Field "id"}}{{$n := .Field "n"}}{{$idErr := $E.For $id}}{{$nErr := $E.For $n}}
+  <div class="gc-lot sh-lot" role="group" aria-label="{{.Name}}">
+    <input type="hidden" name="{{.Field "type"}}" value="{{.Type}}">
+    {{template "c-art" (dict "src" .Src "size" 56 "icon" .Icon)}}
+    {{- if .Pick}}
+    <div class="field"><label for="{{$id}}">{{.Ask}}</label><input class="input" id="{{$id}}" name="{{$id}}" value="{{.ID}}" data-pick="{{.Pick}}" autocomplete="off"{{if .Focus}} autofocus{{end}}{{if $idErr}} aria-invalid="true" aria-describedby="{{$id}}-err"{{end}}>{{template "c-field-error" (dict "id" (print $id "-err") "text" $idErr)}}</div>
+    {{- else}}
+    <div class="gc-lot-name"><strong>{{.Name}}</strong>{{with .Sub}}<small>{{.}}</small>{{end}}{{if .ID}}<input type="hidden" name="{{$id}}" value="{{.ID}}">{{end}}
+      {{- if and (eq .Type "unit") (eq $op "")}}<details class="sh-skill"{{if or .Param ($E.For (.Field "p"))}} open{{end}}><summary>{{tr "Extra skill"}}</summary><label class="visually-hidden" for="{{.Field "p"}}">{{tr "Id of the extra skill of %s" .Name}}</label><input class="input mono" id="{{.Field "p"}}" name="{{.Field "p"}}" value="{{.Param}}" inputmode="numeric" placeholder="{{tr "id"}}">{{template "c-field-error" (dict "id" (print (.Field "p") "-err") "text" ($E.For (.Field "p")))}}</details>{{end}}</div>
+    {{- end}}
+    <div class="gc-count"><div class="gc-step" data-step>
+      <button type="button" data-by="-1" aria-label="{{tr "One less: %s" .Name}}" hidden>{{icon "minus"}}</button>
+      <label class="visually-hidden" for="{{$n}}">{{tr "Quantity: %s" .Name}}</label>
+      <input class="input" type="number" id="{{$n}}" name="{{$n}}" min="1" max="{{.Max}}" value="{{.Count}}" inputmode="numeric"{{if and .Focus (not .Pick)}} autofocus{{end}}{{if $nErr}} aria-invalid="true" aria-describedby="{{$n}}-err"{{end}}>
+      <button type="button" data-by="1" aria-label="{{tr "One more: %s" .Name}}" hidden>{{icon "plus"}}</button></div>
+      {{template "c-field-error" (dict "id" (print $n "-err") "text" $nErr)}}</div>
+    <button type="submit" class="btn btn-ghost gc-del" name="op" value="remove{{$op}}:{{.N}}" formaction="{{url $to}}" aria-label="{{tr "Remove: %s" .Name}}">{{icon "trash-2"}}</button>
+  </div>
+  {{- else}}<p class="gc-none">{{.none}}</p>{{end}}
+  <div class="gc-add" role="group" aria-labelledby="{{.add}}">
+    <strong id="{{.add}}" tabindex="-1">{{tr "Add##row"}}</strong>{{template "c-field-error" (dict "id" (print .add "-err") "text" ($E.For .add))}}
+    <div class="gc-families">{{range .families}}<button type="submit" name="op" value="add{{$op}}:{{.Name}}" formaction="{{url $to}}">{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}{{.Label}}</button>{{end}}</div>
+    {{- with .more}}<details><summary>{{tr "Other contents"}}</summary><div class="gc-families">{{range .}}<button type="submit" name="op" value="add{{$op}}:{{.Name}}" formaction="{{url $to}}">{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}{{.Label}}</button>{{end}}</div></details>{{end}}
+  </div>
 </div>{{end}}
+
+{{/* Start and end of a sale. dict "p" (periodRow) "E" (errList). */}}
+{{define "bq-period"}}{{$p := print "p" .p.N}}{{$err := .E.For (print $p "_start")}}<div class="gc-pair">
+  <div class="field"><label for="{{$p}}_start">{{tr "From##date"}} <span class="subtle">({{zone}})</span></label><input class="input" type="datetime-local" id="{{$p}}_start" name="{{$p}}_start" value="{{.p.Start}}"{{if $err}} aria-invalid="true" aria-describedby="{{$p}}-err"{{end}}>{{template "c-field-error" (dict "id" (print $p "-err") "text" $err)}}</div>
+  <div class="field"><label for="{{$p}}_end">{{tr "To##date"}} <span class="subtle">({{zone}})</span></label><input class="input" type="datetime-local" id="{{$p}}_end" name="{{$p}}_end" value="{{.p.End}}"></div>
+</div>{{end}}
+
+{{/* A point of the checks. Argument: point. */}}
+{{define "bq-point"}}<div class="gc-note gc-note-{{.Kind}}">{{icon .Icon}}<h3>{{.Title}}</h3><p>{{.Text}}{{if .Href}} <a href="{{url .Href}}">{{.Link}}</a>{{end}}</p></div>{{end}}
+
+{{/* The offer in two sentences. Argument: a value with Trade (Msg) and Sale (text). */}}
+{{define "bq-read"}}{{template "c-readback" (dict "title" (trs "The offer, read back") "text" (tr .Trade) "end" .Sale)}}{{end}}
+
+{{/* The offer on the shop page of the game. Argument: phoneView. */}}
+{{define "bq-phone"}}<figure class="gc-phone sh-phone" id="{{.ID}}" data-live-part lang="{{.Lang}}">
+  <figcaption>{{.Shop}}</figcaption>
+  <p class="sh-coins">{{range .Coins}}<span><small>{{.Label}}</small> <strong>{{.Value}}</strong></span>{{end}}</p>
+  <p class="sh-section">{{.Section}}</p>
+  <div class="sh-ticket">{{if .Src}}<img src="{{url .Src}}" alt="" loading="lazy" decoding="async">{{end}}<strong>{{or .Title "…"}}</strong>{{with .Text}}<p>{{.}}</p>{{end}}
+    {{- with .Lines}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}<p class="sh-price">{{.Price}}</p>{{range .Facts}}<small>{{.}}</small>{{end}}<span class="sh-buy">{{.Buy}}</span></div>
+</figure>{{end}}
+
+{{/* Purchases as sentences. Argument: dict "Rows" ([]purchaseRow) "Label". */}}
+{{define "bq-purchases"}}<ul class="sh-log" aria-label="{{.Label}}">
+  {{- range .Rows}}
+  <li>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<p>{{tr .Sentence}}<small>{{.When}}{{if eq .Channel "native"}} · {{tr "in the Shop menu"}}{{end}} · {{tr "receives %s" .Got}}</small></p>
+    {{- if eq .State "refunded"}}{{template "c-pill" (dict "kind" "off" "text" (trs "refunded") "icon" "rotate-ccw")}}{{end}}
+    <a class="btn btn-ghost btn-sm" href="{{url (print "/shop/purchases/" .ID)}}" aria-label="{{tr "See purchase no. %d" .ID}}">{{tr "See"}}</a></li>
+  {{- end}}
+</ul>{{end}}
+
+{{/* Up and down, without script. dict "action" "csrf" "name" "back" "first" "last" (bool). */}}
+{{define "bq-move"}}<form method="post" action="{{url .action}}" class="sh-move">{{template "c-csrf" .csrf}}
+  <button type="submit" name="direction" value="up" class="btn btn-ghost btn-sm" aria-label="{{tr "Move up: %s" .name}}"{{if .first}} disabled{{end}}>{{icon "arrow-up"}}</button>
+  <button type="submit" name="direction" value="down" class="btn btn-ghost btn-sm" aria-label="{{tr "Move down: %s" .name}}"{{if .last}} disabled{{end}}>{{icon "arrow-down"}}</button></form>{{end}}
 
 {{/* Verdict of an overlay file. Argument: overlay.Verdict. */}}
 {{define "bq-verdict"}}<div class="stack-sm">
@@ -74,7 +117,7 @@
 </section>{{end}}
 
 {{/* The fields of a category. Argument: categoryForm. */}}
-{{define "bq-category-fields"}}{{$E := .Errors}}<div class="grid-2">
+{{define "bq-category-fields"}}{{$E := .Errors}}{{if .ID}}<input type="hidden" name="sort_order_was" value="{{.SortOrderWas}}">{{end}}<div class="grid-2">
   <div class="field">
     <label for="title_en">{{tr "Title in English"}} <span class="req" aria-hidden="true">*</span></label>
     <input class="input" id="title_en" name="title_en" value="{{.TitleEN}}" maxlength="80" required autocomplete="off" lang="en"{{if $E.For "title_en"}} aria-invalid="true" data-server-invalid="1"{{end}}>
@@ -86,10 +129,10 @@
     {{template "c-field-error" (dict "id" "title_fr-err" "text" ($E.For "title_fr"))}}
   </div>
   <div class="field">
-    <label for="image">{{tr "Image (native)"}}</label>
+    <label for="image">{{tr "Banner"}}</label>
     <input class="input mono" id="image" name="image" value="{{.Image}}" maxlength="200" spellcheck="false" autocomplete="off" aria-describedby="image-help" list="images-category" data-pick="images:bundleshop" data-pick-path="folder"{{if $E.For "image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
     <datalist id="images-category">{{range .NativeImages}}<option value="{{.}}">{{end}}</datalist>
-    <p class="hint" id="image-help">{{tr "A file of the game content that the client already has, required to file a native bundle: one of the %d banners offered (" (len .NativeImages)}}<span class="mono">bundleshop/banner_…png</span>{{tr ", 600 × 150). A missing file makes its download loop."}}</p>
+    <p class="hint" id="image-help">{{tr "Only for a section whose offers are sold in the game's own Shop menu. Pick one of the %d banners the game already has: another file would make players download it again and again." (len .NativeImages)}}</p>
     {{template "c-field-error" (dict "id" "image-err" "text" ($E.For "image"))}}
   </div>
   <div class="field">

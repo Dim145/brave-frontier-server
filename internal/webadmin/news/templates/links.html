@@ -1,19 +1,14 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Game links and Links") "level" 1)}}
-</div>
-<p class="lead">{{tr "The addresses the client opens (url_mst) and the Links list (banner_info_mst), by override of the tables sent in Initialize: read at"}} <strong>{{tr "server startup"}}</strong>{{tr ". Relative paths are prefixed by the client with the address of its server; absolute addresses, built from"}} <code>BF_WEB_BASE_URL</code>{{tr ", do not follow the host of each client."}}</p>
 {{template "an-tabs" .Tabs}}
-<section class="section" aria-label="{{tr "Links files"}}">{{template "an-files" (dict "Files" .Files "Pending" .Pending)}}</section>
 
 <section class="section stack-sm" aria-labelledby="title-links-game">
-  <h2 id="title-links-game">{{tr "Game links (url_mst)"}}</h2>
-  <div class="alert alert-info" role="note">{{icon "info"}}<p>{{tr "The game receives these links after the next server restart. The title screen (News, Support) reads its local copy of url_mst, saved at the previous session: it only sees a change at the"}} <strong>{{tr "next launch"}}</strong> {{tr "of the game. The wiki of the title and the fallback support are hard-coded in the client."}}</p></div>
+  <h2 id="title-links-game">{{tr "Addresses the game opens"}}</h2>
+  <div class="alert alert-info" role="note">{{icon "info"}}<p>{{tr "Restart the server to send them. The title screen (News, Support) shows them one launch later: the game keeps the addresses of the previous session."}}</p></div>
   {{- with .URLProblem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}} {{tr "The forms do not replace this file:"}} <a href="{{url "/overlay/edit/server/mst/url_mst.json"}}">{{tr "expert mode"}}</a>.</p></div>{{end}}
   {{- if not .BaseURL}}<p class="hint">{{icon "info"}} <code>BF_WEB_BASE_URL</code> {{tr "is empty: \"Suggest our addresses\" cannot build an absolute address."}}</p>{{end}}
   <form method="post" action="{{url "/links/game"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Game links"}}">
-    {{template "an-default" "check"}}
+    {{if not $ro}}{{template "an-default" "check"}}{{end}}
     {{template "c-csrf" $csrf}}
     <input type="hidden" name="base" value="{{.URLBase}}">
     {{template "an-errors" .GameErrors}}
@@ -37,25 +32,24 @@
       </table>
     </div>
     {{- if not $ro}}
-    <div class="form-actions cluster">
-      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <div class="savebar">{{template "c-effect-mini" (dict "key" "restart")}}<div class="savebar-actions">
+      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Check without writing"}}</button>
       <button type="submit" name="op" value="propose" class="btn btn-ghost"{{if not .BaseURL}} disabled{{end}}>{{icon "sparkles"}}{{tr "Suggest our addresses"}}</button>
-      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
-      <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Restore to the image"}}</button>
-      <span class="subtle">{{tr "at the next server startup"}}</span>
-    </div>
+      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Save"}}</button>
+      <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Go back to the game's own"}}</button>
+    </div></div>
     {{- end}}
   </form>
   {{- with .GameReport}}{{template "an-report" .}}{{end}}
 </section>
 
 <section class="section stack-sm" aria-labelledby="title-links">
-  <h2 id="title-links">Links (banner_info_mst)</h2>
-  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p><strong>{{tr "Known limit."}}</strong> {{tr "This table goes out in Initialize after the next startup, but the client's Links screen reloads the downloaded table"}} <code>F_BANNER_INFO_MST</code> {{tr "(.dat), which wins. The change will only show there with a new published version of this table (batch W15, encoder of the client tables). The links open in the external browser."}}</p></div>
+  <h2 id="title-links">{{tr "The Links screen of the game"}}</h2>
+  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p><strong>{{tr "Known limit."}}</strong> {{tr "The Links screen reads a table downloaded with the game (F_BANNER_INFO_MST), which wins over this one: players only see a change once a new version of that table is published."}}</p></div>
   {{- with .BannerProblem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}} {{tr "The forms do not replace this file:"}} <a href="{{url "/overlay/edit/server/mst/banner_info_mst.json"}}">{{tr "expert mode"}}</a>.</p></div>{{end}}
   {{- with .Deleted}}<p class="hint">{{tr "Links of the image removed by the overlay: %s." (join . ", ")}}</p>{{end}}
   <form method="post" action="{{url "/links/links"}}" class="panel stack" data-focus-first-error aria-label="Links">
-    {{template "an-default" "check"}}
+    {{if not $ro}}{{template "an-default" "check"}}{{end}}
     {{template "c-csrf" $csrf}}
     <input type="hidden" name="base" value="{{.BannerBase}}">
     {{template "an-errors" .BannerErrors}}
@@ -103,14 +97,14 @@
       </div>
     </fieldset>
     <datalist id="images-links">{{range .Images}}<option value="{{.}}">{{end}}</datalist>
-    <div class="form-actions cluster">
-      <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
-      <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
-      <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Restore to the image"}}</button>
-      <span class="subtle">{{tr "at the next server startup"}}</span>
-    </div>
+    <div class="savebar">{{template "c-effect-mini" (dict "key" "restart")}}<div class="savebar-actions">
+      <button type="submit" name="op" value="check" class="btn btn-ghost">{{icon "search"}}{{tr "Check without writing"}}</button>
+      <button type="submit" name="op" value="save" class="btn btn-blue">{{icon "check"}}{{tr "Save"}}</button>
+      <button type="submit" name="op" value="image" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Go back to the game's own"}}</button>
+    </div></div>
     {{- end}}
   </form>
   {{- with .BannerReport}}{{template "an-report" .}}{{end}}
 </section>
+<section class="section" aria-label="{{tr "Links files"}}">{{template "an-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}</section>
 {{end}}{{end}}

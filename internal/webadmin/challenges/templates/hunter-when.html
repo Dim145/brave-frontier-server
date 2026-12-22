@@ -1,0 +1,23 @@
+{{template "layout/admin" .}}
+{{/* The next Frontier Hunter, second step: a Monday, and for how long. */}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+<form method="get" action="{{url "/challenges/frontier-hunter/plan/check"}}">
+  <input type="hidden" name="event" value="{{.State.Event}}">
+  <div class="oc-two">
+    <div class="stack">
+      <fieldset class="oc-group"><legend>{{tr "It starts"}}</legend><div class="oc-grid">
+        {{- range .Mondays}}<label class="choice-card"><input type="radio" name="from" value="{{.Value}}"{{if .On}} checked{{end}}><div><strong>{{.Title}}</strong><span>{{.Text}}</span></div></label>{{end}}</div></fieldset>
+      <fieldset class="oc-group"><legend>{{tr "It lasts"}}</legend><div class="oc-grid ev-length">
+        {{- range .Length}}<label class="choice-card"><input type="radio" name="weeks" value="{{.Value}}"{{if .On}} checked{{end}}><div><strong>{{.Title}}</strong></div></label>{{end}}</div>
+        <p class="hint">{{tr "At the end, the present event comes back. Only for an event that starts on a Monday."}}</p></fieldset>
+      <p class="mb-0"><button type="submit" class="btn btn-blue btn-sm" formaction="{{url "/challenges/frontier-hunter/plan/when"}}">{{icon "refresh-cw"}}{{tr "Read it back"}}</button></p>
+    </div>
+    <div class="oc-side">
+      {{template "df-read" (dict "v" $v "title" (trs "What you are asking for"))}}
+      {{- range .Notes}}{{template "df-note" .}}{{end}}
+    </div>
+  </div>
+  <div class="savebar"><p class="effect-mini">{{tr "Nothing is written before the last step."}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url .Back}}">{{tr "Back##step"}}</a><button type="submit" class="btn btn-gold">{{tr "Continue"}}</button></div></div>
+</form>
+{{end}}{{end}}

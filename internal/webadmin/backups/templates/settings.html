@@ -7,10 +7,8 @@
   {{- template "c-field-error" (dict "id" (printf "%s-err" .id) "text" .error)}}
 </div>{{end}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$f := .F}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Backup settings") "level" 1)}}</div>
 <section class="panel measure" aria-labelledby="title-settings">
   <h2 id="title-settings" class="visually-hidden">{{tr "Backup settings"}}</h2>
-  <p class="lead">{{tr "The bfbackup agent reads these settings from the database and applies them at its next check. Secret fields are never shown again: leave them empty to keep the stored value."}}</p>
   {{- if .SQLite}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The game database is SQLite: the bfbackup agent supports PostgreSQL only for now."}}</p></div>{{end}}
   {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
     <h2>{{tr "The settings were not saved"}}</h2>

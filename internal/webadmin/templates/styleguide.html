@@ -1,11 +1,8 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Component gallery") "level" 1)}}
-  <p class="subtle mb-0">{{tr "\"The summoner's grimoire\" system · tokens in"}} <code>internal/web/static/css/tokens.css</code></p>
-</div>
+<p class="subtle">{{tr "\"Command room\" look, tokens in"}} <code>internal/web/static/css/admin-tokens.css</code></p>
 <nav aria-label="{{tr "Sections of the gallery"}}"><ul class="tabs">
-  <li><a href="#colors">{{tr "Colors"}}</a></li><li><a href="#typo">{{tr "Typography"}}</a></li><li><a href="#buttons">{{tr "Buttons"}}</a></li>
+  <li><a href="#colors">{{tr "Colors"}}</a></li><li><a href="#components">{{tr "Components"}}</a></li><li><a href="#typo">{{tr "Typography"}}</a></li><li><a href="#buttons">{{tr "Buttons"}}</a></li>
   <li><a href="#surfaces">{{tr "Plates and panels"}}</a></li><li><a href="#cards">{{tr "Cards"}}</a></li><li><a href="#states">{{tr "States"}}</a></li>
   <li><a href="#tables">{{tr "Tables"}}</a></li><li><a href="#forms">{{tr "Forms"}}</a></li><li><a href="#data">{{tr "Data"}}</a></li>
   <li><a href="#navigation">{{tr "Navigation"}}</a></li><li><a href="#icons">{{tr "Icons"}}</a></li>
@@ -21,27 +18,55 @@
   </div>
 </section>
 
+<section id="components" class="section sg-section" aria-labelledby="t-components">
+  <h2 id="t-components">{{tr "Components"}}</h2>
+  <p class="lead">{{tr "Their arguments are written above each template in"}} <code>internal/web/templates/components/base.html</code>.</p>
+  <div class="stack stack-lg">
+    <div class="grid-2">
+      <section class="panel"><h3><code>c-art</code> <code>c-entity</code></h3>
+        <p class="hint">{{tr "Wherever a unit, an item or a gate is named. Without a picture, the box keeps its size."}}</p>
+        <div class="cluster">{{template "c-entity" (dict "name" "Vargas" "src" (guideArt "karl" "") "icon" "swords" "href" "#components" "element" "fire" "stars" 7 "id" "10017")}}{{template "c-entity" (dict "name" (trs "Without a picture") "icon" "gem" "sub" (trs "500 to give"))}}{{template "c-art" (dict "size" 64 "tile" true "icon" "sparkles")}}</div></section>
+      <section class="panel"><h3><code>c-state</code></h3>
+        <p class="hint">{{tr "Six states, the same words everywhere, always with an icon."}}</p>
+        <div class="cluster">{{range (list "draft" "scheduled" "live" "ending" "ended" "fix")}}{{template "c-state" .}}{{end}}</div></section>
+      <section class="panel"><h3><code>c-effect</code> <code>c-effect-mini</code></h3>
+        <p class="hint">{{tr "Next to every button that writes: when players will see the change."}}</p>
+        {{template "c-effect" (dict "key" "launch")}}{{template "c-effect-mini" (dict "key" "restart")}}</section>
+      <section class="panel"><h3><code>c-checklist</code></h3>
+        <p class="hint">{{tr "Before a publication. The server ticks the lines; each missing one leads to its field."}}</p>
+        {{template "c-checklist" .Checks}}</section>
+    </div>
+    <div><h3><code>c-wizard</code></h3><p class="hint">{{tr "A rare and long creation, one page per step. A done step can be opened again."}}</p>{{template "c-wizard" .Steps}}</div>
+    <div><h3><code>c-readback</code></h3><p class="hint">{{tr "Last step before something leaves: the whole action in one sentence."}}</p>{{template "c-readback" (dict "text" (tr "You give <strong>%s</strong> to <strong>%s</strong>." (trs "5 gems") (trs "every player")))}}</div>
+    <div><h3><code>c-notification</code></h3><p class="hint">{{tr "A push notification, as a phone shows it."}}</p>{{template "c-notification" (dict "title" "Brave Frontier" "text" (trs "Gift sent to Alice."))}}</div>
+    <div><h3><code>c-receipt</code></h3><p class="hint">{{tr "After the action: what was done, and Undo when the inverse is safe."}}</p>{{template "c-receipt" (dict "text" (trs "Gift sent to Alice.") "undo" "#components" "csrf" $csrf)}}</div>
+    <div><h3><code>c-guide</code></h3><p class="hint">{{tr "One guide per screen, never in a serious error nor a confirmation of deletion."}}</p>{{template "c-guide" (dict "key" "tilith" "name" "Tilith" "mood" "worried" "text" (trs "Three percent are missing. Add them to the 5★, for example."))}}</div>
+    <div><h3><code>c-task</code></h3><p class="hint">{{tr "A thing to do, on the home page. In a list of class tasks."}}</p><ul class="tasks"><li>{{template "c-task" (dict "href" "#components" "title" (trs "Send a gift") "text" (trs "To one player or to everyone") "icon" "gift")}}</li><li>{{template "c-task" (dict "href" "#components" "title" (trs "Write a news post") "icon" "megaphone")}}</li></ul></div>
+    <div><h3><code>c-todo</code></h3><p class="hint">{{tr "What, why, by when, and one action named by its verb. In a list of class todos."}}</p><ul class="todos">{{range .Todos}}{{template "c-todo" .}}{{end}}</ul></div>
+    <div><h3><code>c-timeline</code></h3><p class="hint">{{tr "The weeks to come, the gaps in sight."}}</p>{{template "c-timeline" .Timeline}}</div>
+    <div><h3><code>c-savebar</code></h3><p class="hint">{{tr "Last child of a form: when players will see it, the dry run, the save."}}</p><form action="#components">{{template "c-savebar" (dict "effect" "restart" "save" (trs "Save the gate") "check" (trs "Check") "cancel" "#components")}}</form></div>
+  </div>
+</section>
+
 <section id="typo" class="section sg-section" aria-labelledby="t-typo">
   <h2 id="t-typo">{{tr "Typography"}}</h2>
   <div class="panel stack">
-    <p class="type-sample"><span class="plate-title gold-text">{{tr "M PLUS 1 900: Brave Frontier"}}</span></p>
-    <p class="type-sample sg-h1">{{tr "Heading h1 (30 px, 900)"}}</p>
-    <h2 class="type-sample">{{tr "Heading h2 (24 px)"}}</h2>
-    <h3 class="type-sample">{{tr "Heading h3 (20 px)"}}</h3>
+    <p class="type-sample sg-h1">{{tr "Page title: Cormorant Garamond 600, 44 px, there only"}}</p>
+    <h2 class="type-sample">{{tr "Heading h2 (20 px)"}}</h2>
+    <h3 class="type-sample">{{tr "Heading h3 (16 px)"}}</h3>
     <p class="type-sample">{{tr "Fira Sans 16 px for the running text: \"Summon, fight, explore.\" Tabular figures:"}} <span class="num">{{tr "1,234,567"}}</span>{{tr ", thin no-break space before the colons: 12% · 3d 4h."}}</p>
     <p class="type-sample"><small>{{tr "Caption 13 px, the minimum."}}</small> <code>{{tr "Fira Code: {\"gems\": 50}"}}</code> <kbd>{{tr "Esc"}}</kbd></p>
-    <p class="type-sample game-text">{{tr "\"Game\" text with a dark outline (20 px and more)"}}</p>
   </div>
 </section>
 
 <section id="buttons" class="section sg-section" aria-labelledby="t-buttons">
   <h2 id="t-buttons">{{tr "Buttons"}}</h2>
   <div class="panel stack">
-    <div class="sg-row"><button class="btn btn-blue" type="button">{{icon "check"}}{{tr "Blue (main)"}}</button><button class="btn btn-red" type="button">{{icon "trash-2"}}{{tr "Red (important)"}}</button><button class="btn btn-gold" type="button">{{icon "star"}}{{tr "Gold (secondary)"}}</button><button class="btn btn-ghost" type="button">{{tr "Ghost"}}</button><button class="btn btn-link" type="button">{{tr "Link"}}</button><button class="btn" type="button">{{tr "Neutral"}}</button></div>
+    <div class="sg-row"><button class="btn btn-blue" type="button">{{icon "check"}}{{tr "Blue: check, preview"}}</button><button class="btn btn-red" type="button">{{icon "trash-2"}}{{tr "Red: deletes"}}</button><button class="btn btn-gold" type="button">{{icon "star"}}{{tr "Gold: the main action"}}</button><button class="btn btn-ghost" type="button">{{tr "Ghost"}}</button><button class="btn btn-link" type="button">{{tr "Link"}}</button><button class="btn" type="button">{{tr "Neutral"}}</button></div>
     <div class="sg-row"><button class="btn btn-blue" type="button" disabled>{{tr "Disabled"}}</button><button class="btn btn-red" type="button" aria-busy="true">{{tr "Loading"}}</button><button class="btn btn-gold" type="button" aria-disabled="true">aria-disabled</button></div>
     <div class="sg-row"><button class="btn btn-blue btn-sm" type="button">{{tr "Small"}}</button><button class="btn btn-blue" type="button">{{tr "Medium"}}</button><button class="btn btn-blue btn-lg" type="button">{{tr "Large"}}</button></div>
-    <div class="sg-row"><a class="btn btn-red btn-game btn-lg" href="#buttons">{{tr "Game button"}}</a><a class="btn btn-blue btn-game" href="#buttons">Close</a><a class="btn btn-gold btn-game btn-sm" href="#buttons">Summon</a></div>
-    <p class="hint">{{tr "Hover: brightness; press: shifted by one pixel and pressed gradient; focus: gold ring of 3 px (white on the red). 44 px on touch (pointer: coarse), 32 px at least in the dense version."}}</p>
+    <div class="sg-row"><button class="btn btn-gold btn-sm" type="button">{{icon "plus"}}{{tr "Small gold: adds a row"}}</button></div>
+    <p class="hint">{{tr "One filled button per view: gold, the main action. Blue prepares it, red deletes, ghost leads elsewhere. 44 px on touch."}}</p>
   </div>
 </section>
 
@@ -52,8 +77,8 @@
     <div>{{template "c-plate" (dict "text" (trs "Section plate") "level" 2 "small" true)}}</div>
     <hr class="rule">
     <div class="grid-2">
-      <section class="panel"><div class="panel-header"><h3>{{icon "layers"}} {{tr "Panel with a header"}}</h3><span class="pill pill-info">{{icon "info"}}{{tr "info"}}</span></div><p>{{tr "Navy surface, gold rule, inner glow."}}</p></section>
-      <section class="panel panel-ornate"><h3>{{tr "Ornate panel"}}</h3><p>{{tr "Four corners drawn in SVG, double gold rule. Reserved for the sign-in and the in-game pages."}}</p></section>
+      <section class="panel"><div class="panel-header"><h3>{{icon "layers"}} {{tr "Panel with a header"}}</h3><span class="pill pill-info">{{icon "info"}}{{tr "info"}}</span></div><p>{{tr "Flat surface, told apart by its tone; no frame."}}</p></section>
+      <section class="panel panel-ornate"><h3>{{tr "Panel without a menu"}}</h3><p>{{tr "The sign-in page and the pages before it."}}</p></section>
     </div>
   </div>
 </section>

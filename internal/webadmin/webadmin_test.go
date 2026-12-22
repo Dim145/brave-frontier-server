@@ -82,6 +82,7 @@ type env struct {
 	t     *testing.T
 	srv   *httptest.Server
 	auth  *adminauth.Service
+	web   *Server
 	clock *clock
 	pw    string // drawn initial password
 }
@@ -120,7 +121,7 @@ func newEnv(t *testing.T, mutate func(*Config)) *env {
 	}
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, auth: auth, clock: clk, pw: gen}
+	return &env{t: t, srv: srv, auth: auth, web: s, clock: clk, pw: gen}
 }
 
 // browser is a browser (cookies) that does not follow redirects.
@@ -262,10 +263,6 @@ func TestDefaultAdminForcedChange(t *testing.T) {
 	r = b.get("/?ok=password")
 	if r.code != 200 || !strings.Contains(r.body, "Dashboard") || !strings.Contains(r.body, "Password changed") {
 		t.Fatalf("dashboard: %d", r.code)
-	}
-	// The original "admin" account still active: reminder.
-	if !strings.Contains(r.body, "original &#34;admin&#34; account is still active") {
-		t.Fatal("reminder of the original admin account")
 	}
 	// Sign out.
 	if r := b.post("/", "/logout", nil); r.code != http.StatusSeeOther || r.loc != "/login?ok=signed-out" {
@@ -437,6 +434,21 @@ func TestSensitiveReauth(t *testing.T) {
 	r := owner.get("/accounts/new")
 	if r.code != http.StatusSeeOther || r.loc != "/reauth?next=%2Faccounts%2Fnew" {
 		t.Fatalf("sensitive mode: %d %s", r.code, r.loc)
+	}
+	if r := owner.get(r.loc); strings.Contains(r.body, "Nothing was done") || !strings.Contains(r.body, `href="/">Cancel`) {
+		t.Fatal("page opened by a link: the page speaks of a form, or Cancel does not lead home")
+	}
+	// A form sent: it is not replayed, the page says so (after a wrong password too) and Cancel
+	// goes back to the page of the form.
+	for name, r := range map[string]resp{"page": owner.get("/reauth?next=%2Faccounts%2F1&posted=1"),
+		"wrong password": owner.post("/reauth", "/reauth", url.Values{"password": {"bogus"}, "next": {"/accounts/1"}, "posted": {"1"}})} {
+		if !strings.Contains(r.body, "Nothing was done") || !strings.Contains(r.body, `name="posted" value="1"`) ||
+			!strings.Contains(r.body, `href="/accounts/1">Cancel`) {
+			t.Fatalf("form sent (%s): %d", name, r.code)
+		}
+	}
+	if r := owner.get("/reauth?next=%2F%2Fevil.example%2Fx&posted=1"); !strings.Contains(r.body, `href="/">Cancel`) {
+		t.Fatal("Cancel leads out of the site")
 	}
 	if r := owner.post("/reauth?next=%2Faccounts%2Fnew", "/reauth", url.Values{"password": {"bogus"}, "next": {"/accounts/new"}}); r.code != http.StatusUnauthorized {
 		t.Fatalf("wrong password: %d", r.code)
@@ -671,11 +683,12 @@ func TestPrefixReauthReferer(t *testing.T) {
 	e.clock.add(11 * time.Minute)
 	token := b.csrf("/admin/accounts/1")
 	for ref, want := range map[string]string{
-		e.srv.URL + "/admin/accounts/1?x=1": "/admin/reauth?next=%2Faccounts%2F1%3Fx%3D1",
-		e.srv.URL + "/accounts/1":           "/admin/reauth?next=%2Faccounts%2F1%2Funlock",
+		e.srv.URL + "/admin/accounts/1?x=1": "/admin/reauth?next=%2Faccounts%2F1%3Fx%3D1&posted=1",
+		e.srv.URL + "/accounts/1":           "/admin/reauth?next=%2Faccounts%2F1%2Funlock&posted=1",
 	} {
 		b.header.Set("Referer", ref)
-		if r := b.do(http.MethodPost, "/admin/accounts/1/unlock", url.Values{"csrf": {token}}); r.code != http.StatusSeeOther || r.loc != want {
+		r := b.do(http.MethodPost, "/admin/accounts/1/unlock", url.Values{"csrf": {token}})
+		if to, id, _ := strings.Cut(r.loc, "&kept="); r.code != http.StatusSeeOther || to != want || id == "" {
 			t.Fatalf("Referer %s: %d %s, want %s", ref, r.code, r.loc, want)
 		}
 	}

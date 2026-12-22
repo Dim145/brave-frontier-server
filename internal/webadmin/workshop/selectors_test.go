@@ -98,7 +98,7 @@ func TestSelectorsPendingZone(t *testing.T) {
 	// The page: the fields and their scope.
 	checkPage(t, "new dungeon", b.get("/workshop/new?kind=dungeon&zone=197000"),
 		`name="zone" value="197000" maxlength="10" data-pick="zones:99" spellcheck="false" autocomplete="off" data-pick-workshop="0" required`,
-		`name="template" value="100660" maxlength="10" data-pick="dungeons:99" spellcheck="false" autocomplete="off" data-pick-workshop="0" data-pick-workshop-published required`,
+		`name="template" value="100660" maxlength="10" data-pick="dungeons:99" spellcheck="false" autocomplete="off" data-pick-workshop="0" data-pick-workshop-published`,
 		`id="m-template" name="template" value="100660" maxlength="10" data-pick="dungeons:99" spellcheck="false" autocomplete="off" data-pick-workshop="0" data-pick-workshop-published aria-describedby="m-template-help"`,
 		// The optional key: its section, the template key, its files (image selector and upload).
 		"Dungeon key (optional)", `name="key_template" value="" maxlength="10" data-pick="keys"`,

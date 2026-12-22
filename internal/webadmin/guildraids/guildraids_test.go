@@ -2,6 +2,7 @@ package guildraids
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -62,6 +63,7 @@ func TestGuildRaidsAdmin(t *testing.T) {
 	}
 	c := &guildraid.Content{}
 	c.Raid.Maps = []guildraid.Map{{ID: 801}}
+	c.Raid.RoundRewards = []guildraid.RoundReward{{MaxRank: 1, Gems: 20}}
 	guildraid.SetContent(c)
 	t.Cleanup(func() { guildraid.SetContent(nil) })
 
@@ -109,15 +111,37 @@ func TestGuildRaidsAdmin(t *testing.T) {
 	}
 
 	code, body := do(http.MethodGet, "/guild-raids", nil)
-	if code != 200 || !strings.Contains(body, "No season") || !strings.Contains(body, "New season") {
+	if code != 200 || !strings.Contains(body, "No season is scheduled") || !strings.Contains(body, "New season") {
 		t.Fatalf("empty page: %d", code)
 	}
 	clean("page", body)
 	code, body = do(http.MethodGet, "/guild-raids/season/new", nil)
-	if code != 200 || !strings.Contains(body, `value="1"`) || !strings.Contains(body, `<option value="801"`) {
-		t.Errorf("form: %d", code)
+	if code != 200 || !strings.Contains(body, `value="1"`) || !strings.Contains(body, `name="map" value="801" checked`) || !strings.Contains(body, "First guild") || !strings.Contains(body, "20 gems") {
+		t.Errorf("first step: %d\n%s", code, body)
 	}
-	clean("form", body)
+	clean("first step", body)
+	// The second step fills a ready-made season; its fields can be changed and read back.
+	code, body = do(http.MethodGet, "/guild-raids/season/when?id=1&map=801&ghost=0&preset=weekend", nil)
+	for _, id := range []string{"rounds", "match_count", "preparation", "battle", "results"} { // every field is filled
+		if strings.Contains(body, `id="`+id+`" name="`+id+`" type="number" value=""`) || strings.Contains(body, `id="`+id+`" name="`+id+`" type="text" value=""`) || !strings.Contains(body, `id="`+id+`"`) {
+			t.Errorf("model: field %s is empty", id)
+		}
+	}
+	if code != 200 || !strings.Contains(body, `value="2027-01-16T00:00"`) || !strings.Contains(body, "for <strong>2 matches</strong>") || !strings.Contains(body, `aria-current="true"`) {
+		t.Errorf("second step: %d\n%s", code, body)
+	}
+	clean("second step", body)
+	fields := url.Values{"id": {"1"}, "map": {"801"}, "ghost": {"0"}, "start": {"2027-01-16T08:00"}, "rounds": {"0"}, "match_count": {"1"},
+		"preparation": {"24"}, "close": {"1"}, "battle": {"5"}, "countdown": {"1"}, "rest": {"0"}, "results": {"48"}}
+	if code, body = do(http.MethodGet, "/guild-raids/season/check?"+fields.Encode(), nil); code != http.StatusUnprocessableEntity || !strings.Contains(body, "error(s)") {
+		t.Errorf("check with rounds at 0: %d", code)
+	}
+	fields.Set("rounds", "2")
+	code, body = do(http.MethodGet, "/guild-raids/season/check?"+fields.Encode(), nil)
+	if code != 200 || !strings.Contains(body, "Schedule the season") || !strings.Contains(body, "4 of 5") || !strings.Contains(body, "switched off") {
+		t.Errorf("last step, mode off: %d\n%s", code, body)
+	}
+	clean("last step", body)
 
 	form := url.Values{"csrf": {csrf}, "id": {"1"}, "map": {"802"}, "start": {"2027-01-16T08:00"}, "rounds": {"2"}, "match_count": {"1"},
 		"preparation": {"24"}, "close": {"1"}, "battle": {"5"}, "countdown": {"1"}, "rest": {"0"}, "results": {"48"}}
@@ -140,8 +164,24 @@ func TestGuildRaidsAdmin(t *testing.T) {
 	if code, _ = do(http.MethodPost, "/guild-raids/season", form); code != http.StatusUnprocessableEntity {
 		t.Errorf("duplicate season: %d", code)
 	}
-	code, body = do(http.MethodGet, "/guild-raids?done=scheduled", nil)
-	if !strings.Contains(body, "Season scheduled.") || !strings.Contains(body, `href="/guild-raids/season/1"`) {
+	// The creation checks and writes together: a second one of the same number, arrived between
+	// the check of a request and its write, is refused and leaves the first as it is.
+	if err := guildraid.CreateSeason(ctx, d, seasons[0]); !errors.Is(err, guildraid.ErrSeasonExists) {
+		t.Fatalf("second creation of season %d: %v", seasons[0].ID, err)
+	}
+	if again, err := guildraid.LoadSeasons(ctx, d); err != nil || len(again) != 1 || len(again[0].Rounds) != 2 {
+		t.Fatalf("the refused creation changed the season: %+v, %v", again, err)
+	}
+	code, body = do(http.MethodGet, "/guild-raids/season/1/scheduled", nil)
+	if code != 200 || !strings.Contains(body, "Season scheduled.") || !strings.Contains(body, "And now?") || !strings.Contains(body, "Gather&#43;your&#43;guild") || !strings.Contains(body, `href="/notifications?`) {
+		t.Errorf("after the write: %d", code)
+	}
+	clean("after the write", body)
+	if code, body = do(http.MethodGet, "/guild-raids/season/check?"+fields.Encode(), nil); code != 200 || !strings.Contains(body, "already exists") || strings.Contains(body, "Schedule the season") {
+		t.Errorf("number taken: %d", code)
+	}
+	code, body = do(http.MethodGet, "/guild-raids", nil)
+	if !strings.Contains(body, "Season 1 opens on") || !strings.Contains(body, "the mode is off") || !strings.Contains(body, `href="/guild-raids/season/1"`) {
 		t.Errorf("list after scheduling: %d", code)
 	}
 	code, body = do(http.MethodGet, "/guild-raids/season/1", nil)

@@ -1,10 +1,119 @@
 {{template "layout/admin" .}}
-{{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Dashboard") "level" 1)}}
-  <p class="subtle mb-0">{{tr "Server time:"}} {{dt lang .Now}}</p>
+{{/* Row of "To do" on this page: c-todo, narrower, its date under the text. dict "t" (web.Todo) "main" (the filled button). */}}
+{{define "home-todo"}}{{with .t}}<li class="todo todo-{{.Severity}}"><span class="todo-mark">{{icon (or .Icon "triangle-alert")}}</span>
+  <div class="todo-text"><p class="todo-what">{{.What}}</p>{{with .Why}}<p class="todo-why">{{.}}</p>{{end}}
+    <p class="todo-when"><span class="todo-level">{{if eq .Severity "urgent"}}{{tr "Urgent##severity"}}{{else if eq .Severity "soon"}}{{tr "Soon##severity"}}{{else}}{{tr "Good to know##severity"}}{{end}}</span>{{with .When}}<span>{{.}}</span>{{end}}</p></div>
+  {{- if .Href}}<a class="btn {{if $.main}}btn-gold{{else}}btn-ghost{{end}}" href="{{url .Href}}">{{.Action}}</a>{{end}}</li>{{end}}{{end}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+{{with .Setup}}
+<details class="setup"{{if not .Done}} open{{end}}>
+  <summary>{{icon "chevron-right"}}<h2>{{if .Ready}}{{tr "Your server is ready"}}{{else}}{{tr "First steps"}}{{end}}</h2><span>{{tr "%d of %d done" .Done .Total}}</span>
+    <span class="setup-marks" aria-hidden="true">{{range .Marks}}<i{{if .}} class="on"{{end}}></i>{{end}}</span>
+    <span class="setup-toggle"><span class="if-closed">{{tr "Show"}}</span><span class="if-open">{{tr "Hide"}}</span></span></summary>
+  {{- if .Ready}}
+  <div class="setup-ready"><p>{{tr "Everything a new server needs is in place. This comes back by itself if one of these points stops being true."}}</p>
+    <form method="post" action="{{url "/preferences"}}">{{template "c-csrf" $.CSRF}}<input type="hidden" name="next" value="/">
+      <button type="submit" class="btn btn-ghost btn-sm" name="setup" value="hidden">{{icon "check"}}{{tr "Put this away"}}</button></form></div>
+  {{- end}}
+  <ol class="setup-steps">
+    {{- range .Rows}}
+    <li{{if .Done}} class="done"{{end}}>{{if .Done}}{{icon "circle-check"}}{{else}}{{icon "circle-dot"}}{{end}}
+      <div><p><strong>{{.What}}</strong><span class="visually-hidden"> {{if .Done}}{{tr "(done)"}}{{else}}{{tr "(to do)"}}{{end}}</span></p>{{with .Why}}<p>{{.}}</p>{{end}}{{with .Note}}<p class="setup-note">{{.}}</p>{{end}}</div>
+      {{- if .Href}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{.Action}}</a>{{end}}</li>
+    {{- end}}
+  </ol>
+</details>
+{{end}}
+{{with .Home}}
+<div class="home-now">
+<section aria-labelledby="title-todo">
+  <h2 id="title-todo">{{tr "To do"}}</h2>
+  {{- if .Todos}}
+  <ul class="todos home-todos">{{range $i, $t := .Todos}}{{template "home-todo" (dict "t" $t "main" (and (eq $i 0) (ne $t.Severity "info")))}}{{end}}</ul>
+  {{- if .More}}
+  <details class="home-fold"><summary>{{icon "chevron-right"}}{{trn (len .More) "Show %d more" "Show %d more" (len .More)}}</summary>
+    <ul class="todos home-todos">{{range .More}}{{template "home-todo" (dict "t" . "main" false)}}{{end}}</ul></details>
+  {{- end}}
+  {{- else if not .Known}}
+  <div class="home-calm">{{icon "hourglass"}}<div><p class="home-calm-title">{{tr "The checks are still running"}}</p><p>{{tr "Reload the page in a moment."}}</p></div></div>
+  {{- else}}
+  <div class="home-calm home-calm-ok">{{icon "circle-check"}}<div><p class="home-calm-title">{{if .Unchecked}}{{tr "Nothing found to do"}}{{else}}{{tr "All is well: nothing waits for you"}}{{end}}</p>{{with .Checked}}<p>{{tr "Checked just now: %s." .}}</p>{{end}}</div></div>
+  {{- end}}
+  {{- with .Unchecked}}<p class="hint home-unchecked">{{icon "circle-alert"}}<span>{{tr "Could not be checked: %s. The details are in the server log." .}}</span></p>{{end}}
+</section>
+
+<section aria-labelledby="title-game">
+  <div class="home-head"><h2 id="title-game">{{tr "Now in the game"}}</h2><a href="{{url "/calendar"}}">{{tr "Whole calendar"}}</a></div>
+  {{- with .Scene}}
+  {{- if .Gates}}
+  <ul class="scene-gates">{{range .Gates}}<li><a href="{{url .Href}}"><span class="scene-tile">{{if .Art}}<img src="{{url .Art}}" alt="" width="600" height="440" decoding="async">{{else}}{{icon .Icon}}{{end}}</span><span class="scene-name">{{.Name}}</span></a><small>{{.Note}}</small>{{with .Missing}}<small class="scene-gap">{{icon "triangle-alert"}}{{.}}</small>{{end}}</li>{{end}}</ul>
+  {{- with .Others}}<p class="hint">{{tr "Also featured: %s" .}}</p>{{end}}
+  {{- else if .Known}}
+  <p class="scene-none">{{icon "sparkles"}}<span>{{tr "No featured gate this week."}} <a href="{{url "/rotation"}}">{{tr "See the rotation"}}</a></span></p>
+  {{- else}}
+  <p class="scene-none">{{icon "hourglass"}}<span>{{tr "The game data is not loaded: gates, event and Vortex cannot be shown."}}</span></p>
+  {{- end}}
+  {{- if .Lines}}
+  <ul class="scene-lines">{{range .Lines}}<li><span class="scene-pic">{{if .Art}}<img src="{{url .Art}}" alt="" decoding="async">{{else}}{{icon .Icon}}{{end}}</span><span class="scene-text"><a href="{{url .Href}}">{{.Name}}</a><small>{{.Note}}</small></span></li>{{end}}</ul>
+  {{- end}}
+  {{- if .NextAt}}
+  <div class="scene-switch">
+    <p><strong>{{tr "Next switch: %s" .NextText}}</strong><small>{{tr "The featured gates and the event change by themselves."}}</small></p>
+    <p class="scene-left">{{template "c-countdown" (dict "until" .NextAt "lang" lang)}}</p>
+    <ol class="scene-days" aria-hidden="true">{{range .Days}}<li{{if .Now}} class="now"{{else if .Past}} class="past"{{end}}>{{.Name}}</li>{{end}}</ol>
+  </div>
+  {{- end}}
+  {{- end}}
+</section>
 </div>
 
+{{- if .Tasks}}
+<section class="section" aria-labelledby="title-tasks">
+  <h2 id="title-tasks">{{tr "What do you want to do?"}}</h2>
+  <ul class="tasks home-tasks">{{range .Tasks}}<li>{{template "c-task" (dict "href" .Href "title" .Title "text" .Text "src" .Src "icon" .Icon)}}</li>{{end}}</ul>
+</section>
+{{- end}}
+
+<section class="section" aria-labelledby="title-weeks">
+  <div class="home-head"><h2 id="title-weeks">{{tr "The four weeks to come"}}</h2><a href="{{url "/calendar"}}">{{tr "Open the calendar"}}</a></div>
+  {{- with .Timeline}}{{template "c-timeline" .}}{{end}}
+  <details class="home-fold" id="coming-up">
+    <summary>{{icon "chevron-right"}}{{tr "Coming up: every date of the next 14 days"}}</summary>
+  {{- if $v.Upcoming}}
+  <div class="table-wrap" role="region" aria-label="{{tr "Coming up"}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "When"}}</th><th scope="col">{{tr "What"}}</th></tr></thead>
+      <tbody>
+      {{- range $v.Upcoming}}
+        <tr>
+          <td data-label="{{tr "When"}}">{{if .At}}{{dt lang .At}}{{else}}{{tr "now"}}{{end}}</td>
+          <td data-label="{{tr "What"}}">{{if .Warn}}{{template "c-pill" (dict "kind" "warn" "text" (trs "to look at") "icon" "triangle-alert")}} {{else if .Icon}}{{icon .Icon}} {{end}}{{if .Href}}<a href="{{url .Href}}">{{trs .Text}}</a>{{else}}{{trs .Text}}{{end}}</td>
+        </tr>
+      {{- end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if $v.MoreUpcoming}}<p class="subtle">{{tr "And %d more line(s): see the calendar and the pages of each module." $v.MoreUpcoming}}</p>{{end}}
+  {{- else}}
+  <p class="subtle">{{tr "Nothing stops, starts or needs a look in the next 14 days."}}</p>
+  {{- end}}
+  </details>
+</section>
+
+{{- if .Drafts}}
+<section class="section" aria-labelledby="title-resume">
+  <h2 id="title-resume">{{tr "Resume"}}</h2>
+  <ul class="home-drafts">{{range .Drafts}}<li>{{template "c-entity" (dict "name" .Name "href" .Href "src" .Art "icon" .Icon "size" 48 "sub" .Note)}}</li>{{end}}</ul>
+</section>
+{{- end}}
+
+{{- with .Status}}
+<p class="home-status{{if not .OK}} home-status-warn{{end}}">{{if .OK}}{{icon "circle-check"}}{{else}}{{icon "triangle-alert"}}{{end}}{{range .Parts}}<span>{{.}}</span>{{end}}<a href="{{url "/operations"}}">{{tr "Server health"}}</a></p>
+{{- end}}
+{{end}}
+
+<details class="home-details" id="server-details">
+<summary>{{icon "chevron-right"}}{{tr "Server details"}}</summary>
 <section class="section" aria-labelledby="title-figures">
   <h2 id="title-figures" class="visually-hidden">{{tr "Server figures"}}</h2>
   <div class="grid-tiles">
@@ -46,26 +155,13 @@
       <dd>{{if .D.NextWeekly}}{{dt lang .D.NextWeekly}} · {{template "c-countdown" (dict "until" .D.NextWeekly "lang" lang)}}{{else}}—{{end}}</dd>
     </dl>
     {{- with .D.Week}}
-    <h3 class="week-title">{{icon "sparkles"}} {{tr "Featured gates"}}</h3>
-    {{- if .Featured}}
-    <ul class="week-gates">
-      {{- range .Featured}}
-      <li class="week-gate">
-        {{- if .Art}}<img src="{{url (print "/content/" .Art)}}" alt="" width="600" height="440" loading="lazy" decoding="async">{{else}}<span class="week-gate-art" aria-hidden="true">{{icon "sparkles"}}</span>{{end}}
-        <span class="week-gate-title">{{.Title}}</span>
-        <span class="week-gate-meta">{{if .Gems}}{{tr "%d gems" .Gems}} · {{else if .Honor}}{{tr "%s honor" (num lang .Honor)}} · {{end}}{{tr "%d units" .Units}} · <span class="mono">{{.ID}}</span></span>
-      </li>
-      {{- end}}
-    </ul>
-    {{- with .Next}}<p class="hint">{{tr "Next week:"}} {{range $i, $g := .}}{{if $i}} · {{end}}{{$g.Title}}{{end}}.</p>{{end}}
-    {{- else}}
-    <p class="hint">{{tr "No gate rotation loaded (summon_rotation.json)."}}</p>
-    {{- end}}
     <dl class="kv">
+      <dt>{{tr "Featured next week"}}</dt>
+      <dd>{{with .Next}}{{range $i, $g := .}}{{if $i}}, {{end}}{{$g.Title}}{{end}}{{else}}{{tr "none"}}{{end}}</dd>
       <dt>{{tr "Event"}}</dt>
-      <dd>{{with .Event}}<strong>{{.Name}}</strong> · {{tr "token %s" .TokenName}} · {{tr "%d paying mission(s)" (len .Payouts)}}{{if .Offers}} · {{tr "Bazaar with %d offer(s)" .Offers}}{{end}}{{else}}{{tr "none"}}{{end}}{{with .NextEvent}}<br><span class="subtle">{{tr "next week: %s" .Name}}</span>{{end}}</dd>
-      <dt>{{tr "Vortex today"}}</dt>
-      <dd>{{with .Vortex.Dungeons}}{{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}{{else}}{{tr "no dungeon of the day"}}{{end}}{{with .Vortex.Always}}<br><span class="subtle">{{tr "every day:"}} {{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}</span>{{end}}<br><span class="subtle">{{tr "changes at midnight, time zone %s:" .Vortex.Zone}} {{dt lang .Vortex.Next}}</span></dd>
+      <dd>{{with .Event}}{{tr "%d paying mission(s)" (len .Payouts)}}{{if .Offers}} · {{tr "Bazaar with %d offer(s)" .Offers}}{{end}}{{else}}{{tr "none"}}{{end}}{{with .NextEvent}}<br><span class="subtle">{{tr "next week: %s" .Name}}</span>{{end}}</dd>
+      <dt>{{tr "Vortex"}}</dt>
+      <dd>{{with .Vortex.Always}}{{tr "every day:"}} {{range $i, $d := .}}{{if $i}}, {{end}}{{$d.Name}}{{end}}<br>{{end}}<span class="subtle">{{tr "changes at midnight, time zone %s:" .Vortex.Zone}} {{dt lang .Vortex.Next}}</span></dd>
       <dt>{{tr "6★ selector"}}</dt>
       <dd>{{tr "%d unit(s)" (len .Selector.Units)}} · {{tr "changes"}} {{dt lang .Selector.Next}}</dd>
     </dl>
@@ -105,7 +201,8 @@
       {{- else}}
       <p class="hint">{{tr "No file: the server serves the data of the image as they are."}}</p>
       {{- end}}
-      <p class="cluster cluster-sm mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/overlay"}}">{{icon "layers"}}{{tr "Overlay"}}</a>{{if and .D.Overlay.Pending .D.Overlay.RestartEnabled}}<a class="btn btn-ghost btn-sm" href="{{url "/restart"}}">{{icon "power"}}{{tr "Restart"}}</a>{{end}}</p>
+      {{- if and .D.Overlay.Pending (not ($.Shell.Can "restart"))}}<p class="hint">{{template "c-restart" false}}</p>{{end}}
+      <p class="cluster cluster-sm mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/overlay"}}">{{icon "layers"}}{{tr "Overlay"}}</a>{{if and .D.Overlay.Pending .D.Overlay.RestartEnabled ($.Shell.Can "restart")}}<a class="btn btn-ghost btn-sm" href="{{url "/restart"}}">{{icon "power"}}{{tr "Restart"}}</a>{{end}}</p>
       {{- else if .D.OverlayLate}}
       <p class="hint"><span class="mono">{{.D.BalanceRoot}}</span> · {{tr "the state of the files was not read within the dashboard's deadline (3 s). Its reading goes on: reload the page in a moment."}}</p>
       <p class="cluster cluster-sm mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/overlay"}}">{{icon "layers"}}{{tr "Overlay"}}</a></p>
@@ -130,31 +227,6 @@
     </section>
   </div>
 </div>
-
-<section class="section" aria-labelledby="title-upcoming">
-  <div class="cluster cluster-between">
-    <h2 id="title-upcoming" class="mb-0">{{tr "Coming up"}}</h2>
-    <a class="btn btn-ghost btn-sm" href="{{url "/calendar"}}">{{icon "calendar-days"}}{{tr "Calendar"}}</a>
-  </div>
-  {{- if .Upcoming}}
-  <div class="table-wrap" role="region" aria-labelledby="title-upcoming" tabindex="0">
-    <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "When"}}</th><th scope="col">{{tr "What"}}</th></tr></thead>
-      <tbody>
-      {{- range .Upcoming}}
-        <tr>
-          <td data-label="{{tr "When"}}">{{if .At}}{{dt lang .At}}{{else}}{{tr "now"}}{{end}}</td>
-          <td data-label="{{tr "What"}}">{{if .Warn}}{{template "c-pill" (dict "kind" "warn" "text" (trs "to look at") "icon" "triangle-alert")}} {{else if .Icon}}{{icon .Icon}} {{end}}{{if .Href}}<a href="{{.Href}}">{{trs .Text}}</a>{{else}}{{trs .Text}}{{end}}</td>
-        </tr>
-      {{- end}}
-      </tbody>
-    </table>
-  </div>
-  {{- if .MoreUpcoming}}<p class="subtle">{{tr "And %d more line(s): see the calendar and the pages of each module." .MoreUpcoming}}</p>{{end}}
-  {{- else}}
-  <p class="subtle">{{tr "Nothing stops, starts or needs a look in the next 14 days."}}</p>
-  {{- end}}
-</section>
 
 {{- if .CanAudit}}
 <section class="section" aria-labelledby="title-actions">
@@ -184,4 +256,5 @@
   {{- end}}
 </section>
 {{- end}}
+</details>
 {{end}}{{end}}

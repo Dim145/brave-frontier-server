@@ -13,7 +13,6 @@ package overlay
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -279,7 +278,7 @@ func deleteEntryKey(raw json.RawMessage, cols int) string {
 }
 
 func (s *Service) mstBaseRows(table string) ([]Row, error) {
-	b, err := s.mstBase(table)
+	b, err := s.mstFile(table)
 	if err != nil {
 		return nil, err
 	}
@@ -627,7 +626,7 @@ func (g *Gates) Gate(id uint32) (SummonGate, bool) {
 func (s *Service) SummonGates() (*Gates, error) {
 	base, err := s.gachaBase()
 	if err != nil {
-		return nil, err
+		return nil, missingFile(SettingArchive, s.cfg.ArchiveRoot, "gacha.json", err)
 	}
 	mst, err := s.SummonTable("gacha_mst.json")
 	if err != nil {
@@ -788,9 +787,9 @@ func (s *Service) SummonRotation() (RotationState, error) {
 		}
 		st.Problem = tr.N("the override of the rotation cannot be read")
 	}
-	img := s.archiveBase("summon_rotation.json")
-	if img == nil {
-		return st, errors.New("the image's summon_rotation.json is missing")
+	img, err := s.archiveFile("summon_rotation.json")
+	if err != nil {
+		return st, err
 	}
 	r, err := parseRotation(img)
 	if err != nil {
@@ -823,6 +822,40 @@ func RotationWeeks(r Rotation, from int64, weeks int) ([]summon.OverlayRotationW
 		return nil, false
 	}
 	return summon.OverlayRotationSchedule(b, from, weeks)
+}
+
+// RotationFrom returns the same calendar as r, written from week: the pool starts with the gates
+// of that week. The order of the pool is the calendar, counted from first_week: once the rotation
+// has gone round, a gate added to or taken from the pool would move every week, the one in
+// progress included. Written from last week, the weeks before the gate stay as they are.
+func RotationFrom(r Rotation, week int64) Rotation {
+	first, ok := gme.GameWeekOfDate(r.FirstWeek)
+	size := int64(len(r.Pool))
+	if !ok || size == 0 || len(r.SlotTiles) == 0 {
+		return r
+	}
+	at := (week - first) * int64(len(r.SlotTiles)) % size
+	if at < 0 {
+		at += size
+	}
+	r.Pool = append(slices.Clone(r.Pool[at:]), r.Pool[:at]...)
+	r.FirstWeek = gme.GameTime(gme.GameWeekStart(week)).Format("2006-01-02")
+	return r
+}
+
+// RotationWith adds a gate at the end of the calendar; week is the one in progress. No week before
+// the first one of the gate moves.
+func RotationWith(r Rotation, g RotationGate, week int64) Rotation {
+	r = RotationFrom(r, week-1)
+	r.Pool = append(slices.Clone(r.Pool), g)
+	return r
+}
+
+// RotationWithout takes a gate out of the calendar; no week before its next one moves.
+func RotationWithout(r Rotation, gate uint32, week int64) Rotation {
+	r = RotationFrom(r, week-1)
+	r.Pool = slices.DeleteFunc(slices.Clone(r.Pool), func(e RotationGate) bool { return e.Gate == gate })
+	return r
 }
 
 // ---- Domain's own effects ----------------------------------------------------------------

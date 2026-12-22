@@ -1,130 +1,76 @@
 {{template "layout/admin" .}}
-{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$c := .C}}{{$base := print "/gifts/campaigns/" .C.ID}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" .C.Title "level" 1)}}
-  <div class="page-head-actions">{{template "cd-state" (dict "C" .C "Pill" .Pill)}}</div>
-</div>
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$base := print "/gifts/campaigns/" .C.ID}}{{$draft := eq .C.State "draft"}}{{$write := .CanWrite}}
 {{template "cd-tabs" .Tabs}}
-
-{{- if .Live}}
-<div class="alert alert-info" role="status">{{icon "hourglass"}}<p>{{if .C.Withdrawing}}<strong>{{tr "Withdrawal in progress."}}</strong> {{tr "Unclaimed gifts leave the boxes, 200 players per transaction."}}{{else}}<strong>{{tr "Sending in progress."}}</strong> {{tr "The gifts go out in batches of 200 players; the game runs between two batches."}}{{end}} {{tr "This page reloads every 3 seconds."}} <a href="{{url $base}}">{{tr "Reload now"}}</a></p></div>
+<p class="gc-chips">{{if .C.Target.Model}}{{template "c-pill" (dict "kind" "info" "icon" "star" "text" (trs "Model"))}}{{else}}{{template "c-state" .Chip}}{{end}}{{if .C.Repeat}} {{template "c-pill" (dict "kind" "info" "text" (trs .C.RepeatLabel) "icon" "refresh-cw")}}{{end}}</p>
+{{- if .C.Target.Model}}
+<section class="gc-note gc-note-info">{{template "gc-note" (dict "icon" "star" "title" (trs "This is a model: it is never sent itself.") "text" (trs "Start a gift from it: you get a copy to change as you like."))}}
+  {{- if .CanWrite}}<div class="cluster"><a class="btn btn-gold btn-sm" href="{{url "/gifts/new"}}?template={{.C.ID}}">{{tr "Start from this model"}}</a>{{if $draft}}<form method="post" action="{{url $base}}/cancel" data-confirm="{{tr "The model leaves the list. The gifts sent from it do not change."}}" data-confirm-title="{{tr "Remove the model"}}" data-confirm-ok="{{tr "Remove"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "trash-2"}}{{tr "Remove the model"}}</button></form>{{end}}</div>{{end}}</section>
+{{- else}}
+{{- if eq .C.State "scheduled"}}{{template "c-readback" (dict "title" (trs "What will go out") "text" (tr .Read))}}{{end}}
+<section class="gc-note gc-note-{{.Verdict.Kind}}" role="{{if eq .Verdict.Kind "err"}}alert{{else}}status{{end}}">{{template "gc-note" (dict "icon" .Verdict.Icon "title" .Verdict.Title "text" .Verdict.Text)}}
+  {{- if eq .C.State "failed"}}{{with .C.Error}}<p class="subtle">{{decode .}}</p>{{end}}{{end}}
+  {{- if .Late}}<p>{{tr "Its date has passed: choose another one, or send it right away."}}</p>{{end}}
+  {{- if .CanWrite}}<div class="cluster">
+    {{- if $draft}}<a class="btn btn-gold" href="{{url $base}}/resume">{{tr "Resume##draft"}}</a>{{end}}
+    {{- if .Verdict.Again}}<form method="post" action="{{url $base}}/resume">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-gold">{{icon "refresh-cw"}}{{.Verdict.Again}}</button></form>{{end}}
+    {{- if .Live}}<a class="btn btn-ghost btn-sm" href="{{url $base}}">{{tr "Reload now"}}</a>{{end}}</div>{{end}}</section>
 {{- end}}
-{{- if eq .C.State "failed"}}
-<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p><strong>{{tr "The sending stopped on an error."}}</strong> <span>{{decode .C.Error}}</span> {{tr "What went out stays in the boxes. \"Resume sending\" continues where it stopped, without serving anyone twice."}}</p></div>
-{{- end}}
 
-{{- if .C.Started}}
-<section class="section stack-sm" aria-labelledby="title-progress">
-  <h2 id="title-progress">{{icon "activity"}} {{tr "Progress"}}</h2>
-  {{template "c-rate" (dict "label" (trs "Served") "value" .Percent "text" (print (num lang .Served) " / " (num lang .Total)))}}
-  {{- with .Stats}}
+{{- with .Stats}}
+<section class="section" aria-labelledby="title-progress">
+  <h2 id="title-progress">{{tr "What became of the gifts"}}</h2>
+  {{template "c-rate" (dict "label" (trs "Players") "value" $.Data.Percent "text" $.Data.Progress)}}
   <dl class="kv">
-    <dt>{{tr "Players served"}}</dt><dd class="num">{{num lang .Players}} <span class="subtle">{{tr "one delivery per player"}}</span></dd>
-    <dt>{{tr "Gifts created"}}</dt><dd class="num">{{num lang .Presents}}</dd>
-    <dt>{{tr "Claimed in game"}}</dt><dd class="num">{{num lang .Claimed}} <span class="subtle">{{tr "paid out: they stay"}}</span></dd>
-    <dt>{{tr "In the boxes"}}</dt><dd class="num">{{num lang .Unclaimed}} <span class="subtle">{{tr "not claimed yet"}}</span></dd>
+    <dt>{{tr "Put in the boxes"}}</dt><dd class="num">{{num lang .Presents}}</dd>
+    <dt>{{tr "Claimed in the game"}}</dt><dd class="num">{{num lang .Claimed}} <span class="subtle">{{tr "they stay with the players"}}</span></dd>
+    <dt>{{tr "Not claimed yet"}}</dt><dd class="num">{{num lang .Unclaimed}}</dd>
     <dt>{{tr "Withdrawn"}}</dt><dd class="num">{{num lang .Gone}} <span class="subtle">{{tr "cancellation, manual withdrawal, deleted player"}}</span></dd>
   </dl>
-  {{- end}}
 </section>
 {{- end}}
 
-<section class="section" aria-labelledby="title-content">
-  <h2 id="title-content" class="visually-hidden">{{tr "Content of the campaign"}}</h2>
-  <div class="grid-2">
-    <article class="panel panel-tight stack-sm" aria-labelledby="title-gifts">
-      <div class="panel-header"><h3 id="title-gifts">{{icon "gem"}} {{tr "Gifts, for each player"}}</h3></div>
-      <ul class="stack-sm">{{range .Rewards}}<li>{{.}}</li>{{end}}</ul>
-      <dl class="kv">
-        <dt>{{tr "Text shown in game"}}</dt><dd lang="en">{{.C.Description}}</dd>
-      </dl>
-    </article>
-    <article class="panel panel-tight stack-sm" aria-labelledby="title-target">
-      <div class="panel-header"><h3 id="title-target">{{icon "users"}} {{tr "Targeted players"}}</h3></div>
-      <ul class="stack-sm">{{range .Target}}<li>{{.}}</li>{{end}}</ul>
-      {{- if .C.Target.IDs}}
-      <details>
-        <summary>{{tr "The list (%d)" (len .C.Target.IDs)}}</summary>
-        <p class="mono">{{range $i, $id := .C.Target.IDs}}{{if $i}}, {{end}}{{$id}}{{end}}</p>
-      </details>
-      {{- end}}
-    </article>
-  </div>
-</section>
-
-<section class="section stack-sm" aria-labelledby="title-dates">
-  <h2 id="title-dates">{{icon "clock"}} {{tr "Dates"}}</h2>
-  <dl class="kv">
-    <dt>{{tr "Created"}}</dt><dd>{{dt lang .C.CreatedAt}}</dd>
-    {{- if and .C.ScheduledAt (not .C.Started)}}<dt>{{tr "Scheduled start"}}</dt><dd>{{dt lang .C.ScheduledAt}}{{if eq .C.State "scheduled"}} · {{template "c-countdown" (dict "until" .C.ScheduledAt "lang" lang)}}{{end}}</dd>{{end}}
-    {{- if .C.Started}}<dt>{{tr "Start"}}</dt><dd>{{dt lang .C.StartedAt}}</dd>{{end}}
-    {{- if .C.Repeat}}<dt>{{tr "Repeat"}}</dt><dd>{{trs .C.RepeatLabel}}</dd>{{end}}
-    {{- if .C.FinishedAt}}<dt>{{if eq .C.State "cancelled"}}{{tr "Stop"}}{{else}}{{tr "End"}}{{end}}</dt><dd>{{dt lang .C.FinishedAt}}</dd>{{end}}
-  </dl>
-</section>
+<div class="grid-2 section">
+  <section class="panel" aria-labelledby="title-gifts"><h2 id="title-gifts">{{tr "For each player"}}</h2>
+    <ul class="gc-given">{{range .Gifts}}<li>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<span>{{.Words}}</span></li>{{end}}</ul>
+    <p class="subtle">{{tr "Message:"}} <span lang="en">{{.C.Description}}</span></p></section>
+  <section class="panel" aria-labelledby="title-target"><h2 id="title-target">{{tr "For whom"}}</h2>
+    <ul>{{range .Target}}<li>{{.}}</li>{{end}}</ul>
+    {{- if .C.Target.IDs}}<details><summary>{{tr "The list (%d)" (len .C.Target.IDs)}}</summary><p class="mono">{{range $i, $id := .C.Target.IDs}}{{if $i}}, {{end}}{{$id}}{{end}}</p></details>{{end}}
+    <h2>{{tr "Dates"}}</h2>
+    <dl class="kv">
+      <dt>{{tr "Created"}}</dt><dd>{{dt lang .C.CreatedAt}}</dd>
+      {{- if and .C.ScheduledAt (not .C.Started)}}<dt>{{tr "Goes out"}}</dt><dd>{{dt lang .C.ScheduledAt}}{{if eq .C.State "scheduled"}} · {{template "c-countdown" (dict "until" .C.ScheduledAt "lang" lang)}}{{else if $draft}} · <span class="subtle">{{tr "not scheduled yet"}}</span>{{end}}</dd>{{end}}
+      {{- if .C.Started}}<dt>{{tr "Went out"}}</dt><dd>{{dt lang .C.StartedAt}}</dd>{{end}}
+      {{- if .C.Repeat}}<dt>{{tr "Repeat"}}</dt><dd>{{tr .C.RepeatLabel}}</dd>{{end}}
+      {{- if .C.FinishedAt}}<dt>{{if eq .C.State "cancelled"}}{{tr "Stop"}}{{else}}{{tr "End"}}{{end}}</dt><dd>{{dt lang .C.FinishedAt}}</dd>{{end}}
+    </dl></section>
+</div>
 
 {{- with .Preview}}
-<section class="section stack-sm" aria-labelledby="title-preview">
-  <h2 id="title-preview">{{icon "search"}} {{tr "Preview before sending"}}</h2>
-  {{template "cd-preview" .}}
-</section>
+<section class="section stack-sm" aria-labelledby="title-preview"><h2 id="title-preview">{{tr "Who would get it now"}}</h2>{{template "cd-preview" .}}</section>
 {{- end}}
 
-{{- if .CanWrite}}
-<section class="section stack-sm" aria-labelledby="title-actions">
-  <h2 id="title-actions">{{icon "flag"}} {{tr "Actions"}}</h2>
-  {{- if .Late}}
-  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The start time of this draft has passed: send now, or change the time to schedule it."}}</p></div>
-  {{- end}}
+{{- if not .C.Target.Model}}
+<section class="section" aria-labelledby="title-actions">
+  <h2 id="title-actions">{{tr "Actions"}}</h2>
   <div class="cluster">
-    {{- if or (eq .C.State "draft") (eq .C.State "scheduled")}}{{$total := ""}}{{with .Preview}}{{$total = print .Total}}{{end}}
-    <form method="post" action="{{url $base}}/launch" data-confirm="{{tr "The gifts go right away to the box of %s player(s). A cancellation will only withdraw those not claimed yet." $total}}" data-confirm-title="{{tr "Send now"}}" data-confirm-ok="{{tr "Send"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-gold">{{icon "gift"}}{{tr "Send now"}}</button>
-    </form>
+    {{- if .CanWrite}}
+    {{- if eq .C.State "scheduled"}}{{$total := ""}}{{with .Preview}}{{$total = num lang .Total}}{{end}}
+    <form method="post" action="{{url $base}}/draft">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost">{{icon "pencil"}}{{tr "Back to draft, to change it"}}</button></form>
+    <form method="post" action="{{url $base}}/launch" data-confirm="{{tr "The gifts go right away to the box of %s player(s). A cancellation will only withdraw those not claimed yet." $total}}" data-confirm-title="{{tr "Send without waiting"}}" data-confirm-ok="{{tr "Send"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="seen" value="{{.Seen}}"><button type="submit" class="btn btn-ghost">{{icon "gift"}}{{tr "Send without waiting"}}</button></form>
     {{- end}}
-    {{- if .CanSchedule}}
-    <form method="post" action="{{url $base}}/schedule">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-blue">{{icon "clock"}}{{tr "Schedule the start"}}</button>
-    </form>
-    {{- end}}
-    {{- if eq .C.State "draft"}}
-    <a class="btn btn-ghost" href="{{url $base}}/edit">{{icon "pencil"}}{{tr "Edit the draft"}}</a>
-    {{- end}}
-    {{- if eq .C.State "scheduled"}}
-    <form method="post" action="{{url $base}}/draft">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "rotate-ccw"}}{{tr "Back to draft"}}</button>
-    </form>
-    {{- end}}
-    {{- if eq .C.State "failed"}}
-    <form method="post" action="{{url $base}}/resume">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-gold">{{icon "refresh-cw"}}{{tr "Resume sending"}}</button>
-    </form>
-    {{- end}}
-    {{- if or (eq .C.State "draft") (eq .C.State "scheduled")}}
-    <form method="post" action="{{url $base}}/cancel" data-confirm="{{tr "The campaign will not go out. Nothing was sent."}}" data-confirm-title="{{tr "Cancel the campaign"}}" data-confirm-ok="{{tr "Cancel the campaign"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Cancel the campaign"}}</button>
-    </form>
-    {{- else if or (eq .C.State "running") (eq .C.State "done") (eq .C.State "failed")}}
-    <form method="post" action="{{url $base}}/cancel" data-confirm="{{tr "The sending stops and the gifts not claimed yet leave the players' boxes. Gifts already claimed are paid out: they stay. This action cannot be undone."}}" data-confirm-title="{{tr "Cancel and withdraw the gifts"}}" data-confirm-ok="{{tr "Cancel and withdraw"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Cancel and withdraw the unclaimed gifts"}}</button>
-    </form>
+    {{- if .C.Started}}{{if ne .C.State "cancelled"}}
+    <form method="post" action="{{url $base}}/cancel" data-confirm="{{tr "The sending stops and the gifts not claimed yet leave the players' boxes. Gifts already claimed are paid out: they stay. This action cannot be undone."}}" data-confirm-title="{{tr "Cancel and withdraw the gifts"}}" data-confirm-ok="{{tr "Cancel and withdraw"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Cancel and withdraw the unclaimed gifts"}}</button></form>
     {{- else if .C.Withdrawing}}
-    <form method="post" action="{{url $base}}/cancel">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "refresh-cw"}}{{tr "Restart the withdrawal"}}</button>
-    </form>
+    <form method="post" action="{{url $base}}/cancel">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost">{{icon "refresh-cw"}}{{tr "Restart the withdrawal"}}</button></form>
     {{- end}}
-    <a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=campaign&amp;target_id={{.C.ID}}">{{icon "scroll-text"}}{{tr "Campaign audit log"}}</a>
+    {{- else if or $draft (eq .C.State "scheduled")}}
+    <form method="post" action="{{url $base}}/cancel" data-confirm="{{tr "The campaign will not go out. Nothing was sent."}}" data-confirm-title="{{tr "Cancel the campaign"}}" data-confirm-ok="{{tr "Cancel the campaign"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Cancel the campaign"}}</button></form>
+    {{- end}}
+    {{- if not $draft}}<a class="btn btn-ghost" href="{{url "/gifts/new"}}?template={{.C.ID}}">{{icon "copy"}}{{tr "Give the same again"}}</a>{{end}}
+    {{- end}}
+    {{if $.Shell.Can "audit"}}<a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=campaign&amp;target_id={{.C.ID}}">{{icon "scroll-text"}}{{tr "Campaign audit log"}}</a>{{end}}
   </div>
-  {{- if eq .C.State "cancelled"}}{{if not .C.Withdrawing}}
-  <p class="hint">{{tr "A cancelled campaign does not go out again: create a new draft."}}</p>
-  {{- end}}{{end}}
 </section>
 {{- end}}
 {{end}}{{end}}

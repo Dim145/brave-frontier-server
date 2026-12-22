@@ -1,5 +1,9 @@
 {{/* Pieces shared by the workshop pages. The overlay reports reuse those of the gates. */}}
 
+{{/* The sheet of the workshop, after admin.css (layout/admin). */}}
+{{define "sheet"}}
+<link rel="stylesheet" href="{{url (asset "workshop.css")}}">{{end}}
+
 {{/* Verdict of a file. Argument: overlay.Verdict. */}}
 {{define "at-verdict"}}<div class="stack-sm">
   <p class="cluster cluster-sm mb-0">

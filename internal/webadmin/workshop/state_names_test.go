@@ -13,7 +13,7 @@ import (
 // script adds to a slot receiving a drop (is-incoming). The rule of "manquant" stayed after the
 // state was renamed "missing": the missing files lost their outline.
 func TestSlotStateClasses(t *testing.T) {
-	css, err := os.ReadFile("../../web/static/css/admin.css")
+	css, err := os.ReadFile("../../web/static/css/workshop.css")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,11 +26,11 @@ func TestSlotStateClasses(t *testing.T) {
 	for _, m := range regexp.MustCompile(`\.at-slot\.is-([a-z-]+)`).FindAllStringSubmatch(string(css), -1) {
 		found++
 		if !known[m[1]] {
-			t.Errorf("admin.css: .at-slot.is-%s matches no slot state", m[1])
+			t.Errorf("workshop.css: .at-slot.is-%s matches no slot state", m[1])
 		}
 	}
 	if found == 0 {
-		t.Fatal("admin.css: no slot state rule")
+		t.Fatal("workshop.css: no slot state rule")
 	}
 }
 
@@ -38,13 +38,13 @@ func TestSlotStateClasses(t *testing.T) {
 // at-step-pill template) are those flow.go gives the steps. "a-faire" stayed after the state was
 // renamed "todo": a step to do showed the grey pill instead of the amber one.
 func TestStepStateNames(t *testing.T) {
-	page, err := os.ReadFile("templates/content.html")
+	page, err := os.ReadFile("templates/_form.html")
 	if err != nil {
 		t.Fatal(err)
 	}
 	def := regexp.MustCompile(`(?s)\{\{define "at-step-pill"\}\}.*?\{\{end\}\}\{\{end\}\}`).Find(page)
 	if def == nil {
-		t.Fatal("content.html: no at-step-pill template")
+		t.Fatal("_form.html: no at-step-pill template")
 	}
 	known := map[string]bool{stepDone: true, stepTodo: true, stepErr: true, stepInfo: true, stepLocked: true}
 	for _, m := range regexp.MustCompile(`eq \.State "([^"]+)"`).FindAllSubmatch(def, -1) {

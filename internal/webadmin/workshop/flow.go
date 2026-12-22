@@ -37,6 +37,9 @@ type stepView struct {
 	Fields    []fieldView   // the main form (Step.Main)
 	Sections  []sectionView // its sections
 	Files     *filesView    // Step.Files
+	// Expert are the fields that rarely change (the number, the model of a draft), folded.
+	Expert     []fieldView
+	ExpertOpen bool
 	// Model is "Start from another template" (new content, main form step).
 	Model *modelView
 	// Crop is the crop of a unit (batch UN2), in the step of its files; AltCrop, that of its
@@ -211,6 +214,9 @@ func (m *module) buildSteps(v *contentView, info core.KindInfo, form core.Form, 
 			sv.Crop, sv.AltCrop = v.Crop, v.AltCrop
 		}
 		sv.State, sv.StateText = stepState(v, sv)
+		if st.Main {
+			sv.foldExpert(info)
+		}
 		v.Steps = append(v.Steps, sv)
 	}
 	// The preview and "Publish".
@@ -252,6 +258,23 @@ func (m *module) buildSteps(v *contentView, info core.KindInfo, form core.Form, 
 			break
 		}
 	}
+}
+
+// foldExpert moves the number and the model out of the essential fields, once they have a value.
+// Neither is "required" for the browser there: it cannot show its message in a closed block, and
+// the server checks them anyway.
+func (sv *stepView) foldExpert(info core.KindInfo) {
+	var kept []fieldView
+	for _, f := range sv.Fields {
+		if f.Value == "" || (f.Type != core.FieldID && f.Name != info.ModelField) {
+			kept = append(kept, f)
+			continue
+		}
+		f.Required = false
+		sv.Expert = append(sv.Expert, f)
+		sv.ExpertOpen = sv.ExpertOpen || f.Error != ""
+	}
+	sv.Fields = kept
 }
 
 // stepState returns the state of a form step, in words.

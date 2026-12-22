@@ -1,0 +1,29 @@
+{{/* Parts of the themes pages. */}}
+
+{{/* A look in pictures: title screen, then home screen. dict "home" "title" (addresses; "" shows a mark) "name" "eager"
+     (bool: at the top of the page). The server reduces the screens (?small=1). */}}
+{{define "th-pair"}}<span class="th-pair">
+  <span class="th-screen">{{if .title}}<img src="{{url (print .title "?small=1")}}" alt="{{tr "Title screen: %s" .name}}" width="320" height="568"{{if not .eager}} loading="lazy"{{end}} decoding="async">{{else}}{{icon "image"}}<small>{{tr "The game's title screen"}}</small>{{end}}</span>
+  <span class="th-screen">{{if .home}}<img src="{{url (print .home "?small=1")}}" alt="{{tr "Home screen: %s" .name}}" width="320" height="568"{{if not .eager}} loading="lazy"{{end}} decoding="async">{{else}}{{icon "image"}}<small>{{tr "The home screen"}}</small>{{end}}</span></span>{{end}}
+
+{{/* The server has none of the game's screens. */}}
+{{define "th-noart"}}<p class="hint">{{icon "info"}} {{tr "This server does not have the pictures of the game: there is no preview, but the themes can be prepared."}} <a href="{{url "/operations/missing-files"}}">{{tr "See the missing files"}}</a></p>{{end}}
+
+{{/* What it changes, in words. Argument: dressCard. */}}
+{{define "th-changes"}}{{if .Changes}}{{tr "Changes %s." .Changes}}{{else}}{{tr "Changes nothing yet: no picture."}}{{end}}{{if .Missing}} {{trn .Missing "%d file is missing on this server." "%d files are missing on this server." .Missing}}{{end}}{{end}}
+
+{{/* A theme to choose. Argument: dressCard. */}}
+{{define "th-choice"}}<label class="choice-card th-card"><input type="radio" name="what" value="{{.Key}}"{{if .Current}} checked{{end}} required>
+  {{template "th-pair" (dict "home" .Home "title" .Title "name" .Name)}}
+  <span class="th-text"><strong>{{.Name}}</strong><small>{{template "th-changes" .}}</small>{{if .State}}<span class="cluster cluster-sm">{{template "c-state" .State}}<small>{{.When}}</small></span>{{end}}</span></label>{{end}}
+
+{{/* Notes on what stands in the way. Argument: []dressNote. */}}
+{{define "th-notes"}}{{range .}}
+<section class="oc-note{{if eq .Kind "err"}} oc-note-err{{else if eq .Kind "info"}} oc-note-info{{end}}">{{icon .Icon}}<h3>{{.Title}}</h3><p>{{.Text}}</p>
+  {{- with .Choices}}<div class="oc-choices">{{range .}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}"{{if .On}} aria-current="true"{{end}}>{{if .On}}{{icon "check"}}{{end}}{{.Label}}</a>{{end}}</div>{{end}}</section>
+{{- end}}{{end}}
+
+{{define "th-effect"}}<section class="panel stack-sm"><h2>{{tr "When players will see it"}}</h2>
+  {{template "c-effect" (dict "key" "launch" "note" (trs "The phone downloads the pictures at the player's next login. An older game app needs a second launch before it shows them."))}}</section>{{end}}
+
+{{define "th-hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}

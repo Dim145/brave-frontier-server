@@ -33,6 +33,7 @@ func (s *Service) Restart(ctx context.Context, actor Actor, pending []string) er
 	}
 	var err error
 	s.restarting.Do(func() {
+		s.restartDone(ctx, actor)
 		s.log.Warn("restart requested from the admin", "account", actor.Login, "game_sessions", sessions)
 		err = s.cfg.Restart()
 	})

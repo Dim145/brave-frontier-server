@@ -107,81 +107,6 @@ func (m *module) allTargets(missions, dungeons, areas, gates []int32) []target {
 	return append(out, m.targetsOf("gate", gates)...)
 }
 
-// dayName turns "sat 08:00" into "Saturday 08:00", in the language lang.
-func dayName(lang, s string) string {
-	for _, d := range weekdays {
-		if len(s) > 3 && strings.EqualFold(s[:3], d.Code) {
-			return d.Label.In(lang) + s[3:]
-		}
-	}
-	return s
-}
-
-// ---- List ----------------------------------------------------------------------------------
-
-type windowLine struct {
-	ID      string
-	Targets []target
-	Open    string
-	Close   string
-	Weekly  []string
-	// Calendar spans, server time (extension X33).
-	Calendar []i18n.Msg
-	Message  string
-	Dropped  string
-	Known    bool
-	State    catalog.WindowState
-}
-
-// rotationLine is a rotation of rules.json in the list (extension X34).
-type rotationLine struct {
-	ID      string
-	Period  i18n.Msg
-	Items   []rotationItemLine
-	Message string
-	Dropped string
-	Known   bool
-}
-
-type rotationItemLine struct {
-	Label   string
-	Targets []target
-	Open    bool
-}
-
-type unlockLine struct {
-	ID      string
-	Targets []target
-	Needs   []target
-	All     bool
-	Message string
-	Dropped string
-}
-
-type squadLine struct {
-	ID      string
-	Targets []target
-	Limits  []string
-	Message string
-	Dropped string
-}
-
-type rulesView struct {
-	Tabs      []tab
-	CanWrite  bool
-	Enabled   bool
-	Files     []overlay.FileState
-	Problem   string
-	Base      string
-	At        instant
-	LoadedAt  int64
-	LiveErr   string
-	Windows   []windowLine
-	Unlocks   []unlockLine
-	Squads    []squadLine
-	Rotations []rotationLine
-}
-
 // verdictOf returns the forge's verdict on the file, and the reason for each dropped rule.
 func verdictOf(data []byte) (forge.RulesParse, map[string]string) {
 	parsed := forge.ValidateRules(data)
@@ -242,100 +167,6 @@ func elementList(lang string, ids []int32) string {
 		}
 	}
 	return strings.Join(parts, ", ")
-}
-
-func (m *module) rules(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	v := rulesView{Tabs: m.tabs("/missions/rules"), Enabled: m.s.Enabled(), At: m.instantOf(r.URL.Query().Get("at"))}
-	v.CanWrite = c.Account.Can(adminauth.PermContentWrite) && v.Enabled
-	v.Files = m.fileStates(r, overlay.PathRules)
-	f, sha, err := m.s.Rules()
-	if err != nil {
-		v.Problem, f = c.Localize(err), &overlay.RulesFile{}
-	}
-	v.Base = sha
-	if st := forge.RulesStatusNow(); st.Engine {
-		v.LoadedAt, v.LiveErr = st.LoadedAt, st.Error
-	}
-	var parsed forge.RulesParse
-	dropped := map[string]string{}
-	if data, present, _ := m.s.ReadFile(overlay.PathRules); present {
-		parsed, dropped = verdictOf(data)
-		if parsed.Snapshot == nil && v.Problem == "" {
-			v.Problem = c.T("The server rejects this file and keeps the previous rules: %s", parsed.Error)
-		}
-	}
-	cat := m.catalog()
-	taken := map[string]bool{}
-	// why returns "" if the forge takes the rule (the first with this id), otherwise its reason.
-	why := func(id, list string, i int, accepted bool) string {
-		if accepted && !taken[id] {
-			taken[id] = true
-			return ""
-		}
-		if parsed.Snapshot == nil {
-			return ""
-		}
-		if reason := dropped[overlay.RuleLabel(id, list, i)]; reason != "" {
-			return reason
-		}
-		return "The server dropped this rule."
-	}
-	for i, s := range f.Schedules {
-		line := windowLine{ID: s.ID, Targets: m.allTargets(s.Missions, s.Dungeons, s.Areas, s.Gates), Message: s.Message}
-		if s.Open != nil {
-			line.Open = *s.Open
-		}
-		if s.Close != nil {
-			line.Close = *s.Close
-		}
-		for _, sp := range s.Weekly {
-			line.Weekly = append(line.Weekly, dayName(c.Lang, sp.From)+" → "+dayName(c.Lang, sp.To))
-		}
-		line.Calendar = calendarLines(s)
-		var rule *forge.ScheduleRule
-		if parsed.Snapshot != nil {
-			if j := slices.IndexFunc(parsed.Snapshot.Schedules, func(x forge.ScheduleRule) bool { return x.ID == s.ID }); j >= 0 {
-				rule = &parsed.Snapshot.Schedules[j]
-			}
-		}
-		line.Dropped = why(s.ID, "schedules", i, rule != nil)
-		if rule != nil && line.Dropped == "" {
-			line.Known, line.State = true, catalog.WindowAt(rule, v.At.At)
-		}
-		v.Windows = append(v.Windows, line)
-	}
-	for i, u := range f.Unlocks {
-		ok := parsed.Snapshot != nil && slices.ContainsFunc(parsed.Snapshot.Unlocks, func(x forge.UnlockRule) bool { return x.ID == u.ID })
-		v.Unlocks = append(v.Unlocks, unlockLine{ID: u.ID, Targets: m.allTargets(u.Missions, u.Dungeons, u.Areas, u.Gates),
-			Needs: m.targetsOf("mission", u.Needs), All: u.NeedsMode != "any", Message: u.Message, Dropped: why(u.ID, "unlocks", i, ok)})
-	}
-	for i, s := range f.Squads {
-		ok := parsed.Snapshot != nil && slices.ContainsFunc(parsed.Snapshot.Squads, func(x forge.SquadRule) bool { return x.ID == s.ID })
-		v.Squads = append(v.Squads, squadLine{ID: s.ID, Targets: m.allTargets(s.Missions, s.Dungeons, s.Areas, nil),
-			Limits: squadLimits(c.Lang, cat, s), Message: s.Message, Dropped: why(s.ID, "squads", i, ok)})
-	}
-	for i, ro := range f.Rotations {
-		var known *forge.RotationRule
-		if parsed.Snapshot != nil {
-			known = parsed.Snapshot.RotationOf(ro.ID)
-		}
-		line := rotationLine{ID: ro.ID, Period: rotationPeriod(ro), Message: ro.Message, Dropped: why(ro.ID, "rotations", i, known != nil)}
-		line.Known = known != nil && line.Dropped == ""
-		for j, item := range ro.Pool {
-			it := rotationItemLine{Label: item.Label, Targets: m.allTargets(item.Missions, item.Dungeons, item.Areas, item.Gates)}
-			if line.Known {
-				entry := ro.ID + "#" + strconv.Itoa(j+1)
-				if k := slices.IndexFunc(parsed.Snapshot.Schedules, func(x forge.ScheduleRule) bool { return x.ID == entry }); k >= 0 {
-					it.Open = forge.IsOpen(&parsed.Snapshot.Schedules[k], v.At.At)
-				}
-			}
-			line.Items = append(line.Items, it)
-		}
-		v.Rotations = append(v.Rotations, line)
-	}
-	p := m.page(r, c, c.T("Rules"), web.Crumb{Label: c.T("Rules")})
-	p.Data = v
-	m.render(w, r, http.StatusOK, "rules", p)
 }
 
 // ---- Form ----------------------------------------------------------------------------------
@@ -819,6 +650,17 @@ func (m *module) renderRule(w http.ResponseWriter, r *http.Request, c *webadmin.
 	}
 	v.Title = title
 	p := m.page(r, c, title, web.Crumb{Label: c.T("Rules"), Href: "/missions/rules"}, web.Crumb{Label: title})
+	switch v.F.Kind {
+	case "condition":
+		p.Lead = c.T("What a player must have finished before they may enter.")
+		webadmin.Guide(p, c.T("Name a mission everybody can reach, or nobody will ever enter."), web.MoodNeutral)
+	case "squad":
+		p.Lead = c.T("Which units a squad may, must or must not bring.")
+		webadmin.Guide(p, c.T("Say it in the news too: players do not like to discover a limit at the door."), web.MoodNeutral)
+	default:
+		p.Lead = c.T("The hours of a mission, a dungeon, an area or a gate, field by field.")
+		webadmin.Guide(p, c.T("For ordinary hours, \"Open or close something\" is easier. Here you write the rule by hand."), web.MoodNeutral)
+	}
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {
@@ -841,7 +683,11 @@ func (m *module) rule(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	}
 	q := r.URL.Query()
 	f := ruleForm{Kind: kind, New: true, Mode: "all", Helper: "any"}
-	if id := q.Get("id"); id != "" {
+	id, copied := q.Get("id"), q.Get("copy") // copy: a new rule with the hours or limits of another
+	if copied != "" {
+		id = copied
+	}
+	if id != "" {
 		found := false
 		switch kind {
 		case "window":
@@ -861,12 +707,40 @@ func (m *module) rule(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			m.notFound(w, r, c, c.T("This rule is not in rules.json."))
 			return
 		}
+		if copied != "" {
+			f.New, f.Origin, f.ID = true, "", freeID(file, id+"-copy")
+			f.Missions, f.Dungeons, f.Areas, f.Gates = "", "", "", ""
+		}
 	} else {
 		// Targets proposed by another page (gate, mission, dungeon, area).
 		f.Missions, f.Dungeons, f.Areas, f.Gates = q.Get("mission"), q.Get("dungeon"), q.Get("zone"), q.Get("gate")
 	}
 	content, _, _ := m.s.ReadFile(overlay.PathRules)
 	m.renderRule(w, r, c, http.StatusOK, m.ruleView(r, c, f, sha, content, m.instantOf(q.Get("at"))), "")
+}
+
+// rulesCheck is the check of a proposed rules.json, before any write: the forge's verdict and
+// the dry run of the overlay. The rule form and the wizard (open.go) both write through it.
+type rulesCheck struct {
+	change  overlay.Change
+	parsed  forge.RulesParse
+	dropped map[string]string // rule -> why the forge drops it
+	report  *overlay.Report
+}
+
+func (m *module) checkRules(r *http.Request, next *overlay.RulesFile, base string) (rulesCheck, error) {
+	var out rulesCheck
+	var err error
+	if out.change, err = m.s.RulesChange(next, base); err != nil {
+		return out, err
+	}
+	if out.change.Delete {
+		out.parsed, out.dropped = verdictOf([]byte(`{"format":1}`)) // no rule left: the file goes away
+	} else {
+		out.parsed, out.dropped = verdictOf(out.change.Content)
+	}
+	out.report, err = m.s.Validate(r.Context(), []overlay.Change{out.change})
+	return out, err
 }
 
 func (m *module) saveRule(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -888,28 +762,21 @@ func (m *module) saveRule(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	at := m.instantOf(r.PostFormValue("at"))
 	next := cloneRules(file)
 	label, errs := f.apply(c, next)
-	change, err := m.s.RulesChange(next, base)
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
 	// The forge's verdict on the proposed file: a rejected file, or this rule dropped,
 	// blocks the write with its message.
-	parsed, dropped := verdictOf(change.Content)
-	switch {
-	case parsed.Snapshot == nil:
-		errs = append(errs, fieldErr{Field: "rule-id", Msg: parsed.Error, Forge: true})
-	case dropped[label] != "":
-		errs = append(errs, fieldErr{Field: "rule-id", Msg: dropped[label], Forge: true})
-	}
-	v := m.ruleView(r, c, f, base, change.Content, at)
-	v.Errors = errs
-	rep, err := m.s.Validate(r.Context(), []overlay.Change{change})
+	chk, err := m.checkRules(r, next, base)
 	if err != nil {
 		m.fail(w, r, c, err)
 		return
 	}
-	v.Report = rep
+	switch {
+	case chk.parsed.Snapshot == nil:
+		errs = append(errs, fieldErr{Field: "rule-id", Msg: chk.parsed.Error, Forge: true})
+	case chk.dropped[label] != "":
+		errs = append(errs, fieldErr{Field: "rule-id", Msg: chk.dropped[label], Forge: true})
+	}
+	v := m.ruleView(r, c, f, base, chk.change.Content, at)
+	v.Errors, v.Report = errs, chk.report
 	if len(errs) > 0 {
 		m.renderRule(w, r, c, http.StatusUnprocessableEntity, v, "")
 		return
@@ -919,7 +786,7 @@ func (m *module) saveRule(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		return
 	}
 	summary := i18n.Encode(with(ruleKinds[kind].Summary, f.ID))
-	results, rep, err := m.s.Write(r.Context(), actorOf(c), overlay.OriginAdmin, summary, []overlay.Change{change})
+	results, rep, err := m.s.Write(r.Context(), actorOf(c), overlay.OriginAdmin, summary, []overlay.Change{chk.change})
 	if err != nil {
 		if rep != nil {
 			v.Report = rep
@@ -935,46 +802,7 @@ func (m *module) saveRule(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	if len(results) == 0 {
 		code = "unchanged"
 	}
-	http.Redirect(w, r, "/missions/rules?done="+code, http.StatusSeeOther)
-}
-
-func (m *module) removeRule(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.disabled(w, r, c) {
-		return
-	}
-	kind, id := r.PostFormValue("kind"), r.PostFormValue("id")
-	file, _, err := m.s.Rules()
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	next := cloneRules(file)
-	switch kind {
-	case "window":
-		next.Schedules = slices.DeleteFunc(next.Schedules, func(x overlay.ScheduleRule) bool { return x.ID == id })
-	case "condition":
-		next.Unlocks = slices.DeleteFunc(next.Unlocks, func(x overlay.UnlockRule) bool { return x.ID == id })
-	case "squad":
-		next.Squads = slices.DeleteFunc(next.Squads, func(x overlay.SquadRule) bool { return x.ID == id })
-	default:
-		m.notFound(w, r, c, c.T("This kind of rule does not exist."))
-		return
-	}
-	change, err := m.s.RulesChange(next, r.PostFormValue("base"))
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	if _, _, err := m.s.Write(r.Context(), actorOf(c), overlay.OriginAdmin, i18n.Encode(tr.M("rules: removal of \"%s\"", id)), []overlay.Change{change}); err != nil {
-		if msg := writeError(c, err); msg != "" {
-			m.message(w, r, c, http.StatusConflict, messageView{Tabs: m.tabs("/missions/rules"), Icon: "git-compare",
-				Title: c.T("Rule not removed"), Text: msg, Href: "/missions/rules", Link: c.T("Back to the rules")})
-			return
-		}
-		m.fail(w, r, c, err)
-		return
-	}
-	http.Redirect(w, r, "/missions/rules?done=removed", http.StatusSeeOther)
+	m.toRules(w, r, code, results)
 }
 
 // ---- Pickers: dungeons and areas -----------------------------------------------------------

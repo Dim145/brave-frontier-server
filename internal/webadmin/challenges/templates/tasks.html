@@ -1,10 +1,9 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$d := .Day}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Daily tasks and challenges") "level" 1)}}
-</div>
-<p class="lead">{{tr "Three tasks per game day, drawn from the day (the same for everyone, rollover at midnight, server time): finishing them pays Brave Points, which the player spends on bundles. The challenges of the day change every game day, and those of Saturday last the whole weekend. Everything is read-only: the rotation is a function of the day, the bundles come from daily_task_prize_mst."}}</p>
 {{template "df-tabs" .Tabs}}
+{{- if $d.Tasks}}
+<div class="readback section"><p class="readback-title">{{tr "Today"}}</p><p class="readback-text">{{tr .Read}}</p></div>
+{{- end}}
 
 <section class="section" aria-labelledby="title-figures">
   <h2 id="title-figures" class="visually-hidden">{{tr "Figures of the day"}}</h2>
@@ -31,7 +30,7 @@
   </div>
   <p class="hint mb-0">{{tr "All finished: %d more Brave Point(s). The Quest Explorer task names two areas of each player's own." $d.Bonus}}{{if $d.Others}} {{tr "Out of the rotation today:"}} {{range $i, $t := $d.Others}}{{if $i}}, {{end}}{{$t.Title}} (<span class="mono">{{$t.Key}}</span>){{end}}.{{end}}</p>
   {{- else}}
-  <p class="subtle mb-0">{{tr "The daily_task_mst table describes no task."}}</p>
+  {{template "c-empty" (dict "icon" "list-ordered" "title" (trs "No task today") "text" (trs "The daily_task_mst table describes no task. It comes with the game data: check that the server found them.") "href" "/operations/missing-files" "link" (trs "See the missing files"))}}
   {{- end}}
 </section>
 
@@ -64,7 +63,7 @@
         <thead><tr><th scope="col">{{tr "Bundle"}}</th><th scope="col">{{tr "Reward"}}</th><th scope="col" class="num">{{tr "Cost"}}</th><th scope="col" class="num">{{tr "Claims"}}</th></tr></thead>
         <tbody>
           {{- range .Prizes}}
-          <tr><th scope="row" data-label="{{tr "Bundle"}}">{{.Title}} <span class="mono subtle">{{.ID}}</span></th><td data-label="{{tr "Reward"}}">{{.Label}}</td><td data-label="{{tr "Cost"}}" class="num">{{if .Milestone}}{{tr "tier at %s BP earned" (num lang .Cost)}}{{else}}{{num lang .Cost}} BP{{end}}</td><td data-label="{{tr "Claims"}}" class="num">{{if .Unlimited}}{{tr "no limit"}}{{else}}{{tr "%d at most" .MaxClaims}}{{end}}</td></tr>
+          <tr><th scope="row" data-label="{{tr "Bundle"}}">{{.Title}} <span class="mono subtle">{{.ID}}</span></th><td data-label="{{tr "Reward"}}"><span class="cluster cluster-sm">{{template "c-art" (dict "src" .Lot.Src "size" 32 "icon" .Lot.Icon)}}{{.Label}}</span></td><td data-label="{{tr "Cost"}}" class="num">{{if .Milestone}}{{tr "tier at %s BP earned" (num lang .Cost)}}{{else}}{{num lang .Cost}} BP{{end}}</td><td data-label="{{tr "Claims"}}" class="num">{{if .Unlimited}}{{tr "no limit"}}{{else}}{{tr "%d at most" .MaxClaims}}{{end}}</td></tr>
           {{- end}}
         </tbody>
       </table>

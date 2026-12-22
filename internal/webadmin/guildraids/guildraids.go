@@ -4,9 +4,12 @@
 // the ghost), and reloading the data after a change through the overlay.
 //
 //	GET  /guild-raids                          state, data, seasons
-//	GET  /guild-raids/season/new          form for a season (generator)
+//	GET  /guild-raids/season/new          a season, step by step: what (plan.go)
+//	GET  /guild-raids/season/when         its length and its start
+//	GET  /guild-raids/season/check        what it would run into
 //	POST /guild-raids/season                   schedule a season
 //	GET  /guild-raids/season/{id}              the matches of a season
+//	GET  /guild-raids/season/{id}/scheduled    after the write: "And now?"
 //	POST /guild-raids/season/{id}/opponent   ghost only, or other guilds
 //	POST /guild-raids/season/{id}/delete    remove a season not yet played (sensitive mode)
 //	POST /guild-raids/data/reload           reload server/guild_raid.json
@@ -26,6 +29,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/audit"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/gme"
 	"bfserver/internal/gme/guildraid"
 	"bfserver/internal/i18n"
@@ -42,6 +46,10 @@ type Config struct {
 	// DB: the database; nil: read-only, no season.
 	DB  *db.DB
 	Log *slog.Logger
+	// Diag reviews a season before it is scheduled (diag.GuildSeasonReview); nil: a service on DB.
+	Diag *diag.Service
+	// HasContent reports whether content/<rel> exists; nil: no picture.
+	HasContent func(string) bool
 	// Now: the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -66,6 +74,9 @@ func Module(cfg Config) webadmin.Module {
 	if cfg.Log == nil {
 		m.cfg.Log = slog.Default()
 	}
+	if cfg.Diag == nil {
+		m.cfg.Diag = diag.New(diag.Config{DB: cfg.DB, Log: m.cfg.Log})
+	}
 	if cfg.Engine != nil {
 		sub, _ := fs.Sub(templatesFS, "templates")
 		if err := cfg.Engine.AddPages(string(tr), sub, "internal/webadmin/guildraids/templates"); err != nil {
@@ -75,14 +86,18 @@ func Module(cfg Config) webadmin.Module {
 	return webadmin.Module{ID: "guild-raids", Group: webadmin.GroupGame, Label: tr.N("Guild raids"), Icon: "swords",
 		Path: path, Order: 60, Perm: adminauth.PermView, Batch: "R10",
 		Summary: []i18n.Msg{tr.N("Seasons and opponents of the guild raids"), tr.N("Raid data (server/guild_raid.json)")},
-		Mount:   m.mount, Domain: tr}
+		Mount:   m.mount, Domain: tr, Upcoming: m.upcoming,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskSchedule, Order: 60, Guide: "challenges"}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
 	m.mux = mux
 	mux.Page(path, adminauth.PermView, m.index)
 	mux.Page(path+"/season/new", adminauth.PermContentWrite, m.newSeason)
+	mux.Page(path+"/season/when", adminauth.PermContentWrite, m.whenSeason)
+	mux.Page(path+"/season/check", adminauth.PermContentWrite, m.checkSeason)
 	mux.Action(path+"/season", adminauth.PermContentWrite, m.createSeason)
+	mux.Page(path+"/season/{id}/scheduled", adminauth.PermView, m.scheduled)
 	mux.Page(path+"/season/{id}", adminauth.PermView, m.season)
 	mux.Action(path+"/season/{id}/opponent", adminauth.PermContentWrite, m.setOpponent)
 	mux.Sensitive(path+"/season/{id}/delete", adminauth.PermContentWrite, m.deleteSeason) // a deletion: sensitive mode
@@ -140,7 +155,7 @@ func (m *module) noDB(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) b
 		return false
 	}
 	m.message(w, r, c, http.StatusServiceUnavailable, messageView{Icon: "triangle-alert", Title: c.T("No database"),
-		Text: c.T("Without a database, no season can be scheduled.")})
+		Text: c.T("Without a database, no season can be scheduled. The server log says why it did not open.")})
 	return true
 }
 
@@ -151,59 +166,142 @@ func (m *module) audit(r *http.Request, c *webadmin.Ctx, action, target string, 
 		TargetID: target, Summary: i18n.Encode(summary), Before: before, After: after})
 }
 
-// when is a date and time in the language of the request; a dash for none.
-func when(lang string, t int64) string { return web.PlainDateTime(lang, t) }
-
 // SeasonRow is a season in the list.
 type SeasonRow struct {
-	ID, MapID          int32
-	Start, Battle, End string
-	Matches            int
-	GhostOnly, Current bool
-	Rooms              int64
-	Href               string
+	ID          int32
+	Map, Src    string
+	State       string // live, ending, scheduled or ended (web.StateLive…)
+	Start, End  int64
+	Battle      int64
+	Matches     int
+	GhostOnly   bool
+	Rooms       int64
+	Href, Phase string
+}
+
+// phaseNames are the phases of a season, as a player lives them.
+var phaseNames = map[string]i18n.Msg{guildraid.PhasePrep: tr.N("guilds are preparing"), guildraid.PhasePrepClosed: tr.N("the preparation is closed, the battle is about to start"),
+	guildraid.PhaseBattle: tr.N("the battle is on"), guildraid.PhaseBattleEnd: tr.N("the points are being counted"),
+	guildraid.PhaseConsolidation: tr.N("rest until the next match"), guildraid.PhaseSeasonResult: tr.N("the results are on screen"),
+	guildraid.PhaseSeasonEnd: tr.N("the season is closing")}
+
+func (m *module) row(ctx context.Context, c *webadmin.Ctx, s guildraid.Season, now int64) (SeasonRow, error) {
+	rooms, err := guildraid.SeasonRooms(ctx, m.cfg.DB, s.ID)
+	row := SeasonRow{ID: s.ID, Map: itoa(s.MapID), Start: s.Start(), End: s.End, Matches: len(s.Rounds), GhostOnly: s.GhostOnly, Rooms: rooms,
+		Href: path + "/season/" + itoa(s.ID), State: web.StateScheduled, Src: m.picture("raid/raid_map/grand_map" + itoa(s.MapID) + "_01.jpg")}
+	if content := guildraid.CurrentContent(); content != nil {
+		if mp, ok := content.MapOf(s.MapID); ok && mp.Name != "" {
+			row.Map = mp.Name
+		}
+	}
+	if len(s.Rounds) > 0 {
+		row.Battle = s.Rounds[0].BattleStart
+	}
+	switch {
+	case s.End <= now:
+		row.State = web.StateEnded
+	case s.Start() <= now:
+		row.State = web.StateLive
+		if s.End-now <= 86400 {
+			row.State = web.StateEnding
+		}
+		if round, ok := s.RoundAt(now); ok {
+			row.Phase = c.Text(phaseNames[round.Phase])
+			if round.MatchID > 0 {
+				row.Phase = c.T("match %d-%d: %s", round.RoundID, round.MatchID, row.Phase)
+			}
+		}
+	}
+	return row, err
 }
 
 type indexView struct {
 	CanWrite, NoDB, Enabled bool
 	Content                 string
+	Loaded                  bool
 	Summary                 string
-	Phase                   string
+	Now, Next               *SeasonRow
 	Seasons                 []SeasonRow
+	Problems                []note
+	Rewards                 []rankRow
+	Banner                  string
 }
 
 func (m *module) index(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	v := indexView{CanWrite: canWrite(c) && m.cfg.DB != nil, NoDB: m.cfg.DB == nil, Enabled: guildraid.Enabled(),
-		Content: guildraid.ContentStatus(), Summary: c.Text(guildraid.Summary(guildraid.CurrentContent()))}
+	v := indexView{CanWrite: canWrite(c) && m.cfg.DB != nil, NoDB: m.cfg.DB == nil, Enabled: guildraid.Enabled(), Loaded: guildraid.CurrentContent() != nil,
+		Content: guildraid.ContentStatus(), Summary: c.Text(guildraid.Summary(guildraid.CurrentContent())), Rewards: m.rewards(),
+		Banner: m.picture("raid/raid_map/grand_map801_01.jpg")}
 	if m.cfg.DB != nil {
-		ctx := r.Context()
+		ctx, now := r.Context(), m.now().Unix()
 		seasons, err := guildraid.LoadSeasons(ctx, m.cfg.DB)
 		if err != nil {
 			m.fail(w, r, c, err)
 			return
 		}
-		round, current, _, open, _ := guildraid.CurrentRound(ctx, m.cfg.DB, m.now().Unix())
-		if open {
-			v.Phase = c.T("season %d, round %d-%d: %s", round.SeasonID, round.RoundID, round.MatchID, round.Phase)
-		}
 		for i := len(seasons) - 1; i >= 0; i-- {
-			s := seasons[i]
-			rooms, err := guildraid.SeasonRooms(ctx, m.cfg.DB, s.ID)
+			row, err := m.row(ctx, c, seasons[i], now)
 			if err != nil {
 				m.fail(w, r, c, err)
 				return
 			}
-			row := SeasonRow{ID: s.ID, MapID: s.MapID, End: when(c.Lang, s.End), Matches: len(s.Rounds), GhostOnly: s.GhostOnly,
-				Current: open && current.ID == s.ID, Rooms: rooms, Href: path + "/season/" + strconv.Itoa(int(s.ID))}
-			if len(s.Rounds) > 0 {
-				row.Start, row.Battle = when(c.Lang, s.Rounds[0].PrepStart), when(c.Lang, s.Rounds[0].BattleStart)
-			}
 			v.Seasons = append(v.Seasons, row)
+			switch row.State {
+			case web.StateScheduled:
+				v.Next = &row // the list goes back in time: the last one is the soonest
+			case web.StateLive, web.StateEnding:
+				if v.Now == nil {
+					v.Now = &row
+				}
+			}
+		}
+		state, err := m.cfg.Diag.GuildRaids(ctx, m.now())
+		if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+		for _, p := range state.Points {
+			t := webadmin.FindingRow(c, p, now)
+			n := note{Kind: "warn", Icon: "triangle-alert", Title: t.What, Text: t.Why}
+			if p.Severity == diag.Urgent {
+				n.Kind, n.Icon = "err", "octagon-alert"
+			}
+			v.Problems = append(v.Problems, n)
 		}
 	}
 	p := m.page(r, c, c.T("Guild raids"))
+	p.Lead = c.T("Guilds open rooms, place their guardians, then fight another guild for the points of the map. Nothing opens by itself: you schedule each season.")
+	switch {
+	case len(v.Problems) > 0:
+		webadmin.Guide(p, c.T("Something keeps your guilds from playing: it is just below."), web.MoodWorried)
+	case v.Now != nil:
+		webadmin.Guide(p, c.T("Season %d is under way. Let us see how the guilds are doing.", v.Now.ID), web.MoodHappy)
+	case v.Next != nil:
+		webadmin.Guide(p, c.T("Season %d opens on %s. Have you told your players?", v.Next.ID, c.Moment(v.Next.Start)), web.MoodNeutral)
+	default:
+		webadmin.Guide(p, c.T("No season is planned. Shall we give the guilds something to fight for?"), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "index", p)
+}
+
+// upcoming gives the dashboard the seasons that open or end soon.
+func (m *module) upcoming(ctx context.Context, now time.Time) (out []webadmin.Upcoming) {
+	if m.cfg.DB == nil {
+		return nil
+	}
+	seasons, err := guildraid.LoadSeasons(ctx, m.cfg.DB)
+	if err != nil {
+		return nil
+	}
+	for _, s := range seasons {
+		href := path + "/season/" + itoa(s.ID)
+		if s.Start() > now.Unix() {
+			out = append(out, webadmin.Upcoming{At: s.Start(), Icon: "swords", Href: href, Text: tr.M("Guild raids: season %d opens.", s.ID)})
+		} else if s.End > now.Unix() {
+			out = append(out, webadmin.Upcoming{At: s.End, Icon: "swords", Href: href, Text: tr.M("Guild raids: season %d ends.", s.ID)})
+		}
+	}
+	return out
 }
 
 // FieldError is an error under a form field.
@@ -214,7 +312,6 @@ type seasonForm struct {
 	Start                                              string
 	Prep, Closed, Battle, Consolidation, Rest, Results string
 	GhostOnly                                          bool
-	Maps                                               []int32
 	Errors                                             []FieldError
 }
 
@@ -227,45 +324,12 @@ func (f seasonForm) ErrFor(field string) string {
 	return ""
 }
 
-func (m *module) newSeason(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.noDB(w, r, c) {
-		return
-	}
-	seasons, err := guildraid.LoadSeasons(r.Context(), m.cfg.DB)
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	next := int32(1)
-	for _, s := range seasons {
-		next = max(next, s.ID+1)
-	}
-	d := guildraid.DefaultSeasonPlan()
-	hours := func(x time.Duration) string { return strconv.FormatFloat(x.Hours(), 'f', -1, 64) }
-	start := m.now().In(gme.LocalZone()).Add(time.Hour).Truncate(time.Hour)
-	f := seasonForm{ID: strconv.Itoa(int(next)), MapID: strconv.Itoa(int(d.MapID)), Rounds: "1", Matches: "1",
-		Start: start.Format(inputTime), Prep: hours(d.Prep), Closed: strconv.Itoa(int(d.Closed.Minutes())), Battle: hours(d.Battle),
-		Consolidation: hours(d.Consolidation), Rest: hours(d.Rest), Results: hours(d.Results)}
-	m.renderForm(w, r, c, http.StatusOK, f)
-}
-
-func (m *module) renderForm(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, f seasonForm) {
-	if content := guildraid.CurrentContent(); content != nil {
-		for _, mp := range content.Raid.Maps {
-			f.Maps = append(f.Maps, mp.ID)
-		}
-	}
-	p := m.page(r, c, c.T("New season"), web.Crumb{Label: c.T("New season")})
-	p.Data = f
-	m.render(w, r, status, "new", p)
-}
-
-// readPlan reads the form's plan, or the errors by field.
-func readPlan(r *http.Request, c *webadmin.Ctx) (guildraid.SeasonPlan, seasonForm) {
-	f := seasonForm{ID: r.PostFormValue("id"), MapID: r.PostFormValue("map"), Rounds: r.PostFormValue("rounds"),
-		Matches: r.PostFormValue("match_count"), Start: r.PostFormValue("start"), Prep: r.PostFormValue("preparation"),
-		Closed: r.PostFormValue("close"), Battle: r.PostFormValue("battle"), Consolidation: r.PostFormValue("countdown"),
-		Rest: r.PostFormValue("rest"), Results: r.PostFormValue("results"), GhostOnly: r.PostFormValue("ghost") == "1"}
+// readPlan reads the plan of a form or of an address (get returns a field), or the errors by field.
+func readPlan(get func(string) string, c *webadmin.Ctx) (guildraid.SeasonPlan, seasonForm) {
+	f := seasonForm{ID: get("id"), MapID: get("map"), Rounds: get("rounds"),
+		Matches: get("match_count"), Start: get("start"), Prep: get("preparation"),
+		Closed: get("close"), Battle: get("battle"), Consolidation: get("countdown"),
+		Rest: get("rest"), Results: get("results"), GhostOnly: get("ghost") == "1"}
 	var p guildraid.SeasonPlan
 	integer := func(field, raw string, lo, hi int64) int32 {
 		n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 32)
@@ -304,7 +368,7 @@ func (m *module) createSeason(w http.ResponseWriter, r *http.Request, c *webadmi
 	if m.noDB(w, r, c) {
 		return
 	}
-	plan, f := readPlan(r, c)
+	plan, f := readPlan(r.PostFormValue, c)
 	if content := guildraid.CurrentContent(); len(f.Errors) == 0 && content != nil {
 		if _, ok := content.MapOf(plan.MapID); !ok {
 			f.Errors = append(f.Errors, FieldError{"map", c.T("Map missing from the data.")})
@@ -318,40 +382,55 @@ func (m *module) createSeason(w http.ResponseWriter, r *http.Request, c *webadmi
 		}
 	}
 	if len(f.Errors) == 0 {
-		if existing, err := guildraid.LoadSeasons(r.Context(), m.cfg.DB); err == nil {
-			for _, x := range existing {
-				if x.ID == s.ID {
-					f.Errors = append(f.Errors, FieldError{"id", c.T("This season already exists.")})
-				}
+		existing, err := guildraid.LoadSeasons(r.Context(), m.cfg.DB)
+		if err != nil { // SaveSeason would replace a season of this number
+			m.fail(w, r, c, err)
+			return
+		}
+		for _, x := range existing {
+			if x.ID == s.ID {
+				f.Errors = append(f.Errors, FieldError{"id", c.T("This season already exists.")})
 			}
 		}
 	}
-	if len(f.Errors) > 0 {
-		m.renderForm(w, r, c, http.StatusUnprocessableEntity, f)
-		return
+	if len(f.Errors) == 0 {
+		// What the check page blocks is refused here too: a request can skip that page.
+		rev, err := m.cfg.Diag.GuildSeasonReview(r.Context(), s, m.now())
+		if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+		if rev.Blocked {
+			f.Errors = append(f.Errors, FieldError{"start", c.T("The check refuses this season: open its check page to read why.")})
+		}
 	}
-	if err := guildraid.SaveSeason(r.Context(), m.cfg.DB, s); err != nil {
-		m.fail(w, r, c, err)
+	if len(f.Errors) == 0 {
+		err := guildraid.CreateSeason(r.Context(), m.cfg.DB, s)
+		if errors.Is(err, guildraid.ErrSeasonExists) { // scheduled by someone else since the check above
+			f.Errors = append(f.Errors, FieldError{"id", c.T("This season already exists.")})
+		} else if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+	}
+	if len(f.Errors) > 0 {
+		m.renderWhen(w, r, c, http.StatusUnprocessableEntity, f)
 		return
 	}
 	m.audit(r, c, "guild_raids.season.create", strconv.Itoa(int(s.ID)),
 		tr.M("season %d scheduled: %d match(es) from %s", s.ID, len(s.Rounds), i18n.DateTime(web.InZone(s.Rounds[0].PrepStart))),
 		nil, map[string]any{"season": s.ID, "map": s.MapID, "rounds": len(s.Rounds), "start": s.Rounds[0].PrepStart, "end": s.End,
 			"ghost": s.GhostOnly})
-	http.Redirect(w, r, path+"?done=scheduled", http.StatusSeeOther)
-}
-
-// MatchRow is a match of a season.
-type MatchRow struct {
-	Round, Match                                    int32
-	PrepStart, PrepEnd, BattleStart, BattleEnd, End string
+	http.Redirect(w, r, path+"/season/"+itoa(s.ID)+"/scheduled", http.StatusSeeOther)
 }
 
 type seasonView struct {
 	CanWrite bool
 	S        SeasonRow
-	Matches  []MatchRow
-	Result   string
+	Matches  []matchLine
+	Results  int64
+	Rewards  []rankRow
+	Versus   i18n.Msg
 }
 
 func (m *module) find(ctx context.Context, id string) (guildraid.Season, bool, error) {
@@ -389,19 +468,26 @@ func (m *module) season(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 		m.notFound(w, r, c)
 		return
 	}
-	rooms, err := guildraid.SeasonRooms(r.Context(), m.cfg.DB, s.ID)
+	row, err := m.row(r.Context(), c, s, m.now().Unix())
 	if err != nil {
 		m.fail(w, r, c, err)
 		return
 	}
-	v := seasonView{CanWrite: canWrite(c), S: SeasonRow{ID: s.ID, MapID: s.MapID, End: when(c.Lang, s.End), Matches: len(s.Rounds),
-		GhostOnly: s.GhostOnly, Rooms: rooms, Href: path + "/season/" + strconv.Itoa(int(s.ID))}, Result: when(c.Lang, s.ResultEnd)}
+	v := seasonView{CanWrite: canWrite(c), S: row, Results: s.ResultEnd, Rewards: m.rewards(), Versus: opponent(s.GhostOnly)}
 	for _, t := range s.Rounds {
-		v.Matches = append(v.Matches, MatchRow{Round: t.Round, Match: t.Match, PrepStart: when(c.Lang, t.PrepStart), PrepEnd: when(c.Lang, t.PrepEnd),
-			BattleStart: when(c.Lang, t.BattleStart), BattleEnd: when(c.Lang, t.BattleEnd), End: when(c.Lang, t.ConsolidationEnd)})
+		v.Matches = append(v.Matches, matchLine{Name: itoa(t.Round) + "-" + itoa(t.Match), Prep: t.PrepStart, Battle: t.BattleStart, End: t.BattleEnd})
 	}
 	title := c.T("Season %d", s.ID)
 	p := m.page(r, c, title, web.Crumb{Label: title})
+	p.Lead = c.T("On the map \"%s\", from %s to %s.", row.Map, c.Moment(row.Start), c.Moment(row.End))
+	switch row.State {
+	case web.StateScheduled:
+		webadmin.Guide(p, c.T("It opens on %s. You can still change the opponent, or remove it.", c.Moment(row.Start)), web.MoodNeutral)
+	case web.StateEnded:
+		webadmin.Guide(p, c.T("This one is over. Its battles stay on record."), web.MoodNeutral)
+	default:
+		webadmin.Guide(p, tr.Plural(c.Lang, int(row.Rooms), "%d room is open in this season.", "%d rooms are open in this season.", row.Rooms), web.MoodHappy)
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "season", p)
 }

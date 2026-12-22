@@ -13,13 +13,14 @@ import (
 	"bfserver/internal/catalog"
 	"bfserver/internal/gme"
 	"bfserver/internal/gme/events"
+	"bfserver/internal/overlay"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
 
 type prizeView struct {
-	Label  string // "2 × Gems", "1 × Vargas (unit)"
-	Target catalog.Target
+	Label     string // "2 × Gems", "1 × Vargas (unit)"
+	Src, Icon string
 }
 
 type tokenView struct {
@@ -27,6 +28,7 @@ type tokenView struct {
 	Name  string
 	Count int64
 	Event string // the featured event that holds it
+	Src   string // its picture
 }
 
 type purchaseView struct {
@@ -76,6 +78,20 @@ func (m *module) renderPlayer(w http.ResponseWriter, r *http.Request, c *webadmi
 		title = c.T("%s: %s##title", title, v.Name)
 	}
 	p := m.page(r, c, v.Section, title, webCrumb(crumb))
+	p.Lead = c.T("The event tokens of a player, and what they bought with them. Nothing changes from here.")
+	if v.Login {
+		p.Lead = c.T("The day a player has reached in the calendar. The game pays the next one when they log in.")
+	}
+	switch {
+	case v.Error != "" || len(v.Errors) > 0:
+		webadmin.Guide(p, c.T("Something does not match: read the line in red."), web.MoodWorried)
+	case !v.Found:
+		webadmin.Guide(p, c.T("Who are we looking for? Their name is enough."), web.MoodNeutral)
+	case v.Login:
+		webadmin.Guide(p, c.T("Moving a player gives them nothing by itself: for the days they jump over, send a gift."), web.MoodNeutral)
+	default:
+		webadmin.Guide(p, c.T("To give tokens back to a player, open their record."), web.MoodNeutral)
+	}
 	p.Problem = problem
 	v.Tabs, v.Title = tabs(v.Section, v.Section+"/player"), title
 	p.Data = v
@@ -142,8 +158,8 @@ func (m *module) prizes(c *webadmin.Ctx, day int64) []prizeView {
 			if !t.Name.IsZero() {
 				label = strconv.Itoa(int(p.Count)) + " × " + c.Text(t.Name) + " (" + strings.ToLower(c.Text(catalog.LoginKindLabel(p.Kind))) + ")"
 			}
-			t.Thumb = m.thumb(t.Thumb)
-			out = append(out, prizeView{Label: label, Target: t})
+			src, icon := m.prizeArt(overlay.LoginPrize{Kind: p.Kind, ID: p.ID}, t)
+			out = append(out, prizeView{Label: label, Src: src, Icon: icon})
 		}
 	}
 	return out
@@ -228,7 +244,7 @@ func (m *module) playerEvents(w http.ResponseWriter, r *http.Request, c *webadmi
 	}
 	for _, t := range ev.Tokens {
 		id, _ := atoi32(t.Token)
-		v.Tokens = append(v.Tokens, tokenView{ID: t.Token, Name: cat.TokenName(id), Count: t.Count, Event: owner[id]})
+		v.Tokens = append(v.Tokens, tokenView{ID: t.Token, Name: cat.TokenName(id), Count: t.Count, Event: owner[id], Src: m.tokenArt(id)})
 	}
 	offers := map[string]string{}
 	for _, o := range events.EventExchangeCatalog() {

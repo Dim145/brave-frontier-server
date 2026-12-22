@@ -142,9 +142,9 @@ func (s *Service) EventRotation() (EventRotationState, error) {
 		}
 		st.Problem = tr.N("the override of the rotation cannot be read")
 	}
-	img := s.archiveBase("event_rotation.json")
-	if img == nil {
-		return st, errors.New("the image's event_rotation.json is missing")
+	img, err := s.archiveFile("event_rotation.json")
+	if err != nil {
+		return st, err
 	}
 	if err := strictJSON(img, &st.Rotation); err != nil {
 		return st, fmt.Errorf("the image's event_rotation.json: %w", err)
@@ -266,9 +266,9 @@ func rawID(raw json.RawMessage) string {
 }
 
 func (s *Service) exchangeBase() ([]EventOffer, error) {
-	img := s.archiveBase("event_exchange.json")
-	if img == nil {
-		return nil, errors.New("the image's event_exchange.json is missing")
+	img, err := s.archiveFile("event_exchange.json")
+	if err != nil {
+		return nil, err
 	}
 	var base []EventOffer
 	if err := strictJSON(img, &base); err != nil {
@@ -501,9 +501,9 @@ func (s *Service) LoginCalendar() (LoginCalendarState, error) {
 		}
 		st.Problem = tr.N("the override of the calendar cannot be read")
 	}
-	img := s.archiveBase("login_campaign.json")
-	if img == nil {
-		return st, errors.New("the image's login_campaign.json is missing")
+	img, err := s.archiveFile("login_campaign.json")
+	if err != nil {
+		return st, err
 	}
 	if err := strictJSON(img, &st.Days); err != nil {
 		return st, fmt.Errorf("the image's login_campaign.json: %w", err)
@@ -572,7 +572,7 @@ func parseObjectFile(p string, b []byte) (*objectFile, error) {
 }
 
 func (s *Service) loginBaseRow() (Row, error) {
-	b, err := s.mstBase("login_campaign_mst.json")
+	b, err := s.mstFile("login_campaign_mst.json")
 	if err != nil {
 		return nil, err
 	}

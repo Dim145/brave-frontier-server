@@ -6,8 +6,8 @@ As in docker/e2e/run.py, a local TCP relay presents the admin to the browser as 
 would (127.0.0.1:9091).
 
 Flow:
-  1. admin (in English): login of the initial account, forced change; dashboard ("This week":
-     featured gates, event, Vortex; active over 24 h);
+  1. admin (in English): login of the initial account, forced change; home page ("Now in
+     the game": featured gates, event, Vortex; server details: active over 24 h);
   2. search: empty page (the catalog in figures), "vargas" in the whole catalog, a single
      kind, the players, the JSON of the pickers, the unit picker of the gallery (search while
      typing, thumbnails);
@@ -150,22 +150,22 @@ def main():
         content = page.content()
         check("Active over 24 h" in content, "dashboard: active over 24 h")
         check("This week" in content, "dashboard: this week")
-        gates = page.locator(".week-gate").count()
-        if check(gates > 0 or "No gate rotation loaded" in content, "dashboard: featured gates or message"):
+        gates = page.locator(".scene-gates li").count()
+        if check(gates > 0 or "No featured gate this week" in content, "dashboard: featured gates or message"):
             note(f"dashboard: {gates} featured gate(s)")
-        images = page.locator(".week-gate img").count()
+        images = page.locator(".scene-gates img").count()
         note(f"dashboard: {images} gate image(s) (present in the content)")
         if images:
-            broken = broken_images(page, ".week-gate img")
+            broken = broken_images(page, ".scene-gates img")
             check(broken == 0, f"dashboard: {broken} broken gate image(s)")
-        check("Event" in content and "Vortex today" in content and "6★ selector" in content, "dashboard: event, Vortex, selector")
+        check("Event" in content and "Vortex of the day" in content and "6★ selector" in content, "dashboard: event, Vortex, selector")
         shot(page, "admin-dashboard-1280")
         axe(page, "admin-dashboard")
 
         # 2. Search.
         page.goto(ADMIN + "/search")
         check(page.locator("form[role=search]").count() == 1, "search: form")
-        check("The catalog" in page.content(), "search: figures of the catalog")
+        check("What do you want to do, or find?" in page.content(), "search: asks for a task or a name")
         shot(page, "admin-search-1280")
         axe(page, "admin-search")
 

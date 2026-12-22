@@ -5,12 +5,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -79,12 +79,9 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		v.Rows = append(v.Rows, fileRow{FileState: f, URL: fileURL(f.Spec.Path)})
 	}
 	p := m.page(r, c, c.T("Overlay"))
-	if n := len(v.Summary.Pending); n > 0 {
-		text := c.T("%d files read at startup have changed: applied at the next restart of the server.", n)
-		if n == 1 {
-			text = c.T("1 file read at startup has changed: applied at the next restart of the server.")
-		}
-		p.Banners = append(p.Banners, web.Banner{Kind: "warn", Href: "/restart", Link: c.T("Restart##noun"), Text: text})
+	p.Lead = c.T("Every file the admin wrote over the original game. You rarely need this page: each form of the admin writes its own file.")
+	if n := len(v.Summary.Refused); n > 0 {
+		webadmin.Guide(p, tr.Plural(c.Lang, n, "1 file is rejected by the server: the players get the original instead.", "%d files are rejected by the server: the players get the original instead.", n), web.MoodWorried)
 	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "list", p)
@@ -97,6 +94,9 @@ type versionRow struct {
 	overlay.Version
 	URL     string
 	Current bool
+	Label   i18n.Msg // the file, in words
+	What    i18n.Msg // "marie changed it"
+	Why     string   // the reason given, "" without one
 }
 
 type fileView struct {
@@ -106,6 +106,7 @@ type fileView struct {
 	Truncated bool
 	Binary    bool
 	Versions  []versionRow
+	Effect    string // when players see a change of this file
 	CanWrite  bool
 	CanImport bool
 	EditURL   string
@@ -158,14 +159,18 @@ func (m *module) renderFile(w http.ResponseWriter, r *http.Request, c *webadmin.
 			v.Content = strings.ToValidUTF8(string(data), "�")
 		}
 	}
-	for _, ver := range versions {
-		v.Versions = append(v.Versions, versionRow{Version: ver, URL: "/overlay/versions/" + strconv.FormatInt(ver.ID, 10),
-			Current: ver.SHA == st.SHA})
+	if v.Versions, err = m.rows(r.Context(), c, versions, st.SHA); err != nil {
+		m.fail(w, r, c, err)
+		return
+	}
+	if e, err := diag.EffectOf(p); err == nil {
+		v.Effect = notch(e.Effect)
 	}
 	if d, ok := m.s.ImageDiff(p); ok {
 		v.ImageDiff = &d
 	}
 	page := m.page(r, c, c.Text(st.Spec.Label), web.Crumb{Label: p})
+	page.Lead = c.Text(st.Detail)
 	page.Problem = problem
 	page.Data = v
 	status := http.StatusOK
@@ -225,7 +230,7 @@ func (m *module) editor(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 	}
 	if raw == "" {
 		v.NewFile = true
-		p := m.page(r, c, c.T("New file"), web.Crumb{Label: c.T("New file")})
+		p := m.editPage(r, c, c.T("New file"), web.Crumb{Label: c.T("New file")})
 		p.Data = v
 		m.render(w, r, http.StatusOK, "edit", p)
 		return
@@ -249,7 +254,7 @@ func (m *module) editor(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 	} else {
 		v.NewFile = true
 	}
-	p := m.page(r, c, c.T("Edit %s", path), web.Crumb{Label: path, Href: v.FileURL}, web.Crumb{Label: c.T("Edit")})
+	p := m.editPage(r, c, c.T("Edit %s", path), web.Crumb{Label: path, Href: v.FileURL}, web.Crumb{Label: c.T("Edit")})
 	if !spec.Writable {
 		p.Problem = c.T("The admin does not write this file (the server does not read it, or it is a published client table).")
 		v.Disabled = true
@@ -272,9 +277,9 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	raw := strings.TrimSpace(r.PostFormValue("path"))
 	page := func(title string) *web.Page {
 		if v.Path == "" {
-			return m.page(r, c, title, web.Crumb{Label: c.T("New file")})
+			return m.editPage(r, c, title, web.Crumb{Label: c.T("New file")})
 		}
-		return m.page(r, c, title, web.Crumb{Label: v.Path, Href: v.FileURL}, web.Crumb{Label: c.T("Edit")})
+		return m.editPage(r, c, title, web.Crumb{Label: v.Path, Href: v.FileURL}, web.Crumb{Label: c.T("Edit")})
 	}
 	path, ok := cleanPath(raw)
 	if !ok {
@@ -392,7 +397,7 @@ func (m *module) versions(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	} else {
 		const per = 50
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-		page = max(page, 1)
+		page = min(max(page, 1), 1<<31/per) // beyond: the offset would overflow
 		total, cerr := m.s.CountVersions(r.Context())
 		if cerr != nil {
 			m.fail(w, r, c, cerr)
@@ -411,10 +416,12 @@ func (m *module) versions(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		m.fail(w, r, c, err)
 		return
 	}
-	for _, ver := range list {
-		v.Rows = append(v.Rows, versionRow{Version: ver, URL: "/overlay/versions/" + strconv.FormatInt(ver.ID, 10)})
+	if v.Rows, err = m.rows(r.Context(), c, list, ""); err != nil {
+		m.fail(w, r, c, err)
+		return
 	}
 	p := m.page(r, c, c.T("Versions"), web.Crumb{Label: c.T("Versions")})
+	p.Lead = c.T("Every write keeps the version before it. Open one to see what changed, or to go back to it.")
 	p.Data = v
 	m.render(w, r, http.StatusOK, "versions", p)
 }
@@ -429,7 +436,12 @@ type versionView struct {
 	Report     *overlay.Report
 	Token      string
 	CanRestore bool
+	CanLog     bool // the link to the entry of the log
 	Why        string
+	Row        versionRow
+	Did        *changesView // what this version changed, nil: nothing to compare with
+	Back       changesView  // what going back to it changes
+	Effect     string
 }
 
 func (m *module) version(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -459,7 +471,7 @@ func (m *module) renderVersion(w http.ResponseWriter, r *http.Request, c *webadm
 		m.fail(w, r, c, err)
 		return
 	}
-	v := versionView{Tabs: m.tabs(c, "/overlay/versions"), V: ver, FileURL: fileURL(ver.Path), Current: cur}
+	v := versionView{CanLog: c.Opens("/audit-log"), Tabs: m.tabs(c, "/overlay/versions"), V: ver, FileURL: fileURL(ver.Path), Current: cur}
 	content := ver.Content
 	if len(content) > maxShown {
 		content, v.Truncated = content[:maxShown], true
@@ -488,8 +500,13 @@ func (m *module) renderVersion(w http.ResponseWriter, r *http.Request, c *webadm
 			v.Token = m.pending.put(&pendingOp{kind: pendingRollback, account: c.Account.ID, version: ver.ID, base: cur.SHA})
 		}
 	}
-	page := m.page(r, c, c.T("Version %d", ver.ID), web.Crumb{Label: ver.Path, Href: v.FileURL},
+	if err := m.describe(r.Context(), c, &v); err != nil {
+		m.fail(w, r, c, err)
+		return
+	}
+	page := m.page(r, c, c.T("Version %d", ver.ID), web.Crumb{Label: c.Text(cur.Spec.Label), Href: v.FileURL},
 		web.Crumb{Label: c.T("Version %d", ver.ID)})
+	page.Lead = c.Text(cur.Spec.Label)
 	page.Problem = problem
 	page.Data = v
 	status := http.StatusOK
@@ -757,72 +774,4 @@ func (m *module) exportDownload(w http.ResponseWriter, r *http.Request, c *webad
 	h.Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
-}
-
-// ---- Restart -------------------------------------------------------------------------
-
-type restartView struct {
-	Tabs       []tab
-	Enabled    bool
-	CanRestart bool
-	Pending    []overlay.FileState
-	Sessions   int
-	Done       bool
-}
-
-func (m *module) restartData(r *http.Request, c *webadmin.Ctx) (restartView, error) {
-	v := restartView{Tabs: m.tabs(c, "/restart"), Enabled: m.s.RestartEnabled(),
-		CanRestart: c.Account.Can(adminauth.PermRestart), Sessions: m.s.GameSessions()}
-	if !m.s.Enabled() {
-		return v, nil
-	}
-	list, err := m.s.List(r.Context())
-	if err != nil {
-		return v, err
-	}
-	for _, f := range list {
-		if f.Pending {
-			v.Pending = append(v.Pending, f)
-		}
-	}
-	return v, nil
-}
-
-func (m *module) restartPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	v, err := m.restartData(r, c)
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	p := m.page(r, c, c.T("Restart##noun"), web.Crumb{Label: c.T("Restart##noun")})
-	p.Data = v
-	m.render(w, r, http.StatusOK, "restart", p)
-}
-
-func (m *module) restart(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	v, err := m.restartData(r, c)
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	p := m.page(r, c, c.T("Restart##noun"), web.Crumb{Label: c.T("Restart##noun")})
-	if !v.Enabled {
-		p.Problem = c.T("Restart from the admin is disabled: BF_WEB_RESTART=true enables it.")
-		p.Data = v
-		m.render(w, r, http.StatusForbidden, "restart", p)
-		return
-	}
-	var pending []string
-	for _, f := range v.Pending {
-		pending = append(pending, f.Spec.Path)
-	}
-	slices.Sort(pending)
-	if err := m.s.Restart(r.Context(), actorOf(c), pending); err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	v.Done = true
-	p.Notice = c.T("Restart requested: the server shuts down cleanly, then Docker starts it again. Reload the page in a few seconds.")
-	p.Data = v
-	m.render(w, r, http.StatusOK, "restart", p)
 }

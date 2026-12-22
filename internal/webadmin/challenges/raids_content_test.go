@@ -126,7 +126,7 @@ func TestRaidContentPages(t *testing.T) {
 	b := e.owner()
 	r := b.get(raidsContentPath)
 	checkPage(t, "list", r, 200, "Raids: content", "Fire Eater", "Class up", `href="/challenges/raids/content/2000"`,
-		"file: code values", "served: code values", "server/raids.json")
+		"Every raid quest runs with the battles of the server.", "Nothing: the battles of the server", "server/raids.json")
 	// The raids page leads to the forms.
 	checkPage(t, "raids", b.get("/challenges/raids"), 200, `href="/challenges/raids/content"`, `href="/challenges/raids/content/2000"`)
 
@@ -445,7 +445,7 @@ func TestRaidFormMerge(t *testing.T) {
 	if err := os.WriteFile(path, []byte(file), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	checkPage(t, "list", b.get(raidsContentPath), 200, "file: 1 group(s)", "file: 1 of 1")
+	checkPage(t, "list", b.get(raidsContentPath), 200, "You changed ", "the enemies on the way: 1 group(s)", "the drops of 1 boss(es) out of 1", "The game does not serve all of it yet.")
 
 	// Quest 2000 started from another quest of the file.
 	r := post(questPage, url.Values{"what": {"route"}, "source": {"2001"}, "op": {"check"}})

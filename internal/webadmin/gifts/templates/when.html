@@ -1,0 +1,28 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url .Action}}" class="gc-two" data-gift-journey novalidate>
+  {{template "c-csrf" $csrf}}{{template "gc-enter"}}
+  <div class="gc-main gc-when">
+    {{template "cd-errors" .Errors}}
+    <fieldset class="gc-rhythms"><legend>{{tr "When does it go out?"}}</legend>
+      {{- range .RhythmList}}<label class="choice-card"><input type="radio" id="rhythm-{{.ID}}" name="rhythm" value="{{.ID}}"{{if .Checked}} checked{{end}}><span><strong>{{.Label}}</strong><small>{{.Note}}</small></span></label>{{end}}
+    </fieldset>
+    <div class="panel gc-fields" data-for="dated">
+      <div class="gc-pair">
+        <div class="field"><label for="day">{{tr "Day##date"}}</label><input class="input" type="date" id="day" name="day" value="{{.Day}}"{{if .Errors.For "day"}} aria-invalid="true" aria-describedby="day-err"{{end}}>{{template "c-field-error" (dict "id" "day-err" "text" (.Errors.For "day"))}}</div>
+        <div class="field"><label for="time">{{tr "Hour of the server (%s)" .Zone}}</label><input class="input" type="time" id="time" name="time" value="{{.Time}}" aria-describedby="gc-local{{if .Errors.For "time"}} time-err{{end}}"{{if .Errors.For "time"}} aria-invalid="true"{{end}}>
+          <p class="hint" id="gc-local" data-live-part>{{template "gc-local" .Instant}}</p>{{template "c-field-error" (dict "id" "time-err" "text" (.Errors.For "time"))}}</div>
+      </div>
+      <div class="gc-pair" data-for="series">
+        <div class="field"><label for="every">{{tr "Every"}}</label><select class="input" id="every" name="every">{{range .EveryList}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{template "c-field-error" (dict "id" "every-err" "text" (.Errors.For "every"))}}</div>
+        <div class="field"><label for="times">{{tr "Number of sendings"}}</label><input class="input" type="number" min="1" max="400" id="times" name="times" value="{{.Times}}" inputmode="numeric" aria-describedby="times-hint{{if .Errors.For "times"}} times-err{{end}}"{{if .Errors.For "times"}} aria-invalid="true"{{end}}><p class="hint" id="times-hint">{{tr "Empty: until you stop the series."}}</p>{{template "c-field-error" (dict "id" "times-err" "text" (.Errors.For "times"))}}</div>
+      </div>
+      <div id="gc-dates" data-live-part data-for="series">{{if .Dates}}<h3>{{tr "Next dates"}}</h3><ol class="gc-dates">{{range .Dates}}<li>{{.}}</li>{{end}}</ol><p class="hint">{{.More}}</p>{{end}}</div>
+    </div>
+  </div>
+  {{template "gc-side" .}}
+  {{template "gc-bar" (dict "back" .Back "draft" true)}}
+</form>
+<script src="{{url .Script}}" defer></script>
+{{end}}{{end}}

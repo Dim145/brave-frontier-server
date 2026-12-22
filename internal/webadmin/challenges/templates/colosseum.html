@@ -1,10 +1,17 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Colosseum") "level" 1)}}
-</div>
-<p class="lead">{{tr "One season per calendar month of the game clock: it rolls over on the 1st at midnight, server time. A player's place in their class is 1 plus the number of players who have more CBP this season. When they come back after the end of a season, the game archives their place and pays them their season gems (50 to the first, 30 down to the third, 20 down to the tenth, 10 after that). Everything is read-only."}}</p>
 {{template "df-tabs" .Tabs}}
+<div class="oc-two">
+  <div class="stack">
+    <div class="readback"><p class="readback-title">{{tr "This season"}}</p><p class="readback-text">{{tr .Read}}</p></div>
+    <section class="panel stack-sm" aria-labelledby="title-prizes"><h2 id="title-prizes">{{tr "What each place wins"}}</h2>{{template "df-tiers" .Prizes}}
+      <p class="hint mb-0">{{tr "In each class. A player receives them at their next visit, once the season is over."}}</p></section>
+  </div>
+  <div class="oc-side">
+    <section class="oc-note oc-note-info">{{icon "info"}}<h3>{{tr "Nothing to prepare"}}</h3><p>{{tr "The server closes the season, pays the gems and opens the next one. You can announce it, or add a gift of your own."}}</p>
+      {{if or .CanGift .CanAnnounce}}<div class="oc-choices">{{if .CanGift}}<a class="btn btn-ghost btn-sm" href="{{url "/gifts/new"}}">{{icon "gift"}}{{tr "Prepare a gift"}}</a>{{end}}{{if .CanAnnounce}}<a class="btn btn-ghost btn-sm" href="{{url "/news/announce"}}">{{icon "megaphone"}}{{tr "Announce it"}}</a>{{end}}</div>{{end}}</section>
+  </div>
+</div>
 
 <section class="section" aria-labelledby="title-figures">
   <h2 id="title-figures" class="visually-hidden">{{tr "Colosseum figures"}}</h2>

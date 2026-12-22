@@ -1,8 +1,7 @@
 {{template "layout/admin" .}}
 {{/* Form of the image generation (workshop.generate): one job, its references, its estimate; opened from a workshop draft's slot (batches IG3 and IG6), it is bound to it: the draft's header, the references the workshop proposes, a prompt skeleton. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Generate images") "level" 1)}}</div>
-{{- if and .Fal (not .Key.Set)}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p></div>{{end}}
+{{- if and .Fal (not .Key.Set)}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}} <a href="{{url "/imagegen"}}">{{tr "What to set up"}}</a></p></div>{{end}}
 {{- with .ServerProblem}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
 {{- if not .Root}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "No overlay root (BF_BALANCE_ROOT): the images have nowhere to go, every job is refused."}}</p></div>{{end}}
 {{- if not .Running}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The generation worker is not running: jobs are refused."}}</p></div>{{end}}
@@ -23,7 +22,6 @@
   <p class="hint mb-0"><a href="{{url .JobsHref}}">{{tr "AI generations for this draft"}}</a></p>
 </section>
 {{- end}}
-<p class="lead">{{if .Local}}{{if .Draft}}{{tr "Your image server %s draws from the text and the references proposed below; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft." .ServerLabel}}{{else}}{{tr "Your image server %s draws from the text and the reference images, if the model takes any; the images come back on the job's page." .ServerLabel}}{{end}}{{else if .Draft}}{{tr "The provider draws from the text and the references proposed below. Each image costs money; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft."}}{{else}}{{tr "The provider draws from the text and the reference images: the illustrations of game units, your own images, or both. Each image costs money; the images come back on the job's page."}}{{end}}</p>
 
 <form class="panel cluster" method="get" action="{{url "/imagegen/generate"}}" aria-label="{{tr "Model"}}">
   {{- with .Draft}}<input type="hidden" name="draft" value="{{.ID}}"><input type="hidden" name="slot" value="{{.Slot}}">{{end}}

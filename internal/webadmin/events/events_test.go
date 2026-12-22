@@ -24,6 +24,7 @@ import (
 	"bfserver/internal/cache"
 	"bfserver/internal/catalog"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	"bfserver/internal/overlay"
@@ -89,11 +90,21 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvFrom(t, image, true)
+}
+
+// newEnvFrom is newEnv on other game files; tables false: no table of the game was read either (a
+// new install).
+func newEnvFrom(t *testing.T, files map[string]string, tables bool) *env {
+	t.Helper()
 	// The game cache: what the dry-run validators consult.
 	tokens := []packets.EventTokenInfo{{TokenID: 8, Name: "Rift Token"}, {TokenID: 13, Name: "Brave Insignia"},
 		{TokenID: 48, Name: "God Token"}, {TokenID: 50, Name: "Beach Ball"}, {TokenID: 61, Name: "Burst Token"}}
 	items := []packets.ItemMst{{ID: 21000, Name: "Potion"}, {ID: 21010, Name: "Tonic"}}
 	c := cache.New()
+	if !tables {
+		tokens, items = nil, nil
+	}
 	setCacheField(t, c, "eventTokenMst", tokens)
 	setCacheField(t, c, "itemMst", items)
 	var byDungeon util.SortedMap[int32, []int32]
@@ -135,7 +146,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for p, text := range image {
+	for p, text := range files {
 		path := filepath.Join(dir, p)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -146,10 +157,17 @@ func newEnv(t *testing.T) *env {
 	}
 	snap := catalog.Build(catalog.Sources{Items: items, Tokens: tokens,
 		Missions: []packets.MissionMst{{ID: 1001, NameKey: "Gate 1"}, {ID: 1002, NameKey: "Gate 2"}, {ID: 2001, NameKey: "Beach"}, {ID: 2002, NameKey: "Shore"}}})
+	if !tables {
+		snap = catalog.Build(catalog.Sources{})
+	}
 	e := &env{t: t, auth: auth, db: d, root: filepath.Join(dir, "balance"), pw: gen}
 	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
 		DB: d, Log: quiet, Now: now})
-	ev, login := Modules(Config{Engine: eng, Service: e.svc, Core: admincore.New(admincore.Options{DB: d, Log: quiet, Now: now}),
+	core := admincore.New(admincore.Options{DB: d, Log: quiet, Now: now})
+	ev, login := Modules(Config{Engine: eng, Service: e.svc, Core: core,
+		Diag: diag.New(diag.Config{DB: d, Core: core, Overlay: func() *overlay.Service { return e.svc }, Catalog: func() *catalog.Snapshot { return snap },
+			Rules: func() *forge.RulesSnapshot { return &forge.RulesSnapshot{} }, Mission: func() catalog.MissionLive { return catalog.MissionLive{} },
+			Keys: func() []packets.DungeonKeyMst { return nil }, Log: quiet}),
 		Catalog: func() *catalog.Snapshot { return snap }, HasContent: func(rel string) bool { return present[rel] },
 		Elgifs: func() map[int32]bool { return map[int32]bool{8000404: true} }, Log: quiet, Now: now})
 	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{ev, login}})
@@ -327,7 +345,13 @@ func TestRotationAndEvent(t *testing.T) {
 	if !strings.Contains(got, `"Summer"`) || strings.Index(got, `"Summer"`) > strings.Index(got, `"Gods"`) {
 		t.Fatalf("order not written:\n%s", got)
 	}
-	checkPage(t, "after the write", b.get("/events?done=saved"), 200, "Saved in the overlay", "pending restart", "The rotation of the overlay")
+	checkPage(t, "after the write", b.get("/events?done=saved"), 200, "Saved in the overlay", "pending restart", "The rotation of the overlay",
+		`<a href="/restart">Server restart</a>`)
+	r := e.viewer().get("/events")
+	checkPage(t, "after the write (no restart permission)", r, 200, "Pending restart.", "An owner must restart the server")
+	if strings.Contains(r.body, `href="/restart"`) {
+		t.Error("an account that cannot restart gets a link to the restart")
+	}
 	// "Keep this week's event": the first week shifted (Gods stays S0).
 	f = form("0", "1")
 	f.Set("op", "realign")
@@ -494,9 +518,9 @@ func TestLoginCalendarAndCell(t *testing.T) {
 	// Rejection: zero quantity, missing item, day without a prize.
 	f = url.Values{"days": {"3"}, "pd": {"1", "2"}, "pk": {"gem", "item"}, "pi": {"0", "5"}, "pc": {"0", "1"}, "pn": {"", ""}, "op": {"save"}}
 	checkPage(t, "rejection", b.post("/login-calendar", "/login-calendar", f), 422, "the quantity is at least 1", "is not in the game", "Day 3 has no prize")
-	// Folds per week: beyond seven days, one week per fold; open, the one of the day just
-	// touched or of an error; "expand" opens everything and keeps the draft.
-	long := url.Values{"days": {"9"}}
+	// The grid opens one day in the composer, the others follow in hidden fields; the first day
+	// to fix opens by itself; "expand" gives every day in a list and keeps the draft.
+	long := url.Values{"days": {"9"}, "open": {"1"}}
 	for d := 1; d <= 9; d++ {
 		long.Add("pd", fmt.Sprint(d))
 		long.Add("pk", "gem")
@@ -504,16 +528,22 @@ func TestLoginCalendarAndCell(t *testing.T) {
 		long.Add("pc", "1")
 		long.Add("pn", "Gem")
 	}
-	long.Set("op", "batch-add:9")
-	checkPage(t, "week of the touched day", b.post("/login-calendar", "/login-calendar", long), 200,
-		`<details id="week-1">`, `<details id="week-8" open>`, "Days 1 to 7", "Days 8 to 9", "Unfold all the weeks")
+	long.Set("op", "day:9")
+	checkPage(t, "day opened", b.post("/login-calendar", "/login-calendar", long), 200,
+		`<h2 id="day-9" tabindex="-1">`, `value="day:9" formaction="/login-calendar#ev-day" formnovalidate aria-current="true"`, `<input type="hidden" name="pd" value="1">`, "unwritten draft")
+	long.Set("op", "add:item")
+	long.Set("open", "4")
+	checkPage(t, "gift added to the open day", b.post("/login-calendar", "/login-calendar", long), 200, `<h2 id="day-4" tabindex="-1">`, "Which item?", `data-pick="items"`)
+	long.Set("op", "extend")
+	checkPage(t, "one more week", b.post("/login-calendar", "/login-calendar", long), 200, "The 16 days", `<h2 id="day-10" tabindex="-1">`, "A week like the last one is added")
 	long.Set("op", "expand")
-	checkPage(t, "all unfolded", b.post("/login-calendar", "/login-calendar", long), 200,
-		`<details id="week-1" open>`, `<details id="week-8" open>`, "Fold the weeks", `name="expand" value="1"`, "unwritten draft")
+	checkPage(t, "every day in a list", b.post("/login-calendar", "/login-calendar", long), 200,
+		`<details id="week-1" open>`, `<details id="week-8" open>`, "Days 1 to 7", "Days 8 to 9", "Show the grid", `name="expand" value="1"`, "unwritten draft")
 	long["pc"][2] = "0"
 	long.Set("op", "check")
-	checkPage(t, "week of an error", b.post("/login-calendar", "/login-calendar", long), 422, `<details id="week-1" open>`, `<details id="week-8">`)
-	checkPage(t, "short calendar, unfolded", b.get("/login-calendar"), 200, `<details id="week-1" open>`)
+	checkPage(t, "the day to fix is open", b.post("/login-calendar", "/login-calendar", long), 422, `<h2 id="day-3" tabindex="-1">`, "ev-bad", "the quantity is at least 1")
+	checkPage(t, "list by address", b.get("/login-calendar?expand=1"), 200, `<details id="week-1" open>`)
+	checkPage(t, "grid of the viewer", e.viewer().get("/login-calendar?day=2"), 200, `href="/login-calendar?day=1#ev-day"`, `<h2 id="day-2" tabindex="-1">`)
 
 	// Window and icons: start, duration, day 2 icon changed, day 3 added.
 	c := url.Values{"start": {"2026-11-01T08:00"}, "total_days": {"30"}, "image": {"/logincampaign/new.png"},

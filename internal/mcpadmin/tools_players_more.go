@@ -5,7 +5,7 @@ package mcpadmin
 // Frontier Gate), raid class and dawn, reset of the Frontier Gate and closing of a raid
 // room, in two steps. The functions of internal/admincore, those of the "Players", "Sign
 // in" and "Challenges" modules; the rights of these writes are those of the admin
-// (joueurs.ecrire).
+// (players.write).
 
 import (
 	"context"

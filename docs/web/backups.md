@@ -8,10 +8,12 @@ The agent supports **PostgreSQL only** for now: with `BF_DB_DRIVER=sqlite` the p
 
 ## What the page shows
 
-- **Destination**: kind, address, bucket, path, region, bucket lookup, user (access key ID) and the restic repository they make (`s3:https://host/bucket/path`, `rest:https://host/path`, `/backup/<path>`); never the secret key nor the repository password. Then the items backed up, the schedule and the retention, and when the settings were last saved.
+- **The verdict**, first, in one sentence (`diag.BackupStateOf`, the same as the MCP tool `backups_check`): all is well, with the date and the content of the last backup, or what is wrong (no destination, switched off, agent never seen or silent, last run failed with its error folded, late). Then the next run, the buttons, and the requests that wait.
+- **Restoring, step by step**: the recovery sheet, the server stopped, the copy brought back, the start. By hand only (docs/operations.md § 4.1).
+- **Destination** (this panel and the agent's are folded once a destination is set): kind, address, bucket, path, region, bucket lookup, user (access key ID) and the restic repository they make (`s3:https://host/bucket/path`, `rest:https://host/path`, `/backup/<path>`); never the secret key nor the repository password. Then the items backed up, the schedule and the retention, and when the settings were last saved.
 - **Agent**: last heartbeat (a warning pill after 10 minutes without one), version, tools, sources, whether it applied the current settings (revision), and the state of the repository (`unknown`, `ok`, `error` with its message). Without any heartbeat: "No agent connected: deploy the bfbackup service (docs/operations.md)".
 - **Last successes**: the latest successful backup (date, duration, cause; database size, tables and players; overlay files; repository snapshots and size) and the latest successful restore test (tables and players found against those expected, overlay files, share of the repository read back by `restic check` and its result).
-- **Requests**: the three buttons (owner only, below) and the requests still waiting for the agent.
+- **Requests**: the three buttons (owner only, below) and the requests still waiting for the agent, under the verdict.
 - **History**: the runs of the agent, newest first, 20 per page: kind, cause (scheduled or manual), start, duration, status, the agent's one-line summary, the key numbers ("Details") and the error text ("Error"), folded.
 - The warnings of the dashboard (below) also show at the top of the page.
 
@@ -92,7 +94,7 @@ Non-owners see the state and the history, without the settings link and the butt
 
 ## Dashboard warnings
 
-When backups are enabled, the dashboard (and the Backups page) warns when:
+When backups are enabled, "To do" on the home page and the Backups page warn when:
 
 - no agent has ever connected, or the agent has not been seen for 10 minutes;
 - the latest successful backup is older than twice the interval, or there is none yet twice the interval after the settings were saved.

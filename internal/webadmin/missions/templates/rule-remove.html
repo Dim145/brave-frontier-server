@@ -1,0 +1,15 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{template "c-readback" (dict "title" (trs "The rule you remove") "text" .Rule.Text "end" .Rule.Without)}}
+{{- if .Lines}}
+<section class="section panel stack-sm" aria-labelledby="rm-after"><h2 id="rm-after">{{tr "What changes at once"}}</h2>
+  <ul class="ru-after">{{range .Lines}}<li>{{template "c-entity" (dict "name" .Card.Name "src" .Card.Src "icon" .Card.Icon "size" 56 "sub" .Card.Kind)}}
+    <div><p>{{if .Card.Open}}{{if .Open}}{{tr "Open now, and it stays open."}}{{else}}{{tr "Open now: it closes."}}{{end}}{{else}}{{if .Open}}{{tr "Closed now: it opens."}}{{else}}{{tr "Closed now, and it stays closed."}}{{end}}{{end}}</p><p class="subtle">{{.Why}}</p></div></li>{{end}}</ul>
+  {{- if .More}}<p class="subtle mb-0">{{trn .More "And %d more thing." "And %d more things." .More}}</p>{{end}}
+</section>
+{{- end}}
+{{template "oc-effect"}}
+<form method="post" action="{{url "/missions/rules/remove"}}">{{template "c-csrf" $csrf}}<input type="hidden" name="kind" value="{{.Rule.Kind}}"><input type="hidden" name="id" value="{{.Rule.ID}}"><input type="hidden" name="base" value="{{.Base}}">
+  <div class="savebar"><p class="effect-mini">{{tr "You can undo it right after."}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/missions/rules"}}">{{tr "Cancel"}}</a><button type="submit" class="btn btn-danger">{{icon "trash-2"}}{{tr "Remove the rule"}}</button></div></div>
+</form>
+{{end}}{{end}}

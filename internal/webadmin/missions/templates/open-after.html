@@ -1,0 +1,21 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$s := .S}}
+{{template "c-wizard" .Steps}}
+<h2>{{if .End}}{{tr "And after, on %s?" .End}}{{else}}{{tr "And after?"}}{{end}}</h2>
+<form method="get" action="{{url "/missions/open/check"}}">
+  {{template "oc-hidden" .Hidden}}
+  {{- if and .End (ne $s.Model "closed") (ne $s.Others "keep")}}
+  <fieldset class="oc-group"><legend class="visually-hidden">{{tr "And after?"}}</legend><div class="oc-pair">
+    <label class="choice-card"><input type="radio" name="after" value="back"{{if eq $s.After "back"}} checked{{end}}><div><strong>{{tr "Back to today's hours"}}</strong><span>{{tr "%s: %s, as today." .Subject.Name .Usual}}</span></div></label>
+    <label class="choice-card"><input type="radio" name="after" value="stay"{{if eq $s.After "stay"}} checked{{end}}><div><strong>{{tr "Stays closed"}}</strong><span>{{tr "Nobody can enter, even with a key, until you open it again here."}}</span></div></label>
+  </div></fieldset>
+  <p class="subtle">{{tr "You do not have to come back that day: the server does it. The finished rule stays in the list of rules, without effect, and you can remove it there."}}</p>
+  {{- else if .End}}
+  <p>{{if eq $s.Others "keep"}}{{tr "The other hours of %s go on: %s." .Subject.Name .Usual}}{{else}}{{tr "%s goes back to today's hours by itself: %s." .Subject.Name .Usual}}{{end}}</p>
+  {{- else}}
+  <p>{{tr "Nothing ends: it goes on until you change it here, or remove the rule."}}{{if or (eq $s.Model "evening") (eq $s.Model "weekly") (eq $s.Model "closed")}} <a href="{{url .Back}}#oc-until">{{tr "Give it an end date"}}</a>{{end}}</p>
+  {{- end}}
+  {{template "oc-read" (dict "title" (trs "What you are asking for") "read" .Read "end" .ReadEnd)}}
+  {{template "oc-bar" (dict "back" .Back "note" (trs "Nothing changes before the last step.") "label" (trs "Continue"))}}
+</form>
+{{end}}{{end}}

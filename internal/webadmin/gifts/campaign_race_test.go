@@ -32,18 +32,21 @@ func TestCampaignAllWithoutReentryByRace(t *testing.T) {
 	won := 0
 	tries := 120
 	for i := 1; i <= tries; i++ {
-		f := url.Values{"title": {"Outage"}, "description": {"Sorry!"}, "gems": {"3"}, "audience": {"selection"}, "ids": {"271 828 182"}, "op": {"save"}}
-		if r := b.post("/gifts/new", "/gifts/new", f); r.code != http.StatusSeeOther {
-			t.Fatalf("draft: %d\n%s", r.code, r.body)
+		id := b.draft(gemsOf("Outage", "3"), url.Values{"audience": {"one"}, "player": {"271 828 182"}}, url.Values{"rhythm": {"now"}})
+		if id != strconv.Itoa(i) {
+			t.Fatalf("draft %s, want %d", id, i)
 		}
-		id := strconv.Itoa(i)
-		tok := tokenOf("/gifts/campaigns/" + id + "/edit")
+		tok := tokenOf("/gifts/campaigns/" + id + "/who")
 		// "Old" session: a send to everyone should ask for the password again.
 		if _, err := e.db.Exec(ctx, "UPDATE admin_sessions SET reauth_at = 0;"); err != nil {
 			t.Fatal(err)
 		}
-		launch := url.Values{"csrf": {tok}}
-		edit := url.Values{"csrf": {tok}, "title": {"Outage"}, "description": {"Sorry!"}, "gems": {"3"}, "audience": {"all"}, "op": {"save"}}
+		seen := seenRe.FindStringSubmatch(b.get("/gifts/campaigns/" + id + "/check").body)
+		if seen == nil {
+			t.Fatalf("campaign %s: no fingerprint on its check page", id)
+		}
+		launch := url.Values{"csrf": {tok}, "seen": {seen[1]}}
+		edit := url.Values{"csrf": {tok}, "audience": {"all"}}
 		offset := time.Duration(i%24-18) * 150 * time.Microsecond // from -2.7 ms to +0.75 ms
 		var wg sync.WaitGroup
 		start := make(chan struct{})
@@ -62,7 +65,7 @@ func TestCampaignAllWithoutReentryByRace(t *testing.T) {
 			if offset < 0 {
 				time.Sleep(-offset)
 			}
-			raw("/gifts/campaigns/"+id+"/edit", edit)
+			raw("/gifts/campaigns/"+id+"/who", edit)
 		}()
 		close(start)
 		wg.Wait()
@@ -78,5 +81,26 @@ func TestCampaignAllWithoutReentryByRace(t *testing.T) {
 	}
 	if won > 0 {
 		t.Fatalf("%d campaign(s) out of %d went to all players without re-entering the password", won, tries)
+	}
+}
+
+// TestCampaignStartNeedsFingerprint: a start that does not send back what the check page showed
+// has read nothing; it is answered like a campaign changed since, and nothing starts.
+func TestCampaignStartNeedsFingerprint(t *testing.T) {
+	e := newEnv(t)
+	b := e.owner()
+	id := b.draft(gemsOf("Outage", "3"), url.Values{"audience": {"one"}, "player": {"271 828 182"}}, url.Values{"rhythm": {"now"}})
+	page := "/gifts/campaigns/" + id
+	for _, action := range []string{"launch", "schedule"} {
+		if r := b.post(page+"/who", page+"/"+action, url.Values{}); r.code != http.StatusConflict || !strings.Contains(r.body, "changed since you read it") {
+			t.Fatalf("%s without a fingerprint: %d", action, r.code)
+		}
+	}
+	res, err := e.db.Exec(t.Context(), "SELECT state FROM admin_gift_campaigns WHERE id = $1;", 1)
+	if err != nil || res.Empty() || res.Front().String("state") != "draft" {
+		t.Fatalf("campaign started without a fingerprint: %v", err)
+	}
+	if r := b.post(page+"/check", page+"/launch", url.Values{}); r.code != http.StatusSeeOther {
+		t.Fatalf("launch from the check page: %d", r.code)
 	}
 }

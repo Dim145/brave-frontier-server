@@ -22,25 +22,36 @@ import (
 
 const pageSize = 50
 
-// tab is a tab of the sheet.
+// tab is a page of the sheet, inside one of its groups.
 type tab struct {
-	Key   string   // URL segment ("": summary)
-	Label i18n.Msg // page title
-	Short i18n.Msg // tab label
-	Icon  string
+	Key   string               // URL segment ("": summary)
+	Label i18n.Msg             // page title
+	Short i18n.Msg             // label among the pages of its group
+	Group string               // key of its group (tabGroups)
 	Perm  adminauth.Permission // right on top of "view"
 }
 
 var tabs = []tab{
-	{"", tr.N("Summary"), tr.N("Summary"), "layout-dashboard", ""},
-	{"currencies", tr.N("Currencies and counters"), tr.N("Currencies"), "gem", ""},
-	{"units", tr.N("Units"), tr.N("Units"), "swords", ""},
-	{"items", tr.N("Items and inventories"), tr.N("Items"), "layers", ""},
-	{"gifts", tr.N("Gifts"), tr.N("Gifts"), "gift", ""},
-	{"progression", tr.N("Progress"), tr.N("Progress"), "trophy", ""},
-	{"account", tr.N("Account"), tr.N("Account"), "key-round", ""},
-	{"shop", tr.N("Shop purchases"), tr.N("Shop"), "gem", ""}, // only with Config.Shop (shop_tab.go)
-	{"audit-log", tr.N("Log"), tr.N("Log"), "scroll-text", adminauth.PermAudit},
+	{"", tr.N("Summary"), tr.N("Overview"), "", ""},
+	{"currencies", tr.N("Currencies and counters"), tr.N("Currencies and counters"), "", ""},
+	{"audit-log", tr.N("Log"), tr.N("Log"), "", adminauth.PermAudit},
+	{"units", tr.N("Units"), tr.N("Units"), "units", ""},
+	{"items", tr.N("Items and inventories"), tr.N("Items"), "items", ""},
+	{"gifts", tr.N("Gifts"), tr.N("Gifts"), "gifts", ""},
+	{"account", tr.N("Account and device"), tr.N("Account and device"), "gifts", ""},
+	{"shop", tr.N("Shop purchases"), tr.N("Shop purchases"), "gifts", ""}, // only with Config.Shop (shop_tab.go)
+	{"progression", tr.N("Adventure"), tr.N("Adventure"), "progression", ""},
+}
+
+// tabGroups are the tabs of the sheet; the key is that of the page they open. A group with
+// several pages shows them on a second row.
+var tabGroups = []struct {
+	Key   string
+	Label i18n.Msg
+	Icon  string
+}{
+	{"", tr.N("Summary"), "layout-dashboard"}, {"units", tr.N("Units"), "swords"}, {"items", tr.N("Bag"), "layers"},
+	{"gifts", tr.N("Gifts and login"), "gift"}, {"progression", tr.N("Adventure"), "map"},
 }
 
 func findTab(key string) (tab, bool) {
@@ -137,6 +148,7 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	if len(v.Q) > 64 {
 		v.Q = v.Q[:64]
 	}
+	v.Q = strings.ToValidUTF8(v.Q, "") // a character cut in two, or bytes that are no text: PostgreSQL refuses them
 	f := admincore.PlayerFilter{Query: v.Q, WithAccount: v.WithAccount, Limit: pageSize}
 	if n, err := strconv.ParseInt(v.MinLevel, 10, 64); err == nil && n > 0 {
 		f.MinLevel = n
@@ -161,7 +173,7 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	v.Filtered = v.Q != "" || f.MinLevel > 0 || f.MaxLevel > 0 || f.ActiveSince > 0 || f.WithAccount || f.Sandbox != ""
 	page := 1
 	if n, err := strconv.Atoi(q.Get("page")); err == nil && n > 1 {
-		page = n
+		page = min(n, 1<<31/pageSize) // beyond: the offset would overflow
 	}
 	f.Offset = (page - 1) * pageSize
 	p := m.page(r, c, c.T("Players"), nil, "")
@@ -238,7 +250,8 @@ type sheetView struct {
 	Name      string
 	Tab       string
 	TabLabel  string
-	Tabs      []tabLink
+	Tabs      []tabLink // the groups
+	Pages     []tabLink // the pages of the current group, when it has several
 	CanWrite  bool
 	CanExport bool
 	CanDelete bool
@@ -249,6 +262,18 @@ type sheetView struct {
 	Base      string // /players/<id>
 	Failed    string // the rejected form, whose message is repeated next to it
 	Problem   string
+
+	// What guides the operator (identity.go, diagnosis.go, give.go, receipt.go).
+	Card               *cardView
+	ShopTab            bool   // the shop exists
+	State              string // what the player is doing, in words
+	Fight              string // name of the fight left open, "" without one
+	EndSessionQuestion string
+	Complaints         []complaintCard
+	Diagnosis          *diagnosisView
+	Give               *giveView
+	Receipt            *receiptView
+	Effect             *effectView
 
 	Units         *unitsTab // Units tab (batch W5, units.go)
 	Inv           *invView
@@ -279,6 +304,7 @@ func (v *sheetView) Selected(name, value string) bool { return v.Value(name) == 
 
 func (m *module) notFound(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, msg string) {
 	p := m.page(r, c, c.T("Player not found"), nil, c.T("Not found"))
+	p.Lead = c.T("Search for the player by name, id, Friend ID or username.")
 	p.Problem = msg
 	m.mux.Render(w, r, http.StatusNotFound, "players/not-found", p)
 }
@@ -302,6 +328,7 @@ func (m *module) sheet(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, 
 		}
 		m.log.Error("players: sheet", "player", id, "error", err)
 		p := m.page(r, c, c.T("Player"), nil, id)
+		p.Lead = c.T("Search for the player by name, id, Friend ID or username.")
 		p.Problem = c.T("The sheet is unavailable (see the server log).")
 		m.mux.Render(w, r, http.StatusInternalServerError, "players/not-found", p)
 		return
@@ -336,6 +363,12 @@ func (m *module) sheet(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, 
 		}
 		v.Password, v.Form, v.Failed, v.Problem = res.password, res.form, res.failed, res.problem
 	}
+	if t.Key == "" {
+		// Loaded once the state is known: some repairs depend on it.
+		m.state(r, c, v)
+		m.loadDiagnosis(r, c, v)
+	}
+	m.dress(r, c, v, p)
 	p.Data = v
 	m.mux.Render(w, r, status, "players/sheet", p)
 }
@@ -349,24 +382,32 @@ func (m *module) newSheet(c *webadmin.Ctx, sheet *admincore.PlayerSheet, t tab) 
 	v := &sheetView{text: c.Text, lang: lang, P: sheet, Name: displayName(sheet), Tab: t.Key, TabLabel: c.Text(t.Label),
 		CanWrite: c.Account.Can(adminauth.PermPlayersWrite), CanExport: c.Account.Can(adminauth.PermPlayersExport),
 		CanDelete: c.Account.Can(adminauth.PermPlayersDelete), CanAudit: c.Account.Can(adminauth.PermAudit),
-		Limits: m.svc.Limits(), Base: "/players/" + url.PathEscape(sheet.ID)}
+		Limits: m.svc.Limits(), ShopTab: m.cfg.Shop != nil, Base: "/players/" + url.PathEscape(sheet.ID)}
+	href := func(key string) string {
+		if key == "" {
+			return v.Base
+		}
+		return v.Base + "/" + key
+	}
 	for _, tb := range tabs {
-		if tb.Perm != "" && !c.Account.Can(tb.Perm) {
+		if tb.Group != t.Group || tb.Perm != "" && !c.Account.Can(tb.Perm) || tb.Key == "shop" && m.cfg.Shop == nil {
 			continue
 		}
-		if tb.Key == "shop" && m.cfg.Shop == nil {
-			continue
-		}
-		l := tabLink{Href: v.Base, Label: c.Text(tb.Short), Icon: tb.Icon, Current: tb.Key == t.Key}
-		if tb.Key != "" {
-			l.Href += "/" + tb.Key
-		}
-		switch tb.Key {
+		v.Pages = append(v.Pages, tabLink{Href: href(tb.Key), Label: c.Text(tb.Short), Current: tb.Key == t.Key})
+	}
+	if len(v.Pages) < 2 {
+		v.Pages = nil
+	}
+	for _, g := range tabGroups {
+		l := tabLink{Href: href(g.Key), Label: c.Text(g.Label), Icon: g.Icon, Current: g.Key == t.Group}
+		switch g.Key {
 		case "units":
-			l.Count = strconv.FormatInt(sheet.UnitsOwned, 10)
+			l.Count = web.Number(lang, sheet.UnitsOwned)
+		case "items":
+			l.Count = web.Number(lang, sheet.WarehouseStacks)
 		case "gifts":
 			if sheet.GiftsUnclaimed > 0 {
-				l.Count = strconv.FormatInt(sheet.GiftsUnclaimed, 10)
+				l.Count = web.Number(lang, sheet.GiftsUnclaimed)
 			}
 		}
 		v.Tabs = append(v.Tabs, l)
@@ -474,36 +515,25 @@ func plainRows(list []admincore.Stock, name func(id string) string) []stockRow {
 	return out
 }
 
+// giftRows names the stocks the catalog does not hold, with their picture (admincore.GiftName).
+func (m *module) giftRows(list []admincore.Stock, kind string) []stockRow {
+	out := plainRows(list, func(id string) string {
+		name, _ := admincore.GiftName(kind, id)
+		return name
+	})
+	for i := range out {
+		if _, rel := admincore.GiftName(kind, out[i].ID); rel != "" {
+			out[i].Thumb = m.thumb(rel)
+		}
+	}
+	return out
+}
+
 func (m *module) inventoryView(text func(i18n.Msg) string, inv admincore.Inventory, snap *catalog.Snapshot) *invView {
 	v := &invView{Items: m.itemRows(text, inv.Items, snap), Equipped: m.itemRows(text, inv.Equipped, snap), Bar: m.itemRows(text, inv.Bar, snap),
 		BonusBar: m.itemRows(text, inv.BonusBar, snap), RaidBar: m.itemRows(text, inv.RaidBar, snap), Stacks: inv.Stacks,
 		Campaign: inv.Campaign, SummonerSP: inv.SummonerSP}
-	v.Keys = plainRows(inv.Keys, func(id string) string {
-		if k, ok := admincore.DungeonKey(id); ok {
-			return k.Name
-		}
-		return ""
-	})
-	// Thumbnails of keys and medals: their thumbnail_img (the first of a list).
-	for i := range v.Keys {
-		if k, ok := admincore.DungeonKey(v.Keys[i].ID); ok {
-			file, _, _ := strings.Cut(k.ThumbnailImg, ",")
-			if file = strings.TrimSpace(file); file != "" && !strings.Contains(file, "/") {
-				v.Keys[i].Thumb = m.thumb("dungeon_key/" + file)
-			}
-		}
-	}
-	v.Medals = plainRows(inv.Medals, func(id string) string {
-		if md, ok := admincore.Medal(id); ok {
-			return md.Name
-		}
-		return ""
-	})
-	for i := range v.Medals {
-		if md, ok := admincore.Medal(v.Medals[i].ID); ok && md.ThumbnailImg != "" && !strings.Contains(md.ThumbnailImg, "/") {
-			v.Medals[i].Thumb = m.thumb("medal/" + md.ThumbnailImg)
-		}
-	}
+	v.Keys, v.Medals = m.giftRows(inv.Keys, "dungeon_key"), m.giftRows(inv.Medals, "medal")
 	v.Tokens = plainRows(inv.Tokens, func(id string) string {
 		if n, err := strconv.ParseInt(id, 10, 32); err == nil && snap != nil {
 			if name := snap.TokenName(int32(n)); !strings.HasPrefix(name, "#") {
@@ -517,9 +547,9 @@ func (m *module) inventoryView(text func(i18n.Msg) string, inv admincore.Invento
 			v.Tokens[i].Thumb = m.thumb(catalog.TokenThumb(int32(n)))
 		}
 	}
-	v.TicketsV2 = plainRows(inv.TicketsV2, nil)
-	v.Selectors = plainRows(inv.Selectors, nil)
-	v.Arms = plainRows(inv.Arms, nil)
+	v.TicketsV2 = m.giftRows(inv.TicketsV2, "summon_ticket_v2")
+	v.Selectors = m.giftRows(inv.Selectors, "selector_ticket")
+	v.Arms = m.giftRows(inv.Arms, "summoner_arm")
 	return v
 }
 
@@ -546,6 +576,9 @@ func (m *module) giftTarget(g admincore.Gift, snap *catalog.Snapshot) string {
 	case "event_token":
 		return snap.TokenName(int32(n)) + " (" + g.ID + ")"
 	}
+	if name, _ := admincore.GiftName(g.Type, g.ID); name != "" {
+		return name + " (" + g.ID + ")"
+	}
 	return g.ID
 }
 
@@ -568,4 +601,12 @@ func (v *sheetView) ExpPct() float64 {
 		return 0
 	}
 	return min(max(float64(v.P.Exp)*100/float64(v.P.LevelInfo.Next), 0), 100)
+}
+
+// EnergyPct returns the share of the energy left, from 0 to 100.
+func (v *sheetView) EnergyPct() float64 {
+	if v.P.LevelInfo.EnergyMax <= 0 {
+		return 0
+	}
+	return min(max(float64(v.P.Energy)*100/float64(v.P.LevelInfo.EnergyMax), 0), 100)
 }

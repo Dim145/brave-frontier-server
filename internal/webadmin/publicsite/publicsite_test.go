@@ -296,7 +296,7 @@ func TestPage(t *testing.T) {
 	r := b.get("/public-site")
 	checkPage(t, "/public-site", r, http.StatusOK,
 		// State.
-		"in service", "BF_WEB_PUBLIC", "English (<span class=\"mono\">en</span>)", `href="https://bf.example.org/"`, "closed", "10.0.0.0/8",
+		"The site is online.", "BF_WEB_PUBLIC", "English (<span class=\"mono\">en</span>)", `href="https://bf.example.org/"`, "closed", "10.0.0.0/8",
 		// What the site shows: two visible gates, one hidden with its reason; two named units
 		// out of three.
 		"1 featured, 1 on the rail, 0 rotating", "Ticket Gate", "neither on the rail nor rotating", "out of 3 unit_mst rows",
@@ -515,7 +515,7 @@ func TestRights(t *testing.T) {
 	v := e.viewer()
 	r := v.get("/public-site")
 	checkPage(t, "viewer", r, http.StatusOK, "Ticket Gate", `name="site.name@en"`, " readonly", " disabled")
-	refuse(t, "viewer", r, `value="save"`, `action="/public-site/cache"`, `action="/public-site/default"`, "New free page")
+	refuse(t, "viewer", r, `value="save"`, `value="preview"`, `action="/public-site/cache"`, `action="/public-site/default"`, "New free page")
 	for _, path := range []string{"/public-site", "/public-site/default", "/public-site/cache"} {
 		if r := v.post("/public-site", path, url.Values{"site.name@en": {"Pirate"}, "key": {"site.name@en"}, "op": {"save"}}); r.code != http.StatusForbidden {
 			t.Errorf("viewer, POST %s: %d", path, r.code)

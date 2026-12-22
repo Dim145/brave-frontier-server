@@ -1,39 +1,92 @@
 {{template "layout/admin" .}}
-{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Restart##noun") "level" 1)}}</div>
-<p class="lead">{{tr "The files read at startup (MST tables, archives, rotations, login calendar) only apply at the next startup of the server. The controlled restart shuts the server down cleanly, like a stop of the container, then Docker starts it again."}}</p>
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 {{template "ov-tabs" .Tabs}}
-
-<div class="grid-2">
-  <section class="panel stack-sm" aria-labelledby="title-wait">
-    <div class="panel-header"><h2 id="title-wait">{{icon "clock"}} {{tr "Pending"}}</h2></div>
-    {{- if .Pending}}
-    <ul class="stack-sm">{{range .Pending}}<li><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Spec.Path}}</a> · {{template "ov-verdict" .Verdict}}</li>{{end}}</ul>
-    {{- else}}
-    <p class="mb-0">{{icon "circle-check"}} {{tr "No file pending: everything read at startup is applied."}}</p>
-    {{- end}}
-  </section>
-  <section class="panel stack-sm" aria-labelledby="title-sessions">
-    <div class="panel-header"><h2 id="title-sessions">{{icon "activity"}} {{tr "Players"}}</h2></div>
-    {{template "c-stat" (dict "label" (trs "Open game sessions") "value" (num lang .Sessions) "icon" "users" "hint" (trs "a battle in progress may be lost"))}}
-    <p class="hint mb-0">{{tr "The players online see a network error for a few seconds, then the game resumes; a battle started before the shutdown may not be counted."}}</p>
-  </section>
-</div>
-
-<section class="section stack-sm" aria-labelledby="title-restart">
-  <h2 id="title-restart">{{tr "Restart"}}</h2>
-  {{- if .Done}}
+{{- if .Done}}
+<section class="section stack-sm" aria-labelledby="title-now">
+  <h2 id="title-now">{{tr "And now?"}}</h2>
   <p>{{icon "hourglass"}} {{tr "The server is shutting down. This page will not answer for a few seconds: reload it afterwards."}}</p>
-  {{- else if not .Enabled}}
-  <p>{{range trParts "Restart from the admin is disabled. %s enables it (the server then exits with code 3, which Docker's %s, %s and %s policies restart). Otherwise: %s." "BF_WEB_RESTART=true" "unless-stopped" "always" "on-failure" "docker compose restart bfserver"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
-  {{- else if not .CanRestart}}
-  <p>{{tr "Only an owner can restart the server."}}</p>
+  <p><a class="btn btn-gold" href="{{url "/restart"}}">{{icon "refresh-cw"}}{{tr "Check that everything is live"}}</a></p>
+</section>
+{{- else}}
+{{- range .Blocked}}
+<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<div><p><strong>{{tr "The server would not start with \"%s\"." (trs .Label)}}</strong></p><p class="mono" lang="en">{{.Verdict.BootError}}</p><p class="mb-0"><a class="btn btn-gold btn-sm" href="{{url .URL}}">{{tr "Fix the file"}}</a></p></div></div>
+{{- end}}
+{{- range .Rejected}}
+<div class="alert alert-warn">{{icon "triangle-alert"}}<div><p><strong>{{tr "The server would ignore \"%s\": the players would get the original content of the game." (trs .Label)}}</strong></p>{{with .Verdict.Error}}<p class="mono" lang="en">{{.}}</p>{{end}}<p class="mb-0"><a href="{{url .URL}}">{{tr "Fix the file"}}</a></p></div></div>
+{{- end}}
+
+{{- if .Requests}}
+<section class="section" aria-labelledby="title-requests">
+  <h2 id="title-requests">{{tr "Restart requests"}}</h2>
+  <ul class="gl-list">
+    {{- range .Requests}}
+    <li class="gl-item">
+      <p class="mb-0"><strong>{{if .Mine}}{{tr "You asked an owner to put these changes live"}}{{else}}{{tr "%s asks you to put these changes live" .By}}{{end}}</strong> <span class="subtle">{{ago lang .CreatedAt}}</span></p>
+      {{- with .Note}}<p class="pre-wrap mb-0">{{.}}</p>{{end}}
+      {{- if .Mine}}
+      <form method="post" action="{{url (print "/restart/requests/" .ID "/withdraw")}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{tr "Withdraw my request"}}</button></form>
+      {{- else if $v.CanRestart}}
+      <details><summary>{{tr "Decline"}}</summary>
+        <form method="post" action="{{url (print "/restart/requests/" .ID "/decline")}}" class="stack-sm">{{template "c-csrf" $csrf}}
+          <div class="field"><label for="reason-{{.ID}}">{{tr "Why, for %s (optional)" .By}}</label><textarea class="textarea" id="reason-{{.ID}}" name="reason" rows="2" maxlength="{{$v.NoteMax}}"></textarea></div>
+          <button type="submit" class="btn btn-ghost btn-sm">{{tr "Decline the request"}}</button></form></details>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ul>
+</section>
+{{- end}}
+{{- if and .Answer (not .Mine)}}{{with .Answer}}
+<p class="gl-answer">{{icon (or (and (eq .State "done") "circle-check") "info")}} <span>{{if eq .State "done"}}{{tr "%s restarted the server after your request, %s." .DecidedBy (ago lang .DecidedAt)}}{{else}}{{tr "%s declined your request, %s." .DecidedBy (ago lang .DecidedAt)}}{{with .Reason}} {{tr "Their reason: \"%s\"" .}}{{end}}{{end}}</span></p>
+{{- end}}{{end}}
+
+<div class="gl-cols">
+<section aria-labelledby="title-wait">
+  <h2 id="title-wait">{{if .Changes}}{{trn (len .Changes) "1 change waits" "%d changes wait" (len .Changes)}}{{else}}{{tr "Nothing waits"}}{{end}}</h2>
+  {{- if .Changes}}
+  <ul class="gl-list">
+    {{- range .Changes}}
+    <li class="gl-item">
+      <div class="cluster cluster-between"><h3 class="mb-0"><a href="{{url .URL}}">{{tr .Label}}</a></h3>{{if .Verdict.BootError}}{{template "c-state" "fix"}}{{else if .Verdict.Refused}}{{template "c-state" "fix"}}{{end}}</div>
+      <p class="mb-0">{{if .Outside}}{{tr "Written outside the admin, %s" (ago lang .At)}}{{else if .By}}{{tr "By %s, %s" .By (ago lang .At)}}{{else}}{{ago lang .At}}{{end}}{{with .Why}}{{tr ":"}} {{.}}{{end}}</p>
+      {{template "ov-changes" .Diff}}
+      {{with .Key}}{{template "c-effect-mini" (dict "key" .)}}{{end}}
+      {{- if .Back}}{{if not .Outside}}<p class="hint mb-0"><a href="{{url (print "/overlay/versions/" .Back)}}">{{tr "Undo this change before it goes live"}}</a></p>{{end}}{{end}}
+    </li>
+    {{- end}}
+  </ul>
   {{- else}}
-  <form method="post" action="{{url "/restart"}}" data-confirm="{{tr "Restart the server now? %d open game session(s)." .Sessions}}" data-confirm-title="{{tr "Restart the server"}}" data-confirm-ok="{{tr "Restart"}}">
-    {{template "c-csrf" $csrf}}
-    <button type="submit" class="btn btn-red">{{icon "power"}}{{tr "Restart the server…"}}</button>
-  </form>
-  <p class="hint">{{tr "Your password may be asked again. The restart is recorded in the log."}}</p>
+  {{template "c-empty" (dict "icon" "circle-check" "title" (trs "The players have everything") "text" (trs "What you save elsewhere in the admin shows here when it needs a restart. The rest reaches the players by itself."))}}
   {{- end}}
 </section>
+
+<section class="gl-side" aria-labelledby="title-restart">
+  <h2 id="title-restart">{{tr "What a restart does"}}</h2>
+  <p>{{if .Sessions}}<strong>{{trn .Sessions "1 player is in the game now." "%d players are in the game now." .Sessions}}</strong> {{tr "They see a network error for a few seconds, then the game resumes. A battle in progress may not be counted."}}{{else}}<strong>{{tr "Nobody is in the game now."}}</strong> {{tr "A restart disturbs no one. The game does not answer for a few seconds."}}{{end}}</p>
+  <p class="subtle">{{tr "Nothing saved is lost: teams, items and gems are kept."}}</p>
+  {{- if not .Enabled}}
+  <p>{{range trParts "Restart from the admin is disabled. %s enables it (the server then exits with code 3, which Docker's %s, %s and %s policies restart). Otherwise: %s." "BF_WEB_RESTART=true" "unless-stopped" "always" "on-failure" "docker compose restart bfserver"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+  {{- end}}
+  {{- if .CanRestart}}{{if .Enabled}}
+  {{- if and .Changes (not .Blocked)}}
+  {{template "gl-restart" (dict "csrf" $csrf "n" .Sessions "class" "btn-gold" "text" (trs "Restart and put live"))}}
+  {{- else}}
+  <details><summary>{{if .Blocked}}{{tr "Restart all the same"}}{{else}}{{tr "Restart without a waiting change"}}{{end}}</summary>
+  {{template "gl-restart" (dict "csrf" $csrf "n" .Sessions "class" "btn-red" "text" (trs "Restart the server…"))}}</details>
+  {{- end}}
+  <p class="hint">{{tr "Your password may be asked again. The restart is recorded in the log."}}</p>
+  {{- end}}
+  {{- else}}
+  <p>{{tr "Only an owner can restart the server."}}{{if .Mine}} {{tr "Your request is waiting for one."}}{{end}}</p>
+  {{- if .CanAsk}}
+  <form method="post" action="{{url "/restart/request"}}" class="stack-sm">{{template "c-csrf" $csrf}}
+    <div class="field"><label for="note">{{tr "A word for the owner (optional)"}}</label><textarea class="textarea" id="note" name="note" rows="3" maxlength="{{.NoteMax}}" placeholder="{{tr "For example: before Saturday's event"}}">{{.Note}}</textarea></div>
+    <button type="submit" class="btn btn-gold">{{icon "power"}}{{tr "Ask an owner to put this live"}}</button>
+    <p class="hint mb-0">{{tr "The owners see your request on their home page. You read their answer here."}}</p>
+  </form>
+  {{- end}}{{end}}
+</section>
+</div>
+{{- end}}
 {{end}}{{end}}
+{{define "gl-restart"}}<form method="post" action="{{url "/restart"}}" data-confirm="{{tr "Restart the server now? %d open game session(s)." .n}}" data-confirm-title="{{tr "Restart the server"}}" data-confirm-ok="{{tr "Restart"}}">{{template "c-csrf" .csrf}}<button type="submit" class="btn {{.class}}">{{icon "power"}}{{.text}}</button></form>{{end}}

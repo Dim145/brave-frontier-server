@@ -138,22 +138,22 @@ def new_offer(page, n, title_en, title_fr, fields, limit=""):
     page.fill("#title_fr", title_fr)
     page.fill("#text_en", "End-to-end test offer.")
     page.fill("#text_fr", "Offre de l'essai de bout en bout.")
-    page.check("#channels-page")
     page.select_option("#category", "0")
-    for selector, value in fields.items():
-        # The unit rows are in folded sections (<details>).
-        page.eval_on_selector(selector, "el => { const d = el.closest('details'); if (d) d.open = true; }")
-        page.fill(selector, value)
+    # Each row is added by its button, which sends the form; then its fields are filled in.
+    for button, values in fields:
+        submit(page, f"button[name=op][value='{button}']")
+        for selector, value in values.items():
+            page.fill(selector, value)
     if limit:
         page.fill("#player_limit", limit)
     page.check("#always")
-    submit(page, ".form-actions button[name=op][value=save]")
+    submit(page, ".savebar button[name=op][value=save]")
     ok = check(f"/shop/offers/{n}?done=draft" in page.url, f"offer {n} saved ({page.url})")
     if not ok:
         shot(page, f"offer-{n}-rejected")
         return
-    confirmed(page, f"form[action='/shop/offers/{n}/activate'] button[type=submit]")
-    check("done=active" in page.url and "on sale" in page.text_content("body"), f"offer {n} on sale")
+    submit(page, f"form[action='/shop/offers/{n}/activate'] button[type=submit]")
+    check("done=active" in page.url and "The offer is on sale" in page.text_content("body"), f"offer {n} on sale")
 
 
 def admin_setup(page):
@@ -166,10 +166,10 @@ def admin_setup(page):
     page.fill("#confirm", NEW_PASSWORD)
     page.click("form[action='/password'] button[type=submit]")
     page.wait_for_url("**/?ok=password")
-    new_offer(page, 1, "E2E free gift", "Cadeau gratuit E2E", {"#r_zel": "1000"}, limit="1")
+    new_offer(page, 1, "E2E free gift", "Cadeau gratuit E2E", [("add:zel", {"#lot0_n": "1000"})], limit="1")
     new_offer(page, 2, "E2E Vargas for gems", "Vargas contre des gemmes E2E",
-              {"#ru0_text": "10011", "#ru0_n": "1", "#c_gems": "50"})
-    new_offer(page, 3, "E2E unit trade", "Échange d'unité E2E", {"#r_karma": "500", "#cu0_text": "10011", "#cu0_n": "1"})
+              [("add:unit", {"#lot0_id": "10011", "#lot0_n": "1"}), ("addcost:gems", {"#cost0_n": "50"})])
+    new_offer(page, 3, "E2E unit trade", "Échange d'unité E2E", [("add:karma", {"#lot0_n": "500"}), ("addcost:unit", {"#cost0_id": "10011", "#cost0_n": "1"})])
     page.goto(ADMIN + "/shop")
     shot(page, "admin-offers")
 
@@ -275,7 +275,7 @@ def csp_enforced(browser):
 
 def admin_check(page):
     page.goto(ADMIN + "/shop/purchases")
-    check("3 purchase(s)" in page.text_content("body"), "purchase log: 3")
+    check("3 purchases" in page.text_content("body"), "purchase log: 3")
     shot(page, "admin-purchases")
     page.goto(ADMIN + "/shop/purchases/1")
     content = page.text_content("body")

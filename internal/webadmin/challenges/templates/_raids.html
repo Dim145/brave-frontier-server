@@ -83,7 +83,7 @@
   <input type="hidden" name="{{.name}}" value="{{len .lines}}">
   {{- range $i, $l := .lines}}
   <div class="grid-tiles" role="group" aria-label="{{if $random}}{{tr "Random drop %d" (add $i 1)}}{{else}}{{tr "Guaranteed drop %d" (add $i 1)}}{{end}}">
-    {{template "df-raid-input" (dict "id" (print $l.Prefix "-item") "label" (trs "Item %d" (add $i 1)) "value" $l.Item "errs" $e "num" true "mono" true "pick" "items" "hint" $l.ItemName)}}
+    {{if $l.Src}}<span class="cluster cluster-sm">{{template "c-art" (dict "src" $l.Src "size" 48 "icon" "layers")}}</span>{{end}}{{template "df-raid-input" (dict "id" (print $l.Prefix "-item") "label" (trs "Item %d" (add $i 1)) "value" $l.Item "errs" $e "num" true "mono" true "pick" "items" "hint" $l.ItemName)}}
     {{template "df-raid-input" (dict "id" (print $l.Prefix "-qty") "label" (trs "Quantity %d" (add $i 1)) "value" $l.Count "errs" $e "num" true "mono" true)}}
     {{- if $random}}
     {{template "df-raid-input" (dict "id" (print $l.Prefix "-rate") "label" (trs "Rate %d (out of 10 000)" (add $i 1)) "value" $l.Rate "errs" $e "num" true "mono" true)}}
@@ -92,11 +92,11 @@
   {{- end}}
 </fieldset>{{end}}
 
-{{/* The raids state of a page: file, pending, overlay disabled. Argument: raidsPage. */}}
+{{/* The raids state of a page: file (read again live: never pending), overlay disabled. Argument: raidsPage. */}}
 {{define "df-raid-files"}}
 {{- if not .Enabled}}
 <div class="alert alert-info" role="status">{{icon "layers"}}<p>{{range trParts "The overlay is disabled (%s empty): %s is not written, the raids are those of the server's code. This page is read-only." "BF_BALANCE_ROOT" "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
 {{- else}}
-{{template "df-files" (dict "Files" .Files "Pending" .Pending)}}
+{{template "df-files" (dict "Files" .Files "Pending" false)}}
 {{- end}}
 {{- end}}

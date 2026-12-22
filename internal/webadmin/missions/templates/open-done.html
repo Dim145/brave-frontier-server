@@ -1,0 +1,16 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="receipt" role="status">{{icon "circle-check"}}<div><p><strong>{{tr "It is scheduled."}}</strong> {{.Read}} {{.ReadEnd}}</p>
+  <p class="subtle">{{tr "Version %d of the rules is kept, and the change is in the audit log." .Version}}</p></div>
+  {{- if .CanUndo}}{{template "ms-undo" (dict "csrf" $csrf "version" .Version)}}{{else}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/rules"}}">{{icon "calendar-check"}}{{tr "See the rules"}}</a>{{end}}</div>
+{{template "oc-effect"}}
+<section class="section" aria-labelledby="oc-next"><h2 id="oc-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">
+    <li>{{template "c-task" (dict "href" .News "icon" "megaphone" "title" (trs "Announce it in the news") "text" (trs "The text is ready, you only check it"))}}</li>
+    <li>{{template "c-task" (dict "href" .Push "icon" "smartphone" "title" (trs "Send a notification") "text" (trs "To the phones of your players"))}}</li>
+    <li>{{template "c-task" (dict "href" .Calendar "icon" "calendar-days" "title" (trs "See it in the calendar") "text" (trs "Week by week, over a year"))}}</li>
+    <li>{{template "c-task" (dict "href" "/missions/rules" "icon" "calendar-check" "title" (trs "See all the rules") "text" (trs "Edit or remove this one there"))}}</li>
+    <li>{{template "c-task" (dict "href" .Again "icon" "copy" "title" (trs "Open something else at the same hours") "text" (trs "The days and the hours are kept"))}}</li>
+  </ul></section>
+<div class="field section"><label for="oc-text">{{tr "Text for your announcement"}}</label><textarea class="input" id="oc-text" rows="2" readonly>{{.Announce}}</textarea></div>
+{{end}}{{end}}

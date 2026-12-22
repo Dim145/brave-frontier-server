@@ -106,8 +106,13 @@ type workshopFileInput struct {
 	CopyFrom string `json:"copy,omitempty" jsonschema:"or: a game file to copy, relative to content/ (the slot's template)"`
 }
 
+type workshopPreviewInput struct {
+	Contents []int64 `json:"contents,omitempty" jsonschema:"the numbers of the contents to publish (workshop_list); absent: all the pending ones"`
+}
+
 type workshopPublishInput struct {
-	Confirmation string `json:"confirmation,omitempty" jsonschema:"token returned by the preview; absent: preview only"`
+	Contents     []int64 `json:"contents,omitempty" jsonschema:"the numbers of the contents to publish, with those they name; the same in both steps; absent: all the pending ones"`
+	Confirmation string  `json:"confirmation,omitempty" jsonschema:"token returned by the preview; absent: preview only"`
 }
 
 // ---- views ----------------------------------------------------------------------------------
@@ -450,15 +455,15 @@ func (h *Handler) workshopTools() []tool {
 				return map[string]any{"validation": workshopJudgmentView(j)}, nil
 			}),
 		add(h, spec{Name: "workshop_preview", Title: "Publication preview", Scope: mcpkeys.ScopeWorkshopRead, Read: true, Idempotent: true,
-			Desc: "What \"Publish\" would do now (all pending contents): contents, files to write, overlay files, " +
+			Desc: "What \"Publish\" would do now (all pending contents, or those chosen with the drafts they name): contents, files to write, overlay files, " +
 				"client tables whose version changes and what each player will download again, what it takes from the players (a deleted alternate artwork: " +
 				"holders, buyers refunded, gift), problems that would block. Nothing is written." + data},
-			func(ctx context.Context, c *call, _ noInput) (any, error) {
+			func(ctx context.Context, c *call, in workshopPreviewInput) (any, error) {
 				s, err := h.workshop()
 				if err != nil {
 					return nil, err
 				}
-				p, err := s.Plan(ctx)
+				p, err := s.PlanOf(ctx, in.Contents)
 				if err != nil {
 					return nil, workshopError(err)
 				}
@@ -603,8 +608,24 @@ func (h *Handler) workshopTools() []tool {
 				}
 				return map[string]any{"status": "done", "copies": n, "content": workshopDraftView(d)}, nil
 			}),
+		add(h, spec{Name: "workshop_duplicate", Title: "Duplicate a workshop content", Scope: mcpkeys.ScopeWorkshopWrite,
+			Desc: "Creates a draft from another content of the workshop, published or not: the same values and the same files, the next free id, " +
+				"\" (copy)\" after the name; the original does not change. Checked like a creation; audited (workshop.create). An alternate artwork is " +
+				"rejected: a unit has one."},
+			func(ctx context.Context, c *call, in workshopContentInput) (any, error) {
+				s, err := h.workshop()
+				if err != nil {
+					return nil, err
+				}
+				d, err := s.Duplicate(ctx, c.overlayActor(), in.Content)
+				if err != nil {
+					return nil, workshopError(err)
+				}
+				c.target = d.Kind + ":" + d.Ident
+				return map[string]any{"status": "created", "from": in.Content, "content": workshopDraftView(d)}, nil
+			}),
 		add(h, spec{Name: "workshop_publish", Title: "Publish the workshop", Scope: mcpkeys.ScopeWorkshopWrite, Destructive: true,
-			Desc: "Publishes all pending contents, all or nothing, like the \"Publish\" button (which also requires the \"import\" right of the key's creator): " +
+			Desc: "Publishes the pending contents (all of them, or \"contents\": a draft that is not ready then holds nothing back), all or nothing, like the \"Publish\" button (which also requires the \"import\" right of the key's creator): " +
 				"files written once and for all, overlay written (versions, audit workshop.publish). Two steps: without \"confirmation\", the preview " +
 				"(contents, files, client tables and their weight per player) and a token; with the token, the publication of what the preview showed " +
 				"(a draft, a file or the overlay changed between the two steps: rejected, redo the preview). The game only takes it at the next restart."},
@@ -618,7 +639,7 @@ func (h *Handler) workshopTools() []tool {
 				}
 				c.target = "workshop"
 				if in.Confirmation == "" {
-					p, err := s.Plan(ctx)
+					p, err := s.PlanOf(ctx, in.Contents)
 					if err != nil {
 						return nil, workshopError(err)
 					}
@@ -634,7 +655,7 @@ func (h *Handler) workshopTools() []tool {
 				if err != nil {
 					return nil, err
 				}
-				pub, err := s.Publish(ctx, c.overlayActor(), key)
+				pub, err := s.PublishOf(ctx, c.overlayActor(), in.Contents, key)
 				if err != nil {
 					return nil, workshopError(err)
 				}

@@ -78,3 +78,31 @@
   </article>
   {{- end}}{{end}}
 </div>{{end}}
+
+{{/* A difference in words. Argument: changesView (golive.go). */}}
+{{define "ov-changes"}}{{if .Unknown}}<p class="subtle mb-0">{{tr "What changed can no longer be shown: the content before is not kept."}}</p>
+{{- else if not .Records}}<p class="subtle mb-0">{{tr "No difference."}}</p>
+{{- else}}
+<ul class="gl-changes">
+  {{- range $i, $r := .Records}}{{if lt $i 4}}{{template "ov-record" $r}}{{end}}{{end}}
+</ul>
+{{- if or (gt (len .Records) 4) .More}}
+<details><summary>{{tr "All the differences (%s)" .Text}}</summary>
+  <ul class="gl-changes">{{range $i, $r := .Records}}{{if ge $i 4}}{{template "ov-record" $r}}{{end}}{{end}}</ul>
+  {{- if .More}}<p class="subtle mb-0">{{tr "And %d more, in the file itself." .More}}</p>{{end}}</details>
+{{- end}}{{end}}{{end}}
+
+{{/* A record that changed. Argument: overlay.RecordChange. */}}
+{{define "ov-record"}}<li><p class="mb-0"><strong>{{if .Name}}{{.Name}}{{else if .ID}}{{tr "Record %s" .ID}}{{else}}{{tr "Settings of the file"}}{{end}}</strong>{{if .Name}} <span class="subtle">{{.ID}}</span>{{end}}{{if eq .Op "+"}} {{tr "added##record"}}{{else if eq .Op "−"}} {{tr "removed##record"}}{{end}}</p>
+  {{- if .Fields}}<dl>{{range .Fields}}<dt>{{tr .Name}}</dt><dd>{{if .OldAt}}<del>{{dt lang .OldAt}}</del>{{else if .Old}}<del>{{.Old}}</del>{{else}}<span class="subtle">{{tr "nothing##value"}}</span>{{end}} {{icon "chevron-right"}}<span class="visually-hidden">{{tr "becomes"}}</span> {{if .NewAt}}<ins>{{dt lang .NewAt}}</ins>{{else if .New}}<ins>{{.New}}</ins>{{else}}<span class="subtle">{{tr "nothing##value"}}</span>{{end}}</dd>{{end}}</dl>{{end}}</li>{{end}}
+
+{{/* Versions as sentences. Arguments: rows ([]versionRow), can (may go back), file (name the file). */}}
+{{define "ov-history"}}{{$can := .can}}{{$file := .file}}<ol class="gl-list gl-history">
+  {{- range .rows}}
+  <li class="gl-item{{if .Current}} is-current{{end}}">
+    <div><p class="mb-0">{{if $file}}<strong>{{tr .Label}}</strong>{{tr ":"}} {{tr .What}}{{else}}<strong>{{tr .What}}</strong>{{end}} <span class="subtle" title="{{dt lang .CreatedAt}}">{{ago lang .CreatedAt}}</span>{{if .Current}} {{template "c-pill" (dict "kind" "ok" "text" (trs "in the file today") "icon" "check")}}{{end}}</p>
+    {{- with .Why}}<p class="subtle mb-0">{{.}}</p>{{end}}</div>
+    <a class="btn btn-ghost btn-sm" href="{{url .URL}}">{{if and $can (not .Current)}}{{tr "See or go back"}}{{else}}{{tr "See"}}{{end}}<span class="visually-hidden"> {{tr "version %d" .ID}}</span></a>
+  </li>
+  {{- end}}
+</ol>{{end}}

@@ -47,6 +47,7 @@ type importView struct {
 
 func (m *module) renderImport(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v importView) {
 	p := m.page(r, c, c.T("Import bounties"), web.Crumb{Label: c.T("Import##noun")})
+	p.Lead = c.T("Copy the bounties of another server, or bring back a copy of yours. You see what would change before anything is written.")
 	p.Data = v
 	m.render(w, r, status, "import", p)
 }

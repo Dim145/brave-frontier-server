@@ -8,6 +8,8 @@ package overlay
 // Code written from internal/cache/setup*.go; to keep in sync with it.
 
 import (
+	"reflect"
+
 	"bfserver/internal/packets"
 	"bfserver/internal/util"
 )
@@ -19,7 +21,12 @@ type mstTable struct {
 	decode  func(text []byte) error
 }
 
+// rowTypes maps the key of a table's envelope to the type of its rows, filled by wrapped: the
+// names of its columns (readable.go).
+var rowTypes = map[string]reflect.Type{}
+
 func wrapped[T any, P util.PacketPtr[T]](key string) func([]byte) error {
+	rowTypes[key] = reflect.TypeFor[T]()
 	return func(text []byte) error {
 		_, err := util.DecodeJSONWrapped[T, P](text, key)
 		return err

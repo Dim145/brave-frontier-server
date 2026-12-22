@@ -8,6 +8,8 @@ import (
 	"net/url"
 
 	"bfserver/internal/admincore"
+	"bfserver/internal/diag"
+	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
@@ -30,13 +32,16 @@ type colosseumBoardView struct {
 }
 
 type colosseumView struct {
-	Tabs     []tab
-	Season   admincore.ColosseumSeason
-	Stats    admincore.ColosseumStats
-	Boards   []colosseumBoardView
-	Past     []option // the past seasons (address, title)
-	NowHref  string
-	PoolHref string
+	Tabs                 []tab
+	Season               admincore.ColosseumSeason
+	Stats                admincore.ColosseumStats
+	Boards               []colosseumBoardView
+	Past                 []option // the past seasons (address, title)
+	NowHref              string
+	PoolHref             string
+	Read                 i18n.Msg   // the season, in one sentence
+	Prizes               []tierView // what it pays by place
+	CanGift, CanAnnounce bool       // the account may open the page of the link
 }
 
 func colosseumHref(season string, sandbox bool, current string) string {
@@ -70,7 +75,7 @@ func (m *module) colosseum(w http.ResponseWriter, r *http.Request, c *webadmin.C
 		m.fail(w, r, c, sectionChallenges, err)
 		return
 	}
-	v := colosseumView{Tabs: tabs(sectionChallenges, "/challenges/colosseum"), Season: season, Stats: st,
+	v := colosseumView{CanGift: c.Opens("/gifts/new"), CanAnnounce: c.Opens("/news/announce"), Tabs: tabs(sectionChallenges, "/challenges/colosseum"), Season: season, Stats: st,
 		PoolHref: colosseumHref(id, !sandbox, current)}
 	if id != current {
 		v.NowHref = colosseumHref(current, sandbox, current)
@@ -93,6 +98,11 @@ func (m *module) colosseum(w http.ResponseWriter, r *http.Request, c *webadmin.C
 			v.Past = append(v.Past, option{Value: colosseumHref(past, sandbox, current), Label: admincore.ColosseumTitle(past)})
 		}
 	}
+	v.Read = tr.M("The season of %s ended on <strong>%s</strong>. Its gems wait for each player's next visit to the Colosseum.", season.Title, c.Moment(season.Ends))
+	if season.Current {
+		v.Read = tr.M("The season of %s ends on <strong>%s</strong>. The next one starts right after it, by itself.", season.Title, c.Moment(season.Ends))
+	}
+	v.Prizes = m.tierViews(c, diag.ColosseumPrizes())
 	p := m.page(r, c, sectionChallenges, c.T("Colosseum"), web.Crumb{Label: c.T("Colosseum")})
 	p.Data = v
 	m.render(w, r, http.StatusOK, "colosseum", p)
@@ -128,6 +138,9 @@ func (m *module) renderArena(w http.ResponseWriter, r *http.Request, c *webadmin
 	}
 	if edit != nil {
 		edit(&bots)
+		bots.models(c, "")
+	} else {
+		bots.models(c, r.URL.Query().Get("bots"))
 	}
 	names := map[int64]string{}
 	ranks := admincore.ArenaRanks()

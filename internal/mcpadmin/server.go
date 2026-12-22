@@ -40,6 +40,7 @@ import (
 	"bfserver/internal/catalog"
 	"bfserver/internal/content"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/mcpkeys"
 	"bfserver/internal/overlay"
@@ -85,6 +86,11 @@ type Config struct {
 	// Themes: the seasonal themes (extension X19; nil: theme tools absent; a service that
 	// returns nil: they say so).
 	Themes func() *themes.Service
+	// Diag: the diagnostics shared with the web admin; nil: their tools absent (change_effect
+	// needs none).
+	Diag *diag.Service
+	// Find is the search by task of the admin (webadmin.Server.Find); nil: admin_search absent.
+	Find func(q string) []webadmin.Found
 	// ReloadFiles reloads the game files (extension X23); nil: tool rejected.
 	ReloadFiles func(ctx context.Context, by string) content.ReloadReport
 	// Version: the announced commit.

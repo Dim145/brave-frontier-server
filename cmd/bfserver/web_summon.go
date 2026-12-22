@@ -6,9 +6,12 @@ package main
 // whose factory runs before this one).
 
 import (
+	"path/filepath"
+
 	"bfserver/internal/catalog"
 	"bfserver/internal/forge"
 	"bfserver/internal/overlay"
+	"bfserver/internal/storage"
 	"bfserver/internal/tileband"
 	"bfserver/internal/webadmin"
 	"bfserver/internal/webadmin/summon"
@@ -24,8 +27,19 @@ func init() {
 				ArchiveRoot: resolveDir(cfg.BaseDir, cfg.ArchiveRoot), DB: d.DB, Log: d.Log, Sessions: d.Sessions,
 				Commit: forge.ServerCommit()})
 		}
-		mc := summon.Config{Engine: d.Engine, Service: s, Catalog: catalog.Current, Log: d.Log,
+		mc := summon.Config{Engine: d.Engine, Service: s, Catalog: catalog.Current, Log: d.Log, Diag: newDiagnostics(d),
 			Published: func(rel string) bool { return workshop.PublishedFile(s.Root(), rel) }}
+		if s.Enabled() {
+			// A new tile image goes where the workshop publishes its files: served at the next
+			// startup, never in place of an existing one (the page checks the name).
+			mc.SaveImage = func(name string, data []byte) error {
+				path := filepath.Join(workshop.ContentRoot(s.Root()), "content", "gacha", name)
+				if err := storage.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					return err
+				}
+				return storage.WriteFileAtomic(path, data, 0o644)
+			}
+		}
 		if d.Content != nil {
 			mc.HasContent = d.Content.Has
 			// Intended deviation E60: the tiles page shows where each image's frame starts, and

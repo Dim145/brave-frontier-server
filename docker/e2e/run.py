@@ -10,8 +10,9 @@ Flow:
   3. admin (in English, the default language): login of the initial admin account, forced
      change, dashboard, creation of a second owner account, audit log, component gallery,
      mobile menu, sign-out; at 375, 768 and 1280 px;
-     the final dashboard (batch W14): figures, "This week", the overlay file by file (a file
-     written by the admin shows there as pending restart, with its banner), token API,
+     the home page: "To do" next to "Now in the game", the task cards, the four weeks; its
+     "Server details" (batch W14): figures, "This week", the overlay file by file (a file
+     written by the admin shows there as pending restart, and in "To do"), token API,
      latest actions; a viewer does not see the log there, and switches the admin to French;
   4. axe-core (if /vendor/axe.min.js is mounted) on the key pages: serious or critical
      violations counted.
@@ -185,11 +186,15 @@ def main():
         check("Dashboard" in page.content(), "admin: dashboard")
         shot(page, "admin-dashboard-1280")
         axe(page, "admin-dashboard")
-        # Final dashboard (batch W14): the figures, "This week", the overlay, the server
-        # (token API) and the latest actions with their link to the log.
+        # The home page, then its "Server details" (batch W14): the figures, "This week", the
+        # overlay, the server (token API) and the latest actions with their link to the log.
+        for name in ("title-todo", "title-game", "title-tasks", "title-weeks"):
+            check(page.locator(f"#{name}").is_visible(), f"home: section {name}")
+        check(page.locator(".btn-gold").count() <= 1, "home: one filled button at most")
+        page.click("#server-details > summary")
         content = page.content()
         for text in ("Registered players", "Active over 24 h", "In game", "Started", "This week", "Weekly rollover",
-                     "Vortex today", "Token API", "Latest actions"):
+                     "Vortex of the day", "Token API", "Latest actions"):
             check(text in content, f"dashboard: \"{text}\"")
         check(page.locator("#title-overlay").count() == 1 and page.locator("#title-server").count() == 1,
               "dashboard: Overlay and Server panels")
@@ -199,7 +204,7 @@ def main():
               and "pending restart" not in content,
               "dashboard: empty overlay, nothing pending")
         # A file written by the admin (the Frontier Hunter event in service, read at startup):
-        # the dashboard announces it as pending, banner and row of the file.
+        # the home page has it in "To do", and its row in the server details.
         hunter = "/challenges/frontier-hunter/event"
         page.goto(ADMIN + hunter + "?page=1")
         with page.expect_navigation():
@@ -210,9 +215,9 @@ def main():
         page.goto(ADMIN + "/")
         content = page.content()
         row = page.locator(".dash-file", has=page.locator("a[href='/overlay/file/server/frontier_hunter.json']"))
-        check(row.count() == 1 and "pending restart" in row.inner_text(),
+        check(row.count() == 1 and "pending restart" in row.text_content(),
               "dashboard: the written file is listed, pending restart")
-        check("1 overlay file(s) pending restart" in content, "dashboard: banner of the pending files")
+        check("1 change waits for a restart" in content, "home: the pending file is in To do")
         check("all applied" not in content, "dashboard: no \"all applied\" with a pending file")
         shot(page, "admin-dashboard-waiting-1280")
         axe(page, "admin-dashboard-waiting")
@@ -277,6 +282,7 @@ def main():
         shot(vp, "admin-dashboard-reader-1280")
         # The language switch of the account bar: this browser chooses French (cookie), the
         # same dashboard comes back in French, still without the log.
+        vp.click(".account-btn")
         with vp.expect_navigation():
             vp.click("form[action='/lang'] button[name=lang][value=fr]")
         content = vp.content()
@@ -322,6 +328,7 @@ def main():
 
         # Sign-out.
         page.goto(ADMIN + "/")
+        page.click(".account-btn")
         page.click("form[action='/logout'] button")
         page.wait_for_url("**/login?ok=signed-out")
         check("You are signed out." in page.content(), "admin: sign-out")

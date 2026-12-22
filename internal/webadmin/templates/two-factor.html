@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Two-factor authentication") "level" 1)}}</div>
 {{- with .Error}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}}</p></div>{{end}}
 {{- if .Codes}}
 <section class="panel measure" aria-labelledby="title-codes">
@@ -12,7 +11,7 @@
 {{- else if .Enabled}}
 <section class="panel measure" aria-labelledby="title-state">
   <h2 id="title-state">{{icon "shield-check"}} {{tr "Enabled for %s" .Login}}</h2>
-  <p class="lead">{{tr "The sign-in and the sensitive actions ask for your password, then the code of your app."}}</p>
+  <p>{{tr "The sign-in and the sensitive actions ask for your password, then the code of your app."}}</p>
   <dl class="kv">
     <dt>{{tr "Recovery codes left"}}</dt><dd id="codes-left">{{tr "%d of 10" .CodesLeft}}</dd>
   </dl>
@@ -64,11 +63,11 @@
 <section class="panel measure" aria-labelledby="title-inactive">
   <h2 id="title-inactive">{{tr "Not enabled for %s" .Login}}</h2>
   {{- if .Required}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This admin requires two-factor authentication"}} (<code>BF_WEB_ADMIN_REQUIRE_TOTP</code>){{tr ": enable it to continue. No other page is available before."}}</p></div>{{end}}
-  <p class="lead">{{tr "With two-factor authentication, the sign-in asks for your password, then a six-digit code given by an app on your phone. A stolen password is no longer enough."}}</p>
+  <p>{{tr "Once enabled, the sign-in asks for your password, then a six-digit code given by an app on your phone."}}</p>
+  <p>{{tr "You will also receive ten single-use recovery codes, for the day the device is lost."}}</p>
   <form method="post" action="{{url "/two-factor/activate"}}">
     {{template "c-csrf" $csrf}}<button type="submit" class="btn btn-blue">{{icon "shield-check"}}{{if .Pending}}{{tr "Resume the activation"}}{{else}}{{tr "Start the activation"}}{{end}}</button>
   </form>
-  <p class="hint">{{tr "You will also receive ten single-use recovery codes, for the day the device is lost."}}</p>
 </section>
 {{- end}}
 {{end}}{{end}}

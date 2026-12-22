@@ -73,12 +73,16 @@ func itemPresentType(id string) int32 {
 	return 4
 }
 
-// Refund refunds a purchase (admin, joueurs.ecrire, sensitive mode). Rejections:
+// MaxRefundReason is the length of the reason of a refund, in characters: what the page announces
+// and what the audit entry keeps.
+const MaxRefundReason = 500
+
+// Refund refunds a purchase (admin, players.write, sensitive mode). Rejections:
 // ErrNoPurchase, ErrRefunded (already refunded), ErrApplied (expansion applied),
 // ErrClaimed (a gift already claimed), admincore.ErrNoPlayer (player deleted). It returns
 // the purchase after refund. Audited: shop.purchase.refund (target: the player).
 func (s *Service) Refund(ctx context.Context, actor admincore.Actor, purchaseID int64, reason string) (Purchase, error) {
-	reason = truncate(cleanText(reason, false), 200)
+	reason = truncate(cleanText(reason, false), MaxRefundReason)
 	c := &change{actor: actor, action: "shop.purchase.refund", kind: "player",
 		summary: tr.M("refund of the purchase %d", purchaseID), after: map[string]any{"purchase": purchaseID, "reason": reason}}
 	err := s.write(ctx, c, func(tx *db.Tx) error {

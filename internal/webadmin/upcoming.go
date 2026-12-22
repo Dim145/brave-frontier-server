@@ -6,13 +6,12 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
-	"bfserver/internal/catalog"
 	"bfserver/internal/i18n"
 )
 
-// Upcoming is a line of the dashboard's "Coming up" block (improvements study, 2026-12-12): what
+// Upcoming is a line of the home page's "Coming up" list (improvements study, 2026-12-12): what
 // stops, starts or needs a look in the days to come. A module gives its lines through
-// Module.Upcoming; the dashboard adds the gates of the next week without an image.
+// Module.Upcoming.
 type Upcoming struct {
 	At   int64    // when it happens (Unix seconds); 0: already the case
 	Icon string   // sprite icon
@@ -30,17 +29,8 @@ const (
 
 // upcoming gathers the lines of the modules the account sees, then sorts them: the ones already
 // the case first, then by date. more counts the lines past the bound.
-func (s *Server) upcoming(ctx context.Context, c *Ctx, now time.Time, week *catalog.Week) (out []Upcoming, more int) {
+func (s *Server) upcoming(ctx context.Context, c *Ctx, now time.Time) (out []Upcoming, more int) {
 	until := now.Add(UpcomingDays * 24 * time.Hour).Unix()
-	// The image of a gate is looked up in the content: without it, every gate would lack one.
-	if week != nil && s.cfg.Content != nil {
-		for _, g := range week.Next {
-			if g.Art == "" {
-				out = append(out, Upcoming{At: week.Ends, Icon: "image", Warn: true, Href: "/gates",
-					Text: tr.M("Next week's featured gate \"%s\" has no image in the content: its tile stays empty.", g.Title)})
-			}
-		}
-	}
 	for _, m := range s.cfg.Modules {
 		if m.Upcoming == nil || m.Mount == nil {
 			continue

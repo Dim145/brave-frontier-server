@@ -7,10 +7,13 @@ The mode itself is described in [../guild-raids.md](../guild-raids.md). This adm
 | Route | Permission | What it does |
 |---|---|---|
 | `GET /guild-raids` | read | state of the mode (`BF_GUILD_RAID`), of the data (`server/guild_raid.json` and what it contains), of the current match; the seasons (map, first preparation, first battle, end, matches, opponent, open rooms) |
-| `GET /guild-raids/season/new` | content write | the form of a season: number (the next one), map (those of the data), start of the first preparation (server time), rounds, matches per round, durations of each match (preparation, closed preparation, battle, countdown, rest) and of the results, opponent |
+| `GET /guild-raids/season/new` | content write | first step: the map (those of the data, with their picture) and the opponent |
+| `GET /guild-raids/season/when` | content write | second step: a usual length (one match, a weekend, a week) or its own, start of the first preparation (server time), number, rounds, matches per round, durations; the sentence, the battles and the conflicts are read back beside it |
+| `GET /guild-raids/season/check` | content write | last step: the sentence, the checks (`diag.GuildSeasonReview`), what guilds win; numbers out of bounds send back to the fields (422) |
+| `GET /guild-raids/season/{id}/scheduled` | content write | "And now?": announce it or send a notification (title, text and dates filled in), see the calendar, schedule the next season |
 | `POST /guild-raids/season` | content write | schedules the generated season (`guildraid.GenerateSeason`, checked by `Season.Validate`); errors under the fields (422): numbers or durations out of bounds, map missing from the data, season already there |
 | `GET /guild-raids/season/{id}` | read | its matches and their times, its opponent, its possible removal |
-| `POST /guild-raids/season/{id}/opponent` | content write | `fantome` 1: each room faces the ghost; 0: the guilds of the same match face each other (a guild or a room without a counterpart faces the ghost) |
+| `POST /guild-raids/season/{id}/opponent` | content write | `ghost` 1: each room faces the ghost; 0: the guilds of the same match face each other (a guild or a room without a counterpart faces the ghost) |
 | `POST /guild-raids/season/{id}/delete` | content write, **sensitive mode** | removes a season where no room has been opened, and its matches; a played season stays (409): its battles, its scores and its objectives refer to it |
 | `POST /guild-raids/data/reload` | content write | reloads `server/guild_raid.json` from the overlay and puts it in service if it is valid; rejected (422), the previous data stays |
 
@@ -38,4 +41,6 @@ Existing game scopes (`game.read`, `game.write`):
 
 `TestGuildRaidsAdmin` (`internal/webadmin/guildraids`): empty page, form, rejections (unknown map, rounds at 0, duplicate season), scheduling, list, season page, opponent, reload, removal in sensitive mode, no inline style or script. `TestGenerateSeason` (`internal/gme/guildraid`) and the end of `TestGuildRaidRival` (removal rejected for a played season, accepted for a scheduled season).
 
-Not yet: a browser run (`docker/e2e`) and the accessibility audit of these pages; a test of the MCP tools.
+`TestNoData`: without the data of the mode, then without a database, no page fails; the first one names `server/guild_raid.json`.
+
+Played by hand in the browser on 2026-12-22 (schedule, receipt, removal). Not yet: a run of the script (`docker/e2e`) and the accessibility audit of these pages; a test of the MCP tools.

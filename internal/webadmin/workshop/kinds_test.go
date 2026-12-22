@@ -44,7 +44,7 @@ func TestKindPages(t *testing.T) {
 	e := newEnv(t)
 	withKindTables(t, e)
 	b := e.owner()
-	checkPage(t, "/workshop", b.get("/workshop"), "Items (0)", "Summon tickets (0)", `href="/workshop/new?kind=item"`,
+	checkPage(t, "/workshop", b.get("/workshop"), "No draft", `href="/workshop/new?kind=item"`,
 		`href="/workshop/new?kind=ticket"`)
 	checkPage(t, "new item", b.get("/workshop/new?kind=item&template=30000"), "Start from another template",
 		`<input class="input mono" id="m-template" name="template" value="30000" maxlength="10" data-pick="items"`,
@@ -77,7 +77,7 @@ func TestKindPages(t *testing.T) {
 	if r.code != http.StatusSeeOther {
 		t.Fatalf("ticket: %d\n%s", r.code, r.body)
 	}
-	checkPage(t, "ticket", b.get(r.loc), "Summon ticket 9000", "ready to publish", "content/summon_ticket_v2/summer_icon.png", "game file")
+	checkPage(t, "ticket", b.get(r.loc), "Atelier Ticket", `<span class="mono">9000</span>`, "ready to publish", "content/summon_ticket_v2/summer_icon.png", "game file")
 }
 
 // multipart sends a multipart form (fields, and the file data under fileField if it is not

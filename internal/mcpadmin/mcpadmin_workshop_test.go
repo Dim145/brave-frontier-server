@@ -12,6 +12,7 @@ import (
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/audit"
+	"bfserver/internal/diag"
 	"bfserver/internal/mcpkeys"
 	"bfserver/internal/overlay"
 	"bfserver/internal/workshop"
@@ -62,6 +63,7 @@ func workshopEnv(t *testing.T, disabled bool) (*env, string) {
 		svc := workshop.New(workshop.Config{DB: cfg.DB, Overlay: ov, GameRoots: []string{game}, Log: quiet})
 		cfg.Overlay = func() *overlay.Service { return ov }
 		cfg.Workshop = func() *workshop.Service { return svc }
+		cfg.Diag = diag.New(diag.Config{DB: cfg.DB, Core: cfg.Core, Overlay: cfg.Overlay, Workshop: cfg.Workshop, Log: quiet})
 	}, false)
 	return e, root
 }

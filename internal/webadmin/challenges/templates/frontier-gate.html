@@ -1,9 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$open := .Open}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" "Frontier Gate" "level" 1)}}
-</div>
-<p class="lead">{{tr "The Frontier Gate is always open: the server announces it from 2014 to 2037. A run is a series of battles; each floor or score reward is paid once per player, as soon as the run reaches it. The rewards are read-only: they come from frontier_gate_reward_mst, which the client also holds in its own tables."}}</p>
 {{template "df-tabs" .Tabs}}
 
 <section class="section" aria-labelledby="title-figures">

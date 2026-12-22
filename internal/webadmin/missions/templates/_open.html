@@ -1,0 +1,20 @@
+{{/* Parts of the wizard "Open or close something". */}}
+
+{{/* State of the wizard carried by a form. Argument: []hidden. */}}
+{{define "oc-hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}
+
+{{/* Open or closed now. Argument: bool. */}}
+{{define "oc-state"}}{{if .}}<span class="state state-live">{{icon "circle-check"}}{{tr "Open now"}}</span>{{else}}<span class="state">{{icon "lock"}}{{tr "Closed now"}}</span>{{end}}{{end}}
+
+{{/* The chosen thing: state now and why. Argument: openCard. */}}
+{{define "oc-now"}}<p class="oc-now">{{template "oc-state" .Open}}<span>{{.Why}}</span></p>{{end}}
+
+{{/* The sentence and what follows it. Argument: dict "read" "end" "title". */}}
+{{define "oc-read"}}{{template "c-readback" (dict "title" .title "text" .read "end" .end)}}{{end}}
+
+{{/* When players will see it: a rule of rules.json. */}}
+{{define "oc-effect"}}<section class="panel stack-sm"><h2>{{tr "When players will see it"}}</h2>
+  {{template "c-effect" (dict "key" "now" "note" (trs "No restart. Entering follows the new hours at once; the map of a player already in the game changes at their next login."))}}</section>{{end}}
+
+{{/* Bar of a step. dict "back" (address) "note" "label" (of the button). */}}
+{{define "oc-bar"}}<div class="savebar"><p class="effect-mini">{{.note}}</p><div class="savebar-actions">{{with .back}}<a class="btn btn-ghost" href="{{url .}}">{{tr "Back##step"}}</a>{{end}}{{with .label}}<button type="submit" class="btn btn-gold">{{.}}</button>{{end}}</div></div>{{end}}

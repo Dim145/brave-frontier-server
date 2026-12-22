@@ -25,7 +25,14 @@ import (
 
 // cssBundles lists the style sheets of each space, in concatenation order.
 var cssBundles = map[string][]string{
-	"admin.css": {"css/tokens.css", "css/fonts.css", "css/base.css", "css/layout.css", "css/components.css", "css/admin.css"},
+	// The admin has its own token layer (admin-tokens.css, after the shared tokens) and title
+	// face, then its theme over the shared components (admin-theme.css), its shell
+	// (admin-shell.css), its own components (admin-ui.css) and the module blocks (admin.css).
+	"admin.css": {"css/tokens.css", "css/admin-tokens.css", "css/fonts.css", "css/admin-fonts.css", "css/base.css", "css/layout.css",
+		"css/components.css", "css/admin.css", "css/admin-theme.css", "css/admin-shell.css", "css/admin-ui.css"},
+	// What only the pages of the workshop use, after admin.css (template "sheet" of the module),
+	// as js/workshop.js for the scripts.
+	"workshop.css": {"css/workshop.css"},
 	// The public site has its own token layer (public-tokens.css, after the shared tokens) and
 	// display face (fonts-display.css), then one sheet for the shell and the shared components
 	// (public.css) and one per page family, so that each page can be reworked on its own.

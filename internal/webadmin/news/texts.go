@@ -167,7 +167,7 @@ func LookupText(key string) (TextKey, bool) {
 	}
 	if slug, ok := strings.CutPrefix(key, "page."); ok && slugRe.MatchString(slug) {
 		return TextKey{Key: key, Group: grpFree, Label: tr.M("Free page /p/%s", slug), Kind: KindMarkdown,
-			Help: tr.M("Free page of the public site, /p/%s (batch W12).", slug), Free: true}, true
+			Help: tr.M("Free page of the public site, /p/%s.", slug), Free: true}, true
 	}
 	return TextKey{}, false
 }
@@ -516,6 +516,8 @@ func (m *module) textsList(w http.ResponseWriter, r *http.Request, c *webadmin.C
 		}
 	}
 	p := m.page(r, c, c.T("Page texts"), web.Crumb{Label: c.T("Page texts")})
+	p.Path, p.Lead = "/pages", c.T("The texts of the public site and of the pages opened in the game, in English and in French. What you save is read at once.")
+	webadmin.Guide(p, c.T("A text you have not touched is marked \"default\": it comes with the server and stays correct without you."), web.MoodNeutral)
 	p.Data = v
 	m.render(w, r, http.StatusOK, "texts", p)
 }
@@ -598,6 +600,7 @@ func (m *module) textView(c *webadmin.Ctx, k TextKey, lang string) textView {
 func (m *module) renderText(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v textView) {
 	label := c.Text(v.Key.Label)
 	p := m.page(r, c, label, web.Crumb{Label: c.T("Page texts"), Href: "/pages"}, web.Crumb{Label: label})
+	p.Path, p.Lead = "/pages", c.Text(v.Key.Help)
 	p.Data = v
 	m.render(w, r, status, "text", p)
 }

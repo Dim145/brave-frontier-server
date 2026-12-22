@@ -218,6 +218,7 @@ def main():
         axe(page, "two-factor enabled")
 
         # 3. Two-step login.
+        page.click(".account-btn")
         submit(page, "form[action='/logout'] button[type=submit]")
         next_step()
         login_password(page, NEW_PASSWORD)
@@ -265,20 +266,26 @@ def main():
         # more than 10 minutes ago).
         page.goto(ADMIN + "/gifts/new")
         created = page.evaluate("""async () => {
-            const body = new URLSearchParams({title: 'W14 test', description: 'Sorry!', gems: '1', audience: 'all', op: 'save'});
-            body.set('csrf', document.querySelector('input[name=csrf]').value);
-            const r = await fetch('/gifts/new', {method: 'POST', body, credentials: 'same-origin'});
-            return [r.status, r.url];
+            const csrf = document.querySelector('input[name=csrf]').value;
+            const post = async (url, fields) => {
+                const body = new URLSearchParams({csrf, op: 'save', ...fields});
+                const r = await fetch(url, {method: 'POST', body, credentials: 'same-origin'});
+                return [r.status, r.url];
+            };
+            const [status, who] = await post('/gifts/new', {title: 'W14 test', description: 'Sorry!', lot0_type: 'gems', lot0_n: '1'});
+            if (!who.endsWith('/who')) return [status, who];
+            const [, when] = await post(who, {audience: 'all'});
+            return post(when, {rhythm: 'now'});
         }""")
-        check("/gifts/campaigns/" in created[1], f"campaign draft: {created}")
-        campaign = created[1].split("?")[0]
+        check(created[1].endswith("/check"), f"campaign draft: {created}")
+        campaign = created[1]
         if SENSITIVE_WAIT:
             note(f"waiting {SENSITIVE_WAIT} s: end of sensitive mode")
             time.sleep(SENSITIVE_WAIT)
         page.goto(campaign)
-        launch = "form[action$='/launch'] button[type=submit]"
-        check(page.locator(launch).count() == 1, "send button missing from the campaign page")
-        confirmed(page, launch)
+        launch = "button[form=gc-send]"
+        check(page.locator(launch).count() == 1, "send button missing from the last step")
+        submit(page, launch)
         if "/reauth" in page.url:
             check(page.locator("#code").count() == 1, "the re-authentication does not ask for the code")
             shot(page, "reauth-1280")
@@ -291,14 +298,17 @@ def main():
             page.fill("input[type=password]", NEW_PASSWORD)
             page.fill("#code", totp(secret))
             submit(page, "form[action='/reauth'] button[type=submit]")
-            check("/gifts/campaigns/" in page.url, f"back to the campaign expected, page {page.url}")
-            report["sensitive_mode_send_to_all"] = "password asked for again"
-            confirmed(page, launch)
+            check("/reauth/resume" in page.url and "Here is what you were about to do" in page.content(),
+                  f"kept form expected, page {page.url}")
+            shot(page, "reauth-resume-1280")
+            axe(page, "kept form")
+            report["sensitive_mode_send_to_all"] = "password asked for again, form kept"
+            submit(page, "button[name=op][value=send]")
         else:
             check(not SENSITIVE_WAIT, "send to everyone without typing the password again after the wait")
             report["sensitive_mode_send_to_all"] = "session still in sensitive mode: no new password typing"
             note(report["sensitive_mode_send_to_all"])
-        check("/gifts/campaigns/" in page.url, f"after the sending: page {page.url}")
+        check(page.url.endswith("/next"), f"after the sending: page {page.url}")
         shot(page, "gifts-envoi-1280")
 
         # 6. Disabling (sensitive mode), then login without a code.
@@ -312,6 +322,7 @@ def main():
             confirmed(page, "form[action='/two-factor/deactivate'] button[type=submit]")
         check("Not enabled for" in page.content(), "two-factor still enabled after the removal")
         shot(page, "df-retire-1280")
+        page.click(".account-btn")
         submit(page, "form[action='/logout'] button[type=submit]")
         login_password(page, NEW_PASSWORD)
         check(page.locator("form[action='/logout']").count() == 1 and page.locator("form[action='/login/code']").count() == 0,

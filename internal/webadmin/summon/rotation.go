@@ -1,6 +1,7 @@
 package summon
 
-// The weekly rotation of the featured gates (summon_rotation.json): past and upcoming weeks, the
+// The whole order of the weekly rotation (summon_rotation.json, /rotation/pool; the board of the
+// weeks and its guided changes are in board.go): past and upcoming weeks, the
 // pool whose order is the calendar (move up, move down, remove, add at the end), the settings;
 // each move shows the weeks that change, before the dry-run validation and the write.
 
@@ -15,6 +16,7 @@ import (
 	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
+	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
 
@@ -160,11 +162,11 @@ func (m *module) checkRotation(lang string, d overlay.Rotation) []fieldErr {
 	if d.GraceSeconds < 0 || d.GraceSeconds > 86400 {
 		errs = append(errs, fieldErr{"grace_seconds", tr.T(lang, "The grace period goes from 0 to 86,400 seconds.")})
 	}
-	if d.DefaultArt == "" || m.gachaArt(d.DefaultArt) == "" {
+	if !m.imageOK(d.DefaultArt) {
 		errs = append(errs, fieldErr{"default_art", tr.T(lang, "Choose the default image among the files of content/gacha/.")})
 	}
 	for i, e := range d.Pool {
-		if e.Art != "" && m.gachaArt(e.Art) == "" {
+		if e.Art != "" && !m.imageOK(e.Art) {
 			errs = append(errs, fieldErr{"art-" + strconv.Itoa(i), tr.T(lang, "Gate %d: \"%s\" is not an image of content/gacha/.", e.Gate, e.Art)})
 		}
 	}
@@ -241,7 +243,7 @@ func rotationEqual(a, b overlay.Rotation) bool {
 		a.AfterTile == b.AfterTile && slices.Equal(a.SlotTiles, b.SlotTiles) && slices.Equal(a.Pool, b.Pool)
 }
 
-func (m *module) rotation(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
+func (m *module) rotationPool(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	st, err := m.s.SummonRotation()
 	if err != nil {
 		m.fail(w, r, c, err)
@@ -251,15 +253,17 @@ func (m *module) rotation(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 }
 
 func (m *module) renderRotation(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v rotationView, problem string) {
-	p := m.page(r, c, c.T("Gate rotation"), webCrumb(c.T("Rotation")))
-	p.Path = "/gates"
+	p := m.page(r, c, c.T("Order of the rotation"), web.Crumb{Label: c.T("Rotation"), Href: "/rotation"}, webCrumb(c.T("Order")))
+	p.Path = "/rotation"
+	p.Lead = c.T("The whole list, in the order of the calendar, and the settings of the rotation.")
+	webadmin.Guide(p, c.T("To move or replace one gate, the board of the weeks is quicker. Here you rebuild the whole list."), web.MoodNeutral)
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {
 		p.Problem = writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(v.Report)})
 	}
 	p.Data = v
-	m.render(w, r, status, "rotation", p)
+	m.render(w, r, status, "order", p)
 }
 
 func (m *module) saveRotation(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -324,5 +328,5 @@ func (m *module) saveRotation(w http.ResponseWriter, r *http.Request, c *webadmi
 	if len(results) == 0 {
 		code = "unchanged"
 	}
-	http.Redirect(w, r, "/rotation?done="+code, http.StatusSeeOther)
+	http.Redirect(w, r, "/rotation/pool?done="+code, http.StatusSeeOther)
 }

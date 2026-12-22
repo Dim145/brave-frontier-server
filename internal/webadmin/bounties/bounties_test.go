@@ -382,7 +382,7 @@ func TestListAndCreate(t *testing.T) {
 	checkPage(t, "/bounties empty", r, http.StatusOK, "Bounties", "page off", `href="/public-site#settings"`, "bounty.enabled", "No bounties",
 		`href="/bounties/new"`, `href="/bounties/import"`, `href="/bounties/export"`, "0 wanted, 0 partly found, 0 found",
 		// The three texts of the page, to edit in "Page texts".
-		`href="/pages/bounty.intro?lang=en"`, `href="/pages/bounty.howto?lang=fr"`, `href="/pages/bounty.have?lang=en"`, "default")
+		`href="/pages/bounty.intro?lang=en"`, `href="/pages/bounty.howto?lang=fr"`, `href="/pages/bounty.have?lang=en"`, "default", "Nobody sees this board yet")
 	if _, ok := e.public("/bounty"); ok {
 		t.Fatal("the public page answers before being turned on")
 	}
@@ -403,7 +403,7 @@ func TestListAndCreate(t *testing.T) {
 
 	// The creation.
 	r = b.post("/bounties/new", "/bounties/new", form("combat-1", "battles", "wanted"))
-	if r.code != http.StatusSeeOther || r.loc != "/bounties?done=created" {
+	if r.code != http.StatusSeeOther || r.loc != "/bounties/1?done=created" {
 		t.Fatalf("creation: %d %s\n%s", r.code, r.loc, r.body)
 	}
 	list := e.notices()
@@ -421,10 +421,15 @@ func TestListAndCreate(t *testing.T) {
 			t.Fatalf("creation: %d\n%s", r.code, r.body)
 		}
 	}
-	r = b.get("/bounties?done=created")
-	checkPage(t, "/bounties", r, http.StatusOK, "Bounty created (logged)", `id="section-battles"`, "Battles (2)", `id="section-effects"`, "Effects (1)",
-		"COMBAT-1", "Combats de combat-1", "3: 1 wanted, 1 partly found, 1 found", `action="/bounties/`+e.id("COMBAT-1")+`/state"`,
-		`action="/bounties/`+e.id("COMBAT-2")+`/order"`, `href="/bounties/`+e.id("EFFET-1")+`"`, "English and French · list of 2 line(s) · 1 link(s)")
+	checkPage(t, "receipt", b.get("/bounties/1?done=created"), http.StatusOK, "The bounty COMBAT-1 is created.", "And now?", "Turn the page on",
+		"the site asks for <strong>Battles of combat-1</strong>", "Say what you accept")
+	r = b.get("/bounties?state=found")
+	checkPage(t, "found", r, http.StatusOK, "Battles of EFFET-1", `aria-current="page">Found`)
+	refuse(t, "found", r, "Battles of COMBAT-2")
+	r = b.get("/bounties")
+	checkPage(t, "/bounties", r, http.StatusOK, `id="section-battles"`, "Battles (2)", `id="section-effects"`, "Effects (1)",
+		"COMBAT-1", "Battles of combat-1", "3: 1 wanted, 1 partly found, 1 found", `action="/bounties/`+e.id("COMBAT-1")+`/state"`,
+		`action="/bounties/`+e.id("COMBAT-2")+`/order"`, `href="/bounties/`+e.id("EFFET-1")+`"`, "priority: high, list of 2 line(s), 1 link(s), English and French")
 	refuse(t, "/bounties", r, "No bounties")
 
 	// The public site: disabled, it serves nothing; enabled, it serves the bounties at once.
@@ -498,9 +503,10 @@ func TestEdit(t *testing.T) {
 	f.Set("found-en", "Half of them.")
 	e.clock.add(time.Minute)
 	r = b.post(path, path, f)
-	if r.code != http.StatusSeeOther || r.loc != "/bounties?done=modified" {
+	if r.code != http.StatusSeeOther || r.loc != path+"?done=modified" {
 		t.Fatalf("save: %d %s\n%s", r.code, r.loc, r.body)
 	}
+	checkPage(t, "announce it", b.get(r.loc), http.StatusOK, "/news/announce?", "title="+strings.ReplaceAll(url.QueryEscape("Wanted: Battles, now half found"), "+", "&#43;"))
 	body, _ := e.public("/bounty")
 	if !strings.Contains(body, "Battles, now half found") || !strings.Contains(body, `class="bounty-card is-partial" id="combat-1"`) || !strings.Contains(body, "Half of them.") {
 		t.Fatal("the site does not serve the edited bounty")
@@ -551,7 +557,7 @@ func TestStateOrderDelete(t *testing.T) {
 
 	// State.
 	r := b.post("/bounties", "/bounties/"+id2+"/state", url.Values{"state": {"found"}})
-	if r.code != http.StatusSeeOther || r.loc != "/bounties?done=state" {
+	if r.code != http.StatusSeeOther || r.loc != "/bounties?done=state&id="+id2+"&was=wanted" {
 		t.Fatalf("state: %d %s", r.code, r.loc)
 	}
 	if r := b.post("/bounties", "/bounties/"+id2+"/state", url.Values{"state": {"found"}}); r.loc != "/bounties?done=unchanged" {
@@ -563,6 +569,7 @@ func TestStateOrderDelete(t *testing.T) {
 	if r := b.post("/bounties", "/bounties/9999/state", url.Values{"state": {"found"}}); r.code != http.StatusNotFound {
 		t.Fatalf("unknown bounty: %d", r.code)
 	}
+	checkPage(t, "receipt of the state", b.get("/bounties?done=state&id="+id2+"&was=wanted"), http.StatusOK, "COMBAT-2 is now", "Undo", `name="state" value="wanted"`)
 	if e.codes() != "COMBAT-1:wanted COMBAT-2:found COMBAT-3:wanted" || e.audits("bounties.state") != 1 {
 		t.Fatalf("after the state: %s, %d line(s)", e.codes(), e.audits("bounties.state"))
 	}
@@ -639,11 +646,11 @@ func TestRolesAndCSRF(t *testing.T) {
 	id := e.id("COMBAT-1")
 	v := e.account("viewer", adminauth.RoleViewer)
 	r := v.get("/bounties")
-	checkPage(t, "viewer: /bounties", r, http.StatusOK, "COMBAT-1", `href="/bounties/export"`, "See")
-	refuse(t, "viewer: /bounties", r, `href="/bounties/new"`, `href="/bounties/import"`, `/state"`, `/order"`, "Edit")
+	checkPage(t, "viewer: /bounties", r, http.StatusOK, "COMBAT-1", `href="/bounties/export"`)
+	refuse(t, "viewer: /bounties", r, `href="/bounties/new"`, `href="/bounties/import"`, `/state"`, `/order"`)
 	r = v.get("/bounties/" + id)
 	checkPage(t, "viewer: a bounty", r, http.StatusOK, "Bounty COMBAT-1", "readonly", "disabled")
-	refuse(t, "viewer: a bounty", r, "/delete", `value="save"`)
+	refuse(t, "viewer: a bounty", r, "/delete", `value="save"`, `value="preview"`)
 	if r := v.get("/bounties/export"); r.code != http.StatusOK {
 		t.Errorf("viewer: export %d", r.code)
 	}
@@ -744,7 +751,7 @@ func TestImportExport(t *testing.T) {
 
 	// The import page.
 	checkPage(t, "/bounties/import", b.get("/bounties/import?new=1"), http.StatusOK, "Import bounties", `enctype="multipart/form-data"`, `name="file"`,
-		`name="text"`, `name="replace"`, "Check")
+		`name="text"`, `name="replace"`, "See what would change")
 
 	// Rejection: nothing written, each reason stated, the pasted text kept.
 	states := e.codes()
@@ -869,4 +876,27 @@ func TestTooManyLinks(t *testing.T) {
 	}
 	r := b.post("/bounties/new", "/bounties/new", f)
 	checkPage(t, "13 links", r, http.StatusUnprocessableEntity, `<p class="field-error" id="link-url-1-err">`, "Twelve links at most.")
+}
+
+// TestModels checks a bounty started from a model or from another one, its number given by the
+// server, and what the page says is missing.
+func TestModels(t *testing.T) {
+	e := newEnv(t, options{})
+	b := e.owner()
+	r := b.get("/bounties/new?model=battle")
+	checkPage(t, "model", r, http.StatusOK, `value="BATTLE-1"`, `value="Battles of [quest]"`, `lang="fr"`, "Replace the words between brackets",
+		`<option value="high" selected>high</option>`, "A battle to rebuild")
+	if n := strings.Count(r.body, "btn btn-gold"); n != 1 {
+		t.Errorf("%d gold buttons", n)
+	}
+	f := form("", "battles", "wanted")
+	if r := b.post("/bounties/new", "/bounties/new", f); r.code != http.StatusSeeOther || e.codes() != "BATTLE-1:wanted" {
+		t.Fatalf("number given by the server: %d %s", r.code, e.codes())
+	}
+	checkPage(t, "copy", b.get("/bounties/new?from=1"), http.StatusOK, `value="BATTLE-2"`, `value="Battles of"`)
+	for name, want := range map[string]string{"units": "UNIT-1", "battles": "BATTLE-2", "other": "FIND-1"} {
+		if got := suggestCode(name, e.notices()); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
 }

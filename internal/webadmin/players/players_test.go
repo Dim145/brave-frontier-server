@@ -252,7 +252,7 @@ func TestPagesRender(t *testing.T) {
 	}
 	// The summary: player state, tabs with the address of each.
 	_, body := b.get("/players/P1")
-	for _, want := range []string{`aria-current="page"`, `href="/players/P1/audit-log"`, "offline", "EXP of the tier", "End the session"} {
+	for _, want := range []string{`aria-current="page"`, `href="/players/P1/audit-log"`, "Never seen on this server", `<span class="rate-label">EXP</span>`, "End the session"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("summary: %q missing", want)
 		}
@@ -264,7 +264,7 @@ func TestWritesAuditedAndRefused(t *testing.T) {
 	b := e.owner()
 	// Currencies: a success redirects, a rejection stays on the page without writing anything.
 	code, _, h := b.post("/players/P1/currencies", url.Values{"gems_op": {"add"}, "gems_val": {"50"}, "reason": {"outage"}})
-	if code != http.StatusSeeOther || h.Get("Location") != "/players/P1/currencies?ok=currencies" || e.val("SELECT gems FROM user_info WHERE id = 'P1';") != "150" {
+	if code != http.StatusSeeOther || !strings.HasPrefix(h.Get("Location"), "/players/P1/currencies?ok=currencies&entry=") || e.val("SELECT gems FROM user_info WHERE id = 'P1';") != "150" {
 		t.Fatalf("currencies: %d %s", code, h.Get("Location"))
 	}
 	if _, body := b.get("/players/P1/currencies?ok=currencies"); !strings.Contains(body, "Currencies changed") {
@@ -300,7 +300,7 @@ func TestWritesAuditedAndRefused(t *testing.T) {
 		{"session", url.Values{}, "session"},
 	} {
 		code, _, h := b.post("/players/P1/"+c.path, c.form)
-		if code != http.StatusSeeOther || !strings.HasSuffix(h.Get("Location"), "?ok="+c.ok) {
+		if code != http.StatusSeeOther || !strings.Contains(h.Get("Location"), "?ok="+c.ok+"&entry=") {
 			t.Errorf("%s: %d %s", c.path, code, h.Get("Location"))
 		}
 	}
@@ -316,7 +316,7 @@ func TestWritesAuditedAndRefused(t *testing.T) {
 	}
 	// Remove an unclaimed gift.
 	pid := e.val("SELECT present_id FROM user_presents WHERE user_id = 'P1' AND present_type = 8;")
-	if code, _, h := b.post("/players/P1/gifts/"+pid+"/remove", url.Values{}); code != http.StatusSeeOther || !strings.HasSuffix(h.Get("Location"), "ok=gift-removed") {
+	if code, _, h := b.post("/players/P1/gifts/"+pid+"/remove", url.Values{}); code != http.StatusSeeOther || !strings.Contains(h.Get("Location"), "ok=gift-removed&entry=") {
 		t.Errorf("gift withdrawal: %d", code)
 	}
 	// The rejections: the Presents box does not remove; unknown player.
@@ -348,6 +348,19 @@ func TestRoles(t *testing.T) {
 	}
 	if code, _, _ := viewer.post("/players/P1/currencies", url.Values{"gems_op": {"add"}, "gems_val": {"1"}}); code != http.StatusForbidden {
 		t.Errorf("viewer, write: %d", code)
+	}
+	// Every tab they may open reads without offering a form that writes.
+	for _, tab := range []string{"", "/currencies", "/units", "/items", "/gifts", "/account", "/progression"} {
+		code, body := viewer.get("/players/P1" + tab)
+		_, main, _ := strings.Cut(body, "<main")
+		for _, f := range regexp.MustCompile(`<form[^>]*method="post"[^>]*action="([^"]*)"`).FindAllStringSubmatch(main, -1) {
+			if f[1] != "/preferences" {
+				t.Errorf("viewer, %q: a form writes to %s", tab, f[1])
+			}
+		}
+		if code != http.StatusOK || strings.Contains(main, "btn-gold") {
+			t.Errorf("viewer, %q: %d, or a main action is offered", tab, code)
+		}
 	}
 	if code, _ := viewer.get("/players/P1/audit-log"); code != http.StatusForbidden {
 		t.Errorf("viewer, log: %d", code)

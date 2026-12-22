@@ -56,7 +56,7 @@
 {{template "df-online" $v.Activity}}
 <form class="panel form stack-sm" method="post" action="{{url (print "/challenges/players/" $v.ID)}}/frontier-gate" data-focus-first-error data-confirm="{{tr "Reset the Frontier Gate of %s? What is erased cannot be recovered." $v.Name}}" data-confirm-title="{{tr "Reset##gate"}}" data-confirm-ok="{{tr "Reset##gate"}}" aria-labelledby="title-reset">
   <div class="panel-header"><h2 id="title-reset">{{icon "rotate-ccw"}} {{tr "Reset##gate"}}</h2></div>
-  {{template "c-csrf" $csrf}}
+  {{template "c-csrf" $csrf}}<input type="hidden" name="about" value="{{$v.Name}}">
   {{template "df-errors" $v.Errors}}
   <p class="mb-0">{{tr "Nothing is taken back from the player: what was paid stays paid. A reset gate loses its best score and the list of its paid rewards, which the player can therefore earn again."}}</p>
   <fieldset class="stack-sm">

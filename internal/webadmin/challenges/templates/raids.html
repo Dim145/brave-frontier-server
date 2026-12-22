@@ -1,9 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" "Raids" "level" 1)}}
-</div>
-<p class="lead">{{tr "The raid rooms open in the database, their run and what keeps them open. The game only closes a room when a player comes by: a room nobody comes back to stays open, and is closed here. Nothing is stamped: orbs, mission time and the members' silence are deduced from the dates at each read."}}</p>
 {{template "df-tabs" .Tabs}}
 {{- if and .Features.Known (not .Features.Raid)}}
 <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{range trParts "The raids are disabled: the %s flag of %s is false, the client does not show the raids entrance. The rooms below are those left in the database." "raid" "BF_FEATURES"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
@@ -83,7 +79,7 @@
   {{- else if .Origin.Present}}
   <div class="alert alert-warn" role="status" id="raids-origin">{{icon "triangle-alert"}}<p><a class="mono" href="{{url "/overlay/file/server/raids.json"}}">server/raids.json</a> {{tr "was rejected at its last reading:"}} <span lang="en">{{.Origin.Error}}</span> {{if .Origin.Kept}}{{tr "The raids taken before stay in service."}}{{else}}{{tr "All the raid battles are those of the server's code, and no boss part pays a drop."}}{{end}}</p></div>
   {{- else}}
-  <p class="hint" id="raids-origin">{{range trParts "No %s file is in service: all the raid battles are those of the server's code (a wave of a story mission for the route, design numbers for the bosses), and no boss part pays a drop. The original raids are imported through" "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}} <a href="{{url "/import"}}">{{tr "Overlay › Import"}}</a>{{tr ", or are written quest by quest in"}} <a href="{{url "/challenges/raids/content"}}">{{tr "Raids: content"}}</a>.</p>
+  <p class="hint" id="raids-origin">{{range trParts "No %s file is in service: all the raid battles are those of the server's code (a wave of a story mission for the route, design numbers for the bosses), and no boss part pays a drop. The original raids are imported through" "server/raids.json"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}} {{if .CanImport}}<a href="{{url "/import"}}">{{tr "Overlay › Import"}}</a>{{else}}{{tr "Overlay › Import"}}{{end}}{{tr ", or are written quest by quest in"}} <a href="{{url "/challenges/raids/content"}}">{{tr "Raids: content"}}</a>.</p>
   {{- end}}
   {{- range .Classes}}
   <details>

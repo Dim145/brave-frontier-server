@@ -29,7 +29,7 @@ func TestFrontierGatePages(t *testing.T) {
 	checkPage(t, "filter by id", b.get("/challenges/frontier-gate?filter=3"), 200, "Sealed Hall")
 	checkPage(t, "filter without result", b.get("/challenges/frontier-gate?filter=zzz"), 200, "No gate matches")
 	checkPage(t, "gate expanded", b.get("/challenges/frontier-gate?gate=2"), 200, `<details id="gate-2" open>`)
-	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/frontier-gate"`, "2 gates offered out of 3")
+	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/frontier-gate"`, "<strong>2 gates</strong> for 0 players", "they cannot be changed here")
 
 	// Without progress: nothing to reset.
 	r = b.get("/challenges/players/P1/frontier-gate")

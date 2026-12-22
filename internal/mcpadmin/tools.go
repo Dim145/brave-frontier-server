@@ -253,6 +253,20 @@ func (h *Handler) tools() []tool {
 	out = append(out, h.pushTools()...)
 	// Vortex calendar (batch V5).
 	out = append(out, h.vortexTools()...)
+	// Diagnostics (docs/web/diagnostics.md).
+	out = append(out, h.diagTools()...)
+	// Announcements: drafts, publication, checks (docs/web/news.md).
+	out = append(out, h.announceTools()...)
+	out = append(out, h.goingLiveTools()...)
+	out = append(out, h.helpTools()...)
+	out = append(out, h.setupTools()...)
+	out = append(out, h.shopDiagTools()...)
+	out = append(out, h.diagEventTools()...)
+	out = append(out, h.diagSummonTools()...)
+	out = append(out, h.diagRulesTools()...)
+	out = append(out, h.diagChallengeTools()...)
+	out = append(out, h.diagThemesTools()...)
+	out = append(out, h.workshopDiagTools()...)
 	return out
 }
 

@@ -1,12 +1,12 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" .Mission.Name "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">
     <a class="btn btn-ghost btn-sm" href="{{url "/challenges/raids/content"}}">{{icon "chevron-left"}}{{tr "All the quests"}}</a>
   </div>
 </div>
-<p class="lead">{{tr "Raid quest"}} <span class="mono">{{.Mission.ID}}</span>{{tr ", class %d" .Mission.Class}}{{with .Mission.MapName}}{{tr ", map %s" .}}{{end}}{{tr ". What"}} <span class="mono">server/raids.json</span> {{tr "gives it: its route, its bosses' figures, their drops. The server reads the file again within 2 seconds of a save."}}</p>
+{{- with .Mission.Src}}<div class="mode-hero section"><span class="mode-pic"><img src="{{url .}}" alt="" decoding="async"></span><div><h2>{{$v.Mission.Name}}</h2><p>{{if $v.InFile}}{{tr "You changed this quest: what follows is what the players meet."}}{{else}}{{tr "The battles of the server. Change the enemies on the way, a boss or its drops: the rest stays as it is."}}{{end}}</p></div></div>{{end}}
+<p class="hint">{{tr "Raid quest"}} <span class="mono">{{.Mission.ID}}</span>{{tr ", class %d" .Mission.Class}}{{with .Mission.MapName}}{{tr ", map %s" .}}{{end}}{{tr ". What"}} <span class="mono">server/raids.json</span> {{tr "gives it: its route, its bosses' figures, their drops. The server reads the file again within 2 seconds of a save."}}</p>
 {{template "df-tabs" .Tabs}}
 {{template "df-raid-files" .}}
 {{template "df-raid-errors" .Errors}}

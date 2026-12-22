@@ -35,12 +35,15 @@ func GroupTitle(group string) i18n.Msg { return groupTitles[group] }
 // Module is a domain of the admin. Its texts (Label, Summary) are i18n.Msg made with the
 // module's own domain (tr.N("Players")), shown in the reader's language.
 type Module struct {
-	ID    string               // stable id ("players")
-	Group string               // GroupTop, GroupGame, GroupWeb, GroupSystem (a key, not a text)
-	Label i18n.Msg             // menu entry, title of its "coming soon" page
-	Icon  string               // icon (sprite)
-	Path  string               // root of the routes ("/players")
-	Order int                  // order within the group
+	ID    string   // stable id ("players")
+	Group string   // GroupTop, GroupGame, GroupWeb, GroupSystem (a key, not a text)
+	Label i18n.Msg // menu entry, title of its "coming soon" page
+	Icon  string   // icon (sprite)
+	Path  string   // root of the routes ("/players")
+	Order int      // order within the group
+	// Tasks are the module's entries in the menu by task (tasks.go), the default view; Group and
+	// Order place it in the "Advanced" one.
+	Tasks []TaskEntry
 	Perm  adminauth.Permission // permission to see the entry (PermView by default)
 	// Lot and Summary: the "coming soon" page of a module not yet delivered.
 	Batch   string
@@ -50,7 +53,7 @@ type Module struct {
 	// Domain is the i18n domain of the module's texts, also the namespace of its templates
 	// (AddPages): c.T in its handlers looks up this domain, then admin, then web. "": admin.
 	Domain i18n.Domain
-	// Upcoming gives the module's lines of the dashboard's "Coming up" block (improvements
+	// Upcoming gives the module's lines of the home page's "Coming up" list (improvements
 	// study, 2026-12-12): what stops, starts or needs a look in the next UpcomingDays days.
 	// The context ends after a second; nil: nothing.
 	Upcoming func(ctx context.Context, now time.Time) []Upcoming
@@ -133,6 +136,7 @@ var planned = []Module{
 		Summary: []i18n.Msg{tr.N("Raids, Frontier Gate and Frontier Hunter, Colosseum, Arena.")}},
 	// Without Lot: the previews page is served by the core (gamePages), not a "coming soon" page.
 	{ID: "game-pages", Group: GroupWeb, Label: tr.N("In-game pages"), Icon: "smartphone", Path: "/game-pages", Order: 10,
+		Tasks:   []TaskEntry{{Under: "/pages", Order: 20}},
 		Summary: []i18n.Msg{tr.N("All the pages opened by the game's WebView, and their texts.")}},
 	{ID: "public-site", Group: GroupWeb, Label: tr.N("Public site"), Icon: "globe", Path: "/public-site", Order: 20, Batch: "W12",
 		Summary: []i18n.Msg{tr.N("State of the site, what it shows right now, its caches."), tr.N("Settings in one place (name, tagline, links, indexing, home page texts), free pages, preview.")}},
@@ -143,12 +147,20 @@ var planned = []Module{
 
 // builtin are the core's entries (batch W1), served by this package.
 var builtin = []Module{
-	{ID: "dashboard", Group: GroupTop, Label: tr.N("Dashboard"), Icon: "layout-dashboard", Path: "/", Order: 0},
-	{ID: "accounts", Group: GroupSystem, Label: tr.N("Admin accounts"), Icon: "shield-user", Path: "/accounts", Order: 20, Perm: adminauth.PermAccounts},
-	{ID: "sessions", Group: GroupSystem, Label: tr.N("Sessions"), Icon: "monitor", Path: "/sessions", Order: 25},
-	{ID: "audit-log", Group: GroupSystem, Label: tr.N("Audit log##menu"), Icon: "scroll-text", Path: "/audit-log", Order: 30, Perm: adminauth.PermAudit},
-	{ID: "system", Group: GroupSystem, Label: tr.N("Configuration"), Icon: "settings", Path: "/system", Order: 40, Perm: adminauth.PermConfig},
-	{ID: "styleguide", Group: GroupSystem, Label: tr.N("Gallery"), Icon: "palette", Path: "/styleguide", Order: 50},
+	{ID: "dashboard", Group: GroupTop, Label: tr.N("Dashboard"), Icon: "layout-dashboard", Path: "/", Order: 0,
+		Tasks: []TaskEntry{{Group: TaskHome}}},
+	{ID: "help", Group: GroupTop, Label: tr.N("Help"), Icon: "book-open", Path: "/help", Order: 6,
+		Tasks: []TaskEntry{{Group: TaskHome, Order: 20}}},
+	{ID: "accounts", Group: GroupSystem, Label: tr.N("Admin accounts"), Icon: "shield-user", Path: "/accounts", Order: 20, Perm: adminauth.PermAccounts,
+		Tasks: []TaskEntry{{Group: TaskServer, Order: 60, Label: tr.N("Accounts##menu")}}},
+	{ID: "sessions", Group: GroupSystem, Label: tr.N("Sessions"), Icon: "monitor", Path: "/sessions", Order: 25,
+		Tasks: []TaskEntry{{Group: TaskServer, Order: 70}}},
+	{ID: "audit-log", Group: GroupSystem, Label: tr.N("Audit log##menu"), Icon: "scroll-text", Path: "/audit-log", Order: 30, Perm: adminauth.PermAudit,
+		Tasks: []TaskEntry{{Group: TaskServer, Order: 50, Icon: "file-json"}}},
+	{ID: "system", Group: GroupSystem, Label: tr.N("Configuration"), Icon: "settings", Path: "/system", Order: 40, Perm: adminauth.PermConfig,
+		Tasks: []TaskEntry{{Group: TaskServer, Order: 40}}},
+	{ID: "styleguide", Group: GroupSystem, Label: tr.N("Gallery"), Icon: "palette", Path: "/styleguide", Order: 50,
+		Tasks: []TaskEntry{{Under: "/system", Order: 10}}},
 }
 
 // mergeModules returns the planned modules, replaced by the registered ones. A registered
@@ -175,9 +187,14 @@ func mergeModules(registered []Module) []Module {
 	return out
 }
 
-// nav returns the menu of the signed-in account (permitted entries only).
-func (s *Server) nav(c *Ctx) []web.NavGroup {
-	all := append(append([]Module(nil), builtin...), s.modules...)
+// nav returns the "Advanced" menu of the signed-in account (permitted entries only).
+func (s *Server) nav(c *Ctx, path string, badges map[string]int) []web.NavGroup {
+	all := s.allModules()
+	hrefs := make([]string, len(all))
+	for i, m := range all {
+		hrefs[i] = m.Path
+	}
+	at := closest(path, hrefs)
 	groups := map[string][]Module{}
 	for _, m := range all {
 		perm := m.Perm
@@ -198,7 +215,14 @@ func (s *Server) nav(c *Ctx) []web.NavGroup {
 		sort.SliceStable(ms, func(i, j int) bool { return ms[i].Order < ms[j].Order })
 		ng := web.NavGroup{Title: c.Text(GroupTitle(g))}
 		for _, m := range ms {
-			ng.Items = append(ng.Items, web.NavItem{Label: c.Text(m.Label), Href: m.Path, Icon: m.Icon, Soon: m.Mount == nil && m.Batch != ""})
+			n := badges[m.Path]
+			for _, e := range m.Tasks { // the badge of a page of the module that has no entry here
+				if e.Path != "" && e.Path != m.Path && (e.Perm == "" || c.Account.Can(e.Perm)) {
+					n += badges[e.Path]
+				}
+			}
+			ng.Items = append(ng.Items, web.NavItem{Label: c.Text(m.Label), Href: m.Path, Icon: m.Icon, Current: m.Path == at,
+				Badge: n, Soon: m.Mount == nil && m.Batch != ""})
 		}
 		out = append(out, ng)
 	}

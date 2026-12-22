@@ -1,63 +1,61 @@
 {{template "layout/admin" .}}
-{{/* Guild raids: the state of the mode and of the data, the scheduled seasons (opponent, matches). */}}
+{{/* Guild raids: where they stand, what comes, what guilds win, the past seasons. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$cw := .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Guild raids") "level" 1)}}
-  <div class="page-head-actions">{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "mode on") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "mode off") "icon" "power")}}{{end}}</div>
-</div>
-<p class="lead">{{tr "Guild raid seasons are scheduled only here (or through the MCP tools). A room faces the room of another guild in the same match, otherwise the ghost: the reflection of its own guardians."}}</p>
 {{- if .NoDB}}
 <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: no season, read-only."}}</p></div>
 {{- end}}
-
-<section class="section stack-sm" aria-labelledby="title-state">
-  <h2 id="title-state">{{icon "activity"}} {{tr "State"}}</h2>
-  <div class="panel">
-    <dl class="kv">
-      <dt>{{tr "Mode"}}</dt>
-      <dd>{{if .Enabled}}{{tr "on##mode"}}{{else}}{{tr "off##mode"}}{{end}} <span class="subtle">· <span class="mono">BF_GUILD_RAID</span>{{tr "; only the patched client gets in"}}</span></dd>
-      <dt>{{tr "Data"}}</dt>
-      <dd><span class="mono">server/guild_raid.json</span>{{tr ": %s##data status" .Content}} <span class="subtle">· {{.Summary}}</span></dd>
-      <dt>{{tr "Right now"}}</dt>
-      <dd>{{if .Phase}}{{.Phase}}{{else}}{{tr "no season in progress"}}{{end}}</dd>
-    </dl>
+{{- if not .Enabled}}
+<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The mode is switched off: players cannot enter it, even during a season. Whoever hosts the server turns it on (BF_GUILD_RAID=true)."}}</p></div>
+{{- end}}
+{{- range .Problems}}{{template "gr-note" .}}{{end}}
+<section class="mode-hero" aria-labelledby="gr-state">
+  <span class="mode-pic">{{if .Banner}}<img src="{{url .Banner}}" alt="" decoding="async">{{else}}{{icon "swords"}}{{end}}</span>
+  <div class="stack-sm">
+    {{- if .Now}}{{with .Now}}
+    <p class="mb-0">{{template "c-state" .State}}</p>
+    <h2 id="gr-state">{{tr "Season %d is open until %s" .ID (dt lang .End)}}</h2>
+    <p>{{with .Phase}}{{tr "Right now, %s." .}} {{end}}{{trn .Rooms "%d room opened." "%d rooms opened." .Rooms}}</p>
+    {{- end}}{{with .Next}}<p class="subtle mb-0">{{tr "Next: season %d, on %s." .ID (dt lang .Start)}}</p>{{end}}
+    {{- else if .Next}}{{with .Next}}
+    <p class="mb-0">{{template "c-state" .State}}</p>
+    <h2 id="gr-state">{{tr "Season %d opens on %s" .ID (dt lang .Start)}}</h2>
+    <p>{{trn .Matches "%d match, first battle on %s." "%d matches, first battle on %s." .Matches (dt lang .Battle)}}</p>
+    {{- end}}{{else}}
+    <h2 id="gr-state">{{tr "No season is scheduled"}}</h2>
+    <p>{{tr "In the game, Guild Events answers that no event is being held. A single match is enough to try the mode."}}</p>
+    {{- end}}
+    <div class="cluster">
+      {{- if $cw}}<a class="btn btn-gold" href="{{url "/guild-raids/season/new"}}">{{icon "plus"}}{{tr "New season"}}</a>{{end}}
+      {{- if .Now}}<a class="btn btn-ghost" href="{{url .Now.Href}}">{{tr "See season %d" .Now.ID}}</a>{{else if .Next}}<a class="btn btn-ghost" href="{{url .Next.Href}}">{{tr "See season %d" .Next.ID}}</a>{{end}}
+    </div>
   </div>
+</section>
+
+<section class="section stack-sm" aria-labelledby="gr-wins"><h2 id="gr-wins">{{tr "What guilds win"}}</h2>{{template "gr-rewards" .Rewards}}</section>
+
+{{- if .Seasons}}
+<section class="section stack-sm" aria-labelledby="gr-seasons">
+  <h2 id="gr-seasons">{{tr "Seasons (%d)" (len .Seasons)}}</h2>
+  <ul class="seasons">
+    {{- range .Seasons}}
+    <li><a class="entity-name" href="{{url .Href}}">{{tr "Season %d" .ID}}</a> {{template "c-state" .State}}
+      <span>{{tr "from %s to %s" (dt lang .Start) (dt lang .End)}}</span>
+      <span class="subtle">{{trn .Matches "%d match" "%d matches" .Matches}}, {{if .GhostOnly}}{{tr "against ghosts"}}{{else}}{{tr "between guilds"}}{{end}}, {{trn .Rooms "%d room" "%d rooms" .Rooms}}</span></li>
+    {{- end}}
+  </ul>
+</section>
+{{- end}}
+
+<details class="panel panel-tight section"><summary>{{tr "State of the mode and of its data"}}</summary>
+  <dl class="kv">
+    <dt>{{tr "Mode"}}</dt>
+    <dd>{{if .Enabled}}{{template "c-pill" (dict "kind" "ok" "text" (trs "mode on") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "mode off") "icon" "power")}}{{end}} <span class="subtle">{{tr "Turned on by whoever hosts the server, with %s. The mode needs the client of this server." "BF_GUILD_RAID"}}</span></dd>
+    <dt>{{tr "Data"}}</dt>
+    <dd><span class="mono">server/guild_raid.json</span>{{tr ": %s##data status" .Content}} <span class="subtle">{{.Summary}}</span></dd>
+  </dl>
   {{- if $cw}}
-  <div class="cluster">
-    <a class="btn btn-gold" href="{{url "/guild-raids/season/new"}}">{{icon "plus"}}{{tr "New season"}}</a>
-    <form method="post" action="{{url "/guild-raids/data/reload"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "refresh-cw"}}{{tr "Reload the data"}}</button>
-    </form>
-  </div>
   <p class="hint">{{range trParts "The data is edited in the %s (%s); \"Reload\" puts it in service without a restart, after a check." (trs "overlay") "server/guild_raid.json"}}{{if .Value}}{{if eq .Text "server/guild_raid.json"}}<span class="mono">{{.Text}}</span>{{else}}<a href="{{url "/overlay"}}">{{.Text}}</a>{{end}}{{else}}{{.Text}}{{end}}{{end}}</p>
+  <form method="post" action="{{url "/guild-raids/data/reload"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "refresh-cw"}}{{tr "Reload the data"}}</button></form>
   {{- end}}
-</section>
-
-<section class="section stack-sm" aria-labelledby="title-seasons">
-  <h2 id="title-seasons">{{icon "calendar-days"}} {{tr "Seasons (%d)" (len .Seasons)}}</h2>
-  {{- if .Seasons}}
-  <div class="table-wrap" role="region" aria-label="{{tr "Guild raid seasons"}}" tabindex="0">
-    <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "Season"}}</th><th scope="col">{{tr "Map"}}</th><th scope="col">{{tr "Preparation"}}</th><th scope="col">{{tr "First battle"}}</th><th scope="col">{{tr "End"}}</th><th scope="col">{{tr "Matches"}}</th><th scope="col">{{tr "Opponent"}}</th><th scope="col">{{tr "Rooms"}}</th></tr></thead>
-      <tbody>
-      {{- range .Seasons}}
-        <tr>
-          <th scope="row" data-label="{{tr "Season"}}"><a href="{{url .Href}}">{{tr "Season %d" .ID}}</a>{{if .Current}} {{template "c-pill" (dict "kind" "ok" "text" (trs "in progress") "icon" "circle-check")}}{{end}}</th>
-          <td data-label="{{tr "Map"}}" class="mono">{{.MapID}}</td>
-          <td data-label="{{tr "Preparation"}}">{{.Start}}</td>
-          <td data-label="{{tr "First battle"}}">{{.Battle}}</td>
-          <td data-label="{{tr "End"}}">{{.End}}</td>
-          <td data-label="{{tr "Matches"}}">{{.Matches}}</td>
-          <td data-label="{{tr "Opponent"}}">{{if .GhostOnly}}{{tr "ghost only"}}{{else}}{{tr "other guilds, else the ghost"}}{{end}}</td>
-          <td data-label="{{tr "Rooms"}}">{{.Rooms}}</td>
-        </tr>
-      {{- end}}
-      </tbody>
-    </table>
-  </div>
-  {{- else}}
-  {{template "c-empty" (dict "icon" "calendar-days" "title" (trs "No season") "text" (trs "Without a scheduled season, \"Guild Events\" answers \"No events currently being held.\"."))}}
-  {{- end}}
-</section>
+</details>
 {{end}}{{end}}

@@ -1,17 +1,19 @@
 {{template "layout/admin" .}}
 {{/* Image generation: key, models, the month's spending against the cap, the latest jobs. */}}
-{{define "content"}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Image generation") "level" 1)}}
-  <div class="page-head-actions">
-    {{- if .CanGenerate}}<a class="btn btn-gold btn-sm" href="{{url "/imagegen/generate"}}">{{icon "sparkles"}}{{tr "Generate"}}</a>{{end}}
+{{define "content"}}{{with .Data}}{{$v := .}}{{$stuck := and .NeedsKey (not .Key.Set) (not .Key.FileError) (not .Servers)}}
+<div class="cluster cluster-sm">
+    {{- if .CanGenerate}}<a class="btn {{if $stuck}}btn-ghost{{else}}btn-gold{{end}} btn-sm" href="{{url "/imagegen/generate"}}">{{icon "sparkles"}}{{tr "Generate"}}</a>{{end}}
     {{- if .CanSettings}}<a class="btn btn-ghost btn-sm" href="{{url "/imagegen/settings"}}">{{icon "settings"}}{{tr "Settings"}}</a>
     <a class="btn btn-ghost btn-sm" href="{{url "/imagegen/workflows"}}">{{icon "file-json"}}{{tr "ComfyUI workflows"}}</a>{{end}}
   </div>
-</div>
-<p class="lead">{{tr "Images drawn by an AI provider from a text and reference images, for the creation workshop. Each job costs money: its estimated cost is checked against the monthly cap before it is sent. The images it brings back are kept under the overlay, never served to the game."}}</p>
 {{- if .Servers}}<p class="hint">{{tr "Models on your own servers (ComfyUI, OpenAI-compatible) cost nothing unless their price is set."}}</p>{{end}}
-{{- if and .NeedsKey (not .Key.Set)}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{if .Key.FileError}}{{.Key.FileError}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p></div>{{end}}
+{{- if and .NeedsKey (not .Key.Set)}}{{if .Key.FileError}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{.Key.FileError}}</p></div>
+{{- else}}<div class="section"><section class="oc-note">{{icon "key-round"}}<div class="stack-sm"><h2>{{if .Servers}}{{tr "The paid models wait for a key"}}{{else}}{{tr "Nothing can be drawn yet"}}{{end}}</h2>
+  <p>{{tr "The server draws with one of two things:"}}</p>
+  <ul><li>{{tr "an account at fal.ai: nothing to install, a few cents per picture. Create an API key there, then paste it in the settings;"}}</li>
+    <li>{{tr "a server of your own (ComfyUI, or any program with OpenAI's images API): free, on a machine with a graphics card. Give its address in the settings."}}</li></ul>
+  <p>{{if .CanSettings}}{{tr "Your password is asked first, and the key is never shown again."}}{{else}}{{tr "No API key: an owner sets it in the settings."}}{{end}}</p>
+  {{- if .CanSettings}}<div class="oc-choices"><a class="btn {{if $stuck}}btn-gold{{else}}btn-ghost{{end}} btn-sm" href="{{url "/imagegen/settings"}}">{{icon "settings"}}{{tr "Open the settings"}}</a></div>{{end}}</div></section></div>{{end}}{{end}}
 {{- if not .Root}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "No overlay root (BF_BALANCE_ROOT): the images have nowhere to go, every job is refused."}}</p></div>{{end}}
 {{- if not .Running}}<div class="alert alert-warn" role="alert">{{icon "triangle-alert"}}<p>{{tr "The generation worker is not running: jobs are refused."}}</p></div>{{end}}
 
@@ -95,7 +97,7 @@
   {{template "c-pagination" .Pager}}
   {{- else}}
   {{- if .CanGenerate}}
-  {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No job yet") "text" (trs "Send a first job from the trial form.") "href" "/imagegen/generate" "link" (trs "Generate"))}}
+  {{if $stuck}}{{template "c-empty" (dict "icon" "sparkles" "title" (trs "No job yet") "text" (trs "The jobs appear here once something can draw."))}}{{else}}{{template "c-empty" (dict "icon" "sparkles" "title" (trs "No job yet") "text" (trs "Send a first job from the trial form.") "href" "/imagegen/generate" "link" (trs "Generate"))}}{{end}}
   {{- else}}
   {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No job yet") "text" (trs "The jobs and their images show here."))}}
   {{- end}}

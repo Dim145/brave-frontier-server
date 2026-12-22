@@ -1,12 +1,11 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Rewards: %s" .M.Name) "level" 1)}}
   <div class="page-head-actions">{{template "c-pill" (dict "kind" "warn" "text" (trs "at startup") "icon" "power")}}</div>
 </div>
-<p class="lead">{{tr "The rewards of the mission"}} <a href="{{url (print "/missions/" .M.ID)}}">{{.M.Name}}</a> <span class="mono subtle">{{.M.ID}}</span>{{tr ", paid in the Presents box: at the first clear (SiYs27Cj) and at repeated clears (S2ChOKo6). They are written as an override of mission_mst, which the server reads at startup: a change waits for the next restart."}}</p>
 {{template "ms-tabs" .Tabs}}
-<div class="section">{{template "ms-files" (dict "Files" .Files "Pending" .Pending)}}</div>
+<details class="section"><summary>{{tr "How it works"}}</summary><p>{{tr "The rewards of the mission"}} <a href="{{url (print "/missions/" .M.ID)}}">{{.M.Name}}</a> <span class="mono subtle">{{.M.ID}}</span>{{tr ", paid in the Presents box: at the first clear (SiYs27Cj) and at repeated clears (S2ChOKo6). They are written as an override of mission_mst, which the server reads at startup: a change waits for the next restart."}}</p></details>
+<div class="section">{{template "ms-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}</div>
 
 <section class="section panel panel-tight stack-sm" aria-labelledby="title-served">
   <div class="panel-header"><h2 id="title-served">{{icon "gift"}} {{tr "What the game pays now"}}</h2>
@@ -26,6 +25,7 @@
   <div class="panel-header"><h2 id="title-edit">{{icon "pencil"}} {{tr "Edit"}}</h2></div>
   {{template "ms-default" "check"}}
   {{template "c-csrf" $csrf}}
+  {{if not .CanWrite}}<fieldset class="gt-plain" disabled><legend class="visually-hidden">{{tr "Read-only: your role does not change the contents."}}</legend>{{end}}
   <input type="hidden" name="base" value="{{.Base}}">
   {{- if .Errors}}
   <div class="error-summary" role="alert" tabindex="-1">
@@ -61,6 +61,7 @@
   {{- else}}
   <p class="hint">{{tr "Read-only: your role does not change the contents."}}</p>
   {{- end}}
+  {{if not .CanWrite}}</fieldset>{{end}}
 </form>
 {{- if and .CanWrite .R.Changed}}
 <form method="post" action="{{url (print "/missions/rewards/" .M.ID)}}" class="section" data-confirm="{{tr "The rewards of this mission become those of the image again, at the next restart of the server."}}" data-confirm-title="{{tr "Restore the rewards of the image"}}" data-confirm-ok="{{tr "Restore the image"}}">

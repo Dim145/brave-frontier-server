@@ -487,23 +487,28 @@ func (s *Service) NewFormWith(ctx context.Context, kind, model string, preset Fo
 	if err != nil {
 		return nil, err
 	}
-	if sg, ok := k.(IDSuggester); ok { // batch AT5: a unit's id follows the game's convention
-		used, err := k.Used(env)
-		if err != nil {
-			return nil, err
-		}
-		taken := s.takenIDs(k, drafts)
-		if id, ok := sg.SuggestID(env, f, func(n int64) bool { return !used[n] && !taken[n] }); ok {
-			f["id"] = strconv.FormatInt(id, 10)
-			return f, nil
-		}
-	}
-	id, err := s.freeID(env, k, drafts)
+	id, err := s.suggestID(env, k, f, drafts)
 	if err != nil {
 		return nil, err
 	}
 	f["id"] = strconv.FormatInt(id, 10)
 	return f, nil
+}
+
+// suggestID returns the id of a new content of kind k filled in as f: the one the game's
+// convention gives (batch AT5: a unit's), or the first free one.
+func (s *Service) suggestID(env *Env, k Kind, f Form, drafts []*Draft) (int64, error) {
+	if sg, ok := k.(IDSuggester); ok {
+		used, err := k.Used(env)
+		if err != nil {
+			return 0, err
+		}
+		taken := s.takenIDs(k, drafts)
+		if id, ok := sg.SuggestID(env, f, func(n int64) bool { return !used[n] && !taken[n] }); ok {
+			return id, nil
+		}
+	}
+	return s.freeID(env, k, drafts)
 }
 
 // takenIDs returns the ids of the workshop content of kind k.

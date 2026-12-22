@@ -65,6 +65,7 @@ The tests pass after the fix. **Failure before the fix**: replayed on a copy of 
 | 3.3 hashing, derivation queue | `adminauth/password.go` | `TestKdfQueueBounded` |
 | 3.3 policy, effects of the change | `CheckPassword`, `ChangePassword` | `TestPasswordPolicy`, `TestChangePassword` |
 | 3.4 cookie, durations, renewed id | `webadmin/server.go`, `adminauth/service.go` | `TestLoginAndSession`, `TestInsecureHTTP`, `TestLoginWithStaleSession` |
+| 3.4 kept form | `webadmin/kept_post.go` | `TestKept…` in `kept_post_test.go` |
 | 3.4 sensitive mode | `route.sensitive`, `requireFresh`, `Mux.Reauth` | `TestSensitiveReauth`, `TestReauthenticate`, `TestCampaignSensitive` |
 | 3.4 session management | `webadmin/sessions.go` | `TestRevokeSessions`, `TestSessionsPage`, `TestDisableClosesSessions` |
 | 3.5 CSRF token, origin, POST only | `wrap` | `TestCSRFAndOrigin` |
@@ -99,6 +100,24 @@ The password re-entered less than 10 minutes ago (and the code, for an account w
 Added to these: purging the log, closing a raid room, resetting a player's Frontier Gate, two-factor authentication (activation, codes, removal), and gifts:
 - **cancelling** a campaign, always;
 - **starting** (send, schedule, resume) a campaign that targets all players or filters. A campaign limited to named players starts without re-entry.
+
+A form sent outside sensitive mode is redirected to `/reauth?next=…&posted=1&kept=ID`. Nothing is done, and the form is **kept** (`internal/webadmin/kept_post.go`): once the password is confirmed, `/reauth/resume?kept=ID` shows "Here is what you were about to do" with its values, and the operator sends it with one click or gives up. It is **never replayed by itself**.
+
+Three handlers ask for it themselves (`Mux.Reauth`), because what they do reaches every player, or names them, and cannot be taken back: a notification sent to all registered players (`POST /notifications/send`), the publication of an announcement that carries a notification (`POST /news/announce/{id}/publish`), and the CSV export of the purchases (`GET /shop/purchases/export`, as the export of one player).
+
+The check pages of a gift campaign and of an announcement send back a fingerprint of what they showed (`seen`). A start or a publication without it, or with another one, does nothing and is answered with the page read again (409).
+
+What bounds a kept form:
+- in memory only, never on disk, in the log or in the database; lost at a restart;
+- 10 minutes, four per session (the oldest gives way), 32 in all, 256 KiB each, 2 MiB together, 2,000 fields;
+- never a form with a file, nor one with a password, a code or a secret among its fields, nor the pages of passwords and of two-factor authentication, nor a request made by a script;
+- tied to the session that sent it **and to its own request for the password**: its identifier (130 random bits) travels in the address and in the form of the password page, and the confirmation page shows and sends that form only. Two tabs that each keep a form get their own back, whatever the order; an identifier that is unknown, already used, expired or of another session sends nothing, and the page says so; sign-out forgets the forms of the session;
+- used once: it leaves the memory when it is sent, before the request is carried out, so a double click or two tabs on the same confirmation send it once;
+- its first sending passed the CSRF and origin checks; the click that sends it passes them again, with the token of the moment, and the request goes back through the whole chain (role, sensitive mode, validation, audit).
+
+A form that is not kept gets the former page: nothing was done, send it again after the password. Tests: `kept_post_test.go` (`TestKeptPostTwoTabs` for the two tabs).
+
+ Cancel goes back to the page the form came from (`next`, a path of the site), or to the home page when a sensitive page was only opened.
 
 A module requests sensitive mode through `Mux.Sensitive` (route) or through `Mux.Reauth` (from the handler, when it depends on the data).
 
@@ -141,7 +160,7 @@ Re-authentication and password change also require the code; the rejection says 
 
 `true`: an account without two-factor authentication is sent to `/two-factor` before any other page, after the forced password change. To set for an admin exposed on the Internet.
 
-The dashboard warns an owner when the admin is exposed (`BF_WEB_ADMIN_ORIGIN`, `BF_WEB_ADMIN_ALLOW_HTTP`, or a request coming from somewhere other than the loopback) and an active owner has no two-factor authentication.
+"To do" on the home page warns an owner when the admin is exposed (`BF_WEB_ADMIN_ORIGIN`, `BF_WEB_ADMIN_ALLOW_HTTP`, or a request coming from somewhere other than the loopback) and an active owner has no two-factor authentication.
 
 ### The secret at rest
 

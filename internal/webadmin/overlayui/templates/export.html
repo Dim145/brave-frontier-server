@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Export##noun") "level" 1)}}</div>
 <p class="lead">{{range trParts "A JSON envelope (%s) that can be imported again as it is: each file is in it in the forge's format. For a backup or a migration between servers. Each export is recorded in the log." "bf-web-export"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
 {{template "ov-tabs" .Tabs}}
 

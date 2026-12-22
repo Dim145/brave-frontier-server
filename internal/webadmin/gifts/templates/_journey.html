@@ -1,0 +1,30 @@
+{{/* What the steps of the journey share (journey.go). */}}
+
+{{/* The column beside the fields: the sentence and the Presents box, live. Argument: journeyView. */}}
+{{define "gc-side"}}<aside class="gc-side" aria-label="{{tr "What the players will get"}}">
+  <div id="gc-read" data-live-part aria-live="polite">{{template "c-readback" (dict "title" (trs "What will go out") "text" (tr .Read))}}</div>
+  {{template "gc-phone" .Phone}}
+</aside>{{end}}
+
+{{/* The Presents box as the player sees it. Argument: phoneView. */}}
+{{define "gc-phone"}}<figure class="gc-phone" id="gc-phone" data-live-part>
+  {{- with .Background}}<img class="gc-phone-bg" src="{{url .}}" alt="" loading="lazy" decoding="async">{{end}}
+  <figcaption>{{tr "Presents box##preview"}}</figcaption>
+  {{- if .Gifts}}<ul>{{range .Gifts}}<li>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<span>{{.Words}}<small lang="en">{{$.Text}}</small></span></li>{{end}}</ul>
+  {{- else}}<p>{{tr "The gifts you add show here."}}</p>{{end}}
+</figure>{{end}}
+
+{{/* The button a press of Enter uses: the one that saves, not the first of the page. */}}
+{{define "gc-enter"}}<button type="submit" name="op" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Continue"}}</button>{{end}}
+
+{{/* Bottom of a step. dict "back" "draft" (bool: there is already a draft). */}}
+{{define "gc-bar"}}<div class="savebar gc-bar">{{with .back}}<a class="btn btn-ghost" href="{{url .}}">{{tr "Back##step"}}</a>{{end}}
+  <p class="effect-mini">{{if .draft}}{{tr "Draft kept. Nothing goes out before the last step."}}{{else}}{{tr "Nothing goes out before the last step."}}{{end}}</p>
+  <div class="savebar-actions"><button type="submit" class="btn btn-gold" name="op" value="save">{{tr "Continue"}}</button></div>
+</div>{{end}}
+
+{{/* A point to look at. dict "kind" (ok, warn, err, info) "icon" "title" "text" "id"; the caller adds the choices after. */}}
+{{define "gc-note"}}{{icon .icon}}<h3{{with .id}} id="{{.}}"{{end}}>{{.title}}</h3>{{with .text}}<p>{{.}}</p>{{end}}{{end}}
+
+{{/* The start in the reader's own time, written by journey.js. Argument: instant. */}}
+{{define "gc-local"}}{{if .Unix}}<span class="hint" data-instant="{{.Unix}}" data-server="{{.Server}}" hidden>{{tr "Where you are:"}} <b></b></span>{{end}}{{end}}

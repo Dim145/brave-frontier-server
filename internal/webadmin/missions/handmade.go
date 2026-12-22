@@ -162,6 +162,8 @@ func (m *module) fights(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 
 func (m *module) renderFights(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v fightsView, problem string) {
 	p := m.page(r, c, c.T("Handmade battles"), web.Crumb{Label: c.T("Handmade battles")})
+	p.Lead = c.T("Battles written by hand, played instead of those of the game.")
+	webadmin.Guide(p, c.T("The wave editor writes the battle for you: no file to prepare."), web.MoodNeutral)
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {

@@ -42,7 +42,8 @@ func buildEventModules(d WebModuleDeps) (webadmin.Module, webadmin.Module) {
 			Commit: forge.ServerCommit()})
 	}
 	mc := events.Config{Engine: d.Engine, Service: s, Core: admincore.New(admincore.Options{DB: d.DB, Log: d.Log}),
-		Catalog: catalog.Current, Elgifs: elgifSkills, Log: d.Log}
+		Catalog: catalog.Current, Elgifs: elgifSkills, Log: d.Log,
+		Diag: newDiagnostics(d), Banners: func() map[int32]string { return catalog.ServerVortexSources().Banners }}
 	if d.Content != nil {
 		mc.HasContent = d.Content.Has
 	}

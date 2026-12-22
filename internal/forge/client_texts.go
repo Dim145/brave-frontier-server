@@ -751,6 +751,7 @@ func zipOne(name string, content []byte, like *zip.FileHeader) ([]byte, error) {
 	if like != nil {
 		// The MS-DOS date of the dump's entry (legacy fields: Modified would add an extended
 		// date field that the dump does not have), its creator and its attributes.
+		//lint:ignore SA1019 on purpose, see above: the entry must keep the dump's MS-DOS date as it is
 		h.ModifiedTime, h.ModifiedDate = like.ModifiedTime, like.ModifiedDate
 		h.CreatorVersion, h.ExternalAttrs = like.CreatorVersion, like.ExternalAttrs
 	}

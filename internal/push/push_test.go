@@ -158,10 +158,13 @@ func TestVAPID(t *testing.T) {
 		t.Fatalf("claims: %v", claims)
 	}
 	pt := mustB64(t, pub)
-	x, y := new(big.Int).SetBytes(pt[1:33]), new(big.Int).SetBytes(pt[33:])
+	point, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pt)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sig := mustB64(t, parts[2])
 	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if !ecdsa.Verify(&ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}, digest[:],
+	if !ecdsa.Verify(point, digest[:],
 		new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
 		t.Fatal("wrong ES256 signature")
 	}
@@ -386,6 +389,28 @@ func TestNotifyEndToEnd(t *testing.T) {
 	SetInGame(func(id string) bool { return id == "u4" })
 	defer SetInGame(nil)
 	mustRegister("u4", "upDevice00004", "31", p2, a2)
+
+	// The audience: the filters of Notify, without sending nor counting anything.
+	for _, c := range []struct {
+		cat  Category
+		want Audience
+	}{{Gift, Audience{Registered: 4, Reach: 2, TurnedOff: 1, InGame: 1}}, {Event, Audience{Registered: 4, Reach: 3, InGame: 1}},
+		{Server, Audience{Registered: 4, Reach: 4}}} {
+		for range 3 {
+			if got, err := s.Audience(ctx, c.cat); err != nil || got != c.want {
+				t.Fatalf("audience %s: %+v %v", c.cat, got, err)
+			}
+		}
+	}
+	s.mu.Lock()
+	s.hourly["u1"] = []int64{s.now().Unix() - 10, s.now().Unix() - 20}
+	s.mu.Unlock()
+	if got, _ := s.Audience(ctx, Event); got.Limited != 1 || got.Reach != 2 {
+		t.Fatalf("hourly limit: %+v", got)
+	}
+	s.mu.Lock()
+	delete(s.hourly, "u1")
+	s.mu.Unlock()
 
 	n := Notification{Category: Gift, Tag: TagGift,
 		Texts: map[string]Text{"en": {Title: "Gift", Body: "A gift is waiting"}, "fr": {Title: "Cadeau", Body: "Un cadeau vous attend"}}}

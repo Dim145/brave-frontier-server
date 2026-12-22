@@ -1,0 +1,33 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{template "c-wizard" .Steps}}
+<div class="gc-two">
+  <div class="gc-main">
+    {{- if .Tested}}<div class="receipt" role="status">{{icon "circle-check"}}<div><p>{{tr "The test is in the Presents box of <strong>%s</strong>." .Tested}}</p><p class="subtle">{{tr "Look at it in the game, then come back here. Nobody else received anything."}}</p></div></div>{{end}}
+    {{- if .Kept}}<div class="receipt" role="status">{{icon "star"}}<div><p>{{tr "Kept as a model: you will find it at the first step of a new gift."}}</p></div></div>{{end}}
+    {{template "c-readback" (dict "title" (trs "Read this before you confirm") "text" (tr .Read))}}
+    <p class="gc-local">{{template "gc-local" .Instant}}</p>
+    {{- range $i, $w := .Warnings}}
+    <section class="gc-note gc-note-{{if .Urgent}}err{{else}}warn{{end}}" aria-labelledby="gc-w{{$i}}">{{template "gc-note" (dict "icon" "triangle-alert" "title" .Title "text" .Text "id" (print "gc-w" $i))}}
+      <div class="cluster">{{with .Keep}}<a class="btn btn-ghost btn-sm" href="{{url .}}">{{tr "It is intended"}}</a>{{end}}<a class="btn btn-link btn-sm" href="{{url .FixTo}}">{{.Fix}}</a></div></section>
+    {{- end}}
+    <section class="panel" aria-labelledby="gc-totals"><h2 id="gc-totals">{{tr "Given in all"}}</h2>
+      <dl class="gc-coins">{{range .Totals}}<div><dt>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<span>{{.Label}}</span></dt><dd>{{.Total}}</dd></div>{{end}}</dl></section>
+    <section class="panel" aria-labelledby="gc-effect"><h2 id="gc-effect">{{tr "When the players will see it"}}</h2>{{template "c-effect" (dict "key" "login" "note" .EffectNote)}}</section>
+    <section class="panel" aria-labelledby="gc-test"><h2 id="gc-test">{{tr "Try it on one player first"}}</h2>
+      <p>{{tr "The gifts go to this player's box right away, and only theirs. The audit log marks them as a test."}}</p>
+      <form method="post" action="{{url .Base}}/test" class="gc-try">{{template "c-csrf" $csrf}}
+        <div class="field"><label for="player">{{tr "Your player"}}</label><input class="input" id="player" name="player" value="{{.Player}}" data-pick="players" autocomplete="off"{{if .TestError}} aria-invalid="true"{{end}} aria-describedby="player-hint{{if .TestError}} player-err{{end}}">{{template "c-field-error" (dict "id" "player-err" "text" .TestError)}}</div>
+        <button type="submit" class="btn btn-blue">{{icon "gift"}}{{tr "Send the test"}}</button></form>
+      <p class="hint" id="player-hint">{{tr "Player id or Friend ID. The button beside it searches by name."}}</p></section>
+    <form method="post" action="{{url .Base}}/keep">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "star"}}{{tr "Keep as a model"}}</button></form>
+  </div>
+  <aside class="gc-side" aria-label="{{tr "What the players will get"}}">{{template "gc-phone" .Phone}}</aside>
+</div>
+<form method="post" id="gc-send" action="{{url .Base}}/{{if .Scheduled}}schedule{{else}}launch{{end}}">{{template "c-csrf" $csrf}}<input type="hidden" name="seen" value="{{.Seen}}"></form>
+<div class="savebar gc-bar"><a class="btn btn-ghost" href="{{url .Back}}">{{tr "Back##step"}}</a>
+    <p class="effect-mini">{{if .Blocked}}{{tr "Fix the point in red first."}}{{else}}{{.Note}}{{end}}</p>
+    <div class="savebar-actions"><a class="btn btn-ghost" href="#gc-test">{{tr "Send me a test first"}}</a>
+      {{- if not .Blocked}}<button type="submit" form="gc-send" class="btn btn-gold">{{.Label}}</button>{{end}}</div></div>
+<script src="{{url .Script}}" defer></script>
+{{end}}{{end}}

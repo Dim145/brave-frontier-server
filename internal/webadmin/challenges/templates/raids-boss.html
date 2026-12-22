@@ -1,12 +1,11 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}{{$action := print $href "/boss/" .Boss.ID}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" .Boss.Name "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">
     <a class="btn btn-ghost btn-sm" href="{{url $href}}#title-boss">{{icon "chevron-left"}}{{.Mission.Name}}</a>
   </div>
 </div>
-<p class="lead">{{tr "The figures of the parts of boss %s" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>) {{tr "in quest %s, written in" .Mission.Name}} <span class="mono">server/raids.json</span>{{tr ". All its parts are required (RaidBossPartsMst); their images and their place stay those of the tables. A new run takes the HP of each part; a run already open keeps its own."}}</p>
+<p class="hint">{{tr "The figures of the parts of boss %s" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>) {{tr "in quest %s, written in" .Mission.Name}} <span class="mono">server/raids.json</span>{{tr ". All its parts are required (RaidBossPartsMst); their images and their place stay those of the tables. A new run takes the HP of each part; a run already open keeps its own."}}</p>
 {{template "df-tabs" .Tabs}}
 {{template "df-raid-files" .}}
 {{- if .FromCode}}

@@ -5,7 +5,7 @@ The "Challenges" and "Operations" modules of the web admin ([../web.md](../web.m
 - **Reads and corrections**: `internal/admincore` (`challenges*.go`), in the database. Each write is a short transaction that takes the game's write lock and writes its audit line; a rejection writes nothing and is recorded in the log (`refused`).
 - **Frontier Hunter rank rewards**: `internal/overlay/challenges.go`, through the overlay ([overlay.md](overlay.md)): dry-run validation by the forge, differences, atomic write, version, audit.
 - **Frontier Hunter event in service**: `internal/overlay/hunter_event.go`, also through the overlay; the file `server/frontier_hunter.json` is read at startup by the game (extension X7, [../intended-deviations.md](../intended-deviations.md)).
-- **Original raids through forms** (batch AT8a): `internal/overlay/raids_edit.go`, through the overlay; `server/raids.json` is read at startup (extension X8, see [below](#original-raid-forms-batch-at8a)).
+- **Original raids through forms** (batch AT8a): `internal/overlay/raids_edit.go`, through the overlay; `server/raids.json` is read at startup, then again within 2 seconds of a change (extensions X8 and X23, see [below](#original-raid-forms-batch-at8a)).
 - **Pages**: `internal/webadmin/challenges`, registered by `cmd/bfserver/web_challenges.go` (two menu entries: "Challenges" under "Game", "Operations" under "System").
 
 **No table is added, and the game code is changed only by two file-based extensions**: the choice of the `challenge_mst` row kept open, by extension X7 (five lines of `internal/cache/setup.go`, see [below](#event-in-service-extension-x7)), and the original raids, by extension X8 (`internal/gme/raid/raid_origin.go`, see [below](#original-raids-extension-x8)). The batch reads the game through its own functions (`internal/gme/raid`, `mission`, `challenge`, `events`) when they only read, and corrects existing rows. Without a correction and without a file in the overlay, the game responds as before.
@@ -14,7 +14,9 @@ The "Challenges" and "Operations" modules of the web admin ([../web.md](../web.m
 
 | Route | Permission | Role |
 |---|---|---|
-| `GET /challenges` | view | overview: one card per mode, player search |
+| `GET /challenges` | view | where each mode stands: its state in words, what comes next, one action, its problems ([diagnostics.md](diagnostics.md)); player search |
+| `GET /challenges/frontier-hunter/plan[?event=&q=&page=]`, `/plan/when`, `/plan/check`, `/plan/done` | `content.write` | the next Frontier Hunter event, step by step (see [below](#choosing-the-next-event-step-by-step)) |
+| `POST /challenges/frontier-hunter/plan` | `content.write`; **sensitive mode** when it plans a restart | writes the event, or schedules it |
 | `GET /challenges/raids[?state=]` | view | open rooms (15 per page, filter by state), worlds, missions permitted per class |
 | `GET /challenges/raids/rooms/{id}` | view | one room: host, members, mission, run and remaining time, state and its reason |
 | `POST /challenges/raids/rooms/{id}/close` | `players.write`, **sensitive mode** | close an abandoned room |
@@ -29,12 +31,12 @@ The "Challenges" and "Operations" modules of the web admin ([../web.md](../web.m
 | `POST /challenges/players/{id}/frontier-gate` | `players.write`, **sensitive mode** | reset the run, one gate, or everything |
 | `GET /challenges/frontier-gate[?filter=&gate=]` | view | gates and rewards (20 gates per page), read-only |
 | `GET /challenges/frontier-hunter[?week=&pool=sandbox]` | view | current event, cycle, rankings (total, MVP), claims |
-| `GET /challenges/frontier-hunter/rewards[?line=&page=]`, `POST` | view; `content.write` | rank rewards of the current event, through the overlay (12 rows per page) |
+| `GET /challenges/frontier-hunter/rewards[?line=&page=&place=]`, `POST` | view; `content.write` | rank rewards of the current event, by place then row by row, through the overlay (12 rows per page) |
 | `GET /challenges/frontier-hunter/event[?event=&page=]`, `POST` | view; `content.write` | event in service: the list of events (10 per page), the choice through `server/frontier_hunter.json`, the return to the original event |
 | `GET /challenges/colosseum[?season=YYYYMM&pool=sandbox]` | view | current or past season, ranking per class |
 | `GET /challenges/arena[?pool=sandbox]`, `POST` | view; `content.write` | Arena ranking, ranks; the generated bots through `server/arena_bots.json` (extension X27) |
 | `GET /challenges/tasks` | view | daily tasks (rotation), Brave Points bundles, daily challenges |
-| `GET /operations` | view | summary of the server metrics |
+| `GET /operations` | view | server health: a verdict, the problems, the figures ([help.md](help.md)) |
 | `GET /operations/missing-files[?filter=]`, `GET /operations/missing-files.txt` | view | game files requested and missing, and those found again (record X24); the files still missing as text |
 | `POST /operations/missing-files/reload` | content.write | reload of the game files (extension X23) |
 
@@ -91,11 +93,11 @@ The batch's criterion. Both writes decide **inside the transaction, under the ga
 
 The server's raid battles are written by its code: a wave of a story mission for the route, design numbers for the bosses, no part drops. The optional overlay file `server/raids.json` serves in their place the battles and drops recovered from original captures ([../public-sources.md](../public-sources.md#3-rebuilding-the-public-data), [../intended-deviations.md](../intended-deviations.md#x8-original-raids-serverraidsjson-community-data-2026-11-12)). It is built by `scripts/raids_origin.py` and imported, or edited quest by quest through the "Raids: content" forms (batch AT8a, [below](#original-raid-forms-batch-at8a)).
 
-**The `/challenges/raids` page says what is served**, from the report of the last startup (`forge.GetRaidsStatus`, `forge.RaidsApplied`), not from the file on disk:
+**The `/challenges/raids` page says what is served**, from the report of the last reading (`forge.GetRaidsStatus`, `forge.RaidsApplied`), not from the file on disk:
 
 - above the classes, a banner:
   - file taken: "Original raids served", with the number of quests, of route enemy groups, of bosses with the capture's figures and of bosses that have original drops, and a link to the file;
-  - file rejected at startup: the reader's reason, in English, and a reminder that all battles are those of the code;
+  - file rejected at its last reading: the reader's reason, in English, and what stays in service: the raids taken before, or the battles of the code;
   - no file: all battles are those of the code, no boss part pays a drop, and a link to the import;
 - in each class, the **"Battles served"** column of each mission:
   - "route: original capture (n groups)" or "route: code values";
@@ -106,8 +108,8 @@ A mission can mix both: War Demon's Trial has its original route and its boss at
 
 **The file in the overlay** (`internal/overlay/raids.go`, kind `raids` of the registry, domain "Challenges"):
 
-- read **at startup**: an import leaves it "pending restart";
-- **dry-run validation** by the server's reader (`forge.ValidateRaids`), on the raid tables, `item_mst` and the archives **in service**. The AIs named by its monsters must therefore already have been taken by a startup: before that, the import preview rejects it ("would not start: dry run: ais") and does not offer to apply;
+- read at startup, then **live**, within 2 seconds of a change and whenever the AIs change (extension X23): it is never "pending restart";
+- **dry-run validation** by the server's reader (`forge.ValidateRaids`), on the raid tables, `item_mst` and the archives **in service**. The AIs named by its monsters must therefore already be in service: before that, the import preview rejects it ("would not start: dry run: ais") and does not offer to apply;
 - versions, return to a version, deletion, domain export and import by its shape (a JSON that carries `format` and `quests` or `drops`) like any overlay file ([overlay.md](overlay.md));
 - after startup, its record says "Applied at startup: 6 raid quest(s) (129 route group(s), 7 bosses), drops of 98 bosses.", or "Rejected at startup: … The raids are those of the server code.".
 
@@ -119,8 +121,10 @@ Importing the bundle, removing it: [../public-sources.md](../public-sources.md#3
 
 **The pages**
 
-- **List**: each raid quest and its class; its route, its bosses and their drops, "file" (what the next startup will read) and "served" (what the last startup took); the bosses with drops that no quest names (expert mode).
-- **Quest**: the route (the file's groups, or the code's waves, folded), each boss (its parts: element, HP, ATK, DEF, AI, from the file or from the code; its drop rows), and what has been served since the last startup.
+The list says in words what the file changes for each quest ("the enemies on the way: 2 group(s)", "the boss", "the drops of 1 boss(es) out of 1"), or that the quest runs with the battles of the server; the quest page opens on its map.
+
+- **List**: each raid quest and its class; its route, its bosses and their drops, "file" (what the overlay holds) and "served" (what the server took at its last reading); the bosses with drops that no quest names (expert mode).
+- **Quest**: the route (the file's groups, or the code's waves, folded), each boss (its parts: element, HP, ATK, DEF, AI, from the file or from the code; its drop rows), and what has been served since the last reading.
   - "Write the whole route at once": from the code's values, or by copying the groups of another quest in the file ("Start from"); replaces the current groups;
   - "Go back to the code's waves" (the route leaves the file), "Remove the quest from the file" (route and bosses; the drops stay);
   - a group is copied ("Copy") or starts from a code wave ("Start from this group"): `/route/new?template=file:<mission>:<n>` or `?template=code:<n>`.
@@ -147,7 +151,7 @@ Importing the bundle, removing it: [../public-sources.md](../public-sources.md#3
 1. The current file is reloaded entry by entry (`overlay.Service.Raids`); only the quest's entry, or the boss's drops, is replaced; the others are copied as they are (same keys, same order, same numbers, formatting of the converted bundle: reloaded then rewritten, it gives the same 188,018 bytes). A quest with no group and no boss leaves the file; a file that no longer describes anything is deleted (the reader would reject it).
 2. The field checks; an error writes nothing and shows next to the field, with the summary at the top.
 3. The dry-run validation of the **whole file** by the server's reader (`forge.ValidateRaids` on `gmeraid.OriginSource`: raid tables, `item_mst`, dry-run test of each battle on the archives in service). A rejection shows in English, tied to the field it targets when it names a monster, an item or the dry-run test of the AIs, units or skills; nothing is written. A rejection caused by another quest in the file also blocks: it must be fixed first.
-4. "Validate as a dry run": the preview (verdicts, differences). "Write": `overlay.Service.Write`, prepared on the file's fingerprint when the page was opened (conflict: 409, nothing is written), version, audit `overlay.write` (or `overlay.delete`). The quest page says "Pending restart" until the next startup.
+4. "Validate as a dry run": the preview (verdicts, differences). "Write": `overlay.Service.Write`, prepared on the file's fingerprint when the page was opened (conflict: 409, nothing is written), version, audit `overlay.write` (or `overlay.delete`). The server reads the file again within 2 seconds.
 
 A file that the forms cannot read (broken JSON, unknown key, `format` other than 1, quest or drops written twice): the list says so, the other pages refer to expert mode, nothing is rewritten. Permissions: view to read, `content.write` to write; with the overlay disabled, the pages are read-only and a write is rejected (409).
 
@@ -168,7 +172,7 @@ After a reset, the gate's rewards are paid again (checked with `mission.PayFront
 ## Frontier Hunter
 
 - **Current event**: the last row of `challenge_mst`, or the one that `server/frontier_hunter.json` names ([below](#event-in-service-extension-x7)); its quests (`chlng_mission_mst`), its MVP boards, the Hunter Rank ladder.
-- **Cycle**: the week, from Monday 00:00 UTC to the next Monday (`challenge.Frohun.CycleNow`). `?week=` goes back to past weeks.
+- **Cycle**: the week, from Monday at midnight, server time (`TZ`), to the next Monday (`challenge.Frohun.CycleNow`). `?week=` goes back to past weeks.
 - **Rankings**: the total (Frontier Service of the week) and each MVP board, top 30 rows, per pool (normal, Sandbox). The rules are the game's: only players who have Frontier Service in the week are ranked; on a tie, first come, then the id. The boards recomputed here are equal to `Frohun.RankingJSON` (test).
 - **MVP board names**: in the image, `challenge_mvp_mst` only carries an image name (`challeng_rank_spark_mvp.png`) and a Japanese name. The board is then named after what it ranks: the quest (mission name), sparks, overkills, multi-kills, enemies finished with a BB, one-turn wins, participations; the assists board (207) has no counter on the server side.
 - **Claims**: the last 20 (`user_frohun_claims`), and the players who have a finished week to claim.
@@ -183,6 +187,26 @@ After a reset, the gate's rewards are paid again (checked with `mission.PayFront
 - A row reset to the image values leaves the override; an empty override deletes the file. "Remove" deletes a row of the image (`delete`), "Restore" brings it back.
 - Each write: dry-run validation, differences, version kept, audit (`overlay.write`, `overlay.delete` when the override becomes empty), "pending restart" banner. Overlay disabled (`BF_BALANCE_ROOT` empty): the page is read-only.
 - `TestRankRewardLikeBoot` starts a cache on the oracle's data: the changed row is the one the game loads.
+
+The page opens on what a player lives: each range of places with every row that holds it added up (`diag.HunterRewards`), with the picture and the quantity of each lot, the lone "lucky" places apart, and what a given place receives (`?place=`). A reward the game tables do not know and a hole between the places are said there, and in the `todo` queue. The rows and their form come after.
+
+The form of a row chooses what a place wins like the gift pages: the kind of reward first (the usual ones; the other kinds behind "More kinds"), then its picker with pictures and its quantity. Each kind is a button of the form (`op=kind:N`), which writes nothing: it works without a script and keeps what was typed. The field names are those of before (`type`, `target_id`, `quantity`).
+
+When the table itself is missing from the game data, the page answers "A table of the game is missing" (409) with the link to the missing files, like every page of this module.
+
+### Choosing the next event, step by step
+
+`/challenges/frontier-hunter/plan` (`hunter_plan.go`) is the guided way to the file of the next section, in three steps that carry their state in the address and work without script:
+
+1. **Which event**: those the server would serve, twelve per page, by the picture and the name of their boss. An event the server would refuse is not listed.
+2. **When**: one of the next four Mondays at midnight, server time, or the next restart; until another choice, or for 1, 2 or 4 weeks (the present event then comes back).
+3. **Check**: the sentence read back, what each place wins, what `diag.HunterReview` noticed.
+
+The write is the one of the detailed page: `HunterEventChange`, dry run, then `overlay.Write` at the next restart, or `overlay.Schedule` at a date, with its return. The server reads the file when it starts: with `BF_WEB_RESTART` and the restart permission, the scheduled change restarts it (the password is asked again); otherwise the page says that somebody has to. `/plan/done` answers only when the change exists.
+
+`/plan/done` ends on "And now?": the announcement and the notification open with their title, text and end date filled in.
+
+Several events in turn stay on the detailed page, which names each event, shows its boss and what runs this week, and links back to the guided way. Two events often share a boss: the picture alone does not tell them apart, the name does.
 
 ### Event in service (extension X7)
 
@@ -220,7 +244,7 @@ After a reset, the gate's rewards are paid again (checked with `mission.PayFront
 - **Permissions**: view to read, `content.write` to write. Overlay disabled (`BF_BALANCE_ROOT` empty): the page is read-only.
 - **Warning shown**:
   - the change only takes effect **at restart**;
-  - do it **on a Monday just after 00:00 UTC**, at the start of a survey week: mid-week, the total ranking would mix the service earned in both events (scores are per week and per quest, the ranking per week, all quests together);
+  - do it **on a Monday just after midnight, server time**, at the start of a survey week: mid-week, the total ranking would mix the service earned in both events (scores are per week and per quest, the ranking per week, all quests together);
   - a week already played and not yet claimed is settled with the rank rewards of the event in service at the time of the claim.
 
 **Dry-run verdict** (`internal/overlay/hunter_event.go`)
@@ -259,6 +283,7 @@ The same file can name a list of events that take turns each week (format 2, int
 Read-only, apart from the Arena bots.
 
 - **Colosseum**: the season is the month of the game day (it switches on the 1st at midnight, server time). Per class (4 classes, squad cost), the top 30; the place is 1 plus the number of players in the pool who have strictly more points, like `Colosseum.LivePosition`. A past season (`?season=YYYYMM`) shows the archived places (`user_colosseum_season`) and the players who have not come back yet, whose season row is not closed yet.
+- The Colosseum page opens on the season in one sentence and on what each place wins (`diag.ColosseumPrizes`, also in `challenges_check` as `prizes`). The server pays by itself: there is nothing to prepare, only a gift or an announcement to add, offered to the accounts that may.
 - **Arena**: no season; points, rank (`arena_rank_mst`), place (tie: the same place), battles and wins. An orphan row of the database (without a player) is counted as the game counts it and shown without a link.
 - **Player**: per Colosseum class their points, their place, their battles, an open battle, their past seasons, their CBP; in the Arena their points, their rank, their streaks, their orbs.
 
@@ -273,6 +298,7 @@ When no player is in the points bracket, the Arena offers a bot: one of the two 
 - **Style**: balanced (any unit), offensive (the best third by ATK), defensive (the best third by HP + DEF).
 - **Elements**: mixed, one element per squad, or the element strong against the player's leader.
 - **Names**: one per line, 32 at most; empty, the server's names.
+- **Models**: "Gentle", "At their level" and "Demanding" fill the form (`?bots=soft`, `even`, `hard`); nothing is written before "Write". The names are kept.
 
 The panel validates as a dry run (the server's reader, the effect in words) and writes through the overlay: version, audit line. The server reads the file again at the next Arena search, without a restart; a battle already started keeps its opponent. "Back to the npc_mst bots" deletes the file. Without an overlay (`BF_BALANCE_ROOT` empty), the panel says so and offers no form; a reader (`view`) sees the panel without the form.
 
@@ -281,6 +307,7 @@ The panel validates as a dry run (the server's reader, the effect in words) and 
 Read-only.
 
 - **Daily tasks**: the three tasks drawn for the game day (`events.DailyTaskRotation`, switch at midnight, server time), the other tasks of the table, the Brave Points bundles (purchases and tiers), the bonus when everything is done, the number of players who counted a task today. A bundle titled with a key of the client's built-in texts (`SUMMON_TICKET_SINGULAR`, `SUMMON_TICKET_PLURAL`: 10 rows of plain summon tickets) shows the words the client shows ("Summon Ticket", "Summon Tickets"), not the key.
+- The page opens on the day in one sentence. Without the tables of the game, it says "No task today" and leads to the missing files.
 - **Daily challenges**: the open window (one day, two for the weekend) and its challenges (`achievement_subject_mst`, category 2); a challenge whose condition the server cannot count is not offered.
   - The server's table has no category 2 row: its rows ended in 2021 and were left out. The "Challenges" tab of the game stays empty until the canonical week is imported: `scripts/tools.sh python3 -I scripts/expired_rows_layer.py daily-challenges --out <dir>/achievement_subject_mst.json` takes the 35 rows (89008881 to 89008915) from the client's own table and pushes their end to 2037; import the file in **Overlay › Import** ([overlay.md](overlay.md)), then restart.
   - `scripts/expired_rows_layer.py merit-keys` builds the same way the three dungeon key offers of the Merit Shop (deviation E51, [../intended-deviations.md](../intended-deviations.md#e51-the-merit-shop-sells-dungeon-keys-improvements-study-2026-12-12)).
@@ -292,9 +319,9 @@ Everything lives in memory since the process started: both pages start from zero
 
 ### Metrics
 
-`/operations` summarises the `/metrics` series ([../operations.md](../operations.md)). The page reads the text the registry writes (`metrics.Default.Write`), without going through the operations listener: it works even when `BF_ADMIN_LISTEN` is empty.
+`/operations` says whether the server is well ([help.md](help.md)), then summarises the `/metrics` series ([../operations.md](../operations.md)) in a folded section. The page reads the text the registry writes (`metrics.Default.Write`), without going through the operations listener: it works even when `BF_ADMIN_LISTEN` is empty.
 
-- **Tiles**: game requests and average duration, errors and their share, active sessions, HTTP requests (4xx and 5xx, in progress), startup, memory (heap objects, goroutines, GC cycles).
+- **Figures**: sessions, requests, share of errors, answer time, web requests, memory, tasks in progress, database, each with what is normal.
 - **Per handler**: requests, errors, error share, average duration, 95th percentile. The percentile is the bound of the histogram bucket that holds 95% of the requests: an overestimate.
 - **Per route** of the game port: requests, 4xx and 5xx, codes, durations.
 - The first six rows of each table are shown, the following ones collapsed. The curves stay in Grafana.
@@ -337,7 +364,13 @@ Everything lives in memory since the process started: both pages start from zero
 - Browser: `BF_E2E_SCRIPT=docker/e2e/w13.py scripts/web-e2e.sh bf-w13_default`, on a stack whose database is a copy of the oracle's where four test players are placed (one room in the lobby, one abandoned, one in a run; a Frontier Gate played; service this week). The walkthrough closes the abandoned room, corrects a player, resets their Frontier Gate, writes a rank reward, chooses a Frontier Hunter event (rejection next to the field, dry-run validation, write, back to the original event), and checks that the server refuses (409) to close the room in a run and to correct the engaged player, even through a forged submission. Pages at 375, 768 and 1,280 px, without horizontal scrolling, height recorded at 375 px, axe-core without a serious violation. Screenshots in `data/web/screens/w13-*` (outside git). `BF_E2E_ONLY=event` plays only the login and the event in service, on a fresh stack without the test players (screenshots `w13-fh-*`).
 - Arena bots (extension X27, 2026-12-12): `TestParseArenaBots`, `TestArenaBotsReload` (`internal/forge`); `TestArenaGeneratedBotOracle` (`internal/gme/challenge`, oracle data); `TestArenaGeneratedBotsFallBack` (`internal/gme/handlers/challenge`); `TestArenaBotsChange` (`internal/overlay`: registry, dry run, effects, write, state, import by shape); `TestArenaBotsPanel`, `TestArenaBotsPanelWithoutOverlay` (`internal/webadmin/challenges`: panel, dry run, rejections next to their field, write, audit, conflict, reader, back to the npc_mst bots, overlay disabled).
 
+- Without any table of the game: `TestNoGameData` (every page, owner and viewer, with and without the overlay).
+- Guided pages (December 2026): `TestRankLot` (the kinds of reward), `TestHunterPlan`, `TestHunterPlanRestart` (scheduled with the automatic restart), `TestHunterPlanNow`, `TestHunterPlanWithoutOverlay`, `TestReadableRewards`, `TestArenaBotModels` (`internal/webadmin/challenges`); `internal/diag/challenges_test.go`; `tools_diag_challenges_test.go` (`internal/mcpadmin`).
+
 ## Limits
+
+- What no page can change, and says so: the floors and rewards of the Frontier Gate (also written in the client), the monthly season and the gems of the Colosseum, the daily tasks (drawn from the date), a calendar for the raids and a season for the Arena (the game has none).
+- The battles of the Frontier Hunter events 75 to 97 are rebuilt ones that share the same enemies: their pictures are the same.
 
 - A Frontier Gate reset is not rejected during an open battle: the page warns, and the audit line records the battle. The game copes with it: with no run, `MissionEnd` records and pays nothing for the Frontier Gate, and `FrontierGateEnd` returns an empty summary. What that battle would have brought to the run is lost for the player.
 - Forcing an occupied raid room closed and changing a ranking are not offered.

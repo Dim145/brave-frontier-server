@@ -1,0 +1,74 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$g := .G}}
+{{template "c-wizard" .Steps}}
+{{template "pt-errors" .Errors}}
+{{- if eq .Step "start"}}
+<form method="get" action="{{url "/gates/new"}}" class="gt-find" role="search">
+  <div class="field"><label for="q">{{tr "Name or number of a gate"}}</label><input class="input" type="search" id="q" name="q" value="{{.Query}}" maxlength="64" autocomplete="off"></div>
+  <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search"}}</button>
+</form>
+{{- if .Models}}
+<ul class="gt-models">
+  {{- range .Models}}
+  <li><a href="{{url (print "/gates/new?template=" .ID)}}">{{template "gt-art" .Art}}<strong>{{.Title}}</strong><small>{{.Price}}, {{trn .Units "%d unit" "%d units" .Units}}</small></a></li>
+  {{- end}}
+</ul>
+{{- if .More}}<p class="hint">{{trn .More "And %d other gate: search for it by name." "And %d other gates: search for them by name." .More}}</p>{{end}}
+{{- else}}{{template "c-empty" (dict "icon" "search" "title" (trs "No gate has this name") "text" (trs "Try a shorter word, or the number of the gate.") "href" "/gates/new" "link" (trs "See them all"))}}{{end}}
+
+{{- else if eq .Step "units"}}
+{{template "gt-pool" (dict "v" $g "csrf" $csrf)}}
+<script type="module" src="{{url $g.PoolJS}}"></script>
+
+{{- else}}
+<form method="post" action="{{url "/gates/new"}}" id="gate-form" data-focus-first-error aria-label="{{tr "New gate"}}">
+  {{template "pt-default" (index (dict "look" "to:units" "when" "to:check" "check" "check") .Step)}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="carry" value="{{$g.Carry}}"><input type="hidden" name="step" value="{{.Step}}">
+  {{- if eq .Step "look"}}
+  <section class="panel gt-look" aria-labelledby="t-look"><h2 id="t-look">{{tr "Name and price"}}</h2>
+    <div class="field"><label for="name">{{tr "Name"}}</label>
+      <input class="input" id="name" name="name" value="{{$g.D.Name}}" required maxlength="100" aria-describedby="name-help{{if $v.ErrFor "name"}} name-err{{end}}"{{if $v.ErrFor "name"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="name-help">{{tr "Players read it at the top of the gate."}}</p>{{template "pt-field-error" (dict "id" "name-err" "text" ($v.ErrFor "name"))}}</div>
+    <div class="grid-2">
+      <div class="field"><label for="gems">{{tr "Price in gems"}}</label><input class="input" id="gems" name="gems" value="{{$g.D.Gems}}" type="number" min="0" max="1000000"{{if $v.ErrFor "gems"}} aria-invalid="true" aria-describedby="gems-err" data-server-invalid="1"{{end}}>{{template "pt-field-error" (dict "id" "gems-err" "text" ($v.ErrFor "gems"))}}</div>
+      <div class="field"><label for="honor">{{tr "Price in honor"}}</label><input class="input" id="honor" name="honor" value="{{$g.D.Honor}}" type="number" min="0" max="1000000"{{if $v.ErrFor "honor"}} aria-invalid="true" aria-describedby="honor-err" data-server-invalid="1"{{end}}>{{template "pt-field-error" (dict "id" "honor-err" "text" ($v.ErrFor "honor"))}}</div>
+    </div>
+    <p class="hint">{{tr "One of the two is enough. The other one stays at 0."}}</p>
+  </section>
+  <details class="gt-fold panel"{{if or ($v.ErrFor "id") ($v.ErrFor "priority") ($v.ErrFor "button") ($v.ErrFor "background") ($v.ErrFor "gate") ($v.ErrFor "banner") ($v.ErrFor "legend") ($v.ErrFor "detail")}} open{{end}}><summary>{{icon "chevron-right"}}{{tr "Pictures, texts and number"}}</summary>
+    <div class="field"><label for="id">{{tr "Gate id"}}</label>
+      <input class="input" id="id" name="id" value="{{$g.D.ID}}" inputmode="numeric" required aria-describedby="id-help{{if $v.ErrFor "id"}} id-err{{end}}"{{if $v.ErrFor "id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <p class="hint" id="id-help">{{tr "Free in gacha_mst; not from 20161 to 20213 (Race Pick, Unit Pick)."}}</p>{{template "pt-field-error" (dict "id" "id-err" "text" ($v.ErrFor "id"))}}</div>
+    {{template "gt-more" $g}}
+  </details>
+  {{template "gt-next" (dict "next" "to:units" "label" (trs "Next: the units"))}}
+
+  {{- else if eq .Step "when"}}
+  <fieldset class="gt-places"><legend class="visually-hidden">{{tr "Place on the rail"}}</legend>
+    <div class="panel"><label class="radio"><input type="radio" name="place" value="rotation"{{if .Checked "rotation"}} checked{{end}}> <strong>{{tr "One week at a time, in the rotation"}}</strong></label>
+      <p>{{if .First}}{{tr "It joins the end of the list: its first week starts on %s. The weeks before do not move." .First}}{{else}}{{tr "It joins the end of the list. The weeks before do not move."}}{{end}}</p>
+      <div class="field"><label for="rotation_image">{{tr "Image of its tile"}}</label><input class="input" id="rotation_image" name="rotation_image" value="{{$g.D.RotArt}}" data-pick="images:gacha" placeholder="{{tr "default image"}}" spellcheck="false" autocomplete="off" aria-describedby="ri-help{{if $v.ErrFor "rotation_image"}} ri-err{{end}}"{{if $v.ErrFor "rotation_image"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+        <p class="hint" id="ri-help">{{tr "600 pixels wide. Empty: the default image of the rotation."}}</p>{{template "pt-field-error" (dict "id" "ri-err" "text" ($v.ErrFor "rotation_image"))}}</div></div>
+    <div class="panel"><label class="radio"><input type="radio" name="place" value="new-tile"{{if .Checked "new-tile"}} checked{{end}}> <strong>{{tr "All year round, on its own tile"}}</strong></label>
+      <p>{{tr "A new tile at the end of the summon screen."}}</p>
+      <div class="field"><label for="new_tile_image">{{tr "Tile image"}}</label><input class="input" id="new_tile_image" name="new_tile_image" value="{{$g.D.NewTileImg}}" data-pick="images:gacha" spellcheck="false" autocomplete="off"{{if $v.ErrFor "new_tile_image"}} aria-invalid="true" aria-describedby="nti-err" data-server-invalid="1"{{end}}>{{template "pt-field-error" (dict "id" "nti-err" "text" ($v.ErrFor "new_tile_image"))}}</div>
+      <details class="gt-fold"{{if $v.ErrFor "new_tile"}} open{{end}}><summary>{{icon "chevron-right"}}{{tr "Tile number"}}</summary><div class="field"><label for="new_tile">{{tr "Tile id"}}</label><input class="input" id="new_tile" name="new_tile" value="{{$g.D.NewTile}}" inputmode="numeric" aria-describedby="nt-help"><p class="hint" id="nt-help">{{tr "Not 21 to 23, 101 to 199, 9101 to 9104, 9111 or 9112 (filled by the server)."}}</p>{{template "pt-field-error" (dict "id" "nt-err" "text" ($v.ErrFor "new_tile"))}}</div></details></div>
+    <div class="panel"><label class="radio"><input type="radio" name="place" value="tile"{{if .Checked "tile"}} checked{{end}}> <strong>{{tr "All year round, with other gates"}}</strong></label>
+      <p>{{tr "Players open the tile, then swipe from one gate to the next."}}</p>
+      <div class="field"><label for="tile">{{tr "Tile"}}</label><select class="select" id="tile" name="tile">{{range $g.TileOpts}}<option value="{{.ID}}"{{if eq .ID $g.D.Tile}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{template "pt-field-error" (dict "id" "tile-err" "text" ($v.ErrFor "tile"))}}</div></div>
+    <div class="panel"><label class="radio"><input type="radio" name="place" value="none"{{if .Checked "none"}} checked{{end}}> <strong>{{tr "Nowhere for now"}}</strong></label>
+      <p>{{tr "For a gate opened by a ticket, or to give it a place later."}}</p></div>
+  </fieldset>
+  {{template "gt-next" (dict "back" "to:units" "next" "to:check" "label" (trs "Next: check"))}}
+
+  {{- else}}
+  {{template "c-readback" (dict "lines" .Lines)}}
+  {{- if .Tile.Src}}<p>{{template "gt-art" .Tile}}</p>{{end}}
+  {{- if .Checks}}<section class="panel" aria-labelledby="t-checks"><h2 id="t-checks">{{tr "Ready to publish?"}}</h2>{{template "c-checklist" .Checks}}</section>{{end}}
+  {{- with .Report}}<details class="gt-fold"{{if or .Blocked .Conflict $v.Errors}} open{{end}}><summary>{{icon "chevron-right"}}{{tr "The files that change"}}</summary>{{template "pt-report" .}}</details>{{end}}
+  <div class="savebar"><p class="effect-mini">{{icon "clock"}}<span>{{tr "Players see it after a server restart."}}</span></p><div class="savebar-actions"><button type="submit" class="btn btn-ghost" name="op" value="to:when">{{tr "Back"}}</button><button type="submit" class="btn btn-gold" name="op" value="save">{{icon "check"}}{{tr "Create the gate"}}</button></div></div>
+  {{- end}}
+</form>
+{{- end}}
+{{end}}{{end}}

@@ -1,12 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Summon tickets") "level" 1)}}
-  <div class="page-head-actions">{{if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/gates/tickets"}}?id=new">{{icon "plus"}}{{tr "New ticket"}}</a>{{end}}</div>
+  <div class="page-head-actions">{{if .CanWrite}}<a class="btn {{if .Edit}}btn-ghost{{else}}btn-gold{{end}} btn-sm" href="{{url "/gates/tickets"}}?id=new">{{icon "plus"}}{{tr "New ticket"}}</a>{{end}}</div>
 </div>
-<p class="lead">{{tr "summon_ticket_v2_mst: the gate a ticket opens (empty: all), its name and its icon. A player's tickets are given through the Presents box or their record (Players section). Read at startup."}}</p>
 {{template "pt-tabs" .Tabs}}
-<section class="section" aria-label="{{tr "File of the tickets"}}">{{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}</section>
+<section class="section" aria-label="{{tr "File of the tickets"}}">{{template "pt-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}</section>
 {{- with .Problem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
 
 {{- with .Edit}}
@@ -35,11 +33,7 @@
       <p class="hint" id="image-help">{{tr "A file of content/summon_ticket_v2/. For a new icon, create the ticket in the workshop."}}</p>
       {{template "pt-field-error" (dict "id" "tim-err" "text" ($v.ErrFor "ticket-image"))}}</div>
   </div>
-  <div class="form-actions cluster">
-    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
-    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
-    <a class="btn btn-link" href="{{url "/gates/tickets"}}">{{tr "Cancel"}}</a>
-  </div>
+  {{template "c-savebar" (dict "effect" "restart" "check" (trs "Check") "save" (trs "Save the ticket") "cancel" "/gates/tickets")}}
 </form>
 {{- with $v.Report}}{{template "pt-report" .}}{{end}}
 {{- end}}
@@ -47,25 +41,17 @@
 <section class="section stack-sm" aria-labelledby="title-tickets">
   <div class="cluster cluster-between">
     <h2 id="title-tickets" class="mb-0">{{icon "badge-check"}} {{tr "Tickets (%d)" (len .Tickets)}}</h2>
-    <div class="cluster cluster-sm"><label class="visually-hidden" for="filter-tickets">{{tr "Filter the tickets"}}</label><input class="input" id="filter-tickets" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-tickets"></div>
   </div>
-  <div class="table-wrap" role="region" aria-labelledby="legend-tickets" tabindex="0">
-    <table class="table table-stack" id="table-tickets" data-sortable>
-      <caption id="legend-tickets" class="visually-hidden">{{tr "Summon tickets"}}</caption>
-      <thead><tr><th scope="col" data-sort="num" class="num">{{tr "Id"}}</th><th scope="col" data-sort="text">{{tr "Name"}}</th><th scope="col" data-sort="num">{{tr "Gate"}}</th><th scope="col">{{tr "Icon"}}</th>{{if .CanWrite}}<th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>{{end}}</tr></thead>
-      <tbody>
-        {{- range .Tickets}}
-        <tr>
-          <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
-          <th scope="row" data-label="{{tr "Name"}}">{{if .Name}}{{.Name}}{{else}}<span class="subtle">{{tr "no name"}}</span>{{end}}{{if .Overlay}} {{template "c-pill" (dict "kind" "info" "text" (trs "overlay"))}}{{end}}</th>
-          <td data-label="{{tr "Gate"}}" data-value="{{.Gate}}">{{if .GateTitle}}<a href="{{url (print "/gates/" .Gate)}}">{{.GateTitle}}</a> <span class="mono subtle">{{.Gate}}</span>{{else if .Gate}}<span class="mono">#{{.Gate}}</span> <span class="subtle">{{tr "missing from gacha.json"}}</span>{{else}}<span class="subtle">{{tr "all"}}</span>{{end}}</td>
-          <td data-label="{{tr "Icon"}}" class="mono">{{.Image}}</td>
-          {{- if $v.CanWrite}}<td data-label="{{tr "Actions"}}"><a class="btn btn-ghost btn-sm" href="{{url "/gates/tickets"}}?id={{.ID}}">{{icon "pencil"}}{{tr "Edit"}}<span class="visually-hidden"> {{tr "ticket %s" .ID}}</span></a></td>{{end}}
-        </tr>
-        {{- end}}
-      </tbody>
-    </table>
-  </div>
+  {{- if .Owners}}<p>{{trn .Owners "%d player also holds plain summon tickets (%s in all): they open every gate." "%d players also hold plain summon tickets (%s in all): they open every gate." .Owners .Universal}}</p>{{end}}
+  <ul class="gt-tickets" id="list-tickets">
+    {{- range .Tickets}}
+    {{template "gt-ticket" (dict "t" . "v" $v)}}
+    {{- end}}
+  </ul>
+  {{- if .Idle}}
+  <details class="gt-fold"><summary>{{icon "chevron-right"}}{{trn (len .Idle) "%d ticket of the game opens a gate this server does not have. Nobody holds one." "%d tickets of the game open a gate this server does not have. Nobody holds one." (len .Idle)}}</summary>
+    <ul class="gt-tickets">{{range .Idle}}{{template "gt-ticket" (dict "t" . "v" $v)}}{{end}}</ul></details>
+  {{- end}}
 </section>
 
 <section class="section stack-sm" aria-labelledby="title-selectors">
@@ -86,3 +72,13 @@
   {{- end}}
 </section>
 {{end}}{{end}}
+
+{{define "gt-ticket"}}{{$v := .v}}{{with .t}}
+    <li>
+      {{template "c-entity" (dict "name" (or .Name (tr "Ticket %s" .ID)) "src" .Icon "size" 56 "icon" "badge-check" "id" .ID)}}
+      <div class="gt-opens">{{if or .Any (not .Gate)}}{{icon "sparkles"}}<p>{{tr "Opens every gate"}}</p>
+        {{- else if .GateTitle}}{{template "c-art" (dict "src" .Art.Src "size" 56 "tile" (not .Art.Unit) "icon" "sparkles")}}<p>{{tr "Opens"}} <a href="{{url (print "/gates/" .Gate)}}">{{.GateTitle}}</a>{{if and $v.Checked (not .OnRail)}}<small>{{tr "This gate is not on the rail this week."}}</small>{{end}}</p>
+        {{- else}}{{icon "triangle-alert"}}<p class="gt-warn">{{tr "Opens nothing: gate #%s does not exist" .Gate}} ({{tr "missing from gacha.json"}})</p>{{end}}</div>
+      <p class="gt-held">{{if $v.Checked}}{{if .Owned}}{{trn .Owned "%d player holds %s" "%d players hold %s" .Owned .Held}}{{else}}<span class="subtle">{{tr "Nobody holds one"}}</span>{{end}}{{if gt .Each 1}}<small>{{tr "%d for one summon" .Each}}</small>{{end}}{{end}}</p>
+      {{- if $v.CanWrite}}<div class="cluster cluster-sm">{{if not .Missing}}<a class="btn btn-ghost btn-sm" href="{{url .Give}}">{{icon "gift"}}{{tr "Give this ticket"}}<span class="visually-hidden"> {{.Name}}</span></a>{{end}}<a class="btn btn-ghost btn-sm" href="{{url "/gates/tickets"}}?id={{.ID}}">{{icon "pencil"}}{{if .Missing}}{{tr "Choose its gate"}}{{else}}{{tr "Edit"}}{{end}}<span class="visually-hidden"> {{tr "ticket %s" .ID}}</span></a></div>{{end}}
+    </li>{{end}}{{end}}

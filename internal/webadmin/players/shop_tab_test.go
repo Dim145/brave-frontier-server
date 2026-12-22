@@ -55,8 +55,8 @@ func TestShopTab(t *testing.T) {
 	}
 	id := strconv.FormatInt(p.ID, 10)
 	code, body = b.get("/players/P1/shop")
-	for _, want := range []string{`href="/shop/purchases/` + id + `"`, "no. " + id, `href="/shop/offers/` + strconv.FormatInt(o.ID, 10) + `"`,
-		"Gem pack", "free", "5 gems", "2 pending", "page", ">done<"} {
+	for _, want := range []string{`href="/shop/purchases/` + id + `"`, "Gem pack", "free", "5 gems", "1,000 zel",
+		"Their last purchase in the shop", "2 waiting in the Presents box", ">done<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("purchase: \"%s\" missing", want)
 		}
@@ -73,7 +73,7 @@ func TestShopTab(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body = b.get("/players/P1/shop")
-	if !strings.Contains(body, ">refunded<") || !strings.Contains(body, "2 removed") || strings.Contains(body, "en attente") {
+	if !strings.Contains(body, ">refunded<") || !strings.Contains(body, "2 taken back") || strings.Contains(body, "waiting in the Presents box") {
 		t.Errorf("refund missing from the tab:\n%s", body)
 	}
 

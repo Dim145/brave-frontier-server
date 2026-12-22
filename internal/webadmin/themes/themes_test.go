@@ -131,14 +131,15 @@ const testPlist = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>`
 
 type env struct {
-	t     *testing.T
-	srv   *httptest.Server
-	auth  *adminauth.Service
-	db    *db.DB
-	svc   *core.Service
-	pw    string
-	clock atomic.Int64
-	game  map[string][]byte
+	t      *testing.T
+	srv    *httptest.Server
+	auth   *adminauth.Service
+	db     *db.DB
+	svc    *core.Service
+	pw     string
+	clock  atomic.Int64
+	game   map[string][]byte
+	assets string // the root of the game files
 }
 
 // newEnv sets up a "game" (table F_RELOAD_FILE_MST of the dump with two rows, original files
@@ -161,6 +162,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	assets, mst, balance := t.TempDir(), t.TempDir(), t.TempDir()
+	e.assets = assets
 	writeFile(t, filepath.Join(mst, "version_info_mst.json"),
 		[]byte(`{"KeC10fuL":[{"moWQ30GH":"F_RELOAD_FILE_MST","e3QNsuZ8":"RELOAD FILE","d2RFtP8T":"779","H6k1LIxC":"1","5kbnkTp0":"2"}]}`))
 	rows := []json.RawMessage{json.RawMessage(`{"92VHUDEC":"3133","6qjD4Jdh":"a.png"}`), json.RawMessage(`{"92VHUDEC":"3134","6qjD4Jdh":"b.png"}`)}
@@ -376,8 +378,8 @@ func TestPagesAndForm(t *testing.T) {
 	p := b.get("/themes/1?done=created")
 	checkPage(t, "/themes/1", p, "Theme created", `value="2026-12-01T00:00"`, "Menu background", "Footer", "Title screen background",
 		`data-pick="images:common" data-pick-path="folder"`, `data-pick="images:wallpaper"`, `<option value="_Holiday2016/common/base.jpg">`,
-		`src="/themes/game/file/background"`, "btn_village_01.png", "turned a quarter turn", `src="/themes/1/preview"`,
-		"approximation", `href="/themes/1/export"`, `action="/themes/1/delete"`)
+		`src="/themes/game/file/background"`, "btn_village_01.png", "turned a quarter turn", `src="/themes/1/preview?small=1"`,
+		"approximate", `href="/themes/1/export"`, `action="/themes/1/delete"`)
 	rev := revision(t, p.body)
 
 	// Edit, then the same revision: conflict, nothing written.
@@ -399,8 +401,9 @@ func TestPagesAndForm(t *testing.T) {
 	if r.code != http.StatusSeeOther {
 		t.Fatalf("yearly rule: %d\n%s", r.code, r.body)
 	}
-	checkPage(t, "/themes", b.get("/themes"), "every year, from 20 December at 00:00 to 5 January at 23:59", "Twelve-month timeline",
-		`class="rate-bar"`, "upcoming", "no file")
+	checkPage(t, "/themes/1", b.get("/themes/1"), "every year, from 20 December at 00:00 to 5 January at 23:59")
+	checkPage(t, "/themes", b.get("/themes"), "Twelve-month timeline",
+		`class="rate-bar"`, "upcoming", "Changes nothing yet: no picture.", "To fix")
 }
 
 // TestFiles (batch T3): upload rejected then accepted, game file, warning, images served
@@ -486,8 +489,8 @@ func TestFiles(t *testing.T) {
 	if cfg, err := jpeg.DecodeConfig(strings.NewReader(r.body)); err != nil || cfg.Width != 640 || cfg.Height != 1136 {
 		t.Fatalf("preview: %v %+v", err, cfg)
 	}
-	// The list shows the background thumbnail.
-	checkPage(t, "/themes", b.get("/themes"), `src="/themes/1/file/background"`)
+	// The list shows the home screen with the theme, and says what it changes.
+	checkPage(t, "/themes", b.get("/themes"), `src="/themes/1/preview?small=1"`, "the home background")
 	// Removal.
 	if r = b.post("/themes/1", "/themes/1/remove", url.Values{"slot": {"background"}}); r.code != http.StatusSeeOther || !strings.Contains(r.loc, "done=removed") {
 		t.Fatalf("removal: %d %s", r.code, r.loc)
@@ -529,7 +532,7 @@ func TestPresetSwitchesExport(t *testing.T) {
 		t.Fatalf("switch: %d %s\n%s", r.code, r.loc, r.body)
 	}
 	p := b.get("/themes?done=switch")
-	checkPage(t, "/themes", p, "Manual switch saved", "manual switch", "the theme &#34;Christmas 2016&#34; is served manually",
+	checkPage(t, "/themes", p, "Done: players see it", "manual switch", "the theme &#34;Christmas 2016&#34; is served manually",
 		"until further notice", "Menu background, Footer", "wallpaper/xmas_title_zeruiah.jpg", "admin")
 	first := switchRe.FindStringSubmatch(p.body)
 	if first == nil {

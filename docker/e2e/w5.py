@@ -119,6 +119,7 @@ def confirm(page):
 
 def pick_unit(page, query, fallback):
     """The unit picker (data-picker): the first suggestion, otherwise the typed id."""
+    page.evaluate("document.getElementById('unit-settings').open = true")  # folded at the bottom of the tab
     picker = page.locator("#pl-unit")
     picker.fill("")
     picker.type(query, delay=40)
@@ -126,7 +127,7 @@ def pick_unit(page, query, fallback):
         page.wait_for_function("document.querySelectorAll('#pl-unit-list [role=option]').length > 0", timeout=5000)
         picker.press("ArrowDown")
         picker.press("Enter")
-        chosen = page.evaluate("document.querySelector('input[name=unit_id]').value")
+        chosen = page.evaluate("document.querySelector('#pl-unit + input').value")
     except Exception:  # noqa: BLE001 - catalog without this unit
         chosen = ""
     if not chosen:
@@ -173,8 +174,8 @@ def main():
         pid = href.rsplit("/", 1)[-1]
         base = ADMIN + href
         page.goto(base + "/units")
-        rows = page.locator("table tbody tr").count()
-        note(f"player {pid}: {rows} unit(s), {page.locator('table tbody img').count()} thumbnail(s)")
+        rows = page.locator("#pl-units > li").count()
+        note(f"player {pid}: {rows} unit(s), {page.locator('#pl-units img').count()} thumbnail(s)")
         check(rows >= 1, "Units tab: at least one unit")
         check(page.locator(f"form[action='/players/{pid}/units/give']").count() == 1, "Units tab: gift form")
         shot(page, "units-1280")
@@ -187,7 +188,7 @@ def main():
         page.fill("#pl-unit-level", "10")
         page.fill("#reason-unit", "W5 browser test")
         page.click(f"form[action='/players/{pid}/units/give'] button[type=submit]")
-        page.wait_for_url(re.compile(r".*/units/\d+\?ok=unit-given$"))
+        page.wait_for_url(re.compile(r".*/units/\d+\?ok=unit-given(&entry=\d+)?$"))
         uid = page.url.split("/units/", 1)[1].split("?", 1)[0]
         unit_url = f"{base}/units/{uid}"
         check("Unit(s) added directly" in page.content(), "direct gift: message")
@@ -205,7 +206,7 @@ def main():
         page.check("input[name=locked]")
         page.fill("#reason-edit", "W5 browser test")
         page.click(f"form[action='/players/{pid}/units/{uid}/edit'] button[type=submit]")
-        page.wait_for_url(re.compile(r".*\?ok=unit-modified$"))
+        page.wait_for_url(re.compile(r".*\?ok=unit-modified(&entry=\d+)?$"))
         check("Unit changed." in page.content(), "change: message")
         check(page.input_value("#u-imp_hp") == imp_max, "change: HP imps at the cap")
         check(page.is_checked("input[name=locked]"), "change: lock set")
@@ -228,7 +229,7 @@ def main():
         page.fill("#pl-unit-count", "2")
         page.fill("#pl-unit-text", "W5 test")
         page.click(f"form[action='/players/{pid}/units/give'] button[type=submit]")
-        page.wait_for_url("**/units?ok=unit-gift")
+        page.wait_for_url("**/units?ok=unit-gift*")
         check("Presents box" in page.content(), "gift through presents: message")
         page.goto(base + "/gifts")
         check(page.content().count("W5 test") >= 2, "gift through presents: two gifts in the box")
@@ -244,7 +245,7 @@ def main():
         axe(page, "unit-modifiable")
         page.click(f"form[action='/players/{pid}/units/{uid}/delete'] button[type=submit]")
         confirm(page)
-        page.wait_for_url(re.compile(r".*/units\?ok=unit-deleted(-session)?$"))
+        page.wait_for_url(re.compile(r".*/units\?ok=unit-deleted(-session)?(&entry=\d+)?$"))
         check("Unit deleted;" in page.content(), "deletion: message")
         shot(page, "units-deleted-1280")
         resp = page.goto(unit_url)
@@ -252,7 +253,7 @@ def main():
 
         # The leader of the active squad: no deletion form.
         page.goto(base + "/units?state=leader")
-        leader = page.locator("tr:has-text(\"friends' helper\") th a")
+        leader = page.locator("#pl-units li:has-text(\"friends' helper\") a")
         leader_url = ""
         if check(leader.count() >= 1, "the leader of the active squad is marked"):
             leader_url = ADMIN + leader.first.get_attribute("href")

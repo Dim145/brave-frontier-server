@@ -1,17 +1,23 @@
 {{template "layout/admin" .}}
 {{define "content"}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Admin accounts") "level" 1)}}
-  <div class="page-head-actions"><a class="btn btn-blue" href="{{url "/accounts/new"}}">{{icon "user-plus"}}{{tr "New account"}}</a></div>
-</div>
-<p class="lead">{{tr "Only an owner creates an account: there is no sign-up. An account is never deleted, only disabled, so that the log keeps its references. The last active owner can be neither disabled nor demoted."}}</p>
+{{with .Data}}
+{{- if .Steps}}
+<section class="panel measure" aria-labelledby="title-initial">
+  <h2 id="title-initial">{{tr "Replace the initial account"}}</h2>
+  {{template "c-checklist" .Steps}}
+  {{- if .Disable}}
+  <form method="post" action="{{url (print "/accounts/" .InitialID)}}/deactivate" data-confirm="{{tr "Disable the initial account? Its sessions will be closed. You can enable it again later." }}" data-confirm-title="{{tr "Disable the account"}}" data-confirm-ok="{{tr "Disable"}}">{{template "c-csrf" $.CSRF}}<button type="submit" class="btn btn-gold">{{icon "user-x"}}{{tr "Disable the initial account"}}</button></form>
+  {{- end}}
+</section>
+{{- end}}
+<p class="gl-lead-action"><a class="btn {{if .Disable}}btn-ghost{{else}}btn-gold{{end}}" href="{{url "/accounts/new"}}{{if .Steps}}{{if not .Disable}}?role=owner{{end}}{{end}}">{{icon "user-plus"}}{{if and .Steps (not .Disable)}}{{tr "Create your own account"}}{{else}}{{tr "New account"}}{{end}}</a></p>
 <div class="cluster" hidden>
   <label class="visually-hidden" for="filter-accounts">{{tr "Filter the accounts"}}</label>
   <input class="input" id="filter-accounts" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-accounts">
 </div>
 <div class="table-wrap" role="region" aria-labelledby="legend-accounts" tabindex="0">
   <table class="table table-stack" id="table-accounts" data-sortable>
-    <caption id="legend-accounts">{{tr "%d account(s)" (len .Data)}}</caption>
+    <caption id="legend-accounts">{{tr "%d account(s)" (len .Rows)}}</caption>
     <thead><tr>
       <th scope="col" data-sort="text">{{tr "Username"}}</th>
       <th scope="col" data-sort="text">{{tr "Display name"}}</th>
@@ -22,7 +28,7 @@
       <th scope="col"><span class="visually-hidden">{{tr "Actions"}}</span></th>
     </tr></thead>
     <tbody>
-      {{- range .Data}}
+      {{- range .Rows}}
       <tr{{if .A.Disabled}} class="row-muted"{{end}}>
         <th scope="row" data-label="{{tr "Username"}}"><a href="{{url (print "/accounts/" .A.ID)}}">{{.A.Login}}</a>{{if .Self}} <span class="subtle">{{tr "(you)"}}</span>{{end}}</th>
         <td data-label="{{tr "Display name"}}">{{if .A.DisplayName}}{{.A.DisplayName}}{{else}}<span class="subtle">—</span>{{end}}</td>
@@ -36,4 +42,15 @@
     </tbody>
   </table>
 </div>
-{{end}}
+
+<section class="section" aria-labelledby="title-roles">
+  <h2 id="title-roles">{{tr "What each role can do"}}</h2>
+  <div class="gl-roles">
+    {{- range .Roles}}
+    <div><h3>{{tr .Role.Label}}</h3>
+      <ul>{{range .Can}}<li>{{icon "check"}}<span><span class="visually-hidden">{{tr "Can:"}} </span>{{tr .}}</span></li>{{end}}{{range .Not}}<li class="subtle">{{icon "x"}}<span><span class="visually-hidden">{{tr "Cannot:"}} </span>{{tr .}}</span></li>{{end}}</ul></div>
+    {{- end}}
+  </div>
+  <p class="hint">{{tr "An account is never deleted, only disabled, so that the log keeps its references. The last active owner can be neither disabled nor demoted."}}</p>
+</section>
+{{end}}{{end}}

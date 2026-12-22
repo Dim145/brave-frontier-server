@@ -180,9 +180,9 @@ def main():
             check(resp.status == 200, f"tab {tab}: {resp.status}")
             shot(page, f"sheet-{tab}-1280")
         page.goto(f"{ADMIN}{first_href}/units")
-        units = page.locator("table tbody tr").count()
-        thumbs = page.locator("table tbody img").count()
-        note(f"units: {units} row(s), {thumbs} thumbnail(s)")
+        units = page.locator("#pl-units > li").count()
+        thumbs = page.locator("#pl-units img").count()
+        note(f"units: {units} tile(s), {thumbs} thumbnail(s)")
         axe(page, "sheet-units")
 
         # 3. Writes.
@@ -192,9 +192,10 @@ def main():
         page.fill("#gems-val", "50")
         page.fill("#reason-currencies", "W4 browser test")
         page.click(f"form[action='/players/{first_id}/currencies'] button[type=submit]")
-        page.wait_for_url("**/currencies?ok=currencies")
+        page.wait_for_url("**/currencies?ok=currencies*")
         after = page.locator("label[for=gems-val] .subtle").inner_text()
-        check("Currencies changed." in page.content(), "gems: success message")
+        check(page.locator(".receipt").count() == 1 and "More: 50 gems" in text(page, ".receipt"), "gems: receipt with the figures")
+        check(page.locator(f".receipt form[action='/players/{first_id}/undo']").count() == 1, "gems: undo offered")
         note(f"gems: {before} → {after}")
         shot(page, "currencies-ok-1280")
         axe(page, "sheet-currencies")
@@ -213,7 +214,7 @@ def main():
         page.wait_for_url("**/currencies?ok=exp*")
         check("EXP added" in page.content(), "EXP added")
         page.click(f"form[action='/players/{first_id}/energy'] button[type=submit]")
-        page.wait_for_url("**/currencies?ok=energy")
+        page.wait_for_url("**/currencies?ok=energy*")
         check("Energy refilled." in page.content(), "energy refilled")
 
         # Item: picker, directly.
@@ -224,7 +225,7 @@ def main():
             page.wait_for_function("document.querySelectorAll('#pl-item-list [role=option]').length > 0", timeout=5000)
             picker.press("ArrowDown")
             picker.press("Enter")
-            chosen = page.evaluate("document.querySelector('input[name=item_id]').value")
+            chosen = page.evaluate("document.querySelector('#pl-item + input').value")
         except Exception:  # noqa: BLE001 - catalog without a "cure" item
             chosen = ""
         if not chosen:
@@ -245,7 +246,7 @@ def main():
         page.fill("#pl-count", "5")
         page.fill("#pl-text", "W4 test")
         page.click(f"form[action='/players/{first_id}/gifts'] button[type=submit]")
-        page.wait_for_url("**/gifts?ok=gift")
+        page.wait_for_url("**/gifts?ok=gift*")
         check("W4 test" in page.content(), "gift: in the box")
         shot(page, "gifts-1280")
         axe(page, "sheet-gifts")

@@ -33,7 +33,7 @@ var refBackground = color.NRGBA{38, 40, 52, 255}
 // decode reads a PNG or a JPEG, after checking its size from its header (no decompression
 // bomb).
 func decode(data []byte) (image.Image, string, error) {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, "", tr.Errorf("Not a PNG or JPEG image.")
 	}

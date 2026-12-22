@@ -1,8 +1,7 @@
 {{template "layout/admin" .}}
 {{/* The ComfyUI workflows of the local image servers (batch IG5; owner, sensitive mode): the list, and the form that adds one (an API-format JSON file, or a pasted text). */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "ComfyUI workflows") "level" 1)}}</div>
-<p class="lead">{{tr "A ComfyUI model runs one of these workflows: its endpoint is the workflow's id. Export the workflow from ComfyUI with File › Export (API), then mark in it what the server fills in: {{prompt}} in the text input, {{seed}}, {{width}} and {{height}} as whole values, {{image1}} to {{image8}} in the LoadImage nodes."}}</p>
+<p class="hint">{{tr "A ComfyUI model runs one of these workflows: its endpoint is the workflow's id. Export the workflow from ComfyUI with File › Export (API), then mark in it what the server fills in: {{prompt}} in the text input, {{seed}}, {{width}} and {{height}} as whole values, {{image1}} to {{image8}} in the LoadImage nodes."}}</p>
 
 <section class="section" aria-labelledby="title-wf-list">
   <h2 id="title-wf-list">{{tr "Stored workflows"}}</h2>

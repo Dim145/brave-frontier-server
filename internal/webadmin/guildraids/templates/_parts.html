@@ -1,0 +1,32 @@
+{{/* Parts of the guild raid pages (docs/web/guild-raids.md). */}}
+
+{{define "gr-hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}
+
+{{/* Something to know, or a problem. Argument: note. */}}
+{{define "gr-note"}}<section class="oc-note{{if eq .Kind "err"}} oc-note-err{{else if eq .Kind "info"}} oc-note-info{{end}}">{{icon .Icon}}<h3>{{.Title}}</h3><p>{{.Text}}</p>
+  {{- if .Href}}<div class="oc-choices"><a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{.Link}}</a></div>{{end}}</section>{{end}}
+
+{{/* What guilds win, by rank. Argument: []rankRow. */}}
+{{define "gr-rewards"}}{{if .}}<table class="prizes"><caption class="visually-hidden">{{tr "What guilds win"}}</caption><tbody>
+  {{- range .}}<tr><th scope="row">{{tr .Places}}</th><td><ul class="lots">{{range .Lots}}<li>{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}{{tr .Text}}</li>{{end}}</ul></td></tr>{{end}}</tbody></table>
+<p class="hint mb-0">{{tr "At the end of each round, to every player who fought or had a room for their guild. These amounts are kept in the data of the mode (server/guild_raid.json), the same for every season."}}</p>
+{{- else}}<p class="subtle mb-0">{{tr "The data of the mode is not loaded: no reward to show."}}</p>{{end}}{{end}}
+
+{{/* The matches, one row each; the date where the reader is comes with the page's script. Argument: []matchLine. */}}
+{{define "gr-matches"}}<div class="table-wrap" role="region" aria-label="{{tr "Matches"}}" tabindex="0"><table class="table table-stack">
+  <thead><tr><th scope="col">{{tr "Match"}}</th><th scope="col">{{tr "Preparation"}}</th><th scope="col">{{tr "Battle"}}</th><th scope="col">{{tr "End of battle"}}</th></tr></thead>
+  <tbody>{{range .}}<tr><th scope="row" data-label="{{tr "Match"}}">{{.Name}}{{if .Night}} {{template "c-pill" (dict "kind" "off" "icon" "clock" "text" (trs "at night"))}}{{end}}</th><td data-label="{{tr "Preparation"}}">{{dt lang .Prep}}</td><td data-label="{{tr "Battle"}}">{{dt lang .Battle}}</td><td data-label="{{tr "End of battle"}}">{{dt lang .End}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "gr-read"}}{{template "c-readback" (dict "title" .title "text" (tr .v.Read) "end" (tr .v.Versus))}}{{end}}
+
+{{define "gr-effect"}}<section class="panel stack-sm"><h2>{{tr "When players will see it"}}</h2>{{template "c-effect" (dict "key" "now" "note" (trs "No restart: Guild Events shows the season as soon as it starts. The players need the client of this server; the original game never opens the mode."))}}</section>{{end}}
+
+{{/* A field of the lengths. dict "v" "id" "label" "value" "kind" "hint". */}}
+{{define "guild-raids/field"}}{{$v := .v}}
+<div class="field">
+  <label for="{{.id}}">{{.label}}</label>
+  <input class="input" id="{{.id}}" name="{{.id}}" type="{{.kind}}" value="{{.value}}" required{{if or .hint ($v.ErrFor .id)}} aria-describedby="{{if $v.ErrFor .id}}{{.id}}-err {{end}}{{if .hint}}{{.id}}-help{{end}}"{{end}}{{if $v.ErrFor .id}} aria-invalid="true" data-server-invalid="1"{{end}}>
+  {{- if .hint}}<p class="hint" id="{{.id}}-help">{{.hint}}</p>{{end}}
+  {{template "c-field-error" (dict "id" (printf "%s-err" .id) "text" ($v.ErrFor .id))}}
+</div>
+{{end}}

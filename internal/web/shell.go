@@ -13,13 +13,22 @@ type NavItem struct {
 	// Aria is the aria-current value of a Current item: "" for "page" (the page itself), "true"
 	// for a page inside the section (public site).
 	Aria string
-	Wide bool // public site: entry of the large-screen header, absent from the phone tab bar
+	// Admin: Badge is the number of things waiting for an action there (0: none); Sub, the
+	// pages attached to the entry (shown while the entry is current, always in the palette).
+	Badge int
+	Sub   []NavItem
+	Wide  bool // public site: entry of the large-screen header, absent from the phone tab bar
 }
 
 // NavGroup is a group of the admin menu (empty Title: untitled).
 type NavGroup struct {
 	Title string
 	Items []NavItem
+	// Admin, menu by task: Fold makes the group collapsible, Open opens it (the group of the
+	// page), Badge adds up the badges of its entries (shown while it is closed).
+	Fold  bool
+	Open  bool
+	Badge int
 }
 
 // AdminShell holds the menu and the signed-in account of the admin.
@@ -30,6 +39,37 @@ type AdminShell struct {
 	Role      string // owner, editor, viewer
 	RoleLabel string
 	Perms     map[string]bool
+
+	// Advanced: the menu shows the technical groups instead of the tasks (a preference of the
+	// browser, POST /preferences).
+	Advanced bool
+	// Place is the menu group of the page ("home", "schedule"…): its accent colour and its
+	// scenery in the header band. "": none.
+	Place string
+	// Guide is the guide of the page; nil: none. GuideFolded: the browser keeps it folded.
+	Guide       *Guide
+	GuideFolded bool
+	// Help is the section of /help the header links to (webadmin.TaskEntry.Help, or HelpAt).
+	Help string
+	// Pending are the changes saved but not yet in the game; CanRestart: the server allows the
+	// restart from the admin (BF_WEB_RESTART).
+	Pending    []PendingChange
+	CanRestart bool
+}
+
+// PendingChange is a change that waits for a restart of the server.
+type PendingChange struct {
+	Label string // what it is, in the reader's language
+	Path  string // overlay file
+	Href  string // its page
+}
+
+// Guide is a character of the game who helps on a page (docs/web.md "Guides").
+type Guide struct {
+	Key  string // portrait files (adminart.go): "lin", "karl"…
+	Name string
+	Line string // what the guide says, already in the reader's language
+	Mood string // MoodNeutral, MoodHappy, MoodWorried
 }
 
 // Can reports whether the signed-in account has this permission.

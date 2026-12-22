@@ -1,0 +1,20 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<section class="panel measure stack" aria-labelledby="title-kept">
+  <h2 id="title-kept" class="mb-0">{{.Title}}</h2>
+  <div class="readback">
+    <p class="readback-title">{{tr "Read this before you confirm"}}</p>
+    {{- if .Fields}}
+    <dl class="kv">{{range .Fields}}<dt>{{.Name}}</dt><dd class="pre-wrap">{{.Value}}</dd>{{end}}</dl>
+    {{- else}}<p class="mb-0">{{tr "This form has no value to fill in: the button alone does it."}}</p>{{end}}
+  </div>
+  <form method="post" action="{{url "/reauth/resume"}}" class="form-actions">
+    {{template "c-csrf" $csrf}}<input type="hidden" name="kept" value="{{.ID}}">
+    <button type="submit" class="btn btn-gold" name="op" value="send">{{icon "check"}}{{tr "Do it"}}</button>
+    <button type="submit" class="btn btn-ghost" name="op" value="drop">{{tr "Give up"}}</button>
+  </form>
+  <p class="hint mb-0">{{tr "The form is forgotten %s." (until lang .Until)}} <a href="{{url .Back}}">{{tr "Back to its page, without sending it"}}</a></p>
+  <details><summary>{{tr "Technical details"}}</summary>
+    <dl class="kv"><dt>{{tr "Address"}}</dt><dd class="mono">{{.Path}}</dd>{{range .Marks}}<dt class="mono">{{.Name}}</dt><dd class="mono">{{.Value}}</dd>{{end}}</dl></details>
+</section>
+{{end}}{{end}}

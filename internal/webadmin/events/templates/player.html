@@ -1,14 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" .Title "level" 1)}}
-  {{- if .Found}}<div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url (print "/players/" .ID)}}">{{icon "users"}}{{tr "Player record"}}</a></div>{{end}}
-</div>
-{{- if .Login}}
-<p class="lead">{{tr "A player's cell in the login calendar: the last paid cell, and the game day on which it moved. Placing it pays nothing: the game pays the next cell when the player logs in. The write is logged."}}</p>
-{{- else}}
-<p class="lead">{{tr "A player's event tokens and their purchase record (permanent Bazaar, Bazaars of the featured events by run, \"daily\" and \"run\" payouts already taken), read-only. The tokens are edited in their record (Items and inventories)."}}</p>
-{{- end}}
 {{template "ev-tabs" .Tabs}}
 
 <form method="get" action="{{url .Section}}/player" class="section stack-sm" role="search" aria-label="{{tr "Find a player"}}">
@@ -17,7 +8,7 @@
     <input class="input" id="q_text" name="q_text" value="{{.Query}}" role="combobox" aria-expanded="false" aria-controls="q-list" aria-autocomplete="list" autocomplete="off" aria-describedby="q-help"{{if .Error}} aria-invalid="true" data-server-invalid="1"{{end}}>
     <input type="hidden" name="q">
     <ul class="picker-results" id="q-list" role="listbox" aria-label="{{tr "Players"}}" hidden></ul>
-    <p class="hint" id="q-help">{{tr "Id, Friend ID, username or gumi id, exact; with the script, the name is enough."}}</p>
+    <p class="hint" id="q-help">{{tr "Name, Friend ID or number."}}</p>
     {{template "ev-field-error" (dict "id" "q-err" "text" .Error)}}
   </div>
   <p><button type="submit" class="btn btn-blue btn-sm">{{icon "search"}}{{tr "Open"}}</button></p>
@@ -26,10 +17,11 @@
 {{- if and .Found .Login}}
 <section class="section stack-sm" aria-labelledby="title-cell">
   <h2 id="title-cell">{{icon "calendar-check"}} {{.Name}} <span class="mono subtle">{{.ID}}</span></h2>
+  <p><a href="{{url (print "/players/" .ID)}}">{{tr "Player record"}}</a></p>
   <dl class="kv">
     <dt>{{tr "Last paid cell"}}</dt><dd><strong>{{.Cell.Day}}</strong> {{tr "of %d day(s) in service" .Cell.Total}} {{if .Cell.Finished}}{{template "c-pill" (dict "kind" "ended" "text" (trs "calendar finished") "icon" "check")}}{{end}}</dd>
     <dt>{{tr "Moved on"}}</dt><dd>{{if .Cell.LastDay}}<span class="mono">{{.Cell.LastDay}}</span> {{tr "(game day)"}}{{else}}<span class="subtle">{{tr "never"}}</span>{{end}} · {{tr "today:"}} <span class="mono">{{.Cell.Today}}</span></dd>
-    <dt>{{tr "Next prize"}}</dt><dd>{{if .Cell.Finished}}<span class="subtle">{{tr "nothing more is paid"}}</span>{{else if .Cell.Counted}}{{tr "on the next game day (switch at midnight, server time)"}}{{else}}{{tr "at their next login"}}{{end}}{{if .Next}}{{tr ": ##separator"}}{{range $i, $p := .Next}}{{if $i}}, {{end}}{{$p.Label}}{{end}}{{end}}</dd>
+    <dt>{{tr "Next prize"}}</dt><dd>{{if .Cell.Finished}}<span class="subtle">{{tr "nothing more is paid"}}</span>{{else if .Cell.Counted}}{{tr "on the next game day (switch at midnight, server time)"}}{{else}}{{tr "at their next login"}}{{end}}{{if .Next}}{{tr ": ##separator"}}{{range $i, $p := .Next}}{{if $i}}, {{end}}<span class="ev-price">{{template "c-art" (dict "src" $p.Src "size" 32 "icon" $p.Icon)}}{{$p.Label}}</span>{{end}}{{end}}</dd>
   </dl>
 </section>
 {{- if .CanWrite}}
@@ -54,9 +46,7 @@
       <input class="input" id="reason" name="reason" value="{{.Reason}}" maxlength="200" autocomplete="off">
     </div>
   </div>
-  <div class="form-actions cluster">
-    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Save the cell"}}</button>
-  </div>
+  {{template "c-savebar" (dict "effect" "launch" "save" (trs "Save the day") "cancel" (print "/login-calendar/players/" .ID))}}
 </form>
 {{- end}}
 {{- end}}
@@ -64,13 +54,14 @@
 {{- if and .Found (not .Login)}}
 <section class="section stack-sm" aria-labelledby="title-tokens">
   <h2 id="title-tokens">{{icon "gem"}} {{tr "Tokens of %s" .Name}} <span class="mono subtle">{{.ID}}</span></h2>
+  <p><a href="{{url (print "/players/" .ID)}}">{{tr "Player record"}}</a></p>
   {{- if .Tokens}}
   <div class="table-wrap" role="region" aria-labelledby="title-tokens" tabindex="0">
     <table class="table">
       <thead><tr><th scope="col">{{tr "Token"}}</th><th scope="col">{{tr "Balance"}}</th><th scope="col">{{tr "Featured event"}}</th></tr></thead>
       <tbody>
         {{- range .Tokens}}
-        <tr><th scope="row">{{.Name}} <span class="mono subtle">{{.ID}}</span></th><td class="num">{{num lang .Count}}</td><td>{{with .Event}}{{.}}{{else}}<span class="subtle">—</span>{{end}}</td></tr>
+        <tr><th scope="row">{{template "c-entity" (dict "name" .Name "src" .Src "size" 40 "icon" "circle-dot" "id" .ID)}}</th><td class="num">{{num lang .Count}}</td><td>{{with .Event}}{{.}}{{else}}<span class="subtle">—</span>{{end}}</td></tr>
         {{- end}}
       </tbody>
     </table>

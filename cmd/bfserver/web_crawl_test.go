@@ -213,10 +213,6 @@ var (
 	jsPathRe = regexp.MustCompile("[\"'`](/[A-Za-z][^\"'`]*)")
 )
 
-// noGameData lists the pages that read a game data file (archive, game image) missing from
-// the test, and respond 500 without it; the real test sees them served.
-var noGameData = map[string]bool{"/events": true, "/login-calendar": true, "/gates": true, "/shop/expansions": true}
-
 // crawlReport is the result of a crawl.
 type crawlReport struct {
 	fetched   int
@@ -224,6 +220,7 @@ type crawlReport struct {
 	outside   []string          // internal paths outside the prefix
 	notFound  []string          // 404 responses
 	failed    []string          // 5xx responses
+	refused   []string          // 403 responses
 	pages     map[string]string // path -> HTML page (status 200)
 	jsLiteral []string          // hard-coded paths in a script
 }
@@ -287,13 +284,14 @@ func (a *crawlAdmin) crawl(seeds []string) crawlReport {
 			}
 			continue
 		case res.StatusCode >= 500:
-			if !noGameData[strings.TrimPrefix(target, a.prefix)] {
-				rep.failed = append(rep.failed, fmt.Sprintf("%s (%d)", target, res.StatusCode))
-			}
+			rep.failed = append(rep.failed, fmt.Sprintf("%s (%d)", target, res.StatusCode))
 			continue
 		case res.StatusCode >= 300 && res.StatusCode < 400:
 			check(target, res.Header.Get("Location"), "href")
 			continue
+		}
+		if res.StatusCode == http.StatusForbidden {
+			rep.refused = append(rep.refused, target)
 		}
 		ctype := res.Header.Get("Content-Type")
 		switch {

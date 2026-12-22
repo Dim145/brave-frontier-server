@@ -88,7 +88,7 @@ func TestPlacesPages(t *testing.T) {
 	withKindTables(t, e)
 	withPlacesTables(t, e)
 	b := e.owner()
-	checkPage(t, "/workshop", b.get("/workshop"), "Vortex areas (0)", "Vortex dungeons (0)", "Vortex missions (0)",
+	checkPage(t, "/workshop", b.get("/workshop"), "A place to play",
 		`href="/workshop/new?kind=zone"`, `href="/workshop/new?kind=dungeon"`, `href="/workshop/new?kind=mission"`)
 
 	// The area.
@@ -104,7 +104,7 @@ func TestPlacesPages(t *testing.T) {
 	if r.code != http.StatusSeeOther || !strings.HasSuffix(r.loc, "?done=created-files") {
 		t.Fatalf("area: %d %s\n%s", r.code, r.loc, r.body)
 	}
-	checkPage(t, "area", b.get(r.loc), "Vortex area 197000", "Draft created with the uploaded files", `href="/workshop/new?kind=dungeon&amp;zone=197000"`,
+	checkPage(t, "area", b.get(r.loc), "Atelier Zone", "Draft created with the uploaded files", `href="/workshop/new?kind=dungeon&amp;zone=197000"`,
 		"New dungeon in this area", "Required dimensions", "640 × 224 pixels")
 
 	// The dungeon.
@@ -118,7 +118,7 @@ func TestPlacesPages(t *testing.T) {
 		t.Fatalf("dungeon: %d\n%s", r.code, r.body)
 	}
 	dunPage := b.get(r.loc)
-	checkPage(t, "dungeon", dunPage, "Vortex dungeon 970000", `href="/workshop/new?kind=mission&amp;dungeon=970000"`,
+	checkPage(t, "dungeon", dunPage, "Atelier Dungeon", `href="/workshop/new?kind=mission&amp;dungeon=970000"`,
 		"New mission in this dungeon", "640 × 440 pixels", `accept="image/jpeg"`, "content/dungeon/dungeon_battle_workshop_970000_")
 	id := strings.TrimPrefix(strings.Split(r.loc, "?")[0], "/workshop/")
 	if f := b.get("/workshop/" + id + "/file/background-" + extractName(dunPage.body, "dungeon_battle_workshop_970000_", ".jpg")); f.code != http.StatusOK ||

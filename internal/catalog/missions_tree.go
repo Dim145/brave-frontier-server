@@ -361,6 +361,10 @@ func (st MissionState) NeedKnown(id int32) bool {
 	return true
 }
 
+// ClosedByRotation reports whether what closes the mission is the item of a rotation, which has
+// no page of its own, and not a window.
+func (st MissionState) ClosedByRotation() bool { return forge.IsRotationItem(st.ClosedBy) }
+
 // Kind returns the state in one word (MissionOpen…), from most to least blocking.
 func (st MissionState) Kind() string {
 	switch {

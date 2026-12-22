@@ -42,9 +42,9 @@ BASE_URL="http://bfserver:8080"
 E2E_IMAGE="bf-e2e:1.55.0"
 
 # name | script | stack variables | flow variables | data | passes
-# data: - (none), w10 (docker/e2e/seeds/w10.py on the fresh database), oracle (copy of the
-# oracle's database), oracle+w13 (that copy, then docker/e2e/seeds/w13.py), oracle? (the
-# copy if it exists, otherwise the fresh database).
+# data: - (none), w10 (three players, docker/e2e/seeds/w10.py on the fresh database),
+# oracle (copy of the oracle's database), oracle+w13 (that copy, then
+# docker/e2e/seeds/w13.py), oracle? (the copy if it exists, otherwise the fresh database).
 FLOWS=(
     "core|docker/e2e/run.py||BF_E2E_PREFIX=w1-|-|1"
     "w2|docker/e2e/w2.py||BF_E2E_PREFIX=w2-|-|1"
@@ -52,6 +52,7 @@ FLOWS=(
     "w4|docker/e2e/w4.py||BF_E2E_PREFIX=w4-|oracle|1"
     "w5|docker/e2e/w5.py||BF_E2E_PREFIX=w5-|oracle|1"
     "w6|docker/e2e/w6.py||BF_E2E_PREFIX=w6-|-|2"
+    "missions-open|docker/e2e/missions_open.py||BF_E2E_PREFIX=missions-open-|-|1"
     "w7|docker/e2e/w7.py|BF_WEB_RESTART=true|BF_E2E_PREFIX=w7-|-|1"
     "w8|docker/e2e/w8.py|BF_WEB_RESTART=true|BF_E2E_PREFIX=w8-|-|1"
     "w9|docker/e2e/w9.py||BF_E2E_PREFIX=w9-|-|1"
@@ -60,9 +61,13 @@ FLOWS=(
     "w12|docker/e2e/w12.py|BF_WEB_BASE_URL=$BASE_URL|BF_E2E_PREFIX=w12- BF_E2E_BASE_URL=$BASE_URL|-|1"
     "w12-admin|docker/e2e/w12_admin.py|BF_WEB_BASE_URL=$BASE_URL|BF_E2E_PREFIX=w12-admin- BF_E2E_BASE_URL=$BASE_URL|-|1"
     "w13|docker/e2e/w13.py||BF_E2E_PREFIX=w13-|oracle+w13|1"
-    "w14-security|docker/e2e/w14_security.py||BF_E2E_PREFIX=w14-|-|1"
+    "w14-security|docker/e2e/w14_security.py||BF_E2E_PREFIX=w14-|w10|1"
     "w14-a11y|docker/e2e/w14_a11y.py||BF_E2E_PREFIX=w14-a11y-|oracle?|1"
     "bounties|docker/e2e/bounties.py|BF_WEB_BASE_URL=$BASE_URL|BF_E2E_PREFIX=bounties- BF_E2E_BASE_URL=$BASE_URL BF_E2E_FILES=docs/web/examples/bounties.json|-|1"
+    "themes|docker/e2e/themes.py||BF_E2E_PREFIX=themes-|-|1"
+    "guild-raids|docker/e2e/guild_raids.py||BF_E2E_PREFIX=guild-raids-|-|1"
+    "images|docker/e2e/batch135.py||BF_E2E_PREFIX=batch135-|-|1"
+    "journeys|docker/e2e/journeys.py||BF_E2E_PREFIX=journeys- BF_E2E_FILES=docker/e2e/w3.py|-|1"
 )
 
 if [ "${1:-}" = "--list" ]; then

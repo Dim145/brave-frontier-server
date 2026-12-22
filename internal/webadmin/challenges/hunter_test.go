@@ -63,7 +63,7 @@ func TestFrontierHunterPages(t *testing.T) {
 	checkPage(t, "previous week", r, 200, "Bob", "Next week", "Current week", "Week over", "700", "out of 1 ranked")
 	// A future or unreadable week: the current week.
 	checkPage(t, "upcoming week", b.get("/challenges/frontier-hunter?week="+itoa(cycle+5)), 200, "no. "+itoa(cycle))
-	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/frontier-hunter"`, "hunter(s) ranked this week", "event 97, 2 quests")
+	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/frontier-hunter"`, "2 hunters ranked", "is open. This week ends on")
 
 	// A player's Frontier Hunter: Bob's lobby waits for a claim.
 	r = b.get("/challenges/players/P2/frontier-hunter")
@@ -85,7 +85,7 @@ func TestRankRewardsEditor(t *testing.T) {
 
 	r := b.get(page)
 	checkPage(t, "rows", r, 200, "Rank rewards", "7001", "7002", "7003", "Hunter Rank &#43;2", "3 × Potion (item 21000)",
-		"1 × Heaven Sword (sphere 36700)", "places 1 to 10", "place 1", "MVP Heaven Sword (101)", "New row", "Wow, you&#39;re the best!")
+		"1 × Heaven Sword (sphere 36700)", "places 1 to 10", "place 1", "MVP Heaven Sword (101)", "Add a reward", "Wow, you&#39;re the best!")
 	absent(t, "rows", r, "6001", "pending restart", `name="op"`)
 	checkPage(t, "form", b.get(page+"?line=7002"), 200, "Row 7002", `name="quantity" type="number" min="0" inputmode="numeric" value="3"`,
 		"row of the image", "Validate as a dry run")
@@ -224,7 +224,7 @@ func TestRankRewardsPages(t *testing.T) {
 	}
 	const cell = `class="num mono">`
 	r := b.get(page)
-	checkPage(t, "page 1", r, 200, "Rows of the event (14)", "Page 1 of 2 · 14 result(s)", cell+"7001<", cell+"7012<",
+	checkPage(t, "page 1", r, 200, "Change or remove a reward (14 rows)", "Page 1 of 2 · 14 result(s)", cell+"7001<", cell+"7012<",
 		`href="/challenges/frontier-hunter/rewards?page=2#title-lines"`)
 	absent(t, "page 1", r, cell+"7013<")
 	if n := strings.Count(r.body, cell); n != rankRowsPerPage {

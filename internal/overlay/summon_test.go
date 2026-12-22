@@ -322,3 +322,42 @@ func TestSummonMstChange(t *testing.T) {
 		t.Errorf("deletion expected: %s", ch.Content)
 	}
 }
+
+// A gate added to a rotation that has already gone round, or taken out of it, moves no week before
+// its own: the players keep the gates of this week.
+func TestRotationKeepsTheWeeksBefore(t *testing.T) {
+	r := Rotation{FirstWeek: "2026-10-26", SlotTiles: []int32{21, 22, 23}}
+	for id := uint32(1); id <= 16; id++ {
+		r.Pool = append(r.Pool, RotationGate{Gate: id, Art: "t.png"})
+	}
+	first, _ := gme.GameWeekOfDate(r.FirstWeek)
+	for _, week := range []int64{first, first + 1, first + 8, first + 40} {
+		before, ok := RotationWeeks(r, week-1, 12)
+		if !ok {
+			t.Fatal("the rotation cannot run")
+		}
+		with := RotationWith(r, RotationGate{Gate: 99}, week)
+		after, ok := RotationWeeks(with, week-1, 12)
+		if !ok {
+			t.Fatalf("week %d: the rotation with one more gate cannot run", week)
+		}
+		at := slices.IndexFunc(after, func(w summon.OverlayRotationWeek) bool { return slices.Contains(w.Gates, 99) })
+		if at < 5 {
+			t.Fatalf("week %d: the new gate comes at week %d, want the end of the list", week, at)
+		}
+		for i := range at {
+			if !slices.Equal(before[i].Gates, after[i].Gates) {
+				t.Errorf("week %d: %d weeks later, %v instead of %v", week, i, after[i].Gates, before[i].Gates)
+			}
+		}
+		back, _ := RotationWeeks(RotationWithout(with, 99, week), week-1, 12)
+		for i := range back {
+			if !slices.Equal(before[i].Gates, back[i].Gates) {
+				t.Errorf("week %d: taken out again, %v instead of %v", week, back[i].Gates, before[i].Gates)
+			}
+		}
+	}
+	if r.Pool[0].Gate != 1 || len(r.Pool) != 16 || r.FirstWeek != "2026-10-26" {
+		t.Error("the rotation given was changed")
+	}
+}

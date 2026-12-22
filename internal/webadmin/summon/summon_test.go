@@ -22,6 +22,7 @@ import (
 	"bfserver/internal/audit"
 	"bfserver/internal/catalog"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/overlay"
 	"bfserver/internal/packets"
@@ -95,6 +96,12 @@ var image = map[string]string{
 var present = map[string]bool{"gacha/t1.png": true, "gacha/t3.png": true, "gacha/def.png": true, "gacha/new.png": true, "gacha/bg.png": true,
 	"summon_ticket_v2/ok.png": true}
 
+// saveImage is Config.SaveImage of the next newEnv.
+var saveImage func(string, []byte) error
+
+// restart is overlay.Config.Restart of the next newEnv (nil: the server does not restart by itself).
+var restart func() error
+
 type env struct {
 	t    *testing.T
 	srv  *httptest.Server
@@ -106,6 +113,14 @@ type env struct {
 }
 
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvFrom(t, image, catalog.Build(catalog.Sources{Units: []packets.UnitMst{
+		{ID: 10, Rarity: 5, UnitName: "A"}, {ID: 20, Rarity: 7, UnitName: "B"}, {ID: 30, Rarity: 4, UnitName: "C"}},
+		ArchiveUnits: map[uint32]bool{10: true, 20: true, 30: true}}))
+}
+
+// newEnvFrom is newEnv on other game files and another catalog (none at all: a new install).
+func newEnvFrom(t *testing.T, files map[string]string, snap *catalog.Snapshot) *env {
 	t.Helper()
 	d := testDB(t)
 	now := func() time.Time { return time.Unix(1_800_000_000, 0) }
@@ -120,17 +135,17 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for p, text := range image {
+	for p, text := range files {
 		writeFile(t, filepath.Join(dir, p), text)
 	}
-	snap := catalog.Build(catalog.Sources{Units: []packets.UnitMst{
-		{ID: 10, Rarity: 5, UnitName: "A"}, {ID: 20, Rarity: 7, UnitName: "B"}, {ID: 30, Rarity: 4, UnitName: "C"}},
-		ArchiveUnits: map[uint32]bool{10: true, 20: true, 30: true}})
 	e := &env{t: t, auth: auth, db: d, root: filepath.Join(dir, "balance"), pw: gen}
 	e.svc = overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
-		DB: d, Log: quiet, Now: now})
-	mod := Module(Config{Engine: eng, Service: e.svc, Catalog: func() *catalog.Snapshot { return snap },
-		HasContent: func(rel string) bool { return present[rel] }, Log: quiet, Now: now,
+		DB: d, Log: quiet, Now: now, Restart: restart})
+	hasFile := func(rel string) bool { return present[rel] }
+	mod := Module(Config{SaveImage: saveImage, Engine: eng, Service: e.svc, Catalog: func() *catalog.Snapshot { return snap },
+		HasContent: hasFile, Log: quiet, Now: now, InService: func(uint32) bool { return true },
+		Diag: diag.New(diag.Config{DB: d, Overlay: func() *overlay.Service { return e.svc }, Catalog: func() *catalog.Snapshot { return snap },
+			HasFile: hasFile, Log: quiet}),
 		// E60: every tile image measured, frame at row 0 (a small banner).
 		TileBand: func(string) (int, int, bool) { return 0, 84, true }})
 	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{mod}})
@@ -222,24 +237,27 @@ func (e *env) owner() *browser {
 	return b
 }
 
-func (e *env) viewer() *browser {
+func (e *env) viewer() *browser { return e.as("reader", adminauth.RoleViewer) }
+
+// as returns a logged-in account of the given role.
+func (e *env) as(login string, role adminauth.Role) *browser {
 	e.t.Helper()
 	acc, err := adminauth.AccountByKey(ctx, e.db, "admin")
 	if err != nil || acc == nil {
 		e.t.Fatal(err)
 	}
-	_, pw, err := e.auth.CreateAccount(ctx, acc, adminauth.NewAccount{Login: "reader", Role: adminauth.RoleViewer}, "127.0.0.1")
+	_, pw, err := e.auth.CreateAccount(ctx, acc, adminauth.NewAccount{Login: login, Role: role}, "127.0.0.1")
 	if err != nil {
 		e.t.Fatal(err)
 	}
 	b := e.browser()
-	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/login", strings.NewReader(url.Values{"login": {"reader"}, "password": {pw}}.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, e.srv.URL+"/login", strings.NewReader(url.Values{"login": {login}, "password": {pw}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if r := b.send(req); r.code != http.StatusSeeOther {
-		e.t.Fatalf("viewer login: %d", r.code)
+		e.t.Fatalf("login of %s: %d", login, r.code)
 	}
-	if r := b.post("/password", "/password", url.Values{"new": {"reader passphrase two"}, "confirm": {"reader passphrase two"}}); r.code != http.StatusSeeOther {
-		e.t.Fatalf("viewer forced change: %d", r.code)
+	if r := b.post("/password", "/password", url.Values{"new": {login + " passphrase two"}, "confirm": {login + " passphrase two"}}); r.code != http.StatusSeeOther {
+		e.t.Fatalf("forced change of %s: %d", login, r.code)
 	}
 	return b
 }
@@ -284,13 +302,14 @@ func poolForm(op string, units, weights []string) url.Values {
 func TestPages(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "/gates", b.get("/gates"), "Gates (4)", `href="/gates/2000"`, "Rare Summon", "7★ "+pct(50), "rotation")
-	checkPage(t, "/gates/2000", b.get("/gates/2000"), `name="name" value="Rare"`, "data-pool", `data-rarity-total="7"`, pct(50),
-		"/gates/editor.js?v=", "Validate as a dry run", "tile(s) 1", `list="images-gacha" data-pick="images:gacha"`)
-	checkPage(t, "/gates/new", b.get("/gates/new"), "New gate", `name="id" value="4010"`, "Place on the rail",
-		`name="new_tile_image" value="" list="images-gacha" data-pick="images:gacha"`, `name="rotation_image" value="" list="images-gacha" data-pick="images:gacha"`,
+	checkPage(t, "/gates", b.get("/gates"), "This week", "Next week", `href="/gates/1000"`, "Honor Summon")
+	checkPage(t, "/gates/2000", b.get("/gates/2000"), `name="name" value="Rare"`, "/gates/2000/weights", `value="check"`, "tile(s) 1", `list="images-gacha" data-pick="images:gacha"`)
+	checkPage(t, "/gates/2000/weights", b.get("/gates/2000/weights"), "data-pool", `data-rarity-total="7"`, pct(50), "/gates/editor.js?v=", `value="check"`)
+	checkPage(t, "/gates/new", b.get("/gates/new"), "New gate", `href="/gates/new?template=2000"`)
+	checkPage(t, "/gates/new?template=2000", b.get("/gates/new?template=2000"), `name="id" value="4010"`,
 		`id="button" name="button" value="" list="images-gacha" data-pick="images:gacha"`)
-	checkPage(t, "/rotation", b.get("/rotation"), "Slot 21", "Fire", "Water", "up:1", "Add at the end",
+	checkPage(t, "/rotation", b.get("/rotation"), "This week", "Next week", "Fire", "Water", "/content/gacha/def.png")
+	checkPage(t, "/rotation/pool", b.get("/rotation/pool"), "Slot 21", "Fire", "Water", "up:1", "Add at the end",
 		`name="add_image" list="images-gacha" data-pick="images:gacha"`, `id="default_art" name="default_art" value="`)
 	checkPage(t, "/gates/tiles", b.get("/gates/tiles"), `name="tile_id" value="1"`, "protected", "New tile",
 		`name="new_image" value="" list="images-gacha" data-pick="images:gacha"`, "Top band", "frame from row 0", "padded when first")
@@ -300,6 +319,10 @@ func TestPages(t *testing.T) {
 	if r := b.get("/gates/editor.js"); r.code != http.StatusOK || !strings.HasPrefix(r.h.Get("Content-Type"), "text/javascript") ||
 		!strings.Contains(r.body, "data-rarity-total") {
 		t.Errorf("script: %d %s", r.code, r.h.Get("Content-Type"))
+	}
+	if r := b.get("/gates/pool.js"); r.code != http.StatusOK || !strings.HasPrefix(r.h.Get("Content-Type"), "text/javascript") ||
+		!strings.Contains(r.body, "data-guided") {
+		t.Errorf("script of the pool: %d %s", r.code, r.h.Get("Content-Type"))
 	}
 	if r := b.get("/gates/9999"); r.code != http.StatusNotFound {
 		t.Errorf("unknown gate: %d", r.code)
@@ -344,16 +367,19 @@ func TestPoolRatesAndValidation(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
 	// The displayed rates equal the weights: 30 ÷ 40 and 10 ÷ 40.
-	r := b.post("/gates/2000", "/gates/2000", poolForm("check", []string{"10", "20"}, []string{"30", "10"}))
+	w := poolForm("check", []string{"10", "20"}, []string{"30", "10"})
+	w["line"] = []string{"0", "1"}
+	r := b.post("/gates/2000/weights", "/gates/2000/weights", w)
 	checkPage(t, "rates", r, pct(75), pct(25), "The server would discard the record of gate 2000", "not in the unit archive")
 	// The rates text is regenerated from the weights (gate_info.py).
 	r = b.post("/gates/2000", "/gates/2000", poolForm("regenerate", []string{"10", "20"}, []string{"30", "10"}))
 	checkPage(t, "regenerate", r, "25.0%: 1 unit, 25.00%", "75.0%: 1 unit, 75.00%")
 	// Add a unit by its id.
 	f := poolForm("add", []string{"10", "20"}, []string{"30", "10"})
+	f["line"] = []string{"0", "1"}
 	f.Set("add_text", "30")
 	f.Set("add_weight", "60")
-	checkPage(t, "add", b.post("/gates/2000", "/gates/2000", f), `name="unit" value="30"`, pct(60))
+	checkPage(t, "add", b.post("/gates/2000/weights", "/gates/2000/weights", f), `name="unit" value="30"`, pct(60))
 	// A unit outside the archive: error under the field, nothing written.
 	r = b.post("/gates/2000", "/gates/2000", poolForm("save", []string{"99"}, []string{"5"}))
 	if r.code != http.StatusUnprocessableEntity || !strings.Contains(r.body, "is not in the units archive") {

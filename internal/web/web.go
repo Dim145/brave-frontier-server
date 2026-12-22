@@ -380,6 +380,9 @@ type Page struct {
 	RequestID  string
 	Shell      any
 	Data       any
+	// Lead is the sentence under the title in the header band of the admin: what the page is
+	// for, or its state. "": none.
+	Lead string
 
 	// Filled in by Render.
 	Version   string

@@ -1,23 +1,16 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs .E.Title) "level" 1)}}
-</div>
-<p class="lead">{{tr .E.Lead}}</p>
+{{- if .Receipt}}{{if .Undo}}{{template "c-receipt" (dict "text" .Receipt "note" (trs "The previous version is kept.") "undo" .E.Href "csrf" $csrf "fields" (dict "op" "undo" "base" .Base))}}{{else}}{{template "c-receipt" (dict "text" .Receipt)}}{{end}}{{end}}
 {{template "cd-tabs" .Tabs}}
-<section class="section stack-sm" aria-label="{{tr "File of the setting"}}">
-  {{- with .File}}{{template "cd-file" .}}{{end}}
-  <p class="cluster cluster-sm mb-0">
-    {{- if .E.Hot}}{{template "c-pill" (dict "kind" "ok" "text" (trs "hot-reloaded") "icon" "activity")}}{{else}}{{template "c-pill" (dict "kind" "pending" "text" (trs "read at startup") "icon" "power")}}{{end}}
-    {{- if not .Present}}<span class="subtle">{{tr "No file in the overlay: the form shows the values in force."}}</span>{{end}}
-  </p>
-  {{- if .Pending}}
-  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "This file is read at startup: the game still serves its previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
-  {{- end}}
-</section>
+{{- if not .CanWrite}}
+<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{tr "Read-only: your role does not change the settings."}}</p></div>
+{{- end}}
+{{- if .Pending}}
+<div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "Players still have the previous values."}} {{template "c-restart" ($.Shell.Can "restart")}}</p></div>
+{{- end}}
 
 <form method="post" action="{{url .E.Href}}" class="panel stack stack-lg" data-focus-first-error aria-label="{{tr .E.Title}}">
-  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>
+  {{if .CanWrite}}<button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>{{end}}
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="base" value="{{.Base}}">
   {{template "cd-errors" .Errors}}
@@ -43,22 +36,25 @@
     {{- end}}
   </section>
   {{- end}}
-  {{- if .CanWrite}}
-  <div class="form-actions form-actions-sticky cluster">
-    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
-    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>
-    <a class="btn btn-link" href="{{url .E.Href}}">{{tr "Cancel"}}</a>
-  </div>
-  {{- end}}
+  {{- if .CanWrite}}{{template "c-savebar" (dict "effect" .E.Effect "note" (and .E.Note.ID (trs .E.Note)) "check" (trs "Check without saving") "save" (trs "Save") "cancel" .E.Href)}}{{end}}
 </form>
 
 {{- if and .CanWrite .Present}}
-<form method="post" action="{{url .E.Href}}" class="section" data-confirm="{{tr "The file leaves the overlay: %s. A version is kept: you can go back to it." .E.Default}}" data-confirm-title="{{tr "Reset to defaults"}}" data-confirm-ok="{{tr "Confirm"}}">
+<form method="post" action="{{url .E.Href}}" class="section" data-confirm="{{tr "Your settings are removed: %s. You can undo it right after." .E.Default}}" data-confirm-title="{{tr "Back to the server's values"}}" data-confirm-ok="{{tr "Reset"}}">
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="base" value="{{.Base}}">
-  <button type="submit" name="op" value="default" class="btn btn-red btn-sm">{{icon "rotate-ccw"}}{{tr "Reset to the server's defaults"}}</button>
+  <button type="submit" name="op" value="default" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Back to the server's values"}}</button>
 </form>
 {{- end}}
 
 {{- with .Report}}{{template "cd-report" (dict "R" . "Hot" $v.E.Hot)}}{{end}}
+
+<details class="section"><summary>{{tr "Technical details"}}</summary><div class="stack-sm">
+  <p>{{tr .E.Tech}}</p>
+  {{- with .File}}{{template "cd-file" .}}{{end}}
+  <p class="cluster cluster-sm mb-0">
+    {{- if .E.Hot}}{{template "c-pill" (dict "kind" "ok" "text" (trs "hot-reloaded") "icon" "activity")}}{{else}}{{template "c-pill" (dict "kind" "pending" "text" (trs "read at startup") "icon" "power")}}{{end}}
+    {{- if not .Present}}<span class="subtle">{{tr "No file in the overlay: the form shows the values in force."}}</span>{{end}}
+  </p>
+</div></details>
 {{end}}{{end}}

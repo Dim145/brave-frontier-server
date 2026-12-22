@@ -52,8 +52,8 @@ func TestRulesEditorCalendar(t *testing.T) {
 		len(rule.Yearly) != 1 || rule.Yearly[0].From != (forge.YearPoint{Month: 12, Day: 1}) {
 		t.Fatalf("written rule: %+v\n%s", rule, e.rulesFile())
 	}
-	checkPage(t, "list", b.get("/missions/rules"), 200, "every day, 12:00 → 13:00", "every month, days 1 → 7",
-		"every month, last Saturday, 2 day(s)", "every year, 12-01 00:00 → 01-07 00:00")
+	checkPage(t, "list", b.get("/missions/rules"), 200, "every day, from 12:00 to 13:00", "every month, days 1 → 7",
+		"every month, last Saturday, 2 day(s)", "every year, from 1 Dec to 6 Jan included")
 
 	// The edit form carries every span back, so that a save keeps them.
 	checkPage(t, "edit", b.get(form+"?id=cal"), 200, `name="daily_from" type="time" value="19:00"`, `name="mday_to" type="number" min="1" max="31" value="7"`,
@@ -79,6 +79,20 @@ func TestRulesListRotations(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkPage(t, "list", b.get("/missions/rules"), 200, "Rotations (1)", "every 1 day(s) from 2000-01-01 00:00 (server time), 1 at a time", "First", "Second", "pill-ok")
+	// The mission closed by an item of the rotation links to the rotations, not to a window form
+	// (the item is open every other day).
+	links := 0
+	for _, at := range []string{"2027-01-15T10:00", "2027-01-16T10:00"} {
+		r := b.get("/missions/" + strconv.Itoa(int(ms[10].ID)) + "?at=" + at)
+		links += strings.Count(r.body, `href="/missions/rules#title-rotations`)
+		if strings.Contains(r.body, "window?id=rot") {
+			t.Errorf("mission at %s: link to a window form for a rotation", at)
+		}
+	}
+	// In the rules that affect it both days, and in its state the day it is closed.
+	if links != 3 {
+		t.Errorf("%d link(s) to the rotations over the two days, want 3", links)
+	}
 	id := strconv.Itoa(int(ms[10].ID))
 	form := "/missions/rules/window"
 	page := b.get(form + "?mission=" + id)

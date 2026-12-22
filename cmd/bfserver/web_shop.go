@@ -15,8 +15,12 @@ import (
 
 func init() {
 	webModules = append(webModules, func(d WebModuleDeps) webadmin.Module {
-		return shopadmin.Module(shopadmin.Config{Engine: d.Engine, Shop: shopService(d.DB, d.Log),
+		cfg := shopadmin.Config{Engine: d.Engine, Shop: shopService(d.DB, d.Log),
 			Core: admincore.New(admincore.Options{DB: d.DB, Log: d.Log}), Overlay: overlayService.Load,
-			Catalog: catalog.Current, Log: d.Log})
+			Catalog: catalog.Current, Diag: newDiagnostics(d), Log: d.Log}
+		if d.Content != nil {
+			cfg.HasContent = d.Content.Has
+		}
+		return shopadmin.Module(cfg)
 	})
 }

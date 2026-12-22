@@ -149,32 +149,105 @@ func TestNotificationsAdmin(t *testing.T) {
 	if strings.Contains(body, " style=") {
 		t.Error("inline style")
 	}
-	// The form offers the categories under their Go names and preselects the server one.
-	if !strings.Contains(body, `<option value="server" selected>server</option>`) ||
-		!strings.Contains(body, `<option value="raid">raid</option>`) || strings.Count(body, " selected>") != 1 {
-		t.Error("category select: the server category must be the only preselected option")
+	// The form names the kinds in words, and one only is preselected.
+	if !strings.Contains(body, `<option value="event" selected>Event</option>`) ||
+		!strings.Contains(body, `<option value="raid">Raid</option>`) || strings.Count(body, " selected>") != 1 {
+		t.Error("kind select: the event kind must be the only preselected option")
+	}
+	if !strings.Contains(body, "1 player has registered a phone. 1 would get this notification now.") {
+		t.Error("the audience is missing")
+	}
+	// Another page fills the form through the address.
+	if _, body, _ := do(http.MethodGet, "/notifications?title=Gate&text=Come+%3Cb%3E&category=gift", nil); !strings.Contains(body, `value="Gate"`) ||
+		!strings.Contains(body, ">Come &lt;b&gt;</textarea>") || !strings.Contains(body, `<option value="gift" selected>`) {
+		t.Error("prefilled form")
 	}
 	csrf = regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(body)[1]
-	send := url.Values{"csrf": {csrf}, "player": {"u1"}, "category": {"serveur"}, "title": {"Test"}, "text": {"Hello"}}
+	send := url.Values{"csrf": {csrf}, "to": {"one"}, "player": {"u1"}, "category": {"serveur"}, "title": {"Test"}, "text": {"Hello"}}
 	if code, _, loc := do(http.MethodPost, "/notifications/send", send); code != http.StatusSeeOther || !strings.Contains(loc, "done=sent") {
 		t.Fatalf("test: %d %s", code, loc)
 	}
+	if _, body, _ := do(http.MethodGet, "/notifications?done=sent&queued=1&in_game=2", nil); !strings.Contains(body, "1 phone is being notified") ||
+		!strings.Contains(body, "2 players are in the game: not disturbed") {
+		t.Error("receipt")
+	}
+	// What was sent is offered to the news, and the form starts afresh.
+	if _, body, _ := do(http.MethodGet, "/notifications?done=sent&queued=1&title=Gate&text=Come&category=gift", nil); !strings.Contains(body,
+		`href="/news/announce?category=gift&amp;text=Come&amp;title=Gate"`) || strings.Contains(body, `value="Gate"`) {
+		t.Error("receipt: no link to the announcement, or the form still filled")
+	}
+	// The check sends nothing: the sentence, then a test to one player.
+	send.Set("op", "check")
+	send.Set("to", "all")
+	if code, body, _ := do(http.MethodPost, "/notifications/send", send); code != 200 || !strings.Contains(body, "goes at once to the phone of 1 player") ||
+		!strings.Contains(body, "Send to 1 player") || !strings.Contains(body, "Send me a test first") {
+		t.Errorf("check: %d", code)
+	}
+	send.Set("op", "test")
+	if code, body, _ := do(http.MethodPost, "/notifications/send", send); code != http.StatusUnprocessableEntity || !strings.Contains(body, "Pick the player who gets the test") {
+		t.Errorf("test without a player: %d", code)
+	}
+	send.Set("test", "u1")
+	if code, body, _ := do(http.MethodPost, "/notifications/send", send); code != 200 || !strings.Contains(body, "The test is on its way") {
+		t.Errorf("test: %d", code)
+	}
+	send.Set("op", "edit")
+	if code, body, _ := do(http.MethodPost, "/notifications/send", send); code != 200 || !strings.Contains(body, ">Hello</textarea>") {
+		t.Errorf("back to the form: %d", code)
+	}
+	send.Del("op")
+	send.Del("test")
+	send.Set("to", "one")
+	// A refusal shows the form again, with what was typed.
+	refused := func(name, want string) string {
+		t.Helper()
+		code, body, _ := do(http.MethodPost, "/notifications/send", send)
+		if code != http.StatusUnprocessableEntity || !strings.Contains(body, want) || !strings.Contains(body, ">Hello</textarea>") ||
+			!strings.Contains(body, `name="title" maxlength="80" value="Test"`) {
+			t.Fatalf("%s: %d", name, code)
+		}
+		return body
+	}
 	send.Set("player", "")
-	if _, _, loc := do(http.MethodPost, "/notifications/send", send); !strings.Contains(loc, "done=confirm") {
-		t.Fatalf("send to all without confirmation: %s", loc)
+	refused("one player, none given", "pick the player")
+	send.Set("player", "nobody")
+	if body := refused("unknown player", "Unknown player."); !strings.Contains(body, `value="nobody"`) {
+		t.Error("unknown player: the typed id is lost")
+	}
+	send.Del("to")
+	refused("no recipient", "Pick the recipient")
+	send.Set("to", "all")
+	send.Set("player", "")
+	if body := refused("send to all without confirmation", "check it first"); !strings.Contains(body, `name="to" value="all" required checked`) ||
+		!strings.Contains(body, "All registered players (1)") || !strings.Contains(body, `<option value="server" selected>`) {
+		t.Error("send to all without confirmation: recipient, number or category lost")
+	}
+	if code, _, loc := do(http.MethodGet, "/notifications/send", nil); code != http.StatusSeeOther || loc != "/notifications" {
+		t.Errorf("form address opened: %d %s", code, loc)
 	}
 	send.Set("confirm", "1")
+	// To every phone: the password again when it was entered too long ago (the sign of its
+	// time is flipped, then put back).
+	flip := func() {
+		t.Helper()
+		if _, err := d.Exec(t.Context(), "UPDATE admin_sessions SET reauth_at = -reauth_at;"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flip()
+	if code, _, loc := do(http.MethodPost, "/notifications/send", send); code != http.StatusSeeOther || !strings.HasPrefix(loc, "/reauth") {
+		t.Fatalf("send to all without re-entering the password: %d %s", code, loc)
+	}
+	flip()
 	if _, _, loc := do(http.MethodPost, "/notifications/send", send); !strings.Contains(loc, "done=sent") {
 		t.Fatalf("send to all: %s", loc)
 	}
 	send.Set("category", "unknown")
-	if _, _, loc := do(http.MethodPost, "/notifications/send", send); !strings.Contains(loc, "done=rejected") {
-		t.Fatalf("unknown category: %s", loc)
-	}
-	for i := 0; i < 200 && sent.Load() < 2; i++ {
+	refused("unknown category", "Not sent")
+	for i := 0; i < 200 && sent.Load() < 3; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if sent.Load() != 2 {
-		t.Fatalf("%d sends received by ntfy, want 2", sent.Load())
+	if sent.Load() != 3 {
+		t.Fatalf("%d sends received by ntfy, want 3", sent.Load())
 	}
 }

@@ -11,9 +11,8 @@ import (
 	"bfserver/internal/i18n"
 )
 
-// Batch W14: the final dashboard. The state of each overlay file (those that need a look
-// first, the bounded list), the token API, the banner of pending files, and the log
-// reserved to whoever has the right to read it.
+// The "Server details" of the home page (batch W14): the state of each overlay file (those that
+// need a look first, the bounded list), the token API, and the log reserved to whoever has the right to read it.
 func TestDashboardFinal(t *testing.T) {
 	files := []OverlayFile{
 		{Path: "news/posts.json", Label: i18n.Msg{ID: "applied"}, Pill: "ok", Detail: i18n.Msg{ID: "Read at each login."}},
@@ -38,8 +37,7 @@ func TestDashboardFinal(t *testing.T) {
 		"1 pending restart", "1 rejected", `href="/overlay/file/server/frontier_hunter.json"`,
 		"Rejected at startup: Event 59 is not in challenge_mst.", `href="/overlay/file/server/archive/gacha.json"`,
 		`href="/overlay/file/news/posts.json"`, "And 5 other file(s), without alert", `href="/restart"`,
-		"Token API", "active", "127.0.0.1:9100", "actor &#34;token&#34;", `id="title-actions"`, `href="/audit-log"`,
-		"1 overlay file(s) pending restart"} {
+		"Token API", "127.0.0.1:9100", "actor &#34;token&#34;", `id="title-actions"`, `href="/audit-log"`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("dashboard without %q", want)
 		}

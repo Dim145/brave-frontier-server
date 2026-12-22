@@ -1,59 +1,97 @@
 {{template "layout/admin" .}}
-{{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Gates") "level" 1)}}
-  <div class="page-head-actions">
-    {{- if .CanWrite}}<a class="btn btn-gold btn-sm" href="{{url "/gates/new"}}">{{icon "plus"}}{{tr "New gate"}}</a>{{end}}
-    <a class="btn btn-ghost btn-sm" href="{{url "/rotation"}}">{{icon "rotate-ccw"}}{{tr "Rotation"}}</a>
-    <a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?domain=gates">{{icon "download"}}{{tr "Export the domain"}}</a>
-  </div>
-</div>
-<p class="lead">{{tr "The summon gates: name and price (gacha_mst), visuals, texts and weighted pool (gacha.json), rail tiles and weekly rotation. These files are read at startup: a change applies at the next server restart. The opening dates and time slots go through the windows of rules.json (hot reload)."}}</p>
+{{define "content"}}{{with .Data}}{{$v := .}}{{$fix := false}}{{range .Rails}}{{if .Missing}}{{$fix = true}}{{end}}{{end}}
 {{template "pt-tabs" .Tabs}}
-
 {{- if not .Enabled}}
 <div class="alert alert-info" role="note">{{icon "info"}}<p>{{tr "BF_BALANCE_ROOT is empty: the overlay is disabled. The gates can be read, nothing is written."}}</p></div>
-{{- else}}
-<section class="section" aria-labelledby="title-files">
-  <h2 id="title-files" class="visually-hidden">{{tr "Files of the domain"}}</h2>
-  {{template "pt-files" (dict "Files" .Files "Pending" .Pending)}}
-</section>
 {{- end}}
 {{- range .Problems}}
 <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>
 {{- end}}
 
-<section class="section stack-sm" aria-labelledby="title-rail">
-  <div class="cluster cluster-between">
-    <h2 id="title-rail" class="mb-0">{{icon "sparkles"}} {{tr "This week's rail"}}</h2>
-    <p class="subtle mb-0">{{tr "Week %d: from" .Week}} {{dt lang .WeekStarts}} {{tr "to"}} {{dt lang .WeekEnds}}</p>
-  </div>
-  <p class="hint">{{tr "As GachaList builds it now, in service, for a player who has finished the tutorial, without ticket or selector: the fixed tiles, then the featured slots of the rotation. The tiles of the tickets, of the selectors and of Unit Pick are added depending on the player."}}</p>
-  {{- if .Rail}}
-  <ol class="week-gates">
-    {{- range .Rail}}
-    <li class="week-gate">
-      {{- if .Art}}<img src="{{url (print "/content/" .Art)}}" alt="" width="600" height="440" loading="lazy" decoding="async">{{else}}<span class="week-gate-art" aria-hidden="true">{{icon "sparkles"}}</span>{{end}}
-      <span class="week-gate-title">{{tr "Tile %d" .ID}} {{if .Featured}}{{template "c-pill" (dict "kind" "gold" "text" (trs "featured") "icon" "star")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "fixed"))}}{{end}}</span>
-      <div class="week-gate-meta stack-sm">
-        {{- range .Gates}}
-        <p class="mb-0">{{if .Known}}<a href="{{url (print "/gates/" .ID)}}">{{.Title}}</a>{{else}}{{.Title}}{{end}} <span class="mono">{{.ID}}</span>{{if not .Known}} <span class="subtle">{{tr "missing from gacha.json"}}</span>{{end}}{{range .Notes}}<br><span class="subtle">{{icon "lock"}} {{.}}</span>{{end}}</p>
-        {{- end}}
-      </div>
-    </li>
+{{- if not .Table}}
+<section class="gt-rails" aria-label="{{tr "The rail of the two weeks"}}">
+  {{- $gold := true}}
+  {{- range .Rails}}
+  <div class="panel gt-rail">
+    <div class="gt-head"><h2>{{.Title}}</h2><p class="subtle">{{.Note}}</p></div>
+    {{- if .Tiles}}
+    <ol>
+      {{- range .Tiles}}{{$t := .}}
+      <li>
+        {{- if .Art}}<span class="gt-tile"><img src="{{url (print "/content/" .Art)}}" alt="" loading="lazy" decoding="async"></span>
+        {{- else}}<a class="gt-tile gt-tile-none" href="{{url .Fix}}">{{if .Instead.Src}}<img src="{{url .Instead.Src}}" alt="" class="gt-unit" loading="lazy" decoding="async">{{else}}{{icon "image"}}{{end}}<span>{{tr "Image to choose"}}</span></a>{{end}}
+        {{- range $i, $g := .Gates}}{{if lt $i 2}}
+        <span class="gt-name{{if not $t.Art}} gt-warn{{end}}">{{if .Known}}<a href="{{url (print "/gates/" .ID)}}">{{.Title}}</a>{{else}}{{.Title}} <span class="subtle">{{tr "missing from gacha.json"}}</span>{{end}}</span>
+        {{- range .Notes}}<small>{{icon "lock"}} {{.}}</small>{{end}}
+        {{- end}}{{end}}
+        {{- if gt (len .Gates) 2}}<small>{{tr "and %d more##gates" (sub (len .Gates) 2)}}</small>{{end}}
+      </li>
+      {{- end}}
+    </ol>
+    <div class="gt-rail-end{{if .Missing}} gt-warn{{end}}">
+      {{- if .Missing}}{{icon "triangle-alert"}}<p>{{trn .Missing "%d tile has no image." "%d tiles have no image." .Missing}}</p><a class="btn {{if $gold}}btn-gold{{$gold = false}}{{else}}btn-ghost{{end}} btn-sm" href="{{url .FixHref}}">{{tr "Choose an image"}}</a>
+      {{- else}}{{icon "circle-check"}}<p>{{trn (len .Tiles) "%d tile, with its image." "%d tiles, all with their image." (len .Tiles)}}{{if and .Next $v.Pending}} {{tr "Counts the changes that wait for a restart."}}{{end}}</p>{{end}}
+    </div>
+    {{- else}}
+    {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No rail") "text" (trs "The game cache is not loaded."))}}
     {{- end}}
-  </ol>
-  {{- else}}
-  {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No rail") "text" (trs "The game cache is not loaded."))}}
+  </div>
   {{- end}}
 </section>
+{{- end}}
 
-<section class="section stack-sm" aria-labelledby="title-gates">
-  <div class="cluster cluster-between">
-    <h2 id="title-gates" class="mb-0">{{icon "layers"}} {{tr "Gates (%d)" (len .Gates)}}</h2>
-    <div class="cluster cluster-sm"><label class="visually-hidden" for="filter-gates">{{tr "Filter the gates"}}</label><input class="input" id="filter-gates" type="search" placeholder="{{tr "Filter: name, id, rarity…"}}" data-filter="#table-gates"></div>
+<section class="section gt-all" id="gates" aria-label="{{tr "All the gates"}}">
+  <div class="gt-tabs">
+    <nav aria-label="{{tr "Gates by state"}}"><ul class="tabs">
+      {{- range .States}}
+      <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} ({{.Count}})</a></li>
+      {{- end}}
+    </ul></nav>
+    <div class="cluster cluster-sm">
+      {{- if .Table}}<a class="btn btn-ghost btn-sm" href="{{url "/gates"}}">{{icon "image"}}{{tr "Back to the cards"}}</a>
+      {{- else}}<a class="btn btn-ghost btn-sm" href="{{url "/gates?view=table"}}">{{icon "list-ordered"}}{{tr "Compare in a table"}}</a>{{end}}
+      {{- if .CanWrite}}<a class="btn {{if $fix}}btn-ghost{{else}}btn-gold{{end}} btn-sm" href="{{url "/gates/new"}}">{{icon "plus"}}{{tr "New gate"}}</a>{{end}}
+    </div>
   </div>
-  <p class="hint">{{tr "As the next startup will read them: the image and the overlay. \"Changed, at the next startup\": the game still serves the old version."}}</p>
+  {{- if .Table}}{{template "gt-table" .Gates}}
+  {{- else if .Cards}}
+  {{- if not .Checked}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The checklists are unavailable: the gates cannot be sorted by state."}}</p></div>{{end}}
+  <ul class="gt-cards">
+    {{- range .Cards}}
+    <li class="gt-card" id="gate-{{.ID}}">
+      <div class="gt-tile">{{if .Art.Src}}<img src="{{url .Art.Src}}" alt=""{{if .Art.Unit}} class="gt-unit"{{end}} loading="lazy" decoding="async">{{else}}{{icon "image"}}<span>{{tr "No tile image"}}</span>{{end}}{{template "c-state" .State}}</div>
+      <div class="gt-body">
+        <div><h3><a href="{{url (print "/gates/" .ID)}}">{{.Title}}</a></h3><p class="mono subtle">{{tr "No. %d" .ID}}</p></div>
+        <p class="gt-when"><span>{{.When}}</span><span class="gt-price">{{if .Price.Amount}}{{if .Price.Icon}}<img src="{{url .Price.Icon}}" alt="" width="24" height="24" loading="lazy">{{.Price.Amount}}<span class="visually-hidden"> {{.Price.Unit}}</span>{{else}}{{.Price.Text}}{{end}}{{else}}{{.Price.Text}}{{end}}</span></p>
+        {{- if .Units}}
+        <ul class="gt-units" aria-label="{{.UnitsLabel}}">
+          {{- range .Units}}<li>{{template "c-art" (dict "src" .Thumb "size" 48 "icon" "swords")}}<span lang="en">{{.Name}}</span></li>{{end}}
+          {{- if .More}}<li class="gt-more">+{{.More}}<span class="visually-hidden"> {{tr "other units"}}</span></li>{{end}}
+        </ul>
+        {{- end}}
+        {{- if .Total}}
+        <p class="gt-checks"><span class="gt-dots" aria-hidden="true">{{range .Dots}}<i{{if .}} class="on"{{end}}></i>{{end}}</span><span><strong>{{tr "%d of %d" .Passed .Total}}</strong>{{tr ":##sep"}} {{if .Missing}}<a href="{{url .MissingHref}}">{{.Missing}}</a>{{else}}{{tr "everything is ready"}}{{end}}</span></p>
+        {{- end}}
+        {{- with .Waiting}}<p class="gt-waiting">{{icon "clock"}} {{.}}</p>{{end}}
+      </div>
+      <div class="gt-foot"><a class="btn btn-ghost btn-sm" href="{{url (print "/gates/" .ID)}}">{{if $v.CanWrite}}{{tr "Edit"}}{{else}}{{tr "Open##verb"}}{{end}}<span class="visually-hidden"> {{.Title}}</span></a>
+        {{- if $v.CanWrite}}<a class="btn btn-link btn-sm" href="{{url (print "/gates/new?copy=1&template=" .ID)}}">{{icon "copy"}}{{tr "Duplicate"}}<span class="visually-hidden"> {{.Title}}</span></a>{{end}}</div>
+    </li>
+    {{- end}}
+  </ul>
+  {{- else if eq .Tab "fix"}}
+  {{template "c-empty" (dict "icon" "circle-check" "title" (trs "Nothing to fix") "text" (trs "Every gate has its name, its price, its image and its pool."))}}
+  {{- else if eq .Tab "planned"}}
+  {{template "c-empty" (dict "icon" "clock" "title" (trs "No gate is planned") "text" (trs "The gates of the rotation come here before their week.") "href" "/rotation" "link" (trs "Open the rotation"))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "sparkles" "title" (trs "No gate here") "text" (trs "Look at the other tabs, or at the table of all the gates."))}}
+  {{- end}}
+</section>
+<p class="gt-end"><a href="{{url "/export/download"}}?domain=gates">{{icon "download"}} {{tr "Export the domain"}}</a></p>
+{{end}}{{end}}
+
+{{define "gt-table"}}
+  <div class="cluster gt-filter"><label for="filter-gates">{{tr "Filter the gates"}}</label><input class="input" id="filter-gates" type="search" placeholder="{{tr "Filter: name, id, rarity…"}}" data-filter="#table-gates"></div>
   <div class="table-wrap" role="region" aria-labelledby="legend-gates" tabindex="0">
     <table class="table table-stack" id="table-gates" data-sortable>
       <caption id="legend-gates" class="visually-hidden">{{tr "Gates, price, pool, rates by rarity, place on the rail and state"}}</caption>
@@ -62,7 +100,7 @@
         <th scope="col" data-sort="num" class="num">{{tr "Pool"}}</th><th scope="col">{{tr "Rates by rarity"}}</th><th scope="col" data-sort="text">{{tr "Rail"}}</th><th scope="col" data-sort="text">{{tr "State"}}</th>
       </tr></thead>
       <tbody>
-        {{- range .Gates}}
+        {{- range .}}
         <tr{{if .Rejected}} class="row-error"{{end}}>
           <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
           <th scope="row" data-label="{{tr "Gate"}}"><a href="{{url (print "/gates/" .ID)}}">{{.Title}}</a>{{if and .Name (ne .Name .Title)}}<br><span class="subtle">{{.Name}}</span>{{end}}</th>
@@ -76,5 +114,4 @@
       </tbody>
     </table>
   </div>
-</section>
-{{end}}{{end}}
+{{end}}

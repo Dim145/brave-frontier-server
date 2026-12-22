@@ -1,20 +1,24 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$v := .}}{{$m := .Moment}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Calendar") "level" 1)}}
-  <div class="page-head-actions">{{if .Simulated}}{{template "c-pill" (dict "kind" "warn" "text" (trs "simulated date") "icon" "clock")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "now") "icon" "clock")}}{{end}}</div>
+{{with .Plan}}{{template "cal-plan" .}}{{end}}
+
+<details class="cal-details"{{if .Details}} open{{end}}>
+<summary>{{icon "chevron-right"}}<h2>{{tr "Every detail"}}</h2><span class="subtle">{{tr "the game at a date, the windows, thirteen weeks in a table"}}</span></summary>
+<div class="cluster cluster-between section">
+  <p class="hint">{{tr "Everything the game features, week by week, with its own clocks: game week from Monday midnight, 6★ selector from Friday midnight, Colosseum by month, Vortex and Frontier Hunter at midnight, in the server time zone (%s); rules.json windows (dates in UTC)." zone}}</p>
+  {{if .Simulated}}{{template "c-pill" (dict "kind" "warn" "text" (trs "simulated date") "icon" "clock")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "now") "icon" "clock")}}{{end}}
 </div>
-<p class="lead">{{tr "Everything the game features, week by week, with its own clocks: game week from Monday midnight, 6★ selector from Friday midnight, Colosseum by month, Vortex and Frontier Hunter at midnight, in the server time zone (%s); rules.json windows (dates in UTC)." zone}}</p>
 
 <form method="get" action="{{url "/calendar"}}" class="panel panel-tight stack-sm section" aria-labelledby="title-at">
   <div class="panel-header"><h2 id="title-at">{{icon "eye"}} {{tr "View the game at…"}}</h2></div>
+  <input type="hidden" name="details" value="1">
   <div class="cluster">
     <div class="field">
       <label for="at">{{tr "Date and time"}}</label>
       <div class="datetime"><div class="input-group"><input class="input" type="datetime-local" id="at" name="at" value="{{.Value}}" aria-describedby="au-tz"><span class="addon" id="au-tz">{{zone}}</span></div></div>
     </div>
     <button class="btn btn-blue btn-sm" type="submit">{{icon "search"}}{{tr "View"}}</button>
-    {{- if .Simulated}}<a class="btn btn-link" href="{{url "/calendar"}}">{{tr "Back to now"}}</a>{{end}}
+    {{- if .Simulated}}<a class="btn btn-link" href="{{url "/calendar"}}?details=1">{{tr "Back to now"}}</a>{{end}}
   </div>
 </form>
 
@@ -60,7 +64,7 @@
       <tbody>
         {{- range .Windows}}
         <tr>
-          <th scope="row" data-label="{{tr "Window"}}"><a class="mono" href="{{url "/missions/rules/window"}}?id={{.ID}}">{{.ID}}</a></th>
+          <th scope="row" data-label="{{tr "Window"}}"><a class="mono" href="{{url .RuleHref}}">{{.ID}}</a></th>
           <td data-label="{{tr "Targets"}}">{{tr "%d mission(s), %d dungeon(s), %d area(s), %d gate(s)" (len .Missions) (len .Dungeons) (len .Areas) (len .Gates)}}</td>
           <td data-label="{{tr "State"}}">{{if .State.Open}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open") "icon" "lock-open")}} <span class="subtle">{{if .State.Until}}{{tr "closes on"}} {{dt lang .State.Until}}{{else}}{{tr "no closing planned"}}{{end}}</span>
             {{- else if .State.Ended}}{{template "c-pill" (dict "kind" "off" "text" (trs "ended") "icon" "ban")}}
@@ -90,7 +94,7 @@
           <td>{{tr "cycle %d" .Hunter.Number}}</td>
           <td>{{.Colosseum.Title}}</td>
           <td>{{with .Login}}{{tr "until"}} {{date lang .Ends}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
-          <td>{{range $i, $w := .Windows}}{{if $i}}<br>{{end}}<a class="mono" href="{{url "/missions/rules/window"}}?id={{$w.ID}}">{{$w.ID}}</a> {{if $w.All}}<span class="subtle">{{tr "all week"}}</span>{{else}}{{range $j, $p := $w.Periods}}{{if $j}}, {{end}}{{if $p.HasStart}}{{dt lang $p.From}}{{else}}{{tr "already open"}}{{end}} → {{if $p.HasEnd}}{{dt lang $p.To}}{{else}}{{tr "no end"}}{{end}}{{end}}{{end}}{{end}}{{if .Closed}}{{if .Windows}}<br>{{end}}<span class="subtle">{{tr "%d closed" .Closed}}</span>{{end}}{{if and (not .Windows) (not .Closed)}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+          <td>{{range $i, $w := .Windows}}{{if $i}}<br>{{end}}<a class="mono" href="{{url $w.RuleHref}}">{{$w.ID}}</a> {{if $w.All}}<span class="subtle">{{tr "all week"}}</span>{{else}}{{range $j, $p := $w.Periods}}{{if $j}}, {{end}}{{if $p.HasStart}}{{dt lang $p.From}}{{else}}{{tr "already open"}}{{end}} → {{if $p.HasEnd}}{{dt lang $p.To}}{{else}}{{tr "no end"}}{{end}}{{end}}{{end}}{{end}}{{if .Closed}}{{if .Windows}}<br>{{end}}<span class="subtle">{{tr "%d closed" .Closed}}</span>{{end}}{{if and (not .Windows) (not .Closed)}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
           <td>{{range $i, $n := .News}}{{if $i}}<br>{{end}}{{$n.Title}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
           {{- if $v.HasThemes}}
           <td class="link-lines">{{range $i, $t := index $v.WeekThemes $wi}}{{if $i}}<br>{{end}}{{template "cal-theme" $t}}{{else}}<span class="subtle">{{tr "none##masc"}}</span>{{end}}</td>
@@ -102,6 +106,43 @@
   </div>
   <p class="hint">{{tr "Each row is the game one hour after the Monday rollover. The announcements are those visible at that moment; the Vortex depends only on the day of the week (see the matrix)."}}{{if .HasThemes}} {{tr "The themes are those with a window that touches the week, enabled first, then by priority; \"planned\" marks the planned occurrence of an event condition."}}{{end}}</p>
 </section>
+</details>
 {{end}}{{end}}
 
 {{define "cal-theme"}}<a href="{{url (print "/themes/" .ID)}}">{{.Name}}</a>{{if .Predicted}} <span class="subtle">{{tr "(planned)"}}</span>{{end}}{{if not .Enabled}} <span class="subtle">{{tr "(disabled)"}}</span>{{end}}{{end}}
+
+{{/* The coming weeks. Argument: planView. */}}
+{{define "cal-plan"}}
+{{- range .Missing}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{.Title}}.</strong> {{.Text}}{{if .Href}} <a href="{{url .Href}}">{{.Link}}</a>{{end}}</p></div>{{end}}
+{{- if .Problems}}
+<section class="cal-fix" aria-labelledby="title-fix">
+  <h2 id="title-fix">{{tr "To fix in these weeks"}}</h2>
+  <ul class="todos">{{range .Problems}}{{template "c-todo" .}}{{end}}</ul>
+</section>
+{{- end}}
+<section class="cal-plan" aria-labelledby="title-plan">
+  <div class="cal-bar">
+    <h2 id="title-plan">{{if .Now}}{{tr "The coming weeks"}}{{else}}{{tr "The weeks from the one you chose"}}{{end}}</h2>
+    <form method="get" action="{{url "/calendar"}}" class="cal-pick">
+      <a class="btn btn-ghost btn-sm" href="{{url .Earlier}}">{{icon "chevron-left"}}<span class="visually-hidden">{{tr "Earlier weeks"}}</span></a>
+      <label for="week" class="visually-hidden">{{tr "First week shown"}}</label>
+      <select class="select" id="week" name="at">{{range .Pick}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      <button class="btn btn-blue btn-sm" type="submit">{{tr "Show"}}</button>
+      <a class="btn btn-ghost btn-sm" href="{{url .Later}}">{{icon "chevron-right"}}<span class="visually-hidden">{{tr "Later weeks"}}</span></a>
+      {{- if not .Now}}<a class="btn btn-link" href="{{url "/calendar"}}">{{tr "Back to this week"}}</a>{{end}}
+    </form>
+  </div>
+  <div class="timeline cal-weeks" tabindex="0" role="region" aria-labelledby="title-plan"><table>
+    <caption class="visually-hidden">{{tr "What is planned, week by week"}}</caption>
+    <thead><tr><td></td>{{range .Weeks}}<th scope="col"{{if .Now}} class="now"{{end}}>{{.Label}}{{with .Note}}<small>{{.}}</small>{{end}}{{template "c-state" .State}}</th>{{end}}</tr></thead>
+    <tbody>
+      {{- range $row := .Rows}}
+      <tr><th scope="row">{{icon .Icon}}{{.Label}}{{if .Href}}<small><a href="{{url .Href}}">{{.Action}}</a></small>{{end}}</th>
+        {{- range .Cells}}<td>{{if .}}<ul>{{range .}}
+          <li{{if .Gap}} class="gap"{{end}}>{{if .Gap}}{{icon "triangle-alert"}}{{else}}{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}{{end}}<span>{{if .Gap}}{{.Name}}{{if $row.Href}}<small><a href="{{url .Href}}">{{.Note}}</a></small>{{end}}{{else}}<a href="{{url .Href}}">{{.Name}}</a>{{with .Note}}<small>{{.}}</small>{{end}}{{end}}{{with .State}}{{template "c-state" .}}{{end}}</span></li>{{end}}</ul>{{else}}<span class="none" aria-label="{{tr "nothing planned"}}">–</span>{{end}}</td>{{end}}</tr>
+      {{- end}}
+    </tbody>
+  </table></div>
+  {{- if .Unchecked}}<p class="hint">{{tr "One of the sources did not answer: a line can be incomplete. The server log says which one."}}</p>{{end}}
+</section>
+{{- end}}

@@ -1,0 +1,37 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<nav class="help-toc" aria-label="{{tr "On this page"}}">
+  <ul>{{range .Sections}}<li><a href="#{{.ID}}">{{icon .Icon}}{{tr .Title}}</a></li>{{end}}</ul>
+  <ul>{{range .Words}}<li><a href="#{{.ID}}">{{icon .Icon}}{{tr .Title}}</a></li>{{end}}</ul>
+</nav>
+<h2 class="help-part">{{tr "How do I…"}}</h2>
+{{- range .Sections}}
+<section class="help-section" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+  <h3 id="{{.ID}}-title">{{icon .Icon}}{{tr .Title}}</h3>
+  <div class="help-list">
+    {{- range .Entries}}
+    <article id="{{.ID}}">
+      <h4>{{tr .Question}}</h4>
+      <p>{{tr .Answer}}</p>
+      {{- if .Path}}<p class="help-go"><a href="{{url .Path}}">{{tr .Link}}{{icon "chevron-right"}}</a></p>{{end}}
+    </article>
+    {{- end}}
+  </div>
+</section>
+{{- end}}
+<h2 class="help-part">{{tr "What the words mean"}}</h2>
+{{- range .Words}}
+<section class="help-section" id="{{.ID}}" aria-labelledby="{{.ID}}-title">
+  <h3 id="{{.ID}}-title">{{icon .Icon}}{{tr .Title}}</h3>
+  <p class="muted">{{tr .Lead}}</p>
+  <dl class="help-terms">
+    {{- range .Terms}}
+    <div id="{{.ID}}"><dt>{{if .State}}{{template "c-state" .State}}{{else}}{{tr .Term}}{{end}}</dt><dd>{{if .Effect}}{{template "help-notches" .Effect}}{{end}}{{tr .Text}}</dd></div>
+    {{- end}}
+  </dl>
+</section>
+{{- end}}
+{{end}}{{end}}
+
+{{/* The dots of the effect scale, without its words: the term says them. */}}
+{{define "help-notches"}}<span class="effect-dots" aria-hidden="true">{{range notches .}}<i{{if .On}} class="on"{{end}}></i>{{end}}</span>{{end}}

@@ -1,13 +1,11 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$f := .F}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" .Title "level" 1)}}
-  <div class="page-head-actions">{{template "c-pill" (dict "kind" "info" "text" (trs "hot reload: reread in 2 s") "icon" "timer")}}</div>
-</div>
 {{template "ms-tabs" .Tabs}}
-<form method="post" action="{{url (print "/missions/rules/" $f.Kind)}}" class="panel stack" data-focus-first-error aria-label="{{.Label}}">
+{{- if not .CanWrite}}<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{tr "Read-only: your role does not change the contents."}}</p></div>
+{{end}}<form method="post" action="{{url (print "/missions/rules/" $f.Kind)}}" class="panel stack" data-focus-first-error aria-label="{{.Label}}">
   {{template "ms-default" "check"}}
   {{template "c-csrf" $csrf}}
+  {{if not .CanWrite}}<fieldset class="gt-plain" disabled><legend class="visually-hidden">{{tr "Read-only: your role does not change the contents."}}</legend>{{end}}
   <input type="hidden" name="base" value="{{.Base}}">
   <input type="hidden" name="origin" value="{{$f.Origin}}">
   {{- if .Errors}}
@@ -73,7 +71,7 @@
     <p class="hint">{{tr "Every day, every month or every year, in the server's time zone. The window is open when its dates allow it and, for each kind of range it has (weekly, daily, monthly, yearly), one of its ranges is open: a yearly range and a daily range make \"in winter, in the evening\". A range whose end comes before its start goes over midnight, the end of the month or the end of the year. A line left empty is ignored."}}</p>
     {{- template "c-field-error" (dict "id" "rule-monthly-err" "text" ($v.ErrFor "rule-monthly"))}}
     {{- template "c-field-error" (dict "id" "rule-monthly-nth-err" "text" ($v.ErrFor "rule-monthly-nth"))}}
-    <h3 class="h-sub">{{tr "Every day"}}</h3>
+    <h2 class="h-sub">{{tr "Every day"}}</h2>
     <div class="slots">
       {{- range $i, $s := $f.Daily}}
       <div class="slot">
@@ -85,7 +83,7 @@
       </div>
       {{- end}}
     </div>
-    <h3 class="h-sub">{{tr "Every month: days of the month"}}</h3>
+    <h2 class="h-sub">{{tr "Every month: days of the month"}}</h2>
     <div class="slots">
       {{- range $i, $s := $f.MonthDays}}
       <div class="slot">
@@ -97,7 +95,7 @@
       </div>
       {{- end}}
     </div>
-    <h3 class="h-sub">{{tr "Every month: a weekday of the month"}}</h3>
+    <h2 class="h-sub">{{tr "Every month: a weekday of the month"}}</h2>
     <div class="slots">
       {{- range $i, $s := $f.MonthNth}}
       <div class="slot">
@@ -111,7 +109,7 @@
       </div>
       {{- end}}
     </div>
-    <h3 class="h-sub">{{tr "Every year"}}</h3>
+    <h2 class="h-sub">{{tr "Every year"}}</h2>
     <div class="slots">
       {{- range $i, $s := $f.Yearly}}
       <div class="slot">
@@ -186,10 +184,11 @@
   {{- end}}
 
   <div class="form-actions cluster">
-    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
-    {{- if .CanWrite}}<button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>{{end}}
+    {{- if .CanWrite}}<button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
+    <button type="submit" name="op" value="save" class="btn btn-gold">{{icon "check"}}{{tr "Write"}}</button>{{end}}
     <a class="btn btn-link" href="{{url "/missions/rules"}}">{{tr "Cancel"}}</a>
   </div>
+  {{if not .CanWrite}}</fieldset>{{end}}
 </form>
 
 {{- with .Preview}}

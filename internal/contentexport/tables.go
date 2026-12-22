@@ -50,6 +50,7 @@ var Tables = map[string]string{
 	"admin_audit_log":        ClassLog,
 	"admin_overlay_versions": ClassLog, // versions of the overlay files; the files travel with the data
 	"admin_overlay_schedule": ClassLog, // scheduled changes (X31): checked against this server's files, written for its accounts
+	"admin_restart_requests": ClassLog, // restart requests: about this server and its accounts
 	// Creation workshop (batches AT1 and AT2): what is published lives in the overlay and in
 	// <balance_root>/atelier/, which travel with the data; drafts and publications remain
 	// this server's history.
@@ -77,6 +78,9 @@ var Tables = map[string]string{
 	// Image generation jobs: this server's history (and spending); the candidates live in
 	// <balance_root>/workshop/generated/, which travels with the data.
 	"imagegen_jobs": ClassLog,
+	// Announcements: drafts and notifications of this server; what is online lives in
+	// news/posts.json, which travels with the data.
+	"admin_announcements": ClassLog,
 
 	// ---- Execution states ----
 	"migration_status":    ClassState,

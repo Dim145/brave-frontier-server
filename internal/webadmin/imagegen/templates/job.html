@@ -1,10 +1,7 @@
 {{template "layout/admin" .}}
 {{/* A job of the image generation: its state (followed by the script; without it, a Refresh link), its parameters and its images; on each image, "Remove background" (a new job) and, for a job bound to a workshop draft, "Use as artwork" (batches IG3 and IG6); under the grid, apart from the cards, the deletion of all of them. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$p := .}}{{with .J}}{{$j := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Job %d" .ID) "level" 1)}}
-  <div class="page-head-actions">{{template "c-pill" (dict "kind" .Pill "text" .State)}}</div>
-</div>
+<p>{{template "c-pill" (dict "kind" .Pill "text" .State)}}</p>
 
 {{- if .Running}}
 <div class="alert alert-info" role="status" data-ig-poll="{{url .StateURL}}" data-ig-state="{{.RawState}}">{{icon "hourglass"}}<p>{{tr "The provider is drawing: it takes from 10 seconds to a few minutes. This page follows the job by itself."}} <a href="{{url .Href}}">{{tr "Refresh"}}</a></p></div>

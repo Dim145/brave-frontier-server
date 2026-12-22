@@ -1,11 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$v := .}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Vortex calendar") "level" 1)}}
   <div class="page-head-actions">{{template "c-pill" (dict "kind" "ok" "text" (trs "live") "icon" "check")}}</div>
 </div>
-<p class="lead">{{tr "A year of rules.json at a glance: when its windows and rotations open each Vortex dungeon and each summon gate, week by week, in the server time zone (%s). A dungeon follows its own windows, those of its area, their rotations, and the week its event is featured. Conditions on cleared quests and windows on a single quest are left out. To change a window or a rotation: the Rules tab." .Zone}}</p>
 {{template "ms-tabs" .Tabs}}
+<details class="section"><summary>{{tr "How it works"}}</summary><p>{{tr "A year of rules.json at a glance: when its windows and rotations open each Vortex dungeon and each summon gate, week by week, in the server time zone (%s). A dungeon follows its own windows, those of its area, their rotations, and the week its event is featured. Conditions on cleared quests and windows on a single quest are left out. To change a window or a rotation: the Rules tab." .Zone}}</p></details>
 <div class="section">{{template "ms-simulator" (dict "action" "/missions/vortex/calendar" "at" .At "hidden" (dict))}}</div>
 
 <nav class="section cluster" aria-label="{{tr "Period shown"}}">

@@ -1,0 +1,25 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+{{template "c-receipt" (dict "text" (trs "Publication no. %d is done." .Pub.ID) "note" (trs "Everything was written at once, and is kept in the history of the overlay."))}}
+{{- if .Waiting}}
+<section class="section cr-restart" aria-labelledby="title-restart"><h2 id="title-restart">{{tr "One step left: the restart"}}</h2>
+  {{template "c-effect" (dict "key" "restart" "note" (trs "The players connected are warned, then reconnect."))}}
+  {{- if not .Restart}}<p>{{tr "The controlled restart is disabled (BF_WEB_RESTART): restart the server yourself."}}</p>
+  {{- else if $.Shell.Can "restart"}}<p><a class="btn btn-gold" href="{{url "/restart"}}">{{icon "refresh-cw"}}{{tr "Restart the server"}}</a></p>
+  {{- else}}<p>{{tr "Ask an administrator to restart the server."}}</p>{{end}}
+</section>
+{{- end}}
+<section class="section" aria-labelledby="title-next"><h2 id="title-next">{{tr "And now?"}}</h2>
+  {{- range .Items}}
+  <article class="cr-next" aria-labelledby="next-{{.ID}}">
+    <div class="cr-card-head">{{template "c-art" (dict "src" .Art "size" 64 "icon" .Icon)}}
+      <div><h3 id="next-{{.ID}}"><a href="{{url .Href}}">{{.Name}}</a></h3><p>{{template "c-state" .State}} <span class="subtle">{{.Kind}} <span class="mono">{{.Ident}}</span></span></p>
+        <p class="subtle">{{if not .OwnersKnown}}{{tr "How many players hold it: unknown."}}{{else if .Owners}}{{trn .Owners "%d player holds it." "%d players hold it." .Owners}}{{else}}{{tr "No player holds it yet."}}{{end}}</p></div></div>
+    <ul class="tasks">{{range .Next}}<li>{{template "c-task" (dict "href" .Href "title" .Title "text" .Text "icon" .Icon)}}</li>{{end}}</ul>
+  </article>
+  {{- else}}
+  <p class="subtle">{{tr "Its contents are no longer in the workshop."}}</p>
+  {{- end}}
+</section>
+<p><a href="{{url "/workshop"}}">{{icon "palette"}} {{tr "Back to the workshop"}}</a></p>
+{{end}}{{end}}

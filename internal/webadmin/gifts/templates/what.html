@@ -1,0 +1,52 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$errs := .Errors}}
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url .Action}}" class="gc-two" data-gift-journey novalidate>
+  {{template "c-csrf" $csrf}}{{template "gc-enter"}}<input type="hidden" name="template" value="{{.Template}}">{{with .Player}}<input type="hidden" name="player" value="{{.}}">{{end}}
+  <div class="gc-main">
+    {{template "cd-errors" .Errors}}
+    <h2>{{tr "Start from a model"}}</h2>
+    <ul class="gc-models">{{range .Models}}<li><a class="choice-card" href="{{url .Href}}"{{if .Current}} aria-current="true"{{end}}>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<span><strong>{{.Name}}</strong><small>{{.Text}}</small></span></a></li>{{end}}</ul>
+
+    <h2 id="gc-lots">{{tr "Each player will receive"}}</h2>
+    <div class="gc-lots">
+      {{- range .Lots}}{{$id := .Field "id"}}{{$n := .Field "n"}}{{$idErr := $errs.For $id}}{{$nErr := $errs.For $n}}
+      <div class="gc-lot" role="group" aria-label="{{.Name}}">
+        <input type="hidden" name="{{.Field "type"}}" value="{{.Type}}">
+        {{template "c-art" (dict "src" .Src "size" 56 "icon" .Icon)}}
+        {{- if .Pick}}
+        <div class="field"><label for="{{$id}}">{{.Ask}}</label><input class="input" id="{{$id}}" name="{{$id}}" value="{{.ID}}" data-pick="{{.Pick}}" autocomplete="off"{{if .Focus}} autofocus{{end}}{{if $idErr}} aria-invalid="true" aria-describedby="{{$id}}-err"{{end}}>{{template "c-field-error" (dict "id" (print $id "-err") "text" $idErr)}}</div>
+        {{- else}}
+        <div class="gc-lot-name"><strong>{{.Name}}</strong>{{with .Sub}}<small>{{.}}</small>{{end}}{{if .ID}}<input type="hidden" id="{{$id}}" name="{{$id}}" value="{{.ID}}">{{end}}{{template "c-field-error" (dict "id" (print $id "-err") "text" $idErr)}}</div>
+        {{- end}}
+        <div class="gc-count"><div class="gc-step" data-step>
+          <button type="button" data-by="-1" aria-label="{{tr "One less: %s" .Name}}" hidden>{{icon "minus"}}</button>
+          <label class="visually-hidden" for="{{$n}}">{{tr "Quantity: %s" .Name}}</label>
+          <input class="input" type="number" id="{{$n}}" name="{{$n}}" min="1" max="{{.Max}}" value="{{.Count}}" inputmode="numeric"{{if and .Focus (not .Pick)}} autofocus{{end}}{{if $nErr}} aria-invalid="true" aria-describedby="{{$n}}-err"{{end}}>
+          <button type="button" data-by="1" aria-label="{{tr "One more: %s" .Name}}" hidden>{{icon "plus"}}</button></div>
+          {{template "c-field-error" (dict "id" (print $n "-err") "text" $nErr)}}</div>
+        <p class="gc-total" id="gc-total-{{.N}}" data-live-part>{{if .Total}}<strong>{{.Total}}</strong> {{$.Data.Who}}{{end}}</p>
+        <button type="submit" class="btn btn-ghost gc-del" name="op" value="remove:{{.N}}" formaction="{{url $.Data.Action}}#gc-lots" aria-label="{{tr "Remove: %s" .Name}}">{{icon "trash-2"}}</button>
+      </div>
+      {{- else}}<p class="gc-none">{{tr "No gift yet. Choose what to add, or start from a model."}}</p>{{end}}
+      <div class="gc-add" role="group" aria-labelledby="add-gift">
+        <strong id="add-gift" tabindex="-1">{{tr "Add##gift"}}</strong>
+        <div class="gc-families">{{range .Families}}<button type="submit" name="op" value="add:{{.Name}}" formaction="{{url $.Data.Action}}#gc-lots">{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}{{.Label}}</button>{{end}}</div>
+        <details><summary>{{tr "Other gifts"}}</summary><div class="gc-families">{{range .MoreFamilies}}<button type="submit" name="op" value="add:{{.Name}}" formaction="{{url $.Data.Action}}#gc-lots">{{template "c-art" (dict "src" .Src "size" 32 "icon" .Icon)}}{{.Label}}</button>{{end}}</div></details>
+      </div>
+    </div>
+
+    <div class="gc-pair">
+      <div class="field"><label for="description">{{tr "Message to the players"}}</label>
+        <textarea class="input" id="description" name="description" rows="3" maxlength="200" placeholder="{{.DefaultText}}" aria-describedby="description-hint{{if .Errors.For "description"}} description-err{{end}}"{{if .Errors.For "description"}} aria-invalid="true"{{end}}>{{.Description}}</textarea>
+        <p class="hint" id="description-hint">{{tr "It shows in the game, under each gift. The game is in English."}}</p>{{template "c-field-error" (dict "id" "description-err" "text" (.Errors.For "description"))}}</div>
+      <div class="field"><label for="title">{{tr "Name of the campaign"}}</label>
+        <input class="input" id="title" name="title" value="{{.Title}}" maxlength="80" required aria-describedby="title-hint{{if .Errors.For "title"}} title-err{{end}}"{{if .Errors.For "title"}} aria-invalid="true"{{end}}>
+        <p class="hint" id="title-hint">{{tr "To find it again. The players do not see it."}}</p>{{template "c-field-error" (dict "id" "title-err" "text" (.Errors.For "title"))}}</div>
+    </div>
+  </div>
+  {{template "gc-side" .}}
+  {{template "gc-bar" (dict "draft" .Base)}}
+</form>
+<script src="{{url .Script}}" defer></script>
+{{end}}{{end}}

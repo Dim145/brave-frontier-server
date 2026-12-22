@@ -1,0 +1,59 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$ro := not .CanWrite}}{{$here := print "/gates/" .ID "/weights"}}
+{{template "pt-errors" .Errors}}
+<form method="post" action="{{url $here}}" class="panel section" id="weights" data-pool data-focus-first-error aria-label="{{tr "Weights of %s" .Title}}">
+  {{- if not $ro}}{{template "pt-default" "check"}}{{end}}
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.Base}}"><input type="hidden" name="edits" value="{{.Edits}}"><input type="hidden" name="page" value="{{.Page}}">
+  <div class="gt-head"><h2>{{trn .Units "%d unit" "%d units" .Units}}</h2><p>{{tr "Total weight:"}} <strong data-total-weight>{{num lang .Total}}</strong></p></div>
+  <div class="gt-mix" role="group" aria-label="{{tr "Shares by rarity"}}">
+    {{- range .Rarities}}
+    <div data-rarity-total="{{.Rarity}}" data-elsewhere="{{.Elsewhere}}">{{template "c-rate" (dict "label" (print .Rarity "★") "value" .Percent "text" .Text)}}</div>
+    {{- end}}
+  </div>
+  <p class="visually-hidden" data-rates-status aria-live="polite"></p>
+  <div class="table-wrap" role="region" aria-label="{{tr "Shares of the units"}}" tabindex="0">
+  <table class="table gt-weights">
+    <caption class="visually-hidden">{{tr "Units of the pool, weights and chances"}}</caption>
+    <thead><tr><th scope="col">{{tr "Unit"}}</th><th scope="col">{{tr "Weight"}}</th><th scope="col">{{tr "Chance"}}</th>{{if not $ro}}<th scope="col">{{tr "Remove"}}</th>{{end}}</tr></thead>
+    <tbody>
+      {{- range .Lines}}
+      <tr data-line data-rarity="{{.Rarity}}"{{if .Err}} class="row-error"{{end}}>
+        <th scope="row">{{template "c-entity" (dict "name" .Name "src" .Thumb "size" 40 "icon" "swords" "stars" .Stars "id" .Unit)}}{{if not .Known}} <span class="gt-warn">{{tr "The game does not know it."}}</span>{{end}}
+          <input type="hidden" name="line" value="{{.Index}}"><input type="hidden" name="unit" value="{{.Unit}}"></th>
+        <td><input class="input num" aria-label="{{tr "Weight of %s" .Name}}" id="weight-{{.Index}}" name="weight" value="{{.Weight}}" type="number" min="1" max="1000000"{{if $ro}} readonly{{end}}>{{template "pt-field-error" (dict "id" (print "weight-err-" .Index) "text" .Err)}}</td>
+        <td data-chance>{{.PercentText}}</td>
+        {{- if not $ro}}
+        <td><label class="check"><input type="checkbox" name="removed" value="{{.Index}}"{{if .Removed}} checked{{end}}><span class="visually-hidden">{{tr "Remove %s" .Name}}</span></label></td>
+        {{- end}}
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+  </div>
+  {{- if gt .Pages 1}}
+  <nav class="gt-pages" aria-label="{{tr "Pages of the pool"}}"><span>{{tr "Page##of a list"}}</span>
+    {{- range .Numbers}}{{if $ro}}<a class="btn btn-ghost btn-sm" href="{{url $here}}?page={{.}}"{{if eq . $v.Page}} aria-current="page"{{end}}>{{.}}</a>
+    {{- else}}<button type="submit" class="btn btn-ghost btn-sm" name="op" value="page:{{.}}"{{if eq . $v.Page}} aria-current="page"{{end}}>{{.}}</button>{{end}}{{end}}
+  </nav>
+  {{- end}}
+  {{- if not $ro}}
+  <div class="gt-find gt-add">
+    <div class="field picker" data-picker="{{url "/search/units"}}">
+      <label for="add_text">{{tr "Add a unit"}}</label>
+      <input class="input" id="add_text" name="add_text" value="{{.AddText}}" role="combobox" aria-expanded="false" aria-controls="add-list" aria-autocomplete="list" autocomplete="off" aria-describedby="add-help"{{if $v.ErrFor "add_text"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      <input type="hidden" name="add">
+      <ul class="picker-results" id="add-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+      <p class="hint" id="add-help">{{tr "Name or id; without script, type the id."}}</p>
+      {{template "pt-field-error" (dict "id" "add-err" "text" ($v.ErrFor "add_text"))}}
+    </div>
+    <div class="field"><label for="add_weight">{{tr "Weight"}}</label><input class="input num" id="add_weight" name="add_weight" value="{{.AddValue}}" type="number" min="1" max="1000000"></div>
+    <button type="submit" name="op" value="add" class="btn btn-ghost">{{icon "plus"}}{{tr "Add to the pool"}}</button>
+  </div>
+  <p class="hint">{{tr "Saving also rewrites the rates text the players read, unless it was written by hand."}}</p>
+  {{template "c-savebar" (dict "effect" "restart" "check" (trs "Check") "save" (trs "Save the weights") "cancel" (print "/gates/" .ID))}}
+  {{- end}}
+</form>
+{{- with .Report}}{{template "pt-report" .}}{{end}}
+<script type="module" src="{{url .JS}}"></script>
+{{end}}{{end}}

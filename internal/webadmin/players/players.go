@@ -6,16 +6,18 @@
 //	GET  /players/{id}[/{onglet}]         sheet: summary, currencies, units, items, gifts,
 //	                                      progress, account, shop (batch B2, with
 //	                                      Config.Shop), log
-//	POST /players/{id}/{monnaies,compteurs,niveau,exp,energie,nom,objets,inventaire,cadeaux,
-//	     cadeaux/{pid}/remove,compte/mot-de-passe,compte/pseudo,compte/supprimer,session}
-//	                                      writes (joueurs.ecrire)
-//	POST /players/{id}/export             export (joueurs.exporter, re-authentication)
-//	GET  /players/{id}/delete          deletion page (joueurs.supprimer)
-//	POST /players/{id}/delete          deletion (joueurs.supprimer, re-authentication)
+//	POST /players/{id}/{currencies,counters,level,exp,energy,name,items,inventory,gifts,
+//	     gifts/{pid}/remove,account/password,account/username,account/delete,session}
+//	                                      writes (players.write)
+//	GET, POST /players/{id}/give          the composer "Give…" (give.go)
+//	POST /players/{id}/undo               undo of the last write (receipt.go)
+//	POST /players/{id}/export             export (players.export, re-authentication)
+//	GET  /players/{id}/delete          deletion page (players.delete)
+//	POST /players/{id}/delete          deletion (players.delete, re-authentication)
 //	GET  /players/{id}/units/{uid}       one unit (batch W5, units.go)
-//	POST /players/{id}/units/give      giving units: Presents box or direct (joueurs.ecrire)
+//	POST /players/{id}/units/give      giving units: Presents box or direct (players.write)
 //	POST /players/{id}/units/{uid}/{edit,delete}
-//	                                      edit, deletion (joueurs.ecrire)
+//	                                      edit, deletion (players.write)
 //
 // All writes go through internal/admincore (short transaction, game lock, audit in the
 // transaction). A rejection is shown under the sheet header, with no effect on the
@@ -30,12 +32,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/audit"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/shop"
 	"bfserver/internal/web"
@@ -56,6 +60,8 @@ type Config struct {
 	// Shop is the shop (docs/web/shop.md, batch B2): the "Shop" tab, the player's
 	// purchases (shop_tab.go); nil: no tab.
 	Shop *shop.Service
+	// Diag answers "What is happening?" (diagnosis.go); nil: the page says it is unavailable.
+	Diag *diag.Service
 	Log  *slog.Logger
 }
 
@@ -64,6 +70,8 @@ type module struct {
 	svc *admincore.Service
 	log *slog.Logger
 	mux *webadmin.Mux
+	// undoing: one undo at a time (receipt.go).
+	undoing sync.Mutex
 }
 
 // Module is the "Players" module, to be registered by cmd/bfserver/web_players.go; it
@@ -80,7 +88,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "players", Group: webadmin.GroupTop, Label: tr.N("Players"), Icon: "users", Path: "/players",
-		Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Order: 10, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskPlayers, Order: 10}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -129,7 +138,7 @@ func (m *module) mount(mux *webadmin.Mux) {
 			if a.tab != "" {
 				back += "/" + a.tab
 			}
-			http.Redirect(w, r, back+"?ok="+ok, http.StatusSeeOther)
+			http.Redirect(w, r, back+"?ok="+ok+m.entryQuery(r, c, id, ok), http.StatusSeeOther)
 		})
 	}
 	mux.Sensitive("/players/{id}/export", adminauth.PermPlayersExport, m.export)
@@ -140,6 +149,7 @@ func (m *module) mount(mux *webadmin.Mux) {
 		m.delete(w, r, c)
 	})
 	m.mountUnits(mux) // batch W5: units.go
+	m.mountGive(mux)  // give.go, receipt.go
 }
 
 // ---- Messages -------------------------------------------------------------------------
@@ -546,6 +556,7 @@ func (m *module) deletePage(w http.ResponseWriter, r *http.Request, c *webadmin.
 		v.ExportOK = last > 0 && m.svc.Now().Unix()-last <= int64(admincore.ExportFreshness/time.Second)
 		if err == nil {
 			p := m.page(r, c, c.T("Delete %s", displayName(sheet)), sheet, c.T("Delete"))
+			p.Lead = c.T("For good, and only after an export of their data.")
 			p.Problem = problem
 			p.Data = v
 			m.mux.Render(w, r, status, "players/delete", p)

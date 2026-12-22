@@ -1,0 +1,27 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+<h2>{{tr "What do you want to open or close?"}}</h2>
+<form method="get" action="{{url "/missions/open"}}" class="oc-find" role="search">
+  {{template "oc-hidden" .Hidden}}{{with .S.What}}<input type="hidden" name="what" value="{{.}}">{{end}}
+  <div class="field"><label for="oc-q">{{tr "Name of a mission, a dungeon, an area or a summon gate"}}</label>
+    <input class="input" type="search" id="oc-q" name="q" value="{{.Query}}" maxlength="64" autocomplete="off"></div>
+  <button class="btn btn-blue" type="submit">{{icon "search"}}{{tr "Search##verb"}}</button>
+</form>
+<form method="get" action="{{url "/missions/open/when"}}">
+  {{template "oc-hidden" .Hidden}}
+  {{- range .Groups}}
+  <fieldset class="oc-group"><legend>{{tr .Title}}</legend><div class="oc-grid">
+    {{- range .Cards}}
+    <label class="choice-card oc-card"><input type="radio" name="what" value="{{.Key}}" required{{if .Current}} checked{{end}}>
+      <span class="oc-pic">{{if .Src}}<img src="{{url .Src}}" width="640" height="224" alt="" loading="lazy" decoding="async">{{else}}{{icon .Icon}}{{end}}</span>
+      <div><strong>{{.Name}}</strong><small>{{.Kind}}</small>{{template "oc-state" .Open}}<small>{{.Why}}</small></div></label>
+    {{- end}}
+  </div></fieldset>
+  {{- else}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "Nothing has this name") "text" (trs "Search with the name the game shows, in English, or with an id."))}}
+  {{- end}}
+  {{- if .Groups}}
+  {{template "oc-bar" (dict "note" (trs "Nothing changes before the last step.") "label" (trs "Continue"))}}{{end}}
+</form>
+{{end}}{{end}}

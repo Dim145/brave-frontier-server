@@ -1,7 +1,7 @@
 {{if .Data.Bare}}{{template "layout/bare" .}}{{else}}{{template "layout/admin" .}}{{end}}
 {{define "content"}}{{with .Data}}
-<section class="panel {{if .Bare}}panel-ornate{{else}}measure{{end}}" aria-labelledby="title-error">
-  <h1 id="title-error">{{.Heading}}</h1>
+<section class="panel {{if .Bare}}panel-ornate" aria-labelledby="title-error{{else}}measure" aria-label="{{.Heading}}{{end}}">
+  {{- if .Bare}}<h1 id="title-error">{{.Heading}}</h1>{{end}}
   <div class="alert {{if ge .Status 500}}alert-err{{else}}alert-warn{{end}}" role="alert">
     {{icon "triangle-alert"}}<p>{{.Text}}</p>
   </div>

@@ -16,8 +16,10 @@ The **News** section of the admin (`/news`, `/links`, `/pages`) manages what the
 
 | Route | Permission | Role |
 |---|---|---|
-| `GET /news` | view | visible posts (in the game's order, position in the page), scheduled, ended or set aside; NEW badge sent now and its appearance; size of the data: page; preview of what players see; export, import, versions |
-| `GET /news/new`, `POST` | content | new post: "Check" (dry-run validation, effects, double preview), "Publish" |
+| `GET /news?show=live\|scheduled\|draft\|ended` | view | every announcement, drafts included, with its state (Draft, Scheduled, Live, Ending soon within 48 h, Ended, To fix), its picture, where it is shown, "Duplicate"; then visible posts (in the game's order, position in the page), scheduled, ended or set aside; NEW badge sent now and its appearance; size of the data: page; preview of what players see; export, import, versions |
+| `GET /news/announce`, `POST` | content | "Announce something", see below |
+| `/news/announce/{id}/what`, `/where`, `/when`, `/check`, `/done` | content | the steps of a draft; `POST …/publish`, `POST …/delete` |
+| `GET /news/new` | content | sent to `/news/announce` with its query; `POST` still publishes in one go |
 | `GET /news/{id}`, `POST` | view; content | one post: check, save, republish (turns NEW back on) |
 | `POST /news/{id}/remove` | content | ends now (the post stays in the file); confirmation |
 | `POST /news/{id}/delete` | content | removed from the file; confirmation |
@@ -28,6 +30,29 @@ The **News** section of the admin (`/news`, `/links`, `/pages`) manages what the
 | `GET /pages`, `GET /pages/{key}?lang=`, `POST` | view; content | page texts, per language; free page (`/pages/new?slug=`); back to the default text |
 
 Everything works without scripts (forms, POST then redirect); writes require the CSRF token. The module registers through `cmd/bfserver/web_news.go`.
+
+## Announcing something
+
+One journey for the three places: what, where, when, check, "And now?". The draft lives in the table `admin_announcements` (`internal/announce`, migration `22122026_Announcements`): it can be left and taken up again from the list, and nothing is online before "Publish", which writes `news/posts.json` through the overlay like the editor does. The game and the public site read the same file: they are one place. The push notification needs `players.write`; with a future start it is planned, sent at that time by the server (every 30 s, at most 6 hours late), moved when the start of the announcement is edited, cancelled when it is withdrawn or deleted.
+
+The picture only identifies the announcement in the admin: the game's page and the public site show the text.
+
+**Opening it from another page.** Nothing is written on a GET:
+
+```
+/news/announce?title=&text=&link=&image=<folder/name.png>&start=2026-12-24T18:00&end=2026-12-27T18:00
+              &news=0&push=1&category=event|gift|server|raid|friend
+              &model=maintenance|event|gate|gift    a text to start from
+              &copy=<id of a published post>        "Duplicate"
+```
+
+Dates are in the server's time zone, or in UTC with a trailing `Z`. `link` is http, https or a path; it is added at the end of the text as "Read more". The page of the notifications takes `/notifications?title=&text=&category=&to=all|one&player=`.
+
+The models are offered in the language of the admin. Players read the text as it was written, whatever their language: the page says so above the models.
+
+"And now?" opens the next journey filled in: a gift with the title as its message, a notification with the same title and text, the calendar.
+
+The checks of the last step are `announcement_review` ([diagnostics.md](diagnostics.md)).
 
 ## News posts
 
@@ -45,7 +70,7 @@ Everything works without scripts (forms, POST then redirect); writes require the
 - the in-game page, rendered by the same code as the served page (`webgame.Pages.RenderNews` and `gamePosts`): `TestNewsPreviewLikeServed` checks byte-for-byte equality;
 - the data: page, decoded from the URL that `NoticeInfo` would carry, served with its inline stylesheet under a separate CSP (`style-src 'unsafe-inline'`, no script, `sandbox`, `frame-ancestors 'self'`).
 
-**Design stylesheet.** "Design stylesheet" writes into `page.css` a stylesheet derived from `tokens.css` (read in the engine's `game.css` stylesheet: no colour originates in the module): night background, navy articles with gold borders, gold titles, blue links. Empty: the server's fallback stylesheet.
+**Design stylesheet.** "Take the colours of this server's pages" (folded, expert) writes into `page.css` a stylesheet derived from `tokens.css` (read in the engine's `game.css` stylesheet: no colour originates in the module): night background, navy articles with gold borders, gold titles, blue links. Empty: the server's fallback stylesheet.
 
 **Limits.** At most 30 visible posts (warning beyond); data: page of 2 MiB at most (the WebView refuses beyond: alert); badge at the next login only.
 

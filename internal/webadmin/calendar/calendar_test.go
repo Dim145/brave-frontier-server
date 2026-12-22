@@ -15,10 +15,14 @@ import (
 	"time"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/admincore"
 	"bfserver/internal/audit"
 	"bfserver/internal/catalog"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
+	"bfserver/internal/overlay"
+	"bfserver/internal/packets"
 	"bfserver/internal/themes"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
@@ -68,6 +72,8 @@ func TestCalendar(t *testing.T) {
 		{ID: "weekend", Weekly: []forge.WeeklySpan{{From: 5 * 1440, To: 7 * 1440}}},
 		{ID: "fete", Open: &open, Close: &closeAt},
 		{ID: "passee", Close: func() *int64 { v := int64(1_700_000_000); return &v }()},
+		// An item of a rotation: a window entry with no page of its own.
+		{ID: "travellers#2", Open: &open, Close: &closeAt},
 	}
 	snap := catalog.Build(catalog.Sources{Live: catalog.Live{
 		Schedules: func() []forge.ScheduleRule { return rules },
@@ -88,14 +94,20 @@ func TestCalendar(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mod := Module(Config{Engine: eng, Catalog: func() *catalog.Snapshot { return snap }, Schedules: func() []forge.ScheduleRule { return rules },
-		Themes: func() *themes.Service { return svc }, Log: quiet, Now: now})
-	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{mod}})
-	if err != nil {
-		t.Fatal(err)
+	var checks *diag.Service // set below: the page does without
+	cfg := Config{Engine: eng, Catalog: func() *catalog.Snapshot { return snap }, Schedules: func() []forge.ScheduleRule { return rules },
+		Themes: func() *themes.Service { return svc }, Log: quiet, Now: now}
+	serve := func() *httptest.Server {
+		cfg.Diag = checks
+		srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{Module(cfg)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ts := httptest.NewServer(srv)
+		t.Cleanup(ts.Close)
+		return ts
 	}
-	ts := httptest.NewServer(srv)
-	t.Cleanup(ts.Close)
+	ts := serve()
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	do := func(method, path string, form url.Values) (int, string) {
@@ -132,16 +144,72 @@ func TestCalendar(t *testing.T) {
 		t.Error("inline style or script")
 	}
 	for _, want := range []string{"View the game at", "Game weeks", `class="current"`, `class="past"`, "weekend", "fete", "passee", "ended",
-		"next opening", "Maintenance", "Friday", "cycle ", "current", "2 closed", "all week", "/missions/rules/window?id=fete",
+		"next opening", "Maintenance", "Friday", "cycle ", "current", "3 closed", "all week", `href="/missions/rules/window?id=fete"`,
+		`href="/missions/rules#title-rotations">travellers#2</a>`,
 		"Seasonal theme", "original files (no switch)", "per the rules: <a href=\"/themes/1\">Frost</a>",
 		`<th scope="col">Themes</th>`, `<a href="/themes/2">Thaw</a> <span class="subtle">(disabled)</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("calendar: %q missing", want)
 		}
 	}
+	if strings.Contains(body, "window?id=travellers") {
+		t.Error("calendar: the item of a rotation links to the form of a window")
+	}
 	if !strings.Contains(body, "<title>Calendar ·") || !strings.Contains(body, `<a href="/">Dashboard</a>`) {
 		t.Error("calendar: title or breadcrumb missing")
 	}
+
+	// With the diagnostics: the weeks to come first, their holes, the tables folded.
+	checks = diag.New(diag.Config{DB: d, Core: admincore.New(admincore.Options{DB: d, Log: quiet, Now: now}), Catalog: cfg.Catalog,
+		Rules: func() *forge.RulesSnapshot { return &forge.RulesSnapshot{Schedules: rules} }, Mission: func() catalog.MissionLive { return catalog.MissionLive{} },
+		Keys: func() []packets.DungeonKeyMst { return nil }, Themes: cfg.Themes, Log: quiet})
+	plain := ts
+	ts = serve()
+	u, _ := url.Parse(plain.URL)
+	to, _ := url.Parse(ts.URL)
+	jar.SetCookies(to, jar.Cookies(u))
+	code, body = do(http.MethodGet, "/calendar", nil)
+	for _, want := range []string{`class="timeline cal-weeks"`, "Frost", `<details class="cal-details">`, `<select`, `name="at"`} {
+		if code != 200 || !strings.Contains(body, want) {
+			t.Errorf("weeks to come: %d, %q missing", code, want)
+		}
+	}
+	if code, body = do(http.MethodGet, "/calendar?details=1", nil); code != 200 || !strings.Contains(body, `<details class="cal-details" open>`) {
+		t.Errorf("tables asked for: %d, folded", code)
+	}
+
+	// A week far away: chosen in the picker, without the thousands of weeks in between.
+	for _, at := range []string{"0001-01-01", "2020-01-06", "9999-12-31"} {
+		code, body = do(http.MethodGet, "/calendar?at="+at, nil)
+		_, pick, _ := strings.Cut(body, `<select class="select" id="week"`)
+		pick, _, _ = strings.Cut(pick, "</select>")
+		if n := strings.Count(pick, "<option"); code != 200 || n != pickBefore+1+pickAfter+1 || strings.Count(pick, " selected") != 1 {
+			t.Errorf("weeks from %s: %d, %d week(s) in the picker, %d selected", at, code, n, strings.Count(pick, " selected"))
+		}
+	}
+
+	// Without the files of the game: the lines say what is missing instead of an empty week.
+	dir := t.TempDir()
+	cfg.Catalog = func() *catalog.Snapshot { return catalog.Build(catalog.Sources{}) } // plain keeps its own
+	checks = diag.New(diag.Config{DB: d, Core: admincore.New(admincore.Options{DB: d, Log: quiet, Now: now}), Catalog: cfg.Catalog,
+		Overlay: func() *overlay.Service {
+			return overlay.New(overlay.Config{Root: filepath.Join(dir, "balance"), MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"), DB: d, Log: quiet, Now: now})
+		},
+		Rules: func() *forge.RulesSnapshot { return nil }, Mission: func() catalog.MissionLive { return catalog.MissionLive{} },
+		Keys: func() []packets.DungeonKeyMst { return nil }, Themes: cfg.Themes, Log: quiet})
+	ts = serve()
+	to, _ = url.Parse(ts.URL)
+	jar.SetCookies(to, jar.Cookies(u))
+	code, body = do(http.MethodGet, "/calendar", nil)
+	for _, want := range []string{"A file of the game is missing", "event_rotation.json", "Could not be read"} {
+		if code != 200 || !strings.Contains(body, want) {
+			t.Errorf("without game data: %d, %q missing", code, want)
+		}
+	}
+	if strings.Contains(body, "No event<") {
+		t.Error("without game data: a week that could not be read is told empty")
+	}
+	ts = plain
 	// c.T uses the module's domain (Module.Domain): in French, the title and the breadcrumb
 	// come from its catalog. The language cookie of the admin asks for French on this request.
 	base, _ := url.Parse(ts.URL)

@@ -1,7 +1,6 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$room := .Room}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Raid room no. %d" $room.ID) "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">{{template "df-room-state" $room}}<a class="btn btn-ghost btn-sm" href="{{url "/challenges/raids"}}">{{icon "chevron-left"}}{{tr "All the rooms"}}</a></div>
 </div>
 {{template "df-tabs" .Tabs}}
@@ -80,7 +79,7 @@
 {{- else if $room.Closable}}
 <form class="panel form stack-sm" method="post" action="{{url (print "/challenges/raids/rooms/" $room.ID)}}/close" data-focus-first-error data-confirm="{{tr "Close room no. %d? Its members leave it and its run, if there is one, is closed." $room.ID}}" data-confirm-title="{{tr "Close the room"}}" data-confirm-ok="{{tr "Close the room"}}" aria-labelledby="title-close">
   <div class="panel-header"><h2 id="title-close">{{icon "lock"}} {{tr "Close this abandoned room"}}</h2></div>
-  {{template "c-csrf" $csrf}}
+  {{template "c-csrf" $csrf}}<input type="hidden" name="about" value="{{tr "no. %d" $room.ID}}">
   {{template "df-errors" .Errors}}
   <p class="mb-0">{{tr "Nobody has given a sign of life in it for ten minutes, and no run is open in it. The closing is the game's: the room is marked closed, its members leave it, their login ids are cleared and the lobby is erased. A player who comes back sees the list of worlds again."}}</p>
   <div class="field">

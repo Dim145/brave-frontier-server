@@ -1,11 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Handmade battles") "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">{{template "c-pill" (dict "kind" "info" "text" (trs "hot reload: reread in 2 s") "icon" "timer")}}<a class="btn btn-ghost btn-sm" href="{{url "/missions/battles/editor"}}">{{icon "list-ordered"}}{{tr "Wave editor"}}</a></div>
 </div>
-<p class="lead">{{tr "server/missions/&lt;id&gt;.json: a battle written by hand replaces the archive's for a mission of the game, or gives one to a mission that has none. The game reloads this folder every 2 seconds. Before any write, the file is validated by the server's loader, MissionStart test included."}}</p>
 {{template "ms-tabs" .Tabs}}
+<details class="section"><summary>{{tr "How it works"}}</summary><p>{{tr "server/missions/&lt;id&gt;.json: a battle written by hand replaces the archive's for a mission of the game, or gives one to a mission that has none. The game reloads this folder every 2 seconds. Before any write, the file is validated by the server's loader, MissionStart test included."}}</p></details>
 
 <section class="section stack-sm" aria-labelledby="title-battles">
   <h2 id="title-battles">{{icon "swords"}} {{tr "Battles in place (%d)" (len .Fights)}}</h2>

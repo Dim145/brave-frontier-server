@@ -59,7 +59,7 @@ func TestColosseumAndArenaPages(t *testing.T) {
 	if !strings.Contains(r.body, `<td data-label="Place" class="num">3</td>`) {
 		t.Error("the third place is missing")
 	}
-	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/colosseum"`, "season January 2027", `href="/challenges/arena"`, "player(s) in the Arena")
+	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/colosseum"`, "The season of the month ends on", `href="/challenges/arena"`, "Always open. <strong>3 players</strong> are ranked.")
 
 	// A player.
 	r = b.get("/challenges/players/P1/colosseum")
@@ -133,7 +133,7 @@ func TestDailyPages(t *testing.T) {
 		"Bundles already claimed (3)", "2 time(s) out of 3", "2 × Potion (item 21000)", "7 time(s), no limit", "Summon Tickets", "1 time(s) out of 1")
 	absent(t, "Alice's tasks", r, "&lt;br&gt;", "4294967295", "SUMMON_TICKET")
 	checkPage(t, "Bob's tasks", b.get("/challenges/players/P2/tasks"), 200, "0 / 2", "not started")
-	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/tasks"`, "3 tasks offered", "1 player on a challenge")
+	checkPage(t, "overview", b.get("/challenges"), 200, `href="/challenges/tasks"`, "3 tasks and", "there is nothing to set")
 	checkPage(t, "figures of the day", b.get("/challenges/tasks"), 200, "player(s) today")
 	// Each tab of the profile responds.
 	for _, tabKey := range []string{"raid", "frontier-gate", "frontier-hunter", "colosseum", "arena", "tasks"} {

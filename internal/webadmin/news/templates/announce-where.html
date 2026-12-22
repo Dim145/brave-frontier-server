@@ -1,0 +1,32 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+<script type="module" src="{{url .Script}}"></script>
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url (print .Path "/where")}}" data-focus-first-error aria-label="{{tr "Where"}}">
+  {{template "nw-default"}}{{template "c-csrf" $csrf}}{{template "an-errors" .Errors}}
+  <div class="nw-two nw-notify">
+    <div class="stack">
+    <section class="stack-sm" aria-labelledby="nw-news">
+      <h2 id="nw-news">{{tr "In the news"}}</h2>
+      <label class="choice-card"><input type="checkbox" name="news" id="news" value="1"{{if .A.News}} checked{{end}}><span><strong>{{tr "The game's news and the public site"}}</strong><span>{{tr "Both read the same news: it appears on the two at the same time. In the game, a NEW badge lights up."}}</span></span></label>
+    </section>
+    <section class="stack-sm" aria-labelledby="nw-notify">
+      <h2 id="nw-notify">{{tr "On the phones"}}</h2>
+      {{- if .CanPush}}
+      <label class="choice-card"><input type="checkbox" name="push" value="1"{{if .A.Push}} checked{{end}}><span><strong>{{tr "A notification"}}</strong><span>{{tr "To every player who registered a phone, except those who are playing or turned this kind off."}}</span></span></label>
+      <div class="panel stack nw-more">
+        <div class="field"><label for="push_title">{{tr "Title of the notification"}}</label><input class="input" id="push_title" name="push_title" maxlength="80" value="{{.A.PushTitle}}" placeholder="{{.N.Title}}" data-mirror="notif-title" autocomplete="off">{{template "c-field-error" (dict "id" "push_title-err" "text" (.ErrFor "push_title"))}}</div>
+        <div class="field"><label for="push_text">{{tr "Text of the notification"}}</label><textarea class="textarea" id="push_text" name="push_text" maxlength="500" rows="3" placeholder="{{.N.Body}}" data-mirror="notif-text" aria-describedby="push_text-help">{{.A.PushText}}</textarea>
+          <p class="hint" id="push_text-help">{{tr "Leave both empty to use the announcement itself. A phone shows two lines."}}</p>{{template "c-field-error" (dict "id" "push_text-err" "text" (.ErrFor "push_text"))}}</div>
+        <div class="field"><label for="category">{{tr "Kind"}}</label><select class="select" id="category" name="category" aria-describedby="category-help">{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $v.A.PushCategory}} selected{{end}}>{{tr .Label}}</option>{{end}}</select>
+          <p class="hint" id="category-help">{{tr "Each player chooses the kinds they accept, in the settings of the phone."}}</p></div>
+        {{- with .ReachSum}}<p class="nw-reach">{{icon "users"}}<span>{{.}}</span></p>{{end}}
+      </div>
+      {{- else}}<p class="hint">{{tr "Your account may not write to the players: only the news is possible."}}</p>{{end}}
+    </section>
+    </div>
+    <div class="nw-side stack">{{if .CanPush}}{{template "c-notification" (dict "title" .N.Title "text" .N.Body)}}{{end}}{{if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/draft-" .A.ID "/game") "title" (trs "In the game, among the other news"))}}{{end}}</div>
+  </div>
+  {{template "nw-bar" (dict "back" (print .Path "/what"))}}
+</form>
+{{end}}{{template "nw-delete" .}}{{end}}

@@ -151,6 +151,10 @@ func TestCampaignTargets(t *testing.T) {
 		{"maximum level", CampaignTarget{MaxLevel: 12}, "P1"},
 		{"active in the last 7 days", CampaignTarget{ActiveDays: 7}, "P1"},
 		{"active in the last 30 days", CampaignTarget{ActiveDays: 30}, "P1 P2"},
+		{"away for 7 days", CampaignTarget{InactiveDays: 7}, ""}, // P2 registered 5 days ago
+		{"away for 4 days", CampaignTarget{InactiveDays: 4}, "P2"},
+		{"registered within 7 days", CampaignTarget{NewDays: 7}, "P2"},
+		{"not chosen", CampaignTarget{Undecided: true}, ""},
 		{"registered before (30 days)", CampaignTarget{RegisteredBefore: now - 30*86400}, "P1"},
 		{"registered after (30 days)", CampaignTarget{RegisteredAfter: now - 30*86400}, "P2"},
 		{"with username", CampaignTarget{WithAccount: true}, "P1"},
@@ -640,5 +644,62 @@ func TestCampaignScheduler(t *testing.T) {
 	sched.Tick(ctx)
 	if c, _ := s.Campaign(ctx, bad.ID); c.State != CampaignFailed || !strings.Contains(i18n.Decode("en", c.Error), "count") {
 		t.Errorf("invalid scheduled campaign: %+v", c)
+	}
+}
+
+// TestCampaignMarks: a draft without players and a model never go out, nor lose their mark.
+func TestCampaignMarks(t *testing.T) {
+	s, d := newService(t)
+	open := draft(t, s, CampaignInput{Rewards: gems(1), Target: CampaignTarget{Undecided: true, MinLevel: 3}, ScheduledAt: s.Now().Unix() + 3600})
+	if !open.Target.Undecided || open.Target.MinLevel != 0 {
+		t.Errorf("undecided draft: %+v", open.Target)
+	}
+	model := draft(t, s, CampaignInput{Rewards: gems(1), Target: CampaignTarget{All: true, Model: true}, ScheduledAt: s.Now().Unix() + 3600})
+	if !model.Target.Model || !model.Target.All {
+		t.Errorf("model: %+v", model.Target)
+	}
+	for id, want := range map[int64]*Error{open.ID: ErrNoTarget, model.ID: ErrCampaignModel} {
+		if _, err := s.LaunchCampaign(ctx, admin, id, true); AsError(err) != want {
+			t.Errorf("launch %d: %v, want %v", id, err, want)
+		}
+		if _, err := s.ScheduleCampaign(ctx, admin, id, true); AsError(err) != want {
+			t.Errorf("schedule %d: %v, want %v", id, err, want)
+		}
+	}
+	if n := count(t, d, "SELECT COUNT(*) AS n FROM admin_gift_campaigns WHERE state = 'draft';"); n != 2 {
+		t.Errorf("drafts left: %d", n)
+	}
+}
+
+// TestSendCampaignTest: the gifts to one player, all or none, the campaign unchanged.
+func TestSendCampaignTest(t *testing.T) {
+	s, d := newService(t)
+	c := draft(t, s, CampaignInput{Description: "Try me", Rewards: []CampaignReward{{Type: "gems", Count: 2}, {Type: "zel", Count: 300}}, Target: CampaignTarget{IDs: []string{"P2"}}})
+	res, err := s.SendCampaignTest(ctx, admin, c.ID, "271 828 182")
+	if err != nil || res.PlayerID != "P1" || res.Gifts != 2 {
+		t.Fatalf("test: %+v %v", res, err)
+	}
+	if n := count(t, d, "SELECT COUNT(*) AS n FROM user_presents WHERE user_id = 'P1' AND description = 'Try me';"); n != 2 {
+		t.Errorf("gifts of the test: %d", n)
+	}
+	if n := count(t, d, "SELECT COUNT(*) AS n FROM user_presents WHERE user_id != 'P1';") + count(t, d, "SELECT COUNT(*) AS n FROM admin_gift_deliveries;"); n != 0 {
+		t.Errorf("something else was sent or marked as served: %d", n)
+	}
+	if got, _ := s.Campaign(ctx, c.ID); got.State != CampaignDraft || got.Delivered != 0 {
+		t.Errorf("campaign after the test: %+v", got)
+	}
+	if _, err = s.SendCampaignTest(ctx, admin, c.ID, "nope"); AsError(err) != ErrNoPlayer {
+		t.Errorf("unknown player: %v", err)
+	}
+	if _, err = s.LaunchCampaign(ctx, admin, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.SendCampaignTest(ctx, admin, c.ID, "P1"); AsError(err) != ErrCampaignState {
+		t.Errorf("test of a campaign on its way: %v", err)
+	}
+	ok, _ := audit.List(ctx, d, audit.Filter{Action: "gifts.campaign.test", Result: audit.ResultOK, Limit: 5})
+	refused, _ := audit.List(ctx, d, audit.Filter{Action: "gifts.campaign.test", Limit: 9})
+	if len(ok) != 1 || len(refused) != 3 {
+		t.Errorf("audit: %d done, %d in all", len(ok), len(refused))
 	}
 }

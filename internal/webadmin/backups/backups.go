@@ -27,6 +27,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/audit"
 	"bfserver/internal/backup"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
@@ -81,7 +82,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "backups", Group: webadmin.GroupSystem, Label: tr.N("Backups"), Icon: "history",
-		Path: path, Order: 35, Perm: adminauth.PermConfig, Mount: m.mount, Domain: tr}
+		Path: path, Order: 35, Perm: adminauth.PermConfig, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskServer, Order: 20}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -240,6 +242,11 @@ type indexView struct {
 	CanCheck     bool
 	UpdatedAt    int64
 	SettingsLink bool
+	// Verdict is the answer to "can this server be rebuilt?", in one sentence; Next the next run.
+	Verdict  string
+	Severity string // "", soon, urgent
+	Why      string // the error of the last failure
+	Next     int64
 }
 
 // done are the notices of ?done=.
@@ -260,9 +267,7 @@ func (m *module) index(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		return
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	if page < 1 {
-		page = 1
-	}
+	page = min(max(page, 1), 1<<31/perPage) // beyond: the offset would overflow
 	runs, total, err := m.cfg.Store.Runs(ctx, perPage, (page-1)*perPage)
 	if err != nil {
 		m.fail(w, r, c, err)
@@ -315,6 +320,14 @@ func (m *module) index(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 	if page < pages {
 		v.Pager.Next = path + "?page=" + strconv.Itoa(page+1)
 	}
+	state := diag.BackupStateOf(snap, now)
+	v.Verdict, v.Next = verdict(c, state), int64(state.Next)
+	if m.cfg.SQLite && !state.Healthy {
+		v.Verdict = c.T("Nothing is backed up by itself: the game database is SQLite, which the agent does not copy. Stop the server and copy its volume by hand.")
+	}
+	if !state.Healthy {
+		v.Severity, v.Why = string(state.Verdict.Severity), state.Verdict.Facts.Message
+	}
 	for _, msg := range snap.Warnings(now) {
 		v.Warnings = append(v.Warnings, c.Text(msg))
 	}
@@ -327,9 +340,50 @@ func (m *module) index(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		p.Banners = append(p.Banners, web.Banner{Kind: "info",
 			Text: c.T("The game database is SQLite: the bfbackup agent supports PostgreSQL only for now.")})
 	}
+	p.Lead = c.T("Copies of the game database and of the overlay, kept off this machine: what brings the server back after an accident.")
+	if state.Healthy {
+		webadmin.Guide(p, c.T("All is well. A restore test from time to time proves that the copies can be read."), web.MoodHappy)
+	} else {
+		webadmin.Guide(p, c.T("A server without a recent copy can lose everything at once. Settle this first."), web.MoodWorried)
+	}
 	p.Data = v
 	m.mux.Render(w, r, http.StatusOK, "backups/index", p)
 }
+
+// verdict says in one sentence whether the backups are good (diag.BackupStateOf).
+func verdict(c *webadmin.Ctx, s diag.BackupState) string {
+	when := web.Ago(c.Lang, int64(s.Last))
+	old := c.T("There is no backup of this server.")
+	if s.Last != 0 {
+		old = c.T("The last good backup was made %s.", when)
+	}
+	switch s.Verdict.Code {
+	case "backup.ok":
+		var items []string
+		for _, it := range s.Contains {
+			items = append(items, label(c, itemWords, it))
+		}
+		return c.T("All is well: the last backup was made %s and contains %s.", when, strings.Join(items, ", "))
+	case "backup.no_destination":
+		return c.T("Nothing is backed up: no destination is chosen yet.")
+	case "backup.disabled":
+		return c.T("Backups are switched off.") + " " + old
+	case "backup.agent_missing":
+		return c.T("Backups are on, but the program that makes them has never connected: nothing is saved.")
+	case "backup.agent_silent":
+		return c.T("The program that makes the backups has not answered since %s: no backup will run.", web.DateOnly(c.Lang, int64(s.Verdict.Facts.At))) + " " + old
+	case "backup.failed":
+		return c.T("The last backup failed, %s.", web.Ago(c.Lang, int64(s.Verdict.Facts.At))) + " " + old
+	case "backup.late":
+		return c.T("Backups are late.") + " " + old
+	case "backup.none_yet":
+		return c.T("Backups are on; the first one has not finished yet.")
+	}
+	return c.T("The state of the backups could not be read.")
+}
+
+// itemWords are the items inside a sentence.
+var itemWords = map[string]i18n.Msg{"database": tr.N("the database##item"), "overlay": tr.N("the overlay##item"), "files": tr.N("the other game files##item")}
 
 // destination returns the destination without its secrets.
 func destination(c *webadmin.Ctx, st backup.Settings) []field {
@@ -512,6 +566,7 @@ func (m *module) renderForm(w http.ResponseWriter, r *http.Request, c *webadmin.
 	}
 	p := m.mux.NewPage(r, c, c.T("Backup settings"), web.Crumb{Label: c.T("Backups"), Href: path},
 		web.Crumb{Label: c.T("Settings")})
+	p.Lead = c.T("The bfbackup agent reads these settings from the database and applies them at its next check. Secret fields are never shown again: leave them empty to keep the stored value.")
 	p.Path = path
 	p.Problem = problem
 	p.Data = v

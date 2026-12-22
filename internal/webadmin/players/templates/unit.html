@@ -1,7 +1,7 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$u := .U}}{{$r := .R}}
-{{template "pl-head" (dict "v" $v)}}
-{{template "pl-tabs" $v.Tabs}}
+{{template "pl-head" (dict "v" $v.Sheet "csrf" $csrf)}}
+{{if $v.Give}}<script type="module" src="{{url $v.ScriptURL}}"></script>{{end}}
 <section class="panel stack-sm" aria-labelledby="title-unit">
   <div class="cluster">
     {{if $v.UThumb}}<span class="card-thumb"><img src="{{url $v.UThumb}}" alt="" width="64" height="64" decoding="async"></span>{{else}}<span class="card-thumb" aria-hidden="true">{{icon "swords"}}</span>{{end}}

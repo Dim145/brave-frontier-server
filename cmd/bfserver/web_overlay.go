@@ -77,7 +77,7 @@ func init() {
 				go s.RunScheduler(d.Ctx, overlay.ScheduleInterval)
 			}
 		}
-		return overlayui.Module(overlayui.Config{Engine: d.Engine, Service: s, Log: d.Log})
+		return overlayui.Module(overlayui.Config{Engine: d.Engine, Service: s, Log: d.Log, Diag: newDiagnostics(d)})
 	})
 }
 
@@ -121,4 +121,24 @@ func overlayDashboard(ctx context.Context) (d *webadmin.OverlayDashboard, late b
 		d.List = append(d.List, webadmin.OverlayFile{Path: f.Spec.Path, Label: f.StateLabel(), Pill: f.StatePill(), Detail: f.Detail})
 	}
 	return d, false
+}
+
+// overlayPending returns the overlay files that wait for a restart, for the top bar of the admin
+// (webadmin.Config.Pending); from the cache of List, which a write refreshes.
+func overlayPending(ctx context.Context) webadmin.Pending {
+	s := overlayService.Load()
+	if s == nil || !s.Enabled() {
+		return webadmin.Pending{}
+	}
+	sum, list, err := s.SummaryList(ctx)
+	if err != nil {
+		return webadmin.Pending{}
+	}
+	out := webadmin.Pending{CanRestart: sum.RestartEnabled}
+	for _, f := range list {
+		if f.Pending {
+			out.Files = append(out.Files, webadmin.PendingFile{Path: f.Spec.Path, Label: f.Spec.Label})
+		}
+	}
+	return out
 }

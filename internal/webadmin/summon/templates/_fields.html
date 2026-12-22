@@ -1,0 +1,44 @@
+{{/* The pictures, texts and order of a gate, on its page and in the journey of a new one. Argument: gateView. */}}
+{{define "gt-more"}}{{template "gt-priority" .}}{{template "gt-visuals" .}}{{template "gt-texts" .}}{{end}}
+{{define "gt-priority"}}{{$v := .}}{{$ro := not .CanWrite}}
+      <div class="field">
+        <label for="priority">{{tr "Priority (gacha.json)"}}</label>
+        <input class="input" id="priority" name="priority" value="{{.D.Priority}}" type="number" min="0" inputmode="numeric"{{if $ro}} readonly{{end}} aria-describedby="priority-help">
+        <p class="hint" id="priority-help">{{tr "Order of the gates of the same tile. The price shows in the game at the first launch after the restart."}}</p>
+        {{template "pt-field-error" (dict "id" "priority-err" "text" ($v.ErrFor "priority"))}}
+      </div>{{end}}
+{{define "gt-visuals"}}{{$v := .}}{{$ro := not .CanWrite}}
+    <section class="stack-sm" aria-labelledby="title-visuals">
+      <div class="cluster cluster-between"><h2 id="title-visuals">{{icon "image"}} {{tr "Pictures of the gate"}}</h2></div>
+      <p class="hint">{{tr "Files of content/gacha/ only. Empty: the one of the gacha_mst row."}}</p>
+      {{- range .Visuals}}
+      <div class="field">
+        <label for="{{.Field}}">{{.Label}}</label>
+        <div class="cluster cluster-sm">
+          {{- $art := or .Art (and (not .Value) .FallbackArt)}}{{template "c-art" (dict "src" (and $art (print "/content/" $art)) "size" 48)}}
+          <input class="input mono" id="{{.Field}}" name="{{.Field}}" value="{{.Value}}" list="images-gacha" data-pick="images:gacha" spellcheck="false" autocomplete="off"{{if $ro}} readonly{{end}}{{if .Fallback}} placeholder="{{.Fallback}}"{{end}}{{if .Err}} aria-invalid="true" aria-describedby="{{.Field}}-err" data-server-invalid="1"{{end}}>
+        </div>
+        {{- if and (not .Value) .Fallback}}<p class="hint">{{tr "gacha_mst:"}} <span class="mono">{{.Fallback}}</span></p>{{end}}
+        {{template "pt-field-error" (dict "id" (print .Field "-err") "text" .Err)}}
+      </div>
+      {{- end}}
+      <datalist id="images-gacha">{{range .Images}}<option value="{{.}}">{{end}}</datalist>
+    </section>{{end}}
+{{define "gt-texts"}}{{$v := .}}{{$ro := not .CanWrite}}
+  <section class="stack-sm" aria-labelledby="title-texts">
+    <div class="cluster cluster-between"><h2 id="title-texts">{{icon "message-circle"}} {{tr "Texts"}}</h2></div>
+    <div class="field">
+      <label for="legend">{{tr "Caption (caption_msg)"}}</label>
+      <textarea class="textarea mono" id="legend" name="legend" rows="5" spellcheck="false" aria-describedby="legend-help"{{if $ro}} readonly{{end}}>{{.D.Caption}}</textarea>
+      <p class="hint" id="legend-help">{{tr "Game tags (&lt;color=…&gt;, &lt;br&gt;); the title is between the first [ ]; the {featured_until} mark receives the end of the featured week."}}</p>
+      {{template "pt-field-error" (dict "id" "legend-err" "text" ($v.ErrFor "legend"))}}
+    </div>
+    <div class="field">
+      <label for="detail">{{tr "Rates text (detail_msg)"}}</label>
+      <textarea class="textarea mono" id="detail" name="detail" rows="4" spellcheck="false" aria-describedby="detail-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "detail"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.D.Detail}}</textarea>
+      <p class="hint" id="detail-help">{{tr "The text of the confirmation window. The game does not recompute it: regenerate it after a weight change."}}</p>
+      {{- if .DetailStale}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "This text no longer matches the weights. Computed text:"}} <span class="mono">{{.Generated}}</span></p></div>{{end}}
+      {{template "pt-field-error" (dict "id" "detail-err" "text" ($v.ErrFor "detail"))}}
+      {{- if and (not $ro) .CanGenerate}}<p><button type="submit" name="op" value="regenerate" class="btn btn-ghost btn-sm">{{icon "refresh-cw"}}{{tr "Regenerate the rates text"}}</button></p>{{end}}
+    </div>
+  </section>{{end}}

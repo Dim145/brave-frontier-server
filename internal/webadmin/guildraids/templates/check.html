@@ -1,0 +1,21 @@
+{{template "layout/admin" .}}
+{{/* A guild raid season, last step before the write. */}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url "/guild-raids/season"}}">
+  {{template "c-csrf" $csrf}}{{template "gr-hidden" .Hidden}}
+  {{template "gr-read" (dict "v" $v "title" (trs "Read this before you schedule"))}}
+  <div class="oc-two">
+    <div class="stack">
+      <section class="panel stack-sm"><h2>{{tr "Matches"}}</h2>{{template "gr-matches" .Battles}}<p class="hint mb-0">{{tr "Results on screen until %s." (dt lang .ResultsEnd)}}</p></section>
+      <section class="panel stack-sm"><h2>{{tr "What guilds win"}}</h2>{{template "gr-rewards" .Rewards}}</section>
+    </div>
+    <div class="oc-side">
+      {{- range .Notes}}{{template "gr-note" .}}{{end}}
+      <section class="panel stack-sm"><h2>{{tr "Checks##noun"}}</h2>{{template "c-checklist" .Checks}}</section>
+    </div>
+  </div>
+  {{template "gr-effect"}}
+  <div class="savebar"><p class="effect-mini">{{tr "A season nobody has played yet can be removed."}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url .Back}}">{{tr "Back##step"}}</a>{{if not .Blocked}}<button type="submit" class="btn btn-gold">{{tr "Schedule the season"}}</button>{{end}}</div></div>
+</form>
+{{end}}{{end}}

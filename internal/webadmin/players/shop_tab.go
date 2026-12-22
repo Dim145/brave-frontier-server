@@ -8,14 +8,10 @@ package players
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"bfserver/internal/admincore"
-	"bfserver/internal/catalog"
 	"bfserver/internal/i18n"
 	"bfserver/internal/shop"
-	"bfserver/internal/web"
 )
 
 const (
@@ -26,90 +22,39 @@ const (
 // shopRow is a purchase as the tab shows it.
 type shopRow struct {
 	shop.Purchase
-	Title         string // English title of the offer; "": offer not found
-	ChannelLabel  string
+	Title         string // title of the offer, in the language of the admin; "": offer not found
 	CostLabel     string
 	RewardsLabel  string
-	PresentsLabel string // "2 claimed · 1 pending"…
+	PresentsLabel string // "2 picked up · 1 waiting in the Presents box"…
 }
 
 // expansionLabels holds the expansions, which are not gifts.
 var expansionLabels = map[string]i18n.Msg{shop.ExpandUnitBox: tr.N("unit slots"), shop.ExpandItemBox: tr.N("item slots"),
 	shop.ExpandFriends: tr.N("friend slots")}
 
-// lineName returns the name of a unit or an item of the catalog ("": unknown).
-func lineName(snap *catalog.Snapshot, kind, id string) string {
-	n, err := strconv.ParseInt(id, 10, 32)
-	if err != nil || snap == nil {
-		return ""
+// lineWords writes a line of a purchase in words: "50 gems", "2 × Cure", "20 unit slots".
+func (m *module) lineWords(l shop.Line) i18n.Msg {
+	if e, ok := expansionLabels[l.Type]; ok {
+		return tr.M("%s %s", i18n.Num(l.Count), e)
 	}
-	switch kind {
-	case "unit":
-		if u, ok := snap.Unit(int32(n)); ok {
-			return u.Name
-		}
-	case "item", "material", "sphere":
-		if it, ok := snap.Item(int32(n)); ok {
-			return it.Name
-		}
+	if k, ok := shop.FindCostKind(l.Type); ok && l.ID == "" && l.Type != "gems" && l.Type != "zel" && l.Type != "karma" {
+		return tr.M("%s × %s", i18n.Num(l.Count), k.Label)
 	}
-	return ""
+	return m.giftWords(l.Type, l.ID, l.Count)
 }
 
-// lineLabel returns "50 gems", "2 × item Cure (20000)", "20 unit slots".
-func lineLabel(lang string, snap *catalog.Snapshot, label string, l shop.Line) string {
-	if l.ID == "" {
-		return web.Number(lang, l.Count) + " " + label
-	}
-	id := l.ID
-	if name := lineName(snap, l.Type, l.ID); name != "" {
-		id = name + " (" + l.ID + ")"
-	}
-	return web.Number(lang, l.Count) + " × " + label + " " + id
-}
-
-func costLabel(lang string, text func(i18n.Msg) string, snap *catalog.Snapshot, lines []shop.Line) string {
-	if len(lines) == 0 {
-		return text(tr.N("free##cost"))
-	}
+// linesWords writes the lines of a purchase, "" for none.
+func (m *module) linesWords(text func(i18n.Msg) string, lines []shop.Line) string {
 	out := make([]string, 0, len(lines))
 	for _, l := range lines {
-		label := l.Type
-		if k, ok := shop.FindCostKind(l.Type); ok {
-			label = text(k.Label)
-		}
-		out = append(out, lineLabel(lang, snap, label, l))
+		out = append(out, text(m.lineWords(l)))
 	}
 	return strings.Join(out, ", ")
-}
-
-func rewardsLabel(lang string, text func(i18n.Msg) string, snap *catalog.Snapshot, lines []shop.Line) string {
-	out := make([]string, 0, len(lines))
-	for _, l := range lines {
-		label := l.Type
-		if k, ok := admincore.FindGiftKind(l.Type); ok {
-			label = text(k.Label)
-		} else if e, ok := expansionLabels[l.Type]; ok {
-			label = text(e)
-		}
-		out = append(out, lineLabel(lang, snap, label, l))
-	}
-	return strings.Join(out, ", ")
-}
-
-func channelLabel(text func(i18n.Msg) string, ch string) string {
-	switch ch {
-	case shop.ChannelPage:
-		return text(tr.N("page"))
-	case shop.ChannelNative:
-		return text(tr.N("native"))
-	}
-	return ch
 }
 
 // loadShop loads the player's purchases, for the Shop tab.
 func (m *module) loadShop(r *http.Request, v *sheetView) error {
-	ctx, id, snap := r.Context(), v.P.ID, m.snapshot()
+	ctx, id := r.Context(), v.P.ID
 	purchases, err := m.cfg.Shop.Purchases(ctx, shop.PurchaseFilter{UserID: id, Limit: shopTabPurchases})
 	if err != nil || len(purchases) == 0 {
 		return err
@@ -136,7 +81,7 @@ func (m *module) loadShop(r *http.Request, v *sheetView) error {
 			o, err := m.cfg.Shop.Offer(ctx, p.OfferID)
 			switch {
 			case err == nil:
-				title = o.TitleEN
+				title = o.Title(v.lang)
 			case errors.Is(err, shop.ErrNoOffer):
 				title = ""
 			default:
@@ -144,8 +89,10 @@ func (m *module) loadShop(r *http.Request, v *sheetView) error {
 			}
 			titles[p.OfferID] = title
 		}
-		row := shopRow{Purchase: p, Title: title, ChannelLabel: channelLabel(v.text, p.Channel),
-			CostLabel: costLabel(v.lang, v.text, snap, p.Cost), RewardsLabel: rewardsLabel(v.lang, v.text, snap, p.Rewards)}
+		row := shopRow{Purchase: p, Title: title, CostLabel: m.linesWords(v.text, p.Cost), RewardsLabel: m.linesWords(v.text, p.Rewards)}
+		if row.CostLabel == "" {
+			row.CostLabel = v.text(tr.N("free##cost"))
+		}
 		var nClaimed, nPending, nGone, nUnknown int
 		for _, pid := range p.PresentIDs {
 			c, ok := claimed[pid]
@@ -164,7 +111,7 @@ func (m *module) loadShop(r *http.Request, v *sheetView) error {
 		for _, part := range []struct {
 			n    int
 			text i18n.Msg
-		}{{nClaimed, tr.M("%d claimed", nClaimed)}, {nPending, tr.M("%d pending", nPending)}, {nGone, tr.M("%d removed", nGone)},
+		}{{nClaimed, tr.M("%d picked up", nClaimed)}, {nPending, tr.M("%d waiting in the Presents box", nPending)}, {nGone, tr.M("%d taken back", nGone)},
 			{nUnknown, tr.M("%d too old for the box read back", nUnknown)}} {
 			if part.n > 0 {
 				parts = append(parts, v.text(part.text))
@@ -172,7 +119,7 @@ func (m *module) loadShop(r *http.Request, v *sheetView) error {
 		}
 		row.PresentsLabel = strings.Join(parts, " · ")
 		if len(p.PresentIDs) == 0 {
-			row.PresentsLabel = v.text(tr.N("none (expansion applied)"))
+			row.PresentsLabel = v.text(tr.N("none: applied at once"))
 		}
 		v.ShopRows = append(v.ShopRows, row)
 	}

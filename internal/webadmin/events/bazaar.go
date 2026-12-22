@@ -14,8 +14,10 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/gme"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
+	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
 
@@ -107,12 +109,13 @@ func (m *module) checkOffer(c *webadmin.Ctx, o overlay.EventOffer, add func(fiel
 type bazaarRow struct {
 	O         overlay.BazaarOffer
 	Target    catalog.Target
-	Thumb     string
+	Src       string // its picture; "" without one
+	State     string // of the design system (web.StateLive…)
 	TypeLabel i18n.Msg
 	Rejected  string // the server's reason if it discards the save
 }
 
-// StateLabel and StatePill tell where the offer comes from.
+// StateLabel tells where the offer comes from.
 func (r bazaarRow) StateLabel() i18n.Msg {
 	switch r.O.State {
 	case overlay.OfferReplaced:
@@ -125,19 +128,10 @@ func (r bazaarRow) StateLabel() i18n.Msg {
 	return tr.N("image##offer")
 }
 
-func (r bazaarRow) StatePill() string {
-	switch r.O.State {
-	case overlay.OfferReplaced, overlay.OfferAdded:
-		return "info"
-	case overlay.OfferRemoved:
-		return "warn"
-	}
-	return "off"
-}
-
 type tokenGroup struct {
 	Token int32
 	Name  string
+	Src   string // the picture of the token
 	Event string // the featured event that holds this token (Bazaar open during its week)
 	Rows  []bazaarRow
 	Open  bool // the fold of its offers is open
@@ -185,6 +179,7 @@ func (m *module) bazaarPage(r *http.Request, c *webadmin.Ctx, bz *overlay.Bazaar
 			v.Events = append(v.Events, eventLink{N: i, Name: e.Name, Token: e.Token, Offers: len(e.Offers)})
 		}
 	}
+	current := m.tokenNow()
 	rejected := map[string]string{}
 	for _, rej := range m.s.VerdictNow(overlay.PathEventExchange).Rejected {
 		rejected[rej.ID] = rej.Reason
@@ -193,13 +188,21 @@ func (m *module) bazaarPage(r *http.Request, c *webadmin.Ctx, bz *overlay.Bazaar
 	for _, o := range bz.Offers {
 		g := groups[o.TokenID]
 		if g == nil {
-			g = &tokenGroup{Token: o.TokenID, Name: cat.TokenName(o.TokenID), Event: owner[o.TokenID]}
+			g = &tokenGroup{Token: o.TokenID, Name: cat.TokenName(o.TokenID), Src: m.tokenArt(o.TokenID), Event: owner[o.TokenID]}
 			groups[o.TokenID] = g
 		}
 		t := cat.OfferTarget(o.RewardType, o.TargetID)
-		row := bazaarRow{O: o, Target: t, Thumb: m.thumb(t.Thumb), TypeLabel: catalog.RewardTypeLabel(o.RewardType)}
+		row := bazaarRow{O: o, Target: t, Src: m.contentURL(t.Thumb), State: web.StateLive, TypeLabel: catalog.RewardTypeLabel(o.RewardType)}
 		if o.State == overlay.OfferReplaced || o.State == overlay.OfferAdded {
 			row.Rejected = rejected[o.ID]
+		}
+		switch {
+		case row.Rejected != "" || !t.Known:
+			row.State = web.StateFix
+		case o.State == overlay.OfferRemoved:
+			row.State = web.StateEnded
+		case g.Event != "" && o.TokenID != current, v.Pending && o.State != overlay.OfferImage:
+			row.State = web.StateScheduled
 		}
 		g.Rows = append(g.Rows, row)
 		if o.State != overlay.OfferRemoved {
@@ -228,6 +231,19 @@ func (m *module) bazaarPage(r *http.Request, c *webadmin.Ctx, bz *overlay.Bazaar
 	return v
 }
 
+// tokenNow returns the token of the event of this week; 0 without one.
+func (m *module) tokenNow() int32 {
+	st, err := m.s.EventRotation()
+	if err != nil {
+		return 0
+	}
+	rows, _ := overlay.EventWeeks(st.Rotation, gme.GameWeekAt(m.now().Unix()), 1)
+	if len(rows) == 0 {
+		return 0
+	}
+	return rows[0].Token
+}
+
 func (m *module) bazaar(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	bz, err := m.s.Bazaar()
 	if err != nil {
@@ -246,7 +262,13 @@ func (m *module) bazaar(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 
 func (m *module) renderBazaar(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v bazaarView, problem string) {
 	p := m.page(r, c, sectionEvents, c.T("Event Bazaar"), webCrumb(c.T("Bazaar")))
+	p.Lead = c.T("What the event tokens buy, all year round. The Bazaar of an event is edited with the event.")
 	p.Problem = problem
+	if len(v.Errors) > 0 || problem != "" {
+		webadmin.Guide(p, c.T("This offer is not right yet: see what is written under its fields."), web.MoodWorried)
+	} else {
+		webadmin.Guide(p, c.T("A good Bazaar gives a reason to come back: one big prize, and small ones for everybody."), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, status, "bazaar", p)
 }

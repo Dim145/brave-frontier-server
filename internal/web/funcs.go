@@ -95,7 +95,13 @@ func (e *Engine) funcs(a *Assets, prefix, lang string, d i18n.Domain) template.F
 			}
 			return current == href || strings.HasPrefix(current, href+"/")
 		},
-		"artClass": func() string { return e.opts.Art.Class() },
+		// placeArt and guideArt return the address of a menu group's scenery and of a guide's
+		// portrait, "" without the game image (adminart.go).
+		"placeArt":   func(place string) string { return e.opts.Art.PlaceURL(place) },
+		"guideArt":   func(key, mood string) string { return e.opts.Art.GuideURL(key, mood) },
+		"checksDone": checksDone, // c-checklist
+		"notches":    notches,    // c-effect
+		"artClass":   func() string { return e.opts.Art.Class() },
 	}
 	for k, v := range trFuncs(lang, d) {
 		fm[k] = v

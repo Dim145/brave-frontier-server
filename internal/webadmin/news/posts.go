@@ -29,58 +29,30 @@ const (
 	maxDataURL = 2 << 20
 )
 
-// postLine is an announcement in the list.
+// postLine is an entry of news/posts.json with its state.
 type postLine struct {
 	overlay.NewsPost
 	Status  string
-	Rank    int   // position in the in-game page (visible), from 1
-	Appears int64 // appearance (start or publication), Unix seconds
+	Rank    int // position in the in-game page (visible), from 1
 	StartAt int64
 	EndAt   int64
 	Hidden  bool // visible but beyond the 30 the page shows
 }
 
-// StatusLabel, StatusPill, StatusIcon return the state in plain words.
-func (l postLine) StatusLabel() i18n.Msg {
+// StateKey is the state in the shared vocabulary (c-state).
+func (l postLine) StateKey(now int64) string {
 	switch l.Status {
 	case overlay.NewsVisible:
-		if l.Hidden {
-			return tr.N("visible, outside the page (31st and beyond)")
+		if l.EndAt != 0 && l.EndAt-now < int64(endingSoon/time.Second) {
+			return web.StateEnding
 		}
-		return tr.N("visible")
+		return web.StateLive
 	case overlay.NewsUpcoming:
-		return tr.N("scheduled##announcement")
+		return web.StateScheduled
 	case overlay.NewsExpired:
-		return tr.N("ended##announcement")
+		return web.StateEnded
 	}
-	return tr.N("set aside by the server")
-}
-
-func (l postLine) StatusPill() string {
-	switch l.Status {
-	case overlay.NewsVisible:
-		if l.Hidden {
-			return "warn"
-		}
-		return "ok"
-	case overlay.NewsUpcoming:
-		return "info"
-	case overlay.NewsExpired:
-		return "ended"
-	}
-	return "err"
-}
-
-func (l postLine) StatusIcon() string {
-	switch l.Status {
-	case overlay.NewsVisible:
-		return "eye"
-	case overlay.NewsUpcoming:
-		return "clock"
-	case overlay.NewsExpired:
-		return "history"
-	}
-	return "octagon-alert"
+	return web.StateFix
 }
 
 func newsTime(s string) int64 {
@@ -97,7 +69,7 @@ func lines(f *overlay.NewsFile, now int64) (visible, upcoming, past []postLine) 
 		rank[p.ID] = i + 1
 	}
 	for _, p := range f.Posts {
-		l := postLine{NewsPost: p, Status: overlay.NewsStatus(p, now), Appears: max(overlay.NewsAppears(p), 0),
+		l := postLine{NewsPost: p, Status: overlay.NewsStatus(p, now),
 			StartAt: newsTime(p.Start), EndAt: newsTime(p.End)}
 		switch l.Status {
 		case overlay.NewsVisible:
@@ -124,51 +96,6 @@ func sortLines(v []postLine, less func(a, b postLine) bool) {
 	}
 }
 
-type listView struct {
-	Tabs     []tab
-	CanWrite bool
-	Enabled  bool
-	Files    []overlay.FileState
-	Problem  string
-	Visible  []postLine
-	Upcoming []postLine
-	Past     []postLine
-	Badge    int32
-	BadgeAt  int64
-	Now      int64
-	DataSize string
-	DataBig  bool
-	Over     bool
-	Title    string
-	HasGame  bool
-	Base     string // fingerprint of posts.json (optimistic concurrency of the actions)
-}
-
-func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	now := m.now().Unix()
-	v := listView{Tabs: m.tabs(c, "/news"), CanWrite: canWrite(c) && m.s.Enabled(), Enabled: m.s.Enabled(), Now: now,
-		HasGame: m.cfg.Game != nil}
-	if v.Enabled {
-		v.Files = m.fileStates(r, overlay.PathNews)
-		f, sha, err := m.s.News()
-		v.Base = sha
-		if err != nil {
-			v.Problem = c.Localize(err)
-			f, _ = overlay.ParseNews(nil)
-		}
-		v.Visible, v.Upcoming, v.Past = lines(f, now)
-		v.Badge, v.BadgeAt = overlay.NewsBadgeAt(f.Posts, now)
-		v.Over = len(v.Visible) > gmeboot.KMaxPagePosts
-		page, posts := overlay.NewsBoardAt(f, now)
-		u := gmeboot.NewsPageURL(page, posts)
-		v.DataSize, v.DataBig = c.Text(kib(len(u))), len(u) > maxDataURL
-		v.Title = f.Page.Title
-	}
-	p := m.page(r, c, c.T("News"))
-	p.Data = v
-	m.render(w, r, http.StatusOK, "posts", p)
-}
-
 // ---- One announcement --------------------------------------------------------------------
 
 type postForm struct {
@@ -190,6 +117,9 @@ type postView struct {
 	Preview   string // token of the draft shown ("": none)
 	PreviewAt int64
 	HasGame   bool
+	State     string
+	Src       string // picture
+	PushLine  string // where its notification stands
 }
 
 // ErrFor returns the error of the field field ("": none).
@@ -205,18 +135,14 @@ func inputTime(s string) string {
 	return web.InZone(t).Format("2006-01-02T15:04")
 }
 
-func (m *module) newPost(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.disabled(w, r, c) {
-		return
+// newPost was the creation form: the journey replaces it, and keeps what the address gives. The
+// POST of /news/new stays, for the scripts that use it.
+func (m *module) newPost(w http.ResponseWriter, r *http.Request, _ *webadmin.Ctx) {
+	to := announcePath
+	if r.URL.RawQuery != "" {
+		to += "?" + r.URL.RawQuery
 	}
-	_, sha, err := m.s.News()
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	v := postView{Tabs: m.tabs(c, "/news"), CanWrite: true, New: true, Base: sha, HasGame: m.cfg.Game != nil,
-		Form: postForm{Start: m.now().In(gme.LocalZone()).Format("2006-01-02T15:04"), Priority: "0"}, Files: m.fileStates(r, overlay.PathNews)}
-	m.renderPost(w, r, c, http.StatusOK, v, "")
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (m *module) editPost(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -250,7 +176,7 @@ func (m *module) editPost(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 
 func (m *module) lineOf(p overlay.NewsPost) postLine {
 	now := m.now().Unix()
-	return postLine{NewsPost: p, Status: overlay.NewsStatus(p, now), Appears: max(overlay.NewsAppears(p), 0),
+	return postLine{NewsPost: p, Status: overlay.NewsStatus(p, now),
 		StartAt: newsTime(p.Start), EndAt: newsTime(p.End)}
 }
 
@@ -262,9 +188,18 @@ func (m *module) notFound(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 func (m *module) renderPost(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v postView, problem string) {
 	title := c.T("New announcement")
 	if !v.New {
-		title = c.T("Announcement %d", v.ID)
+		title = v.Line.Title
+		v.State = v.Line.StateKey(m.now().Unix())
+		if a := m.byPost(r)[v.ID]; a != nil {
+			v.PushLine = m.pushLine(c, a)
+			if a.Image != "" && (m.cfg.HasContent == nil || m.cfg.HasContent(a.Image)) {
+				v.Src = "/content/" + a.Image
+			}
+		}
 	}
 	p := m.page(r, c, title, web.Crumb{Label: title})
+	p.Lead = c.T("What you save is read by the players at once.")
+	webadmin.Guide(p, c.T("Look at the preview first: a corrected text does not light the NEW badge again."), web.MoodNeutral)
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {
@@ -441,6 +376,7 @@ func (m *module) savePost(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	if len(results) == 0 {
 		code = "unchanged"
 	}
+	m.sync(r)
 	http.Redirect(w, r, "/news?done="+code, http.StatusSeeOther)
 }
 
@@ -465,6 +401,7 @@ func (m *module) writeNews(w http.ResponseWriter, r *http.Request, c *webadmin.C
 	if len(results) == 0 {
 		code = "unchanged"
 	}
+	m.sync(r)
 	http.Redirect(w, r, back+"?done="+code, http.StatusSeeOther)
 }
 
@@ -556,7 +493,8 @@ func (m *module) renderPage(w http.ResponseWriter, r *http.Request, c *webadmin.
 	css, err := PageCSS(m.cfg.Engine)
 	v.Design = err == nil && v.Page.CSS == css
 	v.Fallback = v.Page.CSS == ""
-	p := m.page(r, c, c.T("News page"), web.Crumb{Label: c.T("Page and stylesheet")})
+	p := m.page(r, c, c.T("News page"), web.Crumb{Label: c.T("News page")})
+	p.Lead = c.T("Its title, and what players read when there is nothing new.")
 	if problem != "" {
 		p.Problem = problem
 	}
@@ -683,6 +621,8 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 		if f, _, err = m.s.News(); err != nil {
 			f, _ = overlay.ParseNews(nil)
 		}
+	} else if strings.HasPrefix(key, "draft-") {
+		f, when = m.draftFile(r, key)
 	} else if d, ok := m.drafts.get(key, c.Account.ID); ok {
 		f, when = d.file, d.when
 	}

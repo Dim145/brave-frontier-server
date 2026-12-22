@@ -1,0 +1,34 @@
+{{/* What the workshop's guided pages share. */}}
+
+{{/* The checklist of a draft and what it does not show yet. Argument: *checkView. */}}
+{{define "cr-check"}}<section class="cr-check" aria-labelledby="title-check">
+  <h2 id="title-check">{{tr "Before publishing"}}</h2>
+  {{template "c-checklist" .Checks}}
+  {{- range .Notes}}<p class="cr-note">{{icon "info"}}<span>{{.Text}}{{if .Href}} <a href="{{url .Href}}">{{.Link}}</a>{{end}}</span></p>{{end}}
+  {{- if .With}}<p class="cr-note">{{icon "layers"}}<span>{{tr "Published with it, because one names the other:"}} {{range $i, $r := .With}}{{if $i}}, {{end}}{{.Name}}{{end}}</span></p>{{end}}
+</section>{{end}}
+
+{{/* Who the unit is, next to its steps. Argument: stepViewPage. */}}
+{{define "cr-card-unit"}}<div class="cr-who">
+  <span class="cr-portrait">{{if .Portrait}}<img src="{{url .Portrait}}" alt="" width="96" height="96">{{else}}{{icon "swords"}}{{end}}</span>
+  <div><p class="cr-who-name">{{.Draft.Name}}</p>
+    <p>{{with .ElementKey}}{{element lang .}} {{end}}{{with .RarityN}}{{stars .}}{{end}}</p>
+    <p class="subtle"><span class="mono">{{tr "No. %s" .Draft.Ident}}</span>{{with .Model}}<br>{{tr "Model: %s" .Name}}{{end}}</p>
+    <p>{{if .Check}}{{template "c-state" .Check.State}}{{end}}</p></div>
+</div>{{end}}
+
+{{/* What a publication does, read back: the sentence, when, what is written, the way back. Argument: publishView. */}}
+{{define "cr-plan"}}
+  {{template "c-readback" (dict "text" .Sentence)}}
+  {{template "c-effect" (dict "key" "restart" "note" (trs "The server reads its data when it starts; the restart is offered next."))}}
+  <dl class="cr-facts">
+    <dt>{{tr "What is written"}}</dt><dd>{{.Writes}}{{with .Size}} {{tr "Each player downloads about %s again at the next launch." .}}{{end}}</dd>
+    <dt>{{tr "To go back"}}</dt><dd>{{.Undo}}</dd>
+  </dl>
+{{end}}
+
+{{/* The refusals of a plan. Argument: *core.Plan. */}}
+{{define "cr-problems"}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<div class="stack-sm"><p><strong>{{tr "Publication rejected"}}</strong> {{tr "Nothing will be written as long as these points are not settled."}}</p>
+    <ul class="stack-sm">{{range .Problems}}<li>{{trs .}}</li>{{end}}</ul></div></div>
+{{end}}

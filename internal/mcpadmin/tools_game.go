@@ -50,9 +50,9 @@ type campaignInput struct {
 	Title       string                     `json:"title" jsonschema:"title of the campaign (internal)"`
 	Description string                     `json:"description,omitempty" jsonschema:"text of the gift in the box (default: standard text)"`
 	Rewards     []admincore.CampaignReward `json:"rewards" jsonschema:"the gifts: type (gems, zel, karma, item, unit…), id, count"`
-	Target      admincore.CampaignTarget   `json:"target" jsonschema:"the targeted players: all, or ids and filters (levels, activity, sign-up dates, username, sandbox)"`
+	Target      admincore.CampaignTarget   `json:"target" jsonschema:"the targeted players: all, or ids and filters (levels, active_days, inactive_days: away for N days, new_days: signed up within N days, sign-up dates, username, sandbox)"`
 	ScheduledAt int64                      `json:"scheduled_at,omitempty" jsonschema:"planned start time (Unix seconds UTC), taken by campaign_schedule; 0: none"`
-	Repeat      string                     `json:"repeat,omitempty" jsonschema:"repetition: weekly or monthly (day 1 to 28), which needs scheduled_at; absent: sent once"`
+	Repeat      string                     `json:"repeat,omitempty" jsonschema:"repetition: daily, weekly or monthly (day 1 to 28), with an end or not (weekly until 2027-01-17, that day included), which needs scheduled_at; absent: sent once"`
 }
 
 type campaignActInput struct {

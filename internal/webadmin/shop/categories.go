@@ -18,14 +18,15 @@ import (
 type categoryRow struct {
 	shopsvc.Category
 	Offers int
-	Pill   string
-	Label  string
+	Shown  string // web.StateLive or web.StateDraft; "" when archived
+	Src    string // its banner
 }
 
 type categoryForm struct {
 	ID                      int64
 	TitleEN, TitleFR, Image string
 	SortOrder               string
+	SortOrderWas            string // the place when the form was opened
 	Errors                  errList
 }
 
@@ -44,21 +45,11 @@ type categoryView struct {
 	Tabs     []tab
 	Row      categoryRow
 	Form     categoryForm
-	Offers   []offerRow
+	Offers   []card
 	CanWrite bool
 }
 
-func categoryPill(lang, state string) (pill, label string) {
-	switch state {
-	case shopsvc.CategoryActive:
-		return "ok", tr.T(lang, "active")
-	case shopsvc.CategoryArchived:
-		return "off", tr.T(lang, "archived##fem")
-	}
-	return "draft", tr.T(lang, "draft")
-}
-
-func (m *module) categoryRows(r *http.Request, lang string) ([]categoryRow, []shopsvc.Offer, error) {
+func (m *module) categoryRows(r *http.Request) ([]categoryRow, []shopsvc.Offer, error) {
 	cats, err := m.shop.Categories(r.Context())
 	if err != nil {
 		return nil, nil, err
@@ -75,8 +66,14 @@ func (m *module) categoryRows(r *http.Request, lang string) ([]categoryRow, []sh
 	}
 	out := make([]categoryRow, 0, len(cats))
 	for _, cat := range cats {
-		pill, label := categoryPill(lang, cat.State)
-		out = append(out, categoryRow{Category: cat, Offers: count[cat.ID], Pill: pill, Label: label})
+		row := categoryRow{Category: cat, Offers: count[cat.ID], Src: m.picture(cat.Image)}
+		switch cat.State {
+		case shopsvc.CategoryActive:
+			row.Shown = web.StateLive
+		case shopsvc.CategoryDraft:
+			row.Shown = web.StateDraft
+		}
+		out = append(out, row)
 	}
 	return out, offers, nil
 }
@@ -86,14 +83,15 @@ func (m *module) categories(w http.ResponseWriter, r *http.Request, c *webadmin.
 }
 
 func (m *module) renderCategories(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, f categoryForm) {
-	rowsOf, _, err := m.categoryRows(r, c.Lang)
+	rowsOf, _, err := m.categoryRows(r)
 	if err != nil {
 		m.fail(w, r, c, err)
 		return
 	}
-	p := m.page(r, c, c.T("Shop categories"), web.Crumb{Label: c.T("Categories")})
+	p := m.page(r, c, c.T("Shop sections"), web.Crumb{Label: c.T("Sections")})
+	p.Lead = c.T("A section groups offers under a title. A new one is closed: open it when it is ready.")
 	if len(f.Errors) > 0 {
-		p.Problem = c.T("The category is not saved: correct the form.")
+		p.Problem = c.T("The section is not saved: fix what is marked.")
 	}
 	p.Data = categoriesView{Tabs: tabs("/shop/categories"), Rows: rowsOf, Form: f, CanWrite: c.Account.Can(adminauth.PermContentWrite)}
 	m.render(w, r, status, "categories", p)
@@ -108,7 +106,7 @@ func (m *module) category(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 }
 
 func (m *module) renderCategory(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, id int64, status int, f *categoryForm, problem string) {
-	rowsOf, offers, err := m.categoryRows(r, c.Lang)
+	rowsOf, offers, err := m.categoryRows(r)
 	if err != nil {
 		m.fail(w, r, c, err)
 		return
@@ -127,23 +125,26 @@ func (m *module) renderCategory(w http.ResponseWriter, r *http.Request, c *webad
 	if f != nil {
 		v.Form = *f
 	} else {
-		v.Form = categoryForm{ID: id, TitleEN: row.TitleEN, TitleFR: row.TitleFR, Image: row.Image, SortOrder: show(row.SortOrder)}
+		v.Form = categoryForm{ID: id, TitleEN: row.TitleEN, TitleFR: row.TitleFR, Image: row.Image, SortOrder: show(row.SortOrder), SortOrderWas: show(row.SortOrder)}
 	}
-	now := m.now().Unix()
+	now, revs := m.now().Unix(), m.reviews(r)
 	for _, o := range offers {
 		if o.CategoryID != id {
 			continue
 		}
-		key, label, pill := offerStatus(c.Lang, &o, now)
-		v.Offers = append(v.Offers, offerRow{Offer: o, Status: key, Label: label, Pill: pill, Period: periodText(c.Lang, &o, now),
-			Cost: m.costSummary(c.Lang, o.Cost), Stock: stockText(c.Lang, o.Sold, o.GlobalStock), Channel: channelLabel(c.Lang, o.Channels)})
+		k, _ := m.card(c, &o, revs[o.ID], now)
+		v.Offers = append(v.Offers, k)
 	}
-	p := m.page(r, c, c.T("Category \"%s\"", row.TitleEN), web.Crumb{Label: c.T("Categories"), Href: "/shop/categories"}, web.Crumb{Label: row.TitleEN})
+	p := m.page(r, c, c.T("Section \"%s\"", row.Title(c.Lang)), web.Crumb{Label: c.T("Sections"), Href: "/shop/categories"}, web.Crumb{Label: row.Title(c.Lang)})
+	p.Lead = c.T("Players do not see this section, nor its offers.")
+	if row.State == shopsvc.CategoryActive {
+		p.Lead = c.T("Players see this section, with its offers on sale.")
+	}
 	switch {
 	case problem != "":
 		p.Problem = problem
 	case len(v.Form.Errors) > 0:
-		p.Problem = c.T("The category is not saved: correct the form.")
+		p.Problem = c.T("The section is not saved: fix what is marked.")
 	}
 	p.Data = v
 	m.render(w, r, status, "category", p)
@@ -160,12 +161,19 @@ func (m *module) saveCategory(w http.ResponseWriter, r *http.Request, c *webadmi
 		}
 	}
 	get := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }
-	f := categoryForm{ID: id, TitleEN: get("title_en"), TitleFR: get("title_fr"), Image: get("image"), SortOrder: get("sort_order")}
+	f := categoryForm{ID: id, TitleEN: get("title_en"), TitleFR: get("title_fr"), Image: get("image"), SortOrder: get("sort_order"), SortOrderWas: get("sort_order_was")}
 	in := shopsvc.CategoryInput{TitleEN: f.TitleEN, TitleFR: f.TitleFR, Image: f.Image}
 	if n, ok := signedNumber(f.SortOrder); ok {
 		in.SortOrder = n
 	} else {
 		f.Errors.add("sort_order", c.T("Order: a whole number."))
+	}
+	if id != 0 && r.PostForm.Has("sort_order_was") && f.SortOrder == f.SortOrderWas {
+		// The place was not touched here: a move made since the form was opened stays.
+		if cat, err := m.shop.Category(r.Context(), id); err == nil {
+			in.SortOrder = cat.SortOrder
+			f.SortOrder, f.SortOrderWas = show(cat.SortOrder), show(cat.SortOrder)
+		}
 	}
 	_, problems := shopsvc.CheckCategory(in)
 	for _, p := range problems {

@@ -5,18 +5,19 @@
 // X19): this package only calls it.
 //
 //	GET  /themes                              served state, themes, timeline, log, manual switch
-//	GET  /themes/new                      new theme form (contenus.ecrire)
-//	POST /themes/new                      create (contenus.ecrire)
-//	POST /themes/preset                   create from an archive theme (contenus.ecrire)
-//	POST /themes/import                       import an export zip (contenus.ecrire, 40 MiB)
-//	POST /themes/switch                      manual switch (contenus.ecrire, sensitive mode)
-//	POST /themes/reload                    force a reload (contenus.ecrire, sensitive mode)
+//	     /themes/dress…                       "Dress the game for an occasion" (dress.go)
+//	GET  /themes/new                      new theme form (content.write)
+//	POST /themes/new                      create (content.write)
+//	POST /themes/preset                   create from an archive theme (content.write)
+//	POST /themes/import                       import an export zip (content.write, 40 MiB)
+//	POST /themes/switch                      manual switch (content.write, sensitive mode)
+//	POST /themes/reload                    force a reload (content.write, sensitive mode)
 //	GET  /themes/{id}                         a theme: form, slots, previews
-//	POST /themes/{id}                         save (contenus.ecrire)
-//	POST /themes/{id}/file                 upload a slot's file (contenus.ecrire, 5 MiB)
-//	POST /themes/{id}/game                     take a game file for a slot (contenus.ecrire)
-//	POST /themes/{id}/remove                 remove a slot's file (contenus.ecrire)
-//	POST /themes/{id}/delete               delete the theme (contenus.ecrire, sensitive mode)
+//	POST /themes/{id}                         save (content.write)
+//	POST /themes/{id}/file                 upload a slot's file (content.write, 5 MiB)
+//	POST /themes/{id}/game                     take a game file for a slot (content.write)
+//	POST /themes/{id}/remove                 remove a slot's file (content.write)
+//	POST /themes/{id}/delete               delete the theme (content.write, sensitive mode)
 //	GET  /themes/{id}/export                  the theme as a zip
 //	GET  /themes/{id}/preview                  home screen composed with the theme's files (JPEG)
 //	GET  /themes/{id}/file/{slot}   the theme's file (PNG or JPEG)
@@ -33,6 +34,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -85,7 +87,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "themes", Group: webadmin.GroupGame, Label: tr.N("Themes"), Icon: "palette", Path: "/themes",
-		Order: 95, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Order: 95, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskCreate, Order: 20}}}
 }
 
 // Upload limits: a file (4 MiB) plus the form envelope; an export zip (seven files of 4 MiB at
@@ -98,6 +101,7 @@ const (
 func (m *module) mount(mux *webadmin.Mux) {
 	m.mux = mux
 	mux.Page("/themes", adminauth.PermView, m.list)
+	m.mountDress(mux)
 	mux.Page("/themes/new", adminauth.PermContentWrite, m.newForm)
 	mux.Action("/themes/new", adminauth.PermContentWrite, m.create)
 	mux.Action("/themes/preset", adminauth.PermContentWrite, m.fromPreset)
@@ -141,7 +145,7 @@ var done = map[string]i18n.Msg{
 	"file":              tr.N("File saved for this slot."),
 	"removed":           tr.N("File removed: the original game file will be served in this slot."),
 	"deleted":           tr.N("Theme deleted. If it was served, a switch gave back the original files (or the next theme)."),
-	"switch":            tr.N("Manual switch saved."),
+	"switch":            tr.N("Done: players see it at their next launch of the game."),
 	"reloaded":          tr.N("Reload recorded: each phone will download the files of the slots again at its next login."),
 }
 
@@ -232,8 +236,7 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		m.fail(w, r, c, err)
 		return
 	}
-	p := m.page(r, c, c.T("Seasonal themes"))
-	p.Data = v
+	p := m.homePage(r, c, &v)
 	m.render(w, r, http.StatusOK, "list", p)
 }
 
@@ -245,9 +248,9 @@ func (m *module) listPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		return
 	}
 	v.Force = f
-	p := m.page(r, c, c.T("Seasonal themes"))
+	v.Open = true
+	p := m.homePage(r, c, &v)
 	p.Problem = problem
-	p.Data = v
 	m.render(w, r, status, "list", p)
 }
 
@@ -262,7 +265,14 @@ func (m *module) force(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 	}
 	f := forceForm{Mode: core.CanonForce(r.PostFormValue("mode")), Theme: r.PostFormValue("theme"), Until: strings.TrimSpace(r.PostFormValue("until"))}
 	var themeID int64
-	if f.Mode == core.ForceTheme {
+	// "Dress the game" (dress.go) may name an archived theme, created once the end is read.
+	dress, key := r.PostFormValue("from") == "dress", r.PostFormValue("preset")
+	if key != "" {
+		if _, ok := core.PresetByKey(key); !ok || !dress || f.Mode != core.ForceTheme {
+			m.listPage(w, r, c, s, http.StatusUnprocessableEntity, c.T("Unknown preset."), f)
+			return
+		}
+	} else if f.Mode == core.ForceTheme {
 		id, err := strconv.ParseInt(f.Theme, 10, 64)
 		if err != nil || id <= 0 {
 			m.listPage(w, r, c, s, http.StatusUnprocessableEntity, c.T("Switch rejected: choose the theme to serve."), f)
@@ -279,6 +289,29 @@ func (m *module) force(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		}
 		until = t
 	}
+	was := url.Values{}
+	if dress {
+		st, err := s.State(r.Context())
+		if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+		if fo := st.Force; fo.Mode != "" && fo.Mode != core.ForceAuto && (fo.Until == 0 || fo.Until > s.Now().Unix()) {
+			was.Set("mode", fo.Mode)
+			was.Set("theme", strconv.FormatInt(fo.ThemeID, 10))
+			if fo.Until != 0 {
+				was.Set("until", time.Unix(fo.Until, 0).In(s.Location()).Format(localLayout))
+			}
+		}
+	}
+	if key != "" && (until.IsZero() || until.After(s.Now())) {
+		t, err := m.createPreset(r.Context(), c, s, key)
+		if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+		themeID = t.ID
+	}
 	err := s.SetForce(r.Context(), actorOf(c), f.Mode, themeID, until)
 	if msg := invalidMsg(c, err); msg != "" {
 		m.listPage(w, r, c, s, http.StatusUnprocessableEntity, c.T("Switch rejected: %s", msg), f)
@@ -290,6 +323,11 @@ func (m *module) force(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 	}
 	if err != nil {
 		m.fail(w, r, c, err)
+		return
+	}
+	if dress && themeID != 0 {
+		old := was.Encode()
+		http.Redirect(w, r, dressPath+"/done?"+url.Values{"theme": {strconv.FormatInt(themeID, 10)}, "now": {"1"}, "was": {old}, "seal": {c.Seal(old)}}.Encode(), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/themes?done=switch#state", http.StatusSeeOther)
@@ -589,12 +627,17 @@ func (m *module) export(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 // ---- images ----------------------------------------------------------------------------
 
 // serveImage serves PNG or JPEG bytes (anything else: 404), nosniff, revalidated on each
-// display by their hash.
+// display by their hash; with ?small=1, the reduced copy of a screen (small.go).
 func serveImage(w http.ResponseWriter, r *http.Request, data []byte) {
 	ctype := imageType(data)
 	if ctype == "" {
 		http.NotFound(w, r)
 		return
+	}
+	if r.URL.Query().Get("small") == "1" {
+		if s := small.of(data); s != nil {
+			data, ctype = s, "image/jpeg"
+		}
 	}
 	sum := sha256.Sum256(data)
 	etag := `"` + hex.EncodeToString(sum[:12]) + `"`
@@ -677,27 +720,7 @@ func (m *module) homePreview(w http.ResponseWriter, r *http.Request, c *webadmin
 		http.NotFound(w, r)
 		return
 	}
-	read := func(slot string) []byte {
-		if f, ok := t.Files[slot]; ok && !f.Empty() {
-			if b, err := s.ReadFile(f); err == nil {
-				return b
-			}
-		}
-		if sl, ok := core.SlotByID(slot); ok {
-			if b, err := s.ReadGameFile(sl.Path); err == nil {
-				return b
-			}
-		}
-		return nil
-	}
-	frames, _ := m.footerFrames(s)
-	data, err := composeHome(read("background"), read("squad_frame"), read("footer"), frames)
-	if err != nil {
-		m.log.Error("themes: home screen preview", "theme", id, "error", err)
-		http.NotFound(w, r)
-		return
-	}
-	serveImage(w, r, data)
+	m.serveHome(w, r, s, func(slot string) (core.File, bool) { f, ok := t.Files[slot]; return f, ok })
 }
 
 // fileOf returns the file of slot slot of theme t (core.WallpaperSlot: its title background).

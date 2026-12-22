@@ -1,24 +1,30 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Server metrics") "level" 1)}}
-</div>
-<p class="lead">{{tr "What the server counts since its startup: the game requests by handler, their errors and their durations, the HTTP requests by route, the sessions and the Go runtime. These are the series of"}} <span class="mono">/metrics</span>{{tr ", which Prometheus and Grafana read on the operations listener; they start again from zero at each restart. This page gives their state at this instant: the curves are in Grafana."}}</p>
 {{template "df-tabs" .Tabs}}
-{{- if .Known}}
-
-<section class="section" aria-labelledby="title-figures">
-  <h2 id="title-figures" class="visually-hidden">{{tr "Server figures"}}</h2>
-  <div class="grid-tiles">
-    <div class="stat"><span class="stat-label">{{icon "swords"}}{{tr "Game requests"}}</span><span class="stat-value">{{num lang .GameCalls}}</span><span class="stat-hint">{{tr "mean duration: %s" .GameMean}}</span></div>
-    <div class="stat"><span class="stat-label">{{icon "circle-alert"}}{{tr "Game errors"}}</span><span class="stat-value">{{num lang .GameErrors}}</span><span class="stat-hint">{{if .GameCalls}}{{tr "%s of the requests" .ErrorRate}}{{else}}{{tr "no request yet"}}{{end}}</span></div>
-    <div class="stat"><span class="stat-label">{{icon "users"}}{{tr "Active sessions"}}</span><span class="stat-value">{{num lang .Sessions}}</span><span class="stat-hint">{{tr "game sessions not expired"}}</span></div>
-    <div class="stat"><span class="stat-label">{{icon "globe"}}{{tr "HTTP requests"}}</span><span class="stat-value">{{num lang .HTTPCalls}}</span><span class="stat-hint">{{tr "%s in 4xx or 5xx · %s in progress" (num lang .HTTPErrors) (num lang .InFlight)}}</span></div>
-    <div class="stat"><span class="stat-label">{{icon "power"}}{{tr "Startup"}}</span><span class="stat-value stat-value-sm">{{ago lang .StartedAt}}</span><span class="stat-hint">{{dt lang .StartedAt}}</span></div>
-    <div class="stat"><span class="stat-label">{{icon "server"}}{{tr "Memory"}}</span><span class="stat-value stat-value-sm">{{.Memory}}</span><span class="stat-hint">{{tr "of which %s of objects · %s goroutine(s) · %s GC cycle(s)" .Heap (num lang .Goroutines) (num lang .GCs)}}</span></div>
-  </div>
+{{- with .Health}}
+<section class="health health-{{.Severity}}" aria-labelledby="title-verdict">
+  <h2 id="title-verdict">{{if eq .Severity "info"}}{{icon "circle-check"}}{{else}}{{icon "triangle-alert"}}{{end}}{{.Text}}</h2>
+  {{- if .Problems}}
+  <ul class="todos">{{range .Problems}}{{template "c-todo" .}}{{end}}</ul>
+  {{- end}}
+  {{- if .Unchecked}}<p class="subtle">{{tr "Could not be checked: %s." (join .Unchecked ", ")}}</p>{{end}}
 </section>
-
+{{- range $i, $g := .Groups}}
+<section class="section" aria-labelledby="title-figures-{{$i}}">
+  <h2 id="title-figures-{{$i}}">{{$g.Title}}</h2>
+  <dl class="figures">
+    {{- range $g.Rows}}
+    <div class="figure-{{.State}}"><dt>{{.Name}}<small>{{.What}}</small></dt><dd><strong>{{if .Started}}{{ago lang .Started}}{{else}}{{.Value}}{{end}}</strong>
+      {{- if or (eq .State "watch") (eq .State "broken")}}<span class="figure-mark">{{icon "triangle-alert"}}{{tr "outside the normal"}}</span>{{end}}{{with .Normal}}<small>{{.}}</small>{{end}}</dd></div>
+    {{- end}}
+  </dl>
+</section>
+{{- end}}
+{{- end}}
+{{- if .Known}}
+<details class="section" id="figures-detail"{{if not .Health}} open{{end}}>
+<summary>{{tr "Requests by handler and by route"}}</summary>
+<p class="hint">{{tr "Counted since the start. The curves over time are in Grafana, which reads %s." "/metrics"}}</p>
 <section class="section stack-sm" aria-labelledby="title-handlers">
   <h2 id="title-handlers">{{icon "swords"}} {{tr "Game requests by handler"}}</h2>
   {{- if .Handlers}}
@@ -50,6 +56,7 @@
   <p class="subtle mb-0">{{tr "No HTTP request since the startup."}}</p>
   {{- end}}
 </section>
+</details>
 {{- else}}
 <section class="section">
   {{template "c-empty" (dict "icon" "activity" "title" (trs "Metrics unavailable") "text" (trs "This server does not give its metrics to the web admin."))}}

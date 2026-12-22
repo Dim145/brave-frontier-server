@@ -6,9 +6,8 @@
 // boss_drops.json (read at startup).
 //
 //	GET  /gifts                                  campaigns, templates
-//	GET  /gifts/new[?template=], POST          draft: gifts, target, time; player preview
+//	GET  /gifts/new, /gifts/campaigns/{id}/…     the journey that prepares one (journey.go)
 //	GET  /gifts/campaigns/{id}                   a campaign: preview, progress, summary
-//	GET  /gifts/campaigns/{id}/edit, POST    a draft
 //	POST /gifts/campaigns/{id}/{action}          launch, schedule, draft, cancel, resume
 //	GET  /gifts/settings, POST                   tuning.json
 //	GET  /gifts/capture, POST                    capture.json
@@ -29,6 +28,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/catalog"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
 	"bfserver/internal/overlay"
 	"bfserver/internal/web"
@@ -51,7 +51,12 @@ type Config struct {
 	// Kick wakes the campaign scheduler (a campaign was just launched or cancelled); nil: it
 	// will pick it up on its next pass.
 	Kick func()
-	Log  *slog.Logger
+	// Diag gives the review of a campaign before it goes out, the same as the MCP tool
+	// campaign_review; nil: built on Core alone.
+	Diag *diag.Service
+	// HasContent reports whether content/<rel> exists (pictures); nil: no picture.
+	HasContent func(rel string) bool
+	Log        *slog.Logger
 	// Now: the clock (tests); nil: time.Now.
 	Now func() time.Time
 }
@@ -61,12 +66,16 @@ type module struct {
 	core *admincore.Service
 	log  *slog.Logger
 	now  func() time.Time
+	diag *diag.Service
 	mux  *webadmin.Mux
 }
 
 // Module is the "Gifts and bonuses" module, registered by cmd/bfserver/web_gifts.go.
 func Module(cfg Config) webadmin.Module {
-	m := &module{cfg: cfg, core: cfg.Core, log: cfg.Log, now: cfg.Now}
+	m := &module{cfg: cfg, core: cfg.Core, log: cfg.Log, now: cfg.Now, diag: cfg.Diag}
+	if m.diag == nil {
+		m.diag = diag.New(diag.Config{Core: cfg.Core, Catalog: cfg.Catalog, Log: cfg.Log})
+	}
 	if m.log == nil {
 		m.log = slog.Default()
 	}
@@ -81,6 +90,9 @@ func Module(cfg Config) webadmin.Module {
 	}
 	return webadmin.Module{ID: "gifts", Group: webadmin.GroupGame, Label: tr.N("Gifts and bonuses"), Icon: "gift",
 		Path: section, Order: 70, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{
+			{Group: webadmin.TaskPlayers, Order: 20, Label: tr.N("Gifts and campaigns"), Guide: "gifts"},
+			{Group: webadmin.TaskEconomy, Order: 20, Label: tr.N("Starter pack, fusion, capture"), Icon: "list-ordered", Path: section + "/settings"}},
 		Upcoming: m.upcoming} // dashboard block "Coming up", upcoming.go
 }
 
@@ -89,11 +101,8 @@ const section = "/gifts"
 func (m *module) mount(mux *webadmin.Mux) {
 	m.mux = mux
 	mux.Page("/gifts", adminauth.PermView, m.list)
-	mux.Page("/gifts/new", adminauth.PermContentWrite, m.form)
-	mux.Action("/gifts/new", adminauth.PermContentWrite, m.save)
 	mux.Page("/gifts/campaigns/{id}", adminauth.PermView, m.show)
-	mux.Page("/gifts/campaigns/{id}/edit", adminauth.PermContentWrite, m.form)
-	mux.Action("/gifts/campaigns/{id}/edit", adminauth.PermContentWrite, m.save)
+	m.mountJourney(mux)
 	// Cancellation withdraws gifts already distributed: sensitive mode. Starts (send,
 	// schedule, resume) ask for it in act, when the campaign does not target a list of
 	// named players.
@@ -109,15 +118,10 @@ func (m *module) mount(mux *webadmin.Mux) {
 
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
-	"draft":     tr.N("The draft is saved. Review the preview of the targeted players, then send or schedule."),
-	"launched":  tr.N("The campaign is launched: the gifts go out in batches of 200 players. This page updates by itself."),
-	"scheduled": tr.N("The campaign is scheduled: the server will launch it at the set time, within 30 seconds."),
-	"reverted":  tr.N("The campaign is a draft again: nothing will go out without you."),
+	"reverted":  tr.N("The campaign is a draft again: nothing goes out until you schedule it. Resume it to change it."),
 	"cancelled": tr.N("The campaign is cancelled. Gifts not yet claimed are withdrawn from the boxes; those already claimed stay."),
 	"resumed":   tr.N("Sending resumes where it stopped: no player is served twice."),
-	"saved":     tr.N("Written to the overlay: a version is kept and the write is recorded in the audit log."),
-	"unchanged": tr.N("Nothing to write: the content is identical to the current one."),
-	"default":   tr.N("The file left the overlay: the server goes back to its default values."),
+	"unchanged": tr.N("Nothing to save: these are already the current settings."),
 }
 
 type tab struct {
@@ -140,7 +144,7 @@ func tabs(current string) []tab {
 }
 
 func (m *module) page(r *http.Request, c *webadmin.Ctx, title string, crumbs ...web.Crumb) *web.Page {
-	all := append([]web.Crumb{{Label: c.T("Dashboard"), Href: "/"}, {Label: c.T("Gifts and bonuses"), Href: section}}, crumbs...)
+	all := append([]web.Crumb{{Label: c.T("Dashboard"), Href: "/"}, {Label: c.T("Gifts and campaigns"), Href: section}}, crumbs...)
 	if len(crumbs) == 0 {
 		all[len(all)-1].Href = ""
 	}
@@ -168,6 +172,7 @@ type messageView struct {
 
 func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v messageView) {
 	p := m.page(r, c, v.Title)
+	p.Lead = c.T("This page cannot be shown. The reason is below, with the way back.")
 	v.Tabs = tabs("")
 	p.Data = v
 	m.render(w, r, status, "message", p)
@@ -254,14 +259,6 @@ func (l errList) For(field string) string {
 		}
 	}
 	return ""
-}
-
-// statusOf returns 422 when the form carries errors.
-func statusOf(errs errList) int {
-	if len(errs) > 0 {
-		return http.StatusUnprocessableEntity
-	}
-	return http.StatusOK
 }
 
 // picked returns the id chosen by an entity picker (hidden field filled by the script),

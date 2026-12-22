@@ -3,8 +3,9 @@
 // a search page across the whole catalog, the reference tables and the players.
 //
 //	GET /search                     search page (everything, or one kind: ?in=)
-//	GET /search?q=&format=json      grouped JSON of the command palette:
-//	    [{"key","label","icon","items":[…],"more"}] (5 results per kind)
+//	GET /search?q=&format=json      grouped JSON of the box "What do you want to do?":
+//	    [{"key","label","icon","items":[…],"more"}] (5 results per kind); the groups "do",
+//	    "pages" and "help" come from the search by task (tasks.go, webadmin/finder.go)
 //	GET /search/{kind}?q=          JSON of the pickers (Accept: application/json, or
 //	    format=json): [{"id","label","sub","thumb","href"}]; header X-Plus: 1 when a
 //	    next page exists. Otherwise the search page of that kind, for a browser
@@ -150,7 +151,7 @@ func findKind(key string) (kind, bool) {
 
 // Item is a result, as the picker script reads it.
 type Item struct {
-	ID    string `json:"id"`
+	ID    string `json:"id,omitempty"`
 	Label string `json:"label"`
 	Sub   string `json:"sub,omitempty"`
 	Thumb string `json:"thumb,omitempty"`
@@ -159,6 +160,8 @@ type Item struct {
 	// Workshop marks a workshop entry not yet in service, with its state ("waiting for
 	// "Publish""); empty for a game entry.
 	Workshop string `json:"workshop,omitempty"`
+	// Icon stands for the thumbnail of something to do, a page or a help entry.
+	Icon string `json:"icon,omitempty"`
 	// For the HTML page only.
 	Info    string `json:"-"` // details without what the row already shows (rarity, element, id)
 	Rarity  int    `json:"-"`
@@ -194,7 +197,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "search", Group: webadmin.GroupTop, Label: tr.N("Search"), Icon: "search",
-		Path: "/search", Order: 5, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/search", Order: 5, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskHome, Order: 10}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -271,7 +275,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// paletteGroup holds the results of one kind, for the command palette.
+// paletteGroup holds the results of one group, for the palette. Its Items lead somewhere by
+// their Href; without one, to the search page of the kind Key.
 type paletteGroup struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
@@ -280,26 +285,42 @@ type paletteGroup struct {
 	More  bool   `json:"more,omitempty"`
 }
 
-// palette serves the grouped JSON of the command palette (Ctrl+K): each kind that answers.
+// palette serves the grouped JSON of the box (Ctrl+K), the same groups as the page /search: to
+// do, players, content of the game, pages and settings, help. Without a request: what one does
+// most.
 func (m *module) palette(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	rq := parseReq(r, paletteLimit, reqLang(c))
 	rq.ID, rq.Offset = "", 0
 	rq.Workshop = false // the palette only searches in the game
 	out := []paletteGroup{}
-	if rq.Q.Empty() {
-		writeJSON(w, http.StatusOK, out)
-		return
-	}
-	for _, k := range kinds {
-		items, more, err := m.search(r.Context(), k, rq)
-		if err != nil {
-			m.log.Error("search", "kind", k.Key, "error", err, "request", c.RequestID)
-			continue
-		}
+	t := m.tasks(c, rq.Q.Raw)
+	add := func(key string, items []Item) {
 		if len(items) > 0 {
-			out = append(out, paletteGroup{Key: k.Key, Label: c.Text(k.Label), Icon: k.Icon, Items: items, More: more})
+			g := taskGroups[key]
+			out = append(out, paletteGroup{Key: key, Label: c.Text(g.label), Icon: g.icon, Items: items})
 		}
 	}
+	add("do", t.Do)
+	if !rq.Q.Empty() {
+		for _, k := range orderedKinds() {
+			items, more, err := m.search(r.Context(), k, rq)
+			if err == nil && k.Key == "players" {
+				items, err = m.playersToo(r.Context(), c, rq, items, t.Left)
+			}
+			if err != nil {
+				m.log.Error("search", "kind", k.Key, "error", err, "request", c.RequestID)
+				continue
+			}
+			if k.Key == "players" {
+				items = withGive(c, items)
+			}
+			if len(items) > 0 {
+				out = append(out, paletteGroup{Key: k.Key, Label: c.Text(k.Label), Icon: k.Icon, Items: items, More: more})
+			}
+		}
+	}
+	add("pages", t.Pages)
+	add("help", t.Help)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -322,6 +343,8 @@ type pageView struct {
 	Refs   []refCount
 	Built  int64
 	Asked  bool
+	Tasks  taskAnswers // "everything" only (tasks.go)
+	Give   bool        // the account may give to a player
 }
 
 // refCount is the size of a reference table (page without a query).
@@ -365,8 +388,13 @@ func (m *module) page(mux *webadmin.Mux, w http.ResponseWriter, r *http.Request,
 		}
 	}
 	v := m.view(k, q)
+	if k.Key == "" {
+		v.Tasks = m.tasks(c, q)
+		v.Total += len(v.Tasks.Do) + len(v.Tasks.Pages) + len(v.Tasks.Help)
+	}
+	v.Give = c.Account != nil && c.Account.Can(adminauth.PermPlayersWrite)
 	if v.Asked {
-		for _, kk := range kinds {
+		for _, kk := range orderedKinds() {
 			if k.Key != "" && kk.Key != k.Key {
 				continue
 			}
@@ -377,7 +405,11 @@ func (m *module) page(mux *webadmin.Mux, w http.ResponseWriter, r *http.Request,
 			if k.Key != "" {
 				limit = pageLimit
 			}
-			items, more, err := m.search(r.Context(), kk, req{Q: catalog.ParseQuery(q), Limit: limit, lang: reqLang(c)})
+			rq := req{Q: catalog.ParseQuery(q), Limit: limit, lang: reqLang(c)}
+			items, more, err := m.search(r.Context(), kk, rq)
+			if err == nil && kk.Key == "players" && k.Key == "" {
+				items, err = m.playersToo(r.Context(), c, rq, items, v.Tasks.Left)
+			}
 			g := Group{Kind: kk, Items: items, More: more}
 			if err != nil {
 				m.log.Error("search", "kind", kk.Key, "error", err, "request", c.RequestID)
@@ -398,6 +430,8 @@ func (m *module) page(mux *webadmin.Mux, w http.ResponseWriter, r *http.Request,
 		crumbs[1].Href = ""
 	}
 	p := mux.NewPage(r, c, title, crumbs...)
+	p.Lead = c.T("Say what you want to do, or type a name or a number.")
+	webadmin.NoGuide(p)
 	p.Data = v
 	mux.Render(w, r, http.StatusOK, "search/search", p)
 }

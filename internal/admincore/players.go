@@ -190,6 +190,7 @@ func (s *Service) SearchPlayers(ctx context.Context, q string, limit int) (out [
 	if len(q) > 64 {
 		q = q[:64]
 	}
+	q = strings.ToValidUTF8(q, "") // a character cut in two, or bytes that are no text: PostgreSQL refuses them
 	lq := strings.ToLower(q)
 	digits := digitsOnly(q)
 	if lq == "" {

@@ -201,8 +201,7 @@ func TestBulkUploadPages(t *testing.T) {
 		strings.Contains(r.body, "multipart") || !strings.Contains(r.body, `aria-label="Flow"`) {
 		t.Fatalf("viewer: %d", r.code)
 	}
-	// A workshop list: create in one click, the unit's thumbnail, the kinds without content on
-	// one line.
-	checkPage(t, "/workshop", b.get("/workshop"), `class="at-kind" href="/workshop/new?kind=unit"`, `src="/workshop/1/file/ills-thum"`,
-		"Kinds without content", "Items (0)")
+	// The home: every kind to create, the unit's card with its thumbnail.
+	checkPage(t, "/workshop", b.get("/workshop"), `class="cr-kind" href="/workshop/unit/new"`, `src="/workshop/1/file/ills-thum"`,
+		`class="cr-kind" href="/workshop/new?kind=item"`)
 }

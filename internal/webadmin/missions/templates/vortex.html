@@ -1,16 +1,16 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$v := .}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Vortex") "level" 1)}}
   <div class="page-head-actions">{{template "c-pill" (dict "kind" "warn" "text" (trs "at startup") "icon" "power")}}</div>
 </div>
-<p class="lead">{{tr "The Vortex dungeons day by day, as the game built them at startup. The day of a dungeon comes from the name of its banner (sp_quest_banner_&lt;day&gt;), or from server/vortex.json if it asks for it; it switches at midnight in the server time zone (%s), like the game day. To close a dungeon between two dates or at certain times, without a restart: a rules.json window." .Zone}}</p>
 {{template "ms-tabs" .Tabs}}
+<details class="section"><summary>{{tr "How it works"}}</summary><p>{{tr "The Vortex dungeons day by day, as the game built them at startup. The day of a dungeon comes from the name of its banner (sp_quest_banner_&lt;day&gt;), or from server/vortex.json if it asks for it; it switches at midnight in the server time zone (%s), like the game day. To close a dungeon between two dates or at certain times, without a restart: a rules.json window." .Zone}}</p></details>
+{{- if .Missing}}<section class="section">{{template "c-empty" (dict "icon" .Missing.Icon "title" .Missing.Title "text" .Missing.Text "href" .Missing.Href "link" .Missing.Link)}}</section>{{end}}
 <div class="section">{{template "ms-simulator" (dict "action" "/missions/vortex" "at" .At "hidden" (dict))}}</div>
 
 <section class="section panel panel-tight stack-sm" aria-labelledby="title-file">
   <div class="panel-header"><h2 id="title-file">{{icon "file-json"}} {{tr "Editable days"}}</h2></div>
-  {{- if .Files}}{{template "ms-files" (dict "Files" .Files "Pending" .Pending)}}
+  {{- if .Files}}{{template "ms-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}
   {{- else}}<p class="subtle mb-0">{{tr "Overlay disabled (BF_BALANCE_ROOT empty): the Vortex follows the banners and the configuration."}}</p>{{end}}
   {{- with .FileProblem}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
   <dl class="kv">

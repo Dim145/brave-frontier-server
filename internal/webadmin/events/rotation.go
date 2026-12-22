@@ -45,10 +45,14 @@ type weekRow struct {
 }
 
 type rotationView struct {
-	Tabs           []tab
-	CanWrite       bool
-	Files          []fileView
-	Pending        bool
+	Tabs     []tab
+	CanWrite bool
+	Files    []fileView
+	Pending  bool
+	// Folder: the event of a week (folder.go); nil: only the rotation. Open: the rotation is
+	// unfolded.
+	Folder         *folderView
+	Open           bool
 	FromOverlay    bool
 	Problem        string
 	Live, LiveNext *catalog.EventRef
@@ -165,12 +169,32 @@ func (m *module) rotation(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		m.fail(w, r, c, sectionEvents, err)
 		return
 	}
-	m.renderRotation(w, r, c, http.StatusOK, m.rotationPage(r, c, st, st.Rotation, identity(len(st.Rotation.Pool)), rotationView{}), "")
+	week, ok := weekOf(r.URL.Query().Get("week"))
+	if !ok {
+		week = gme.GameWeekAt(m.now().Unix())
+	}
+	v := rotationView{Folder: m.folder(r, c, st, week)}
+	if v.Folder != nil {
+		v.Folder.SwappedWith = r.URL.Query().Get("swapped")
+		v.Folder.Done = m.swapReceipt(c, st, week, v.Folder.SwappedWith)
+	}
+	v.Open = v.Folder == nil || r.URL.Query().Get("rotation") != ""
+	m.renderRotation(w, r, c, http.StatusOK, m.rotationPage(r, c, st, st.Rotation, identity(len(st.Rotation.Pool)), v), "")
 }
 
 func (m *module) renderRotation(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v rotationView, problem string) {
-	p := m.page(r, c, sectionEvents, c.T("Event rotation"))
+	title := c.T("Event rotation")
+	if v.Folder != nil {
+		title = c.T("Event of the week")
+	}
+	p := m.page(r, c, sectionEvents, title)
+	p.Lead = c.T("Each week puts one event forward: its dungeons, its token, its Bazaar.")
 	p.Problem = problem
+	if v.Folder != nil {
+		line, mood := v.Folder.guide(c)
+		webadmin.Guide(p, line, mood)
+	}
+	v.Open = v.Open || v.Folder == nil
 	p.Data = v
 	m.render(w, r, status, "rotation", p)
 }
@@ -298,7 +322,7 @@ type offerRow struct {
 	Index     int
 	O         overlay.EventOffer
 	Target    catalog.Target
-	Thumb     string
+	Src       string // its picture
 	TypeLabel i18n.Msg
 }
 
@@ -458,7 +482,7 @@ func (m *module) eventPage(r *http.Request, c *webadmin.Ctx, st overlay.EventRot
 	}
 	for i, o := range e.Offers {
 		t := cat.OfferTarget(o.RewardType, o.TargetID)
-		v.Offers = append(v.Offers, offerRow{Index: i, O: o, Target: t, Thumb: m.thumb(t.Thumb), TypeLabel: catalog.RewardTypeLabel(o.RewardType)})
+		v.Offers = append(v.Offers, offerRow{Index: i, O: o, Target: t, Src: m.contentURL(t.Thumb), TypeLabel: catalog.RewardTypeLabel(o.RewardType)})
 	}
 	v.OpenPayouts = len(e.Payouts) <= foldAbove || strings.HasPrefix(v.Verb, "p-") || v.Errors.hasPrefix("p_")
 	v.OpenOffers = len(e.Offers) <= foldAbove || strings.HasPrefix(v.Verb, "o-") || v.Errors.hasPrefix("o_")
@@ -499,6 +523,15 @@ func (m *module) renderEvent(w http.ResponseWriter, r *http.Request, c *webadmin
 	}
 	v.Title = title
 	p := m.page(r, c, sectionEvents, title, web.Crumb{Label: title})
+	p.Lead = c.T("Its token, the missions that pay it and what it buys: all of it only during its week.")
+	switch {
+	case len(v.Errors) > 0:
+		webadmin.Guide(p, c.T("One thing at a time: the first line to fix is just below."), web.MoodWorried)
+	case v.New:
+		webadmin.Guide(p, c.T("A name, a token, two or three missions, a good prize: that is an event."), web.MoodHappy)
+	default:
+		webadmin.Guide(p, c.T("Players keep the tokens they have earned: think before you raise a price."), web.MoodNeutral)
+	}
 	p.Problem = problem
 	p.Data = v
 	m.render(w, r, status, "event", p)

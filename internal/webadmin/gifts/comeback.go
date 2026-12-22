@@ -17,7 +17,10 @@ import (
 
 var comebackEditor = editor{Href: "/gifts/comeback", Tab: tr.N("Comeback gift"), Icon: "house", Path: overlay.PathComebackGift, Hot: true,
 	Title:   tr.N("Comeback gift"),
-	Lead:    tr.N("server/comeback_gift.json: what a player finds in the Presents box when they log in again after an absence, at the first login of a day at least the chosen number of days after their last one. Once per return; a new player gets nothing. Reloaded as soon as the file changes."),
+	Lead:    tr.N("What a player finds in the Presents box when they come back after an absence."),
+	Tech:    tr.N("server/comeback_gift.json: what a player finds in the Presents box when they log in again after an absence, at the first login of a day at least the chosen number of days after their last one. Once per return; a new player gets nothing. Reloaded as soon as the file changes."),
+	Guide:   tr.N("A player gets it once per return, and a new player never does."),
+	Effect:  "login",
 	Default: tr.N("no comeback gift: the file leaves the overlay"),
 	load: func(m *module) (settingForm, string, bool, error) {
 		st, err := m.svc().ComebackGift()
@@ -83,7 +86,7 @@ func parseComeback(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, er
 		}
 	}
 	if gifts == 0 {
-		errs.add("gift0_type", c.T("Add at least one gift. To give nothing, turn the gift off or reset the file to defaults."))
+		errs.add("gift0_type", c.T("Add at least one gift. To give nothing, turn the gift off."))
 	}
 	return f, errs, nil
 }
@@ -111,15 +114,8 @@ func (f *comebackForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup
 		kind := sField{ID: p + "_type", Label: c.T("Type"), Value: line.kind, Kind: "select", Options: kinds}
 		id := sField{ID: p + "_id", Label: c.T("Id"), Value: line.id, Kind: "text",
 			Hint: c.T("For a unit, an item, a material, a sphere, a key, a medal, a weapon or a ticket; empty otherwise.")}
-		named := ""
-		switch line.kind {
-		case "unit":
-			named = m.nameOf("unit", line.id)
-		case "item", "material", "sphere":
-			named = m.nameOf("item", line.id)
-		}
-		if named != "" {
-			id.Hint = named + ". " + id.Hint
+		if line.id != "" {
+			m.nameField(&id, line.kind)
 		}
 		qty := sField{ID: p + "_n", Label: c.T("Quantity"), Value: line.count, Kind: "number", Min: "1", Step: "1"}
 		errOf(errs, &kind)

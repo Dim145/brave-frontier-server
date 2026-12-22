@@ -618,21 +618,54 @@ Module `internal/webadmin/shop`, registered by `cmd/bfserver/web_shop.go`: Game 
 - For B3: done differently. The player page is served by `internal/server` (like the Account page, and not by the in-game pages, which have their own switch): `server.Deps.Shop`, filled by `shopPageService(cfg, base, journal)` (`shop.go`), nil when `BF_SHOP` disables it.
 - The service opens no route and reads no variable. The `BF_SHOP` switch (§ 6) is left to B3.
 
+The pages follow the redesign of the admin of December 2026: a new offer starts from an intention, every
+page says in one sentence what it is about to do, and a write ends on a receipt and what to do next.
+
+**The shop** (`GET /shop`) shows the sections (the categories of the model) and their offers in the
+order the players see, each offer as a card: picture, content, price, state, dates, sales, and the
+first thing that is wrong with it. The tabs are addresses: `?filter=on-sale`, `soon` (starts or ends
+within three days), `problems`, `upcoming`, `draft`, `suspended`, `ended`, `archive`; without a filter,
+everything except the archived offers. The arrows (`POST /shop/offers/{id}/order` and
+`/shop/categories/{id}/order`, `direction=up|down`) move by one place, without script: `shop.MoveOffer`
+and `shop.MoveCategory` renumber the neighbours in one transaction and do not change the version of an
+offer, so an open form stays valid.
+
+**An offer by intention** (`GET /shop/new`):
+- `?model=` `starter`, `weekly`, `event`, `comeback` or `single` fills the form with an example;
+  `?from=<id>` copies an offer (without its sales); `?dates=` `weekend`, `week`, `twoweeks` or `month`
+  sets one period from now; `?category=<id>` files it in a section.
+- What the player receives and pays are rows: `lot<N>_type`, `_id` (a name or an id), `_n`, `_p` (the
+  extra skill of a unit), and `cost<N>_…`. The buttons are submissions, so they work without script:
+  `op=add:<type>`, `remove:<N>`, `addcost:<type>`, `removecost:<N>`, `dates:<period>`; nothing is written.
+- `op=check` validates, `op=save` writes a draft (or the changes), `op=sell` writes it and puts it on sale.
+  A closed section refuses `sell` unless its box is ticked (`open_category=1`), which opens it too. If the
+  offer is saved and cannot be put on sale, its page says why.
+- Beside the form: the offer read back in a sentence and the page as the player's phone shows it. `sell.js`
+  (served at `/shop/sell.js`) refreshes both while typing; it is optional.
+- **Is the price sane?** `diag.OfferReview` ([diagnostics.md](diagnostics.md#shop_review-does-this-offer-make-sense))
+  compares it with the other offers that give the same thing for the same currency, and with what the content
+  gives back. It informs; it does not refuse.
+
+**A refund** says what goes back to the player and what leaves their Presents box before the password is
+asked. A purchase that cannot be refunded says why, and proposes a gift of the same price, already
+filled in (`/players/{id}/give`).
+
 | Route | Right | Role |
 |---|---|---|
-| `GET /shop` | view | Offers: state (on sale, upcoming, ended, draft, suspended, archived), channels, category, current or next period, cost, sales and stock. Filters `?filter=en-vente`, `a-venir`, `fini`, `brouillon`, `suspendu`, `archive`; by default, all except archived ones |
-| `GET /shop/new`, `POST` | `content.write` | Draft. "Dry run" (`op=verifier`) writes nothing; it shows: the service's problems, attached to their fields; the offer in English and in French (title, text, contents, cost, limits, period); the native preview (gem cost, remaining purchases); warnings (past periods, neither period nor "always", free, inactive category, no image, no French, contents not displayable natively, native images) |
-| `GET /shop/offers/{id}` | view | Record: contents, cost, sale, texts, periods (server time), statistics, sales per day, last 20 purchases, actions, link to the offer's log |
-| `GET`, `POST /shop/offers/{id}/edit` | `content.write` | The version read goes into the form. A change made in the meantime gives **409** ("modifié entre-temps"): nothing is written, the inputs stay. Stock below sales: 409 on the field. An active offer keeps a period or "always". An archived offer redirects to its record |
-| `POST /shop/offers/{id}/{activate,suspend,archive,duplicate}` | `content.write` | Actions confirmed by a dialog. A state that does not allow it: 409. The copy is a draft |
-| `GET`, `POST /shop/categories`; `GET`, `POST /shop/categories/{id}`; `POST /shop/categories/{id}/{activate,draft,archive}` | view; `content.write` | Categories: titles, image, order, state, offers of each |
-| `GET /shop/purchases` | view | Purchase log: filters offer, player, state, from, to (server time); 50 per page |
-| `GET /shop/purchases/export` | `players.export` | CSV, same filters, 10,000 rows at most: purchase, date (UTC, RFC 3339), player, offer, title, version, channel, quantity, cost, contents, units given, gifts, state, refund. Cells that look like a formula are neutralised, as in the log export |
+| `GET /shop` | view | The shop in the order of the players, tabs and problems (above) |
+| `GET /shop/new`, `POST` | `content.write` | New offer from a model (`?model=`), another offer (`?from=`, `&dates=`) or nothing (above); `?category=<id>` chooses its section. The problems of the service are attached to their fields and what was typed stays |
+| `GET /shop/offers/{id}` | view | The offer: receipt and what to do next after a write (announce it, with the text already written), state, sentence, contents and price with their pictures, points to fix, phone preview, statistics, sales per day, last 20 purchases, settings and log |
+| `GET`, `POST /shop/offers/{id}/edit` | `content.write` | The version read goes into the form. A change made in the meantime gives **409** ("changed in the meantime"): nothing is written, the inputs stay. Stock below sales: 409 on the field. An active offer keeps a period or "always". An archived offer redirects to its record |
+| `POST /shop/offers/{id}/{activate,suspend,archive,duplicate}` | `content.write` | Selling and pausing are done at once and undone from the receipt; archiving is confirmed by a dialog. A state that does not allow it: 409. The copy is a draft (the page copies through `/shop/new?from=` instead) |
+| `POST /shop/offers/{id}/order`, `POST /shop/categories/{id}/order` | `content.write` | One place up or down |
+| `GET`, `POST /shop/categories`; `GET`, `POST /shop/categories/{id}`; `POST /shop/categories/{id}/{activate,draft,archive}` | view; `content.write` | Sections: titles, banner, order, state (draft, live, archived), offers of each. The lead says whether players see the section; "Sell something in this section" opens `/shop/new?category=<id>` |
+| `GET /shop/purchases` | view | Purchases as sentences ("Kaelis bought Starter pack for 50 gems"): quick filters, then offer, player, state, from, to (server time); 50 per page |
+| `GET /shop/purchases/export` | `players.export`, sensitive mode | CSV, same filters, 10,000 rows at most: purchase, date (UTC, RFC 3339), player, offer, title, version, channel, quantity, cost, contents, units given, gifts, state, refund. Cells that look like a formula are neutralised, as in the log export |
 | `GET /shop/purchases/{id}` | view | One purchase: player, offer and version, cost, contents, units given, gifts (claimed, pending or withdrawn, according to `admincore.ListGifts`), gifts of the refund |
-| `POST /shop/purchases/{id}/refund` | `players.write`, **sensitive mode** (`Mux.Sensitive`) | `shop.Refund` (§ 14.5), confirmed by a dialog; mandatory reason (500 characters), written to the audit log. 409 if the purchase is already refunded, if a gift is claimed or if an expansion is applied |
-| `GET /shop/statistics` | view | Over a range of days (30 by default, server time): purchases, gems spent and gems delivered, per day (`DailyStats`) and per offer |
-| `GET`, `POST /shop/expansions` | view; `content.write` | Prices of the native expansions (below) |
-| `GET /players/{id}/shop` | view | "Shop purchases" tab of a player's record ("Players" module): the last 100 purchases, their cost, their contents, their state and their gifts |
+| `POST /shop/purchases/{id}/refund` | `players.write`, **sensitive mode** (`Mux.Sensitive`) | `shop.Refund` (§ 14.5), after the page has said what goes back and what is taken back; mandatory reason (500 characters), written to the audit log. 409 if the purchase is already refunded, if a gift is claimed or if an expansion is applied |
+| `GET /shop/statistics` | view | Over a range of days (30 by default, server time): one sentence on the balance of gems, then purchases, gems spent and gems delivered, per offer and per day (`DailyStats`); shortcuts for 7, 30 and 90 days |
+| `GET`, `POST /shop/expansions` | view; `content.write` | "Slots and energy": the prices of the native expansions (below) |
+| `GET /players/{id}/shop` | view | "Shop purchases" tab of a player's record ("Players" module): the last 100 purchases, what was paid and received in words, their state and what became of their gifts (picked up, waiting, taken back) |
 
 - **Rights** (existing roles, `internal/adminauth/roles.go`):
   - the reader sees everything, except the CSV export;
@@ -664,13 +697,15 @@ Module `internal/webadmin/shop`, registered by `cmd/bfserver/web_shop.go`: Game 
   | arena orbs | `sy9G24Su` | 0 to 9,999 | same |
   | Colosseum tickets | `OjAiNSoh` | 1 to 99 | tickets per gem, not a price |
 
-- The page offers "Check" (dry-run validation of the overlay), "Write" (version kept, audit) and "Revert to the image prices".
+- The page offers "Check" (dry-run validation of the overlay), "Save the prices" (version kept, audit) and "Back to the original prices". Its receipt undoes the last write, as in [gifts.md](gifts.md#settings).
 - The form carries the fingerprint of the override: a write made in the meantime gives 409.
 - The effect comes **at the next startup**: the cache reads `defines_mst.json` at startup. The client sees the price at the next `Initialize`, and ShopUse recomputes it from the same table.
 
 **Tests (batch B2)**:
 - **Go**, `BF_GO_COPY=1 scripts/go.sh test ./internal/webadmin/shop/`:
   - `TestOfferPages`: list, filters, form, validation shown and attached to the fields (including decision 10), "dry run" without writing, preview in English and in French, draft, activation, duplication, suspension, archiving, rejected state (409), unknown action (404), audit;
+  - `TestSell`: model, rows added and removed without script, a name in place of an id, weekend, closed section opened with the offer, receipt, copy, order;
+  - `TestShopProblems`: the sanity of a price, the tab of the problems;
   - `TestStaleVersion`: stale version (409, inputs kept, nothing written), stock equal to sales, active offer without a period;
   - `TestCategories`: categories, and a native offer that requires a category with an image;
   - `TestPurchasesExportRefund`: log, filters, statistics, record, CSV export (formula neutralised); refund in sensitive mode (re-entry required beyond 10 minutes), mandatory reason, audit with the reason, second refund rejected;

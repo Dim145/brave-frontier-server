@@ -1,98 +1,89 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Content workshop") "level" 1)}}
-  <div class="page-head-actions cluster cluster-sm">
-    {{- if and .CanPublish .Pending}}<a class="btn btn-gold btn-sm" href="{{url "/workshop/publish"}}">{{icon "upload"}}{{tr "Publish (%d)" .Pending}}</a>{{end}}
-  </div>
-</div>
-<p class="lead">{{tr "Content the game does not have, created from content that works. Everything stays pending (drafts in the database, files in a store the game does not serve) until \"Publish\", which writes everything at once into the overlay, then offers the restart. Published content can be edited but not withdrawn, except an alternate artwork, which its own dialog withdraws (its offer closed, or taken back from the players); a published file is never replaced."}}</p>
-
-{{- if and .CanWrite .Enabled}}
-<section class="section stack-sm" aria-labelledby="title-create">
-  <h2 id="title-create">{{icon "plus"}} {{tr "Create"}}</h2>
-  <ul class="at-kinds" role="list">
-    {{- range .Groups}}
-    <li><a class="at-kind" href="{{url "/workshop/new"}}?kind={{.Info.ID}}">{{icon .Info.Icon}}<span class="at-kind-text"><span class="at-kind-name">{{trs .Info.Label}}</span><span class="at-kind-range">{{tr "ids %d to %d" .Info.Lo .Info.Hi}}</span></span></a></li>
-    {{- end}}
-  </ul>
-</section>
-{{- end}}
-
-{{- if .Published}}
-<div class="alert alert-ok" role="status">{{icon "circle-check"}}<p><strong>{{tr "Publication no. %d done." .Published}}</strong> {{tr "The published tables and files are read at startup: the game will serve them after the next restart of the server."}}{{if .Restart}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a>{{else}} {{tr "The controlled restart is disabled (BF_WEB_RESTART): restart the server yourself."}}{{end}}</p></div>
-{{- end}}
 {{- if not .Enabled}}
 <div class="alert alert-warn" role="status">{{icon "layers"}}<p>{{tr "BF_BALANCE_ROOT is empty: the overlay is disabled, the workshop can neither save nor publish anything."}}</p></div>
 {{- end}}
 
-<section class="section stack-sm" aria-labelledby="title-states">
-  <h2 id="title-states" class="visually-hidden">{{tr "States"}}</h2>
-  <div class="cluster">
-    {{template "c-stat" (dict "label" (trs "Pending") "value" (index .Counts "pending") "icon" "clock")}}
-    {{template "c-stat" (dict "label" (trs "Published and modified") "value" (index .Counts "modified") "icon" "pencil")}}
-    {{template "c-stat" (dict "label" (trs "Published") "value" (index .Counts "published") "icon" "circle-check")}}
-  </div>
-</section>
+{{- if .Pending}}{{template "cr-drafts" (dict "v" . "csrf" $.CSRF)}}{{template "cr-create" .}}{{else}}{{template "cr-create" .}}{{template "cr-drafts" (dict "v" . "csrf" $.CSRF)}}{{end}}
 
-{{- range .Groups}}{{$g := .}}{{if .Drafts}}
-<section class="section stack-sm" aria-labelledby="title-{{.Info.ID}}">
-  <div class="cluster cluster-between">
-    <h2 id="title-{{.Info.ID}}" class="mb-0">{{icon .Info.Icon}} {{trs .Info.Plural}} ({{len .Drafts}})</h2>
-    {{- if and $v.CanWrite $v.Enabled}}<a class="btn btn-ghost btn-sm" href="{{url "/workshop/new"}}?kind={{.Info.ID}}">{{icon "plus"}}{{tr "New"}}<span class="visually-hidden">{{tr ": %s" (trs .Info.Label)}}</span></a>{{end}}
-  </div>
-  <details class="at-fold"><summary>{{tr "What this kind publishes"}}</summary><p class="hint">{{trs .Info.Help}} {{tr "Ids from %d to %d." .Info.Lo .Info.Hi}}</p></details>
-  <div class="table-wrap" role="region" aria-labelledby="legend-{{.Info.ID}}" tabindex="0">
-    <table class="table table-stack" data-sortable>
-      <caption id="legend-{{.Info.ID}}" class="visually-hidden">{{tr "%s of the workshop" (trs .Info.Plural)}}</caption>
-      <thead><tr><th scope="col" class="num" data-sort="num">Id</th><th scope="col" data-sort="text">{{tr "Name"}}</th><th scope="col">{{tr "State"}}</th><th scope="col">{{tr "Last validation"}}</th><th scope="col" data-sort="num">{{tr "Modified"}}</th></tr></thead>
-      <tbody>
-        {{- range .Drafts}}
-        <tr>
-          <td data-label="Id" class="num mono"><a href="{{url (print "/workshop/" .ID)}}">{{.Ident}}</a></td>
-          <th scope="row" data-label="{{tr "Name"}}"><span class="at-row-name">{{if and (eq .Kind "unit") (.HasFile "ills-thum")}}<img class="at-row-thumb" src="{{url (print "/workshop/" .ID "/file/ills-thum")}}" alt="" width="32" height="32" loading="lazy">{{end}}<a href="{{url (print "/workshop/" .ID)}}">{{.Name}}</a></span></th>
-          <td data-label="{{tr "State"}}">{{template "at-state" .}}</td>
-          <td data-label="{{tr "Last validation"}}">{{template "at-verdict-pill" (dict "status" .Verdict)}}{{with decode .VerdictText}} <span class="subtle">{{.}}</span>{{end}}</td>
-          <td data-label="{{tr "Modified"}}" data-value="{{.UpdatedAt}}">{{dt lang .UpdatedAt}}</td>
-        </tr>
-        {{- end}}
-      </tbody>
-    </table>
-  </div>
-</section>
-{{- end}}{{end}}
-
-{{- if .Empty}}
-<section class="section stack-sm" aria-labelledby="title-empty">
-  <h2 id="title-empty">{{icon "circle-dot"}} {{tr "Kinds without content"}}</h2>
-  <ul class="at-empty-kinds" role="list">{{range .Empty}}<li>{{icon .Info.Icon}} {{trs .Info.Plural}} (0)</li>{{end}}</ul>
-  <p class="hint">{{tr "Create one from a template: nothing goes into the game before \"Publish\"."}}</p>
-</section>
-{{- end}}
-
-<section class="section stack-sm" aria-labelledby="title-publications">
-  <h2 id="title-publications">{{icon "history"}} Publications</h2>
-  {{- if .Publications}}
+{{- if .Publications}}
+<details class="at-fold cr-history">
+  <summary>{{tr "The past publications"}}</summary>
   <div class="table-wrap" role="region" aria-labelledby="legend-publications" tabindex="0">
     <table class="table table-stack">
       <caption id="legend-publications" class="visually-hidden">{{tr "Latest publications of the workshop"}}</caption>
-      <thead><tr><th scope="col" class="num">{{tr "No."}}</th><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Account"}}</th><th scope="col">{{tr "Contents"}}</th><th scope="col">{{tr "Files"}}</th><th scope="col">{{tr "Overlay"}}</th></tr></thead>
+      <thead><tr><th scope="col">{{tr "Publication"}}</th><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Account"}}</th><th scope="col">{{tr "Files"}}</th><th scope="col">{{tr "Overlay"}}</th></tr></thead>
       <tbody>
         {{- range .Publications}}
         <tr>
-          <td data-label="{{tr "No."}}" class="num mono">{{.ID}}</td>
+          <th scope="row" data-label="{{tr "Publication"}}"><a href="{{url (print "/workshop/published/" .ID)}}">{{tr "No. %d" .ID}}</a>{{tr ": %s" .Names}}</th>
           <td data-label="{{tr "Date"}}">{{dt lang .CreatedAt}}</td>
           <td data-label="{{tr "Account"}}">{{.ActorLogin}}</td>
-          <td data-label="{{tr "Contents"}}">{{range $i, $c := .Contents}}{{if $i}}, {{end}}{{$c.Kind}} {{$c.Ident}}{{end}}</td>
-          <td data-label="{{tr "Files"}}">{{range $i, $f := .Files}}{{if $i}}, {{end}}<span class="mono">{{$f.Path}}</span>{{if not $f.Written}} <span class="subtle">{{tr "(already there)"}}</span>{{end}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</td>
+          <td data-label="{{tr "Files"}}">{{with .Files}}{{trn (len .) "%d file" "%d files" (len .)}}{{else}}<span class="subtle">{{tr "none"}}</span>{{end}}</td>
           <td data-label="{{tr "Overlay"}}">{{range $i, $x := .Versions}}{{if $i}}, {{end}}<a class="mono" href="{{url (print "/overlay/file/" $x.Path)}}">{{$x.Path}}</a> <span class="subtle">v{{$x.Version}}</span>{{else}}<span class="subtle">{{tr "nothing"}}</span>{{end}}</td>
         </tr>
         {{- end}}
       </tbody>
     </table>
   </div>
-  {{- else}}
-  <p class="subtle">{{tr "No publication."}}</p>
-  {{- end}}
-</section>
+</details>
+{{- end}}
 {{end}}{{end}}
+
+{{/* The card of a creation. Arguments: dict "d" (draftCard) "v" (listView) "csrf". */}}
+{{define "cr-card"}}{{$v := .v}}{{$csrf := .csrf}}{{with .d}}
+    <li class="cr-card" id="creation-{{.ID}}">
+      <div class="cr-card-head">{{template "c-art" (dict "src" .Art "size" 64 "icon" .Icon)}}
+        <div><h3><a href="{{url .Href}}">{{.Name}}</a></h3><p class="subtle">{{.Kind}} <span class="mono">{{.Ident}}</span></p></div></div>
+      <p class="cr-card-state">{{template "c-state" .State}}{{if and .Published .Check}}<span class="subtle">{{tr "published, changed since"}}</span>{{else if .Published}}<span class="subtle">{{tr "published on %s" .Published}}</span>{{end}}</p>
+      {{- with .Check}}
+      <p class="gt-checks"><span class="gt-dots" aria-hidden="true">{{range $.d.Dots}}<i{{if .}} class="on"{{end}}></i>{{end}}</span><span><strong>{{tr "%d of %d" .Passed .Total}}</strong>{{tr ":##sep"}} {{if .Ready}}{{tr "ready to publish"}}{{else if .MissingHref}}<a href="{{url .MissingHref}}">{{.Missing}}</a>{{else}}{{.Missing}}{{end}}</span></p>
+      {{- range .Notes}}<p class="cr-note">{{icon "info"}}<span>{{.Text}}{{if .Href}} <a href="{{url .Href}}">{{.Link}}</a>{{end}}</span></p>{{end}}
+      {{- end}}
+      <div class="cr-card-foot"><span class="subtle">{{tr "Changed %s" .Changed}}</span><span class="cluster cluster-sm">
+        {{- if and .CanCopy $v.CanWrite $v.Enabled}}<form method="post" action="{{url (print "/workshop/" .ID "/duplicate")}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-link btn-sm">{{icon "copy"}}{{tr "Duplicate"}}<span class="visually-hidden"> {{.Name}}</span></button></form>{{end}}<a class="btn btn-ghost btn-sm" href="{{url .Href}}">{{if not $v.CanWrite}}{{tr "Open##verb"}}{{else if .Check}}{{tr "Continue##draft"}}{{else}}{{tr "Edit"}}{{end}}<span class="visually-hidden"> {{.Name}}</span></a></span></div>
+    </li>
+{{- end}}{{end}}
+
+{{/* What one can create, by family. Argument: listView. */}}
+{{define "cr-create"}}{{- if .Families}}
+<section class="section cr-create" aria-labelledby="title-create">
+  <h2 id="title-create">{{tr "What do you want to create?"}}</h2>
+  <div class="cr-families">
+    {{- range .Families}}
+    <div class="cr-family"><h3>{{.Title}}</h3>
+      <ul>
+        {{- range .Kinds}}
+        <li><a class="cr-kind" href="{{url .Href}}">{{template "c-art" (dict "src" .Art "size" 56 "icon" .Icon)}}<span><strong>{{.Name}}</strong><span>{{.Text}}</span><small>{{tr "To have at hand:"}} {{.Needs}}</small></span></a></li>
+        {{- end}}
+      </ul></div>
+    {{- end}}
+  </div>
+</section>
+{{- end}}{{end}}
+
+{{/* The creations, by state: before what one can create as soon as a draft waits. Arguments:
+     dict "v" (listView) "csrf". */}}
+{{define "cr-drafts"}}{{$v := .v}}{{$csrf := .csrf}}{{with .v}}<section class="section cr-drafts" id="creations" aria-labelledby="title-creations">
+  <div class="gt-tabs">
+    <h2 id="title-creations">{{tr "The creations"}}</h2>
+    <nav aria-label="{{tr "The creations by state"}}"><ul class="tabs">
+      {{- range .Tabs}}
+      <li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} ({{.Count}})</a></li>
+      {{- end}}
+    </ul></nav>
+    {{- if and .CanPublish .Pending .Enabled}}<a class="btn {{if .Ready}}btn-gold{{else}}btn-ghost{{end}} btn-sm" href="{{url "/workshop/publish"}}">{{icon "upload"}}{{if .Ready}}{{trn .Ready "Publish %d creation" "Publish %d creations" .Ready}}{{else}}{{tr "See what would be published"}}{{end}}</a>{{end}}
+  </div>
+  {{- if .Unchecked}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The checks did not answer: the cards show no checklist."}}</p></div>{{end}}
+  {{- if .Cards}}
+  <ul class="cr-cards">
+    {{- range .Cards}}{{template "cr-card" (dict "d" . "v" $v "csrf" $csrf)}}{{end}}
+  </ul>
+  {{- else if eq .Tab "fix"}}
+  {{template "c-empty" (dict "icon" "circle-check" "title" (trs "Nothing to fix") "text" (trs "No draft holds a value the server would refuse."))}}
+  {{- else if eq .Tab "published"}}
+  {{template "c-empty" (dict "icon" "upload" "title" (trs "Nothing published yet") "text" (trs "What you publish from the workshop stays listed here."))}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "palette" "title" (trs "No draft") "text" (trs "Choose something to create: the draft appears here as soon as it is saved, and you can leave it and come back."))}}
+  {{- end}}
+</section>{{end}}{{end}}

@@ -90,8 +90,13 @@ def main():
             with page.expect_navigation():
                 page.click("form[action='/reauth'] button[type=submit]")
             time.sleep(1)
+            kept = page.query_selector("button[name=op][value=send]")
             button = page.query_selector("form[action$='/apply'] button[type=submit]")
-            if button:
+            if kept:  # the form was kept: sent with one click
+                kept.click()
+                page.wait_for_load_state("domcontentloaded")
+                time.sleep(1)
+            elif button:
                 button.click()
                 w3.confirm(page)
                 page.wait_for_load_state("domcontentloaded")

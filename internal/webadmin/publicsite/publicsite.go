@@ -96,7 +96,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "public-site", Group: webadmin.GroupWeb, Label: tr.N("Public site"), Icon: "globe",
-		Path: "/public-site", Order: 20, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/public-site", Order: 20, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Under: "/pages", Order: 30}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -117,10 +118,10 @@ func (m *module) site() *webpublic.Site {
 
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
-	"settings":  tr.N("Settings saved (recorded in the audit log). The public site serves them from the next request: its kept pages were dropped."),
+	"settings":  tr.N("Settings saved: visitors read them from now on."),
 	"unchanged": tr.N("Nothing to write: the settings are the ones in service."),
-	"default":   tr.N("Setting restored to its default value (recorded in the audit log)."),
-	"cache":     tr.N("Site cache flushed (recorded in the audit log): the next request reloads the texts and rebuilds every page."),
+	"default":   tr.N("Default value restored: visitors read it from now on."),
+	"cache":     tr.N("Site cache flushed: the next visit rebuilds every page."),
 	"disabled":  tr.N("The public site is off: it has no cache to flush."),
 }
 
@@ -144,6 +145,7 @@ type messageView struct {
 
 func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v messageView) {
 	p := m.page(r, c, v.Title)
+	p.Lead = c.T("This page cannot be shown. The reason is below, with the way back.")
 	p.Data = v
 	m.mux.Render(w, r, status, "public-site/message", p)
 }
@@ -178,6 +180,8 @@ func (m *module) render(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx,
 	v := m.view(r.Context(), c, st, settings)
 	v.Errors = errs
 	p := m.page(r, c, c.T("Public site"))
+	p.Lead = c.T("The site your visitors read before they play: its name, its home page, its links.")
+	webadmin.Guide(p, c.T("The name, the tagline and the Discord link are enough to start. The rest already has a text."), web.MoodNeutral)
 	p.Data = v
 	m.mux.Render(w, r, status, "public-site/site", p)
 }
@@ -283,8 +287,12 @@ func (m *module) flush(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 // ---- Settings -----------------------------------------------------------------------------
 
 // settingKeys lists the site settings gathered on the page, in order.
-var settingKeys = []string{"site.name", "site.tagline", "site.discord_url", "site.source_url", "site.indexing",
-	keyBounty, keyBountyAuto, "home.hero", keyParty, "home.howto", "footer.disclaimer"}
+// The ones after firstExpert are folded.
+var settingKeys = []string{"site.name", "site.tagline", "home.hero", keyParty, "home.howto", "site.discord_url",
+	keyBounty, keyIndexing, keyBountyAuto, "site.source_url", "footer.disclaimer"}
+
+// firstExpert is the first setting an owner rarely changes.
+const firstExpert = keyIndexing
 
 // keyParty is the party of the home page: like a switch, a single value for the whole site
 // (unit ids have no language), but typed in a line.
@@ -411,6 +419,9 @@ type setting struct {
 	// Toggle is the question and the answers of a switch (yes-no kind).
 	Toggle toggle
 }
+
+// FirstExpert reports whether the folded settings start here.
+func (s setting) FirstExpert() bool { return s.Key == firstExpert }
 
 // langName returns the name of the language l in the language lang, as a heading.
 func langName(lang, l string) string {

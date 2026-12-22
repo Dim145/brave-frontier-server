@@ -64,9 +64,13 @@ var extensionTables = []string{ExtensionStatusTable, "player_accounts", "account
 	"backup_settings", "backup_requests", "backup_runs", "backup_agent",
 	// Scheduled overlay changes (13122026_OverlaySchedule, extension X31, docs/web/overlay.md).
 	"admin_overlay_schedule",
+	// Restart requests of the web admin (22122026_RestartRequests).
+	"admin_restart_requests",
 	// AI image generation of the workshop (20122026_ImageGen, docs/web/imagegen.md; workflows:
 	// 20122026_ImageGenLocal).
-	"imagegen_settings", "imagegen_jobs", "imagegen_workflows"}
+	"imagegen_settings", "imagegen_jobs", "imagegen_workflows",
+	// Announcements and their drafts (22122026_Announcements, docs/web/news.md).
+	"admin_announcements"}
 
 // IsExtensionTable reports whether the table comes from an extension migration (absent from
 // the C++).
@@ -888,6 +892,13 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 	// PostgreSQL: the id trigger of the tables renamed before the translation wrote it again
 	// on a rename (migration_rowid.go): no workshop draft could be created since 06/12/2026.
 	migrate("20122026_RowidTriggers", repairRowidTriggers)
+
+	// Announcements of the web admin and their drafts (migration_announcements.go,
+	// docs/web/news.md).
+	migrate("22122026_Announcements", createAnnouncements)
+
+	// Restart requests of the web admin (migration_restart_requests.go, docs/web/overlay.md).
+	migrate("22122026_RestartRequests", createRestartRequests)
 }
 
 // addCampaignRepeat adds admin_gift_campaigns.repeat_every if it is missing (12122026_GiftRepeat).

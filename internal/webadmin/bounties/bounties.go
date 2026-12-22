@@ -4,8 +4,9 @@
 // transaction, and the site serves them on the next request (Invalidate). The page's switch is
 // in "Public site".
 //
-//	GET  /bounties                   the list by category, the state of the page, the texts
-//	GET  /bounties/new, POST     a new bounty: preview (op=apercu) or save
+//	GET  /bounties                   the board by category (?state=), the state of the page, the texts
+//	GET  /bounties/new, POST     a new bounty, from a model (?model=) or another one (?from=):
+//	                             preview (op=preview) or save
 //	GET  /bounties/{id}, POST        a bounty: preview, save
 //	POST /bounties/{id}/state         wanted, partly found, found
 //	POST /bounties/{id}/order        move up or down one rank in its category
@@ -106,7 +107,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "bounties", Group: webadmin.GroupWeb, Label: tr.N("Bounties"), Icon: "search",
-		Path: "/bounties", Order: 30, Perm: adminauth.PermView, Mount: m.mount, Domain: tr}
+		Path: "/bounties", Order: 30, Perm: adminauth.PermView, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskTalk, Order: 30, Icon: "scroll-text"}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -147,14 +149,14 @@ func (m *module) invalidate() {
 
 // done holds the success messages announced by ?done=<code> after a redirect.
 var done = map[string]i18n.Msg{
-	"created":   tr.N("Bounty created (logged). The public site serves it from the next request, if the page is on."),
-	"modified":  tr.N("Bounty saved (logged). The public site serves it from the next request."),
-	"state":     tr.N("Bounty state changed (logged)."),
-	"order":     tr.N("Bounty moved (logged)."),
+	"created":   tr.N("The bounty is created."),
+	"modified":  tr.N("The bounty is saved."),
+	"state":     tr.N("The state of the bounty has changed."),
+	"order":     tr.N("The bounty has moved."),
 	"end":       tr.N("Nothing to move: the bounty is already at the end of its category."),
 	"unchanged": tr.N("Nothing to write: the bounty already has this state."),
-	"deleted":   tr.N("Bounty deleted (logged; the log keeps its texts)."),
-	"import":    tr.N("Import applied (logged, bounty by bounty). The public site serves the new list from the next request."),
+	"deleted":   tr.N("The bounty is deleted. The log keeps its texts."),
+	"import":    tr.N("The import is applied: the site shows the new list."),
 	"nothing":   tr.N("Nothing to write: the document is identical to the bounties in the database."),
 }
 
@@ -165,6 +167,9 @@ func (m *module) page(r *http.Request, c *webadmin.Ctx, title string, crumbs ...
 	}
 	p := m.mux.NewPage(r, c, title, all...)
 	p.Path = "/bounties"
+	if len(crumbs) > 0 {
+		return p // a sheet and a form write their own receipt
+	}
 	if msg, ok := done[r.URL.Query().Get("done")]; ok {
 		p.Notice = c.Text(msg)
 	}
@@ -189,6 +194,7 @@ func (m *module) message(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 		v.Href, v.Link = "/bounties", c.T("Back to bounties")
 	}
 	p := m.page(r, c, v.Title, web.Crumb{Label: v.Title})
+	p.Lead = c.T("This page cannot be shown. The reason is below, with the way back.")
 	p.Data = v
 	m.render(w, r, status, "message", p)
 }
@@ -255,6 +261,8 @@ type row struct {
 	bounty.Notice
 	Title      string
 	TitleLang  string
+	What       string // first line of what it is
+	Icon       string
 	StateLabel string
 	StatePill  string
 	StateIcon  string
@@ -300,6 +308,19 @@ type listView struct {
 	Groups                        []group
 	States                        []option
 	Texts                         []textLink
+	Filters                       []filter
+	Filter                        string // "", or a state
+
+	// The change of state just made, and what puts it back.
+	Receipt, Undo string
+	UndoFields    map[string]string
+}
+
+// filter is a tab of the board.
+type filter struct {
+	Key, Label string
+	Count      int
+	Current    bool
 }
 
 type option struct {
@@ -335,10 +356,8 @@ func statePill(state string) (kind, icon string) {
 }
 
 func rowOf(c *webadmin.Ctx, n bounty.Notice) row {
-	r := row{Notice: n, Title: n.FR.Title, TitleLang: "fr", StateLabel: c.Text(bounty.StateLabel(n.State)), Priority: c.Text(bounty.PriorityLabel(n.Priority)), Lines: n.ListLines()}
-	if r.Title == "" {
-		r.Title, r.TitleLang = n.EN.Title, "en"
-	}
+	t, lang := inLang(c, n)
+	r := row{Notice: n, Title: t.Title, TitleLang: lang, What: firstLine(t.What), StateLabel: c.Text(bounty.StateLabel(n.State)), Priority: c.Text(bounty.PriorityLabel(n.Priority)), Lines: n.ListLines()}
 	r.StatePill, r.StateIcon = statePill(n.State)
 	switch {
 	case !n.EN.Empty() && !n.FR.Empty():
@@ -385,6 +404,9 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	}
 	v := listView{CanWrite: canWrite(c) && m.cfg.DB != nil, NoDB: m.cfg.DB == nil, SiteOn: m.site() != nil,
 		Enabled: m.flag(r, "bounty.enabled"), Auto: m.flag(r, "bounty.auto"), Open: m.open(""), Total: len(notices), States: stateOptions(c)}
+	if s := r.URL.Query().Get("state"); s == bounty.StateWanted || s == bounty.StatePartial || s == bounty.StateFound {
+		v.Filter = s
+	}
 	byCat := map[string]*group{}
 	for _, n := range notices {
 		switch n.State {
@@ -394,6 +416,9 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			v.Partial++
 		default:
 			v.Wanted++
+		}
+		if v.Filter != "" && n.State != v.Filter {
+			continue
 		}
 		g := byCat[n.Category]
 		if g == nil {
@@ -408,6 +433,9 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			continue
 		}
 		g.Label, g.Icon = c.Text(cat.Label), cat.Icon
+		for i := range g.Rows {
+			g.Rows[i].Icon = cat.Icon
+		}
 		g.Rows[0].First, g.Rows[len(g.Rows)-1].Last = true, true
 		v.Groups = append(v.Groups, *g)
 	}
@@ -429,7 +457,31 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		}
 		v.Texts = append(v.Texts, t)
 	}
+	v.Filters = []filter{{"", c.T("All##bounties"), v.Total, v.Filter == ""}, {bounty.StateWanted, c.T("Wanted##tab"), v.Wanted, v.Filter == bounty.StateWanted},
+		{bounty.StatePartial, c.T("Partly found##tab"), v.Partial, v.Filter == bounty.StatePartial}, {bounty.StateFound, c.T("Found##tab"), v.Found, v.Filter == bounty.StateFound}}
 	p := m.page(r, c, c.T("Bounties"))
+	p.Lead = c.T("What the server is missing and the community can help find. The public site shows it to everyone.")
+	q := r.URL.Query()
+	if was := q.Get("was"); q.Get("done") == "state" && v.CanWrite && (was == bounty.StateWanted || was == bounty.StatePartial || was == bounty.StateFound) {
+		for _, n := range notices {
+			if strconv.FormatInt(n.ID, 10) == q.Get("id") && n.State != was {
+				p.Notice = ""
+				v.Receipt = c.T("%s is now \"%s\".", n.Code, c.Text(bounty.StateLabel(n.State)))
+				v.Undo, v.UndoFields = "/bounties/"+q.Get("id")+"/state", map[string]string{"state": was}
+			}
+		}
+	}
+	switch {
+	case v.NoDB:
+	case !v.Enabled && v.Total > 0:
+		webadmin.Guide(p, c.T("Your bounties are ready, but nobody can read them: the page is off."), web.MoodWorried)
+	case v.Total == 0:
+		webadmin.Guide(p, c.T("Someone out there still has the video or the file you miss. Ask!"), web.MoodNeutral)
+	case v.Found > 0 && v.Wanted+v.Partial == 0:
+		webadmin.Guide(p, c.T("Everything is found. Thank those who searched!"), web.MoodHappy)
+	default:
+		webadmin.Guide(p, c.T("A bounty with a clear \"What we accept\" gets more answers."), web.MoodNeutral)
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "list", p)
 }
@@ -444,6 +496,10 @@ func (m *module) setState(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	}
 	if m.noDB(w, r, c) {
 		return
+	}
+	was := ""
+	if n, found, err := m.store.Get(r.Context(), id); err == nil && found {
+		was = n.State
 	}
 	changed, err := m.store.SetState(r.Context(), actorOf(c), id, r.PostFormValue("state"))
 	var invalid *bounty.Invalid
@@ -460,7 +516,7 @@ func (m *module) setState(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		return
 	}
 	m.invalidate()
-	http.Redirect(w, r, "/bounties?done=state", http.StatusSeeOther)
+	http.Redirect(w, r, "/bounties?done=state&id="+strconv.FormatInt(id, 10)+"&was="+was, http.StatusSeeOther)
 }
 
 func (m *module) move(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {

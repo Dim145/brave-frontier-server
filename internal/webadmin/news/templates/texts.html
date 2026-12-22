@@ -1,9 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Page texts") "level" 1)}}
-</div>
-<p class="lead">{{tr "The texts of the web pages: public site, in-game pages, footer. Each text exists in English and in French; without a saved text, the page takes the default text. The in-game pages stay in English. Written to the database, logged; served from the next request by the pages that read these texts (batches W11 and W12)."}}</p>
 {{template "an-tabs" .Tabs}}
 {{- if .NoDB}}<div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "No database: default texts, read-only."}}</p></div>{{end}}
 {{- range .Groups}}
@@ -34,9 +30,9 @@
     <div class="field">
       <label for="slug">{{tr "Address: /p/…"}}</label>
       <input class="input mono" id="slug" name="slug" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" placeholder="guide-installation" spellcheck="false" autocomplete="off" aria-describedby="slug-help">
-      <p class="hint" id="slug-help">{{tr "Lowercase letters, digits and hyphens; the page is served by the public site (batch W12)."}}</p>
+      <p class="hint" id="slug-help">{{tr "Lowercase letters, digits and hyphens. The page opens on the public site."}}</p>
     </div>
-    <button type="submit" class="btn btn-gold">{{icon "plus"}}{{tr "Create"}}</button>
+    <button type="submit" class="btn btn-gold btn-sm">{{icon "plus"}}{{tr "Create"}}</button>
   </form>
 </section>
 {{- end}}

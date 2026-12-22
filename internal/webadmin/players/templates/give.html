@@ -1,0 +1,5 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<section class="panel" aria-label="{{tr "Give…"}}">{{template "pl-give-form" (dict "g" .Give "csrf" $csrf)}}</section>
+<p class="section"><a href="{{url .Base}}">{{icon "arrow-left"}}{{tr "Back to the sheet of %s" .Name}}</a></p>
+{{end}}{{end}}

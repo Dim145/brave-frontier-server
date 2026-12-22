@@ -7,7 +7,6 @@ import (
 	"context"
 	"net/http"
 	"sort"
-	"strings"
 	"time"
 
 	"bfserver/internal/adminauth"
@@ -34,10 +33,13 @@ func (s *Server) routes() {
 	s.handle("POST /login/code", route{anon: true}, s.loginCodePost)
 	s.handle("POST /logout", route{mustChange: true, enroll: true}, s.logout)
 	s.handle("POST /lang", route{anon: true, csrf: true}, s.setLang)
+	s.handle("POST /preferences", route{}, s.setPreferences) // menu view, guide folded (preferences.go)
 	s.handle("GET /password", route{mustChange: true}, s.passwordPage)
 	s.handle("POST /password", route{mustChange: true}, s.passwordPost)
 	s.handle("GET /reauth", route{enroll: true}, s.reauthPage)
 	s.handle("POST /reauth", route{enroll: true}, s.reauthPost)
+	s.handle("GET /reauth/resume", route{enroll: true}, s.resumePage) // the form kept meanwhile (kept_post.go)
+	s.handle("POST /reauth/resume", route{enroll: true}, s.resumePost)
 
 	// Two-factor authentication of the logged-in account (twofactor.go). Every write is in
 	// sensitive mode.
@@ -51,6 +53,7 @@ func (s *Server) routes() {
 	s.mux.Handle("/mcp", http.HandlerFunc(s.serveMCP))
 
 	s.handle("GET /{$}", route{perm: adminauth.PermView}, s.dashboard)
+	s.handle("GET /help", route{perm: adminauth.PermView}, s.help) // help.go
 	s.handle("GET /system", route{perm: adminauth.PermConfig}, s.system)
 	s.handle("GET /styleguide", route{perm: adminauth.PermView}, s.styleguide)
 	s.handle("GET /preview/game/{page}", route{perm: adminauth.PermView}, s.preview)
@@ -93,16 +96,16 @@ func (s *Server) content(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	s.cfg.Content.ServeHTTP(w, r)
 }
 
-// dashView is the dashboard.
+// dashView is the home page.
 type dashView struct {
-	D                  Dashboard
-	Now                int64
-	StartedAt          int64
-	AdminAccounts      int64
-	AdminSessions      int64
-	DefaultAdminActive bool
-	Recent             []audit.Record
-	CanAudit           bool
+	Setup         *setupView // the first steps; nil: none to show
+	D             Dashboard
+	Now           int64
+	StartedAt     int64
+	AdminAccounts int64
+	AdminSessions int64
+	Recent        []audit.Record
+	CanAudit      bool
 	// CanConfig reports whether the account reads the configuration (the operations listen
 	// address).
 	CanConfig bool
@@ -110,7 +113,9 @@ type dashView struct {
 	// partial, then applied); MoreFiles: those that do not, all without an alert.
 	Files     []OverlayFile
 	MoreFiles int
-	// Upcoming is the "Coming up" block; MoreUpcoming: the lines past its bound.
+	// Home is the page above the "Server details" (home.go).
+	Home homeView
+	// Upcoming is the "Coming up" list; MoreUpcoming: the lines past its bound.
 	Upcoming     []Upcoming
 	MoreUpcoming int
 }
@@ -164,14 +169,11 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, c *Ctx) {
 		s.fail(w, r, c, err)
 		return
 	}
-	if def, err := adminauth.AccountByKey(ctx, s.auth.DB(), adminauth.DefaultLogin); err == nil && def != nil && !def.Disabled {
-		v.DefaultAdminActive = true
-	}
 	v.CanConfig = c.Account.Can(adminauth.PermConfig)
 	if o := v.D.Overlay; o != nil {
 		v.Files, v.MoreFiles = dashFiles(o.List)
 	}
-	v.Upcoming, v.MoreUpcoming = s.upcoming(ctx, c, now, v.D.Week)
+	v.Upcoming, v.MoreUpcoming = s.upcoming(ctx, c, now)
 	if c.Account.Can(adminauth.PermAudit) {
 		v.CanAudit = true
 		if v.Recent, err = audit.List(ctx, s.auth.DB(), audit.Filter{Limit: 8}); err != nil {
@@ -179,36 +181,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, c *Ctx) {
 			return
 		}
 	}
-	p := s.page(r, c, c.T("Dashboard"))
-	if v.DefaultAdminActive && c.Account.Can(adminauth.PermAccounts) {
-		p.Banners = append(p.Banners, web.Banner{Kind: "info", Href: "/accounts", Link: c.T("Admin accounts"),
-			Text: c.T("The original \"admin\" account is still active: create a personal owner, then disable it.")})
+	p := s.page(r, c, c.T("Hello, %s", c.Account.Name()))
+	v.Home = s.home(ctx, c, now, v.D)
+	if s.cfg.Setup != nil && c.Account.Can(adminauth.PermAccounts) {
+		v.Setup = s.setup(ctx, c, prefers(r, c.HTTPS, "setup"))
 	}
-	// Owner without two-factor authentication on an exposed admin (plan § 3.9):
-	// BF_WEB_ADMIN_ORIGIN, BF_WEB_ADMIN_ALLOW_HTTP, or a request coming from somewhere other
-	// than the loopback.
-	if (s.origin != nil || s.cfg.AllowHTTP || !c.Loopback) && c.Account.Can(adminauth.PermAccounts) {
-		if accs, err := adminauth.Accounts(ctx, s.auth.DB()); err == nil {
-			var without []string
-			for _, a := range accs {
-				if a.Role == adminauth.RoleOwner && !a.Disabled && !a.HasTOTP() {
-					without = append(without, a.Login)
-				}
-			}
-			if len(without) > 0 {
-				p.Banners = append(p.Banners, web.Banner{Kind: "warn", Href: "/two-factor", Link: c.T("Two-factor authentication"),
-					Text: c.T("Admin exposed outside the local loopback, and owner(s) without two-factor authentication: %s. Enable it, or require it with BF_WEB_ADMIN_REQUIRE_TOTP=true.",
-						strings.Join(without, ", "))})
-			}
-		}
-	}
-	for _, wtext := range v.D.Warnings {
-		p.Banners = append(p.Banners, web.Banner{Kind: "warn", Text: c.Text(wtext)})
-	}
-	if o := v.D.Overlay; o != nil && len(o.Pending) > 0 {
-		text := c.T("%d overlay file(s) pending restart: they will be applied at the next startup of the server.", len(o.Pending))
-		p.Banners = append(p.Banners, web.Banner{Kind: "warn", Text: text, Href: "/overlay", Link: c.T("See the overlay")})
-	}
+	p.Lead = v.Home.Lead
+	Guide(p, v.Home.Advice, v.Home.Mood)
 	p.Data = v
 	s.render(w, r, http.StatusOK, "dashboard", p)
 }
@@ -259,6 +238,11 @@ type styleguideView struct {
 	Swatches []swatch
 	Now      int64
 	Week     int64
+	// Data of the admin components that take a list.
+	Steps    []web.Step
+	Checks   []web.Check
+	Todos    []web.Todo
+	Timeline web.Timeline
 }
 
 type swatch struct {
@@ -267,27 +251,27 @@ type swatch struct {
 }
 
 var swatches = []swatch{
-	{"sw-night-950", "--bf-night-950", "#05070f", tr.N("deep background")},
-	{"sw-night-900", "--bf-night-900", "#070914", tr.N("page background")},
-	{"sw-navy-800", "--bf-navy-800", "#0d1330", tr.N("surfaces")},
-	{"sw-navy-700", "--bf-navy-700", "#141b3f", tr.N("cards, panels")},
-	{"sw-navy-600", "--bf-navy-600", "#1d2552", tr.N("raised surfaces")},
-	{"sw-ink-50", "--bf-ink-50", "#fbf6e8", tr.N("text (16.9:1)")},
-	{"sw-ink-200", "--bf-ink-200", "#d9d0b8", tr.N("secondary text (11.9:1)")},
-	{"sw-ink-400", "--bf-ink-400", "#a9a089", tr.N("hints (7.0:1)")},
-	{"sw-gold-300", "--bf-gold-300", "#f7d27a", tr.N("headings, focus (12.5:1)")},
-	{"sw-gold-400", "--bf-gold-400", "#e8b24a", tr.N("gold buttons")},
-	{"sw-gold-700", "--bf-gold-700", "#b08a36", tr.N("frames (5.7:1)")},
-	{"sw-gold-900", "--bf-gold-900", "#6b5422", tr.N("decorative rules")},
-	{"sw-line-500", "--bf-line-500", "#59618a", tr.N("field borders (3.0:1)")},
-	{"sw-line-700", "--bf-line-700", "#3a4370", tr.N("separators")},
-	{"sw-blue-300", "--bf-blue-300", "#9cc0ff", tr.N("links (9.9:1)")},
-	{"sw-blue-600", "--bf-blue-600", "#2f5fc4", tr.N("blue button")},
-	{"sw-red-500", "--bf-red-500", "#c8341c", tr.N("red button")},
-	{"sw-ok", "--bf-ok", "#6fdc94", tr.N("success")},
-	{"sw-warn", "--bf-warn", "#f5be55", tr.N("warning")},
-	{"sw-err", "--bf-err", "#ff8a7a", tr.N("error")},
-	{"sw-info", "--bf-info", "#8cc8ff", tr.N("information")},
+	{"sw-night-950", "--bf-night-950", "#041c22", tr.N("wells: fields and code")},
+	{"sw-night-900", "--bf-night-900", "#031318", tr.N("page background")},
+	{"sw-navy-800", "--bf-navy-800", "#06262e", tr.N("panels")},
+	{"sw-navy-700", "--bf-navy-700", "#09333c", tr.N("raised surfaces, popovers")},
+	{"sw-navy-600", "--bf-navy-600", "#0c3f49", tr.N("hover")},
+	{"sw-ink-50", "--bf-ink-50", "#f3ecdc", tr.N("text")},
+	{"sw-ink-200", "--bf-ink-200", "#cddcdb", tr.N("secondary text")},
+	{"sw-ink-400", "--bf-ink-400", "#a3c4c9", tr.N("hints")},
+	{"sw-gold-300", "--bf-gold-300", "#f8c862", tr.N("gold on hover")},
+	{"sw-gold-400", "--bf-gold-400", "#f3b33d", tr.N("main action, selection")},
+	{"sw-gold-700", "--bf-gold-700", "#a4651a", tr.N("dark gold")},
+	{"sw-gold-900", "--bf-gold-900", "#5e4a1e", tr.N("deep gold")},
+	{"sw-line-500", "--bf-line-500", "#4f8992", tr.N("field borders")},
+	{"sw-line-700", "--bf-line-700", "#164049", tr.N("separators")},
+	{"sw-blue-300", "--bf-blue-300", "#86ecff", tr.N("links, focus")},
+	{"sw-blue-600", "--bf-blue-600", "#1f7f94", tr.N("teal")},
+	{"sw-red-500", "--bf-red-500", "#ff9a8a", tr.N("danger")},
+	{"sw-ok", "--bf-ok", "#63e6a1", tr.N("success")},
+	{"sw-warn", "--bf-warn", "#ffa66b", tr.N("warning")},
+	{"sw-err", "--bf-err", "#ff9a8a", tr.N("error")},
+	{"sw-info", "--bf-info", "#86ecff", tr.N("information")},
 }
 
 func (s *Server) styleguide(w http.ResponseWriter, r *http.Request, c *Ctx) {
@@ -295,7 +279,23 @@ func (s *Server) styleguide(w http.ResponseWriter, r *http.Request, c *Ctx) {
 	sort.Strings(icons)
 	now := s.auth.Now()
 	p := s.page(r, c, c.T("Component gallery"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Gallery")})
-	p.Data = styleguideView{Icons: icons, Swatches: swatches, Now: now.Unix(), Week: nextWeekly(now.Unix())}
+	p.Lead = c.T("The building blocks of these pages, for a developer: take one from here before writing a new one.")
+	p.Data = styleguideView{Icons: icons, Swatches: swatches, Now: now.Unix(), Week: nextWeekly(now.Unix()),
+		Steps: []web.Step{{Name: c.T("What##sample"), Note: c.T("a gift"), Href: "#components", Done: true},
+			{Name: c.T("To whom"), Note: c.T("every player"), Href: "#components", Done: true},
+			{Name: c.T("When##sample"), Current: true}, {Name: c.T("Read again")}},
+		Checks: []web.Check{{Label: c.T("Name and price"), OK: true}, {Label: c.T("Pool: rates add up"), OK: true},
+			{Label: c.T("Tile image"), Note: c.T("The game shows an empty tile without it."), Href: "#components"}},
+		Todos: []web.Todo{
+			{Severity: web.SeverityUrgent, Icon: "image", What: c.T("New Year Gem Summon has no tile"), Why: c.T("Players would see an empty place in the list of gates."),
+				When: c.T("before Monday 00:00"), Href: "#components", Action: c.T("Choose the image")},
+			{Severity: web.SeveritySoon, Icon: "calendar-days", What: c.T("No featured gate in the week of 4 January"), When: c.T("in 13 days"),
+				Href: "#components", Action: c.T("Choose a gate")},
+			{Severity: web.SeverityInfo, Icon: "download", What: c.T("Version 1.4.0 is out"), Href: "#components", Action: c.T("Read the notes")}},
+		Timeline: web.Timeline{Caption: c.T("What is planned over four weeks"),
+			Weeks: []web.TimelineWeek{{Label: "21/12", Note: c.T("this week"), Now: true}, {Label: "28/12"}, {Label: "04/01"}, {Label: "11/01"}},
+			Rows: []web.TimelineRow{{Label: c.T("Gates"), Cells: [][]web.TimelineItem{{{Text: "Winter Summon", Href: "#components"}}, {{Text: "New Year Gem Summon", Note: c.T("tile image missing"), Gap: true}},
+				{}, {{Text: "Heroes Across Time"}}}}}}}
 	s.render(w, r, http.StatusOK, "styleguide", p)
 }
 

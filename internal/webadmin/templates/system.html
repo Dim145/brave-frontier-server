@@ -1,6 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Configuration") "level" 1)}}</div>
 <div class="alert alert-info" role="note">{{icon "info"}}<p>{{tr "These settings come from the"}} <strong>{{tr "environment variables"}}</strong> {{tr "of the container: the admin shows them, it never changes them. To change one, edit the environment (compose file,"}} <code>.env</code>{{tr "), then restart"}} <code>bfserver</code>. {{tr "Secrets are masked."}}</p></div>
 {{- range $i, $g := .Groups}}
 <section class="section" aria-labelledby="group-{{$i}}">
@@ -11,7 +10,7 @@
       <tbody>
         {{- range .Settings}}
         <tr>
-          <th scope="row" data-label="{{tr "Variable"}}" class="mono">{{.Name}}</th>
+          <th scope="row" id="{{.Name}}" data-label="{{tr "Variable"}}" class="mono">{{.Name}}</th>
           <td data-label="{{tr "Value"}}">{{if .Secret}}{{template "c-pill" (dict "kind" "gold" "text" .Value "icon" "lock")}}{{else if .Value}}<span class="mono">{{.Value}}</span>{{else}}<span class="subtle">{{tr "(empty)"}}</span>{{end}}</td>
           <td data-label="{{tr "Purpose"}}" class="muted">{{.Help}}</td>
         </tr>

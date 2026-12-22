@@ -99,6 +99,11 @@ def shot(page, name, full=True):
     print("capture", os.path.basename(path), flush=True)
 
 
+# The buttons of the journey "Give a gift": the visible "Continue" of a step, and the one that sends.
+CONTINUE = ".gc-bar button[name=op][value=save]"
+SEND = "button[form=gc-send]"
+
+
 def no_horizontal_scroll(page, label):
     width = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     check(width <= 1, f"{label}: horizontal scrolling of {width} px")
@@ -174,41 +179,56 @@ def main():
         page.click("form[action='/password'] button[type=submit]")
         page.wait_for_url("**/?ok=password")
 
-        # 2. Campaigns: empty list, template, preview, draft.
+        # 2. Campaigns: empty list, then the four steps from a model.
         page.goto(ADMIN + "/gifts")
         content = page.content()
-        check("No campaigns" in content and "Outage compensation" in content, "empty list and templates")
+        check("No campaigns" in content, "empty list")
+        check("template=outage" in content, "the models")
         check("does not run in this process" not in content, "the scheduler runs in the server")
         shot(page, "gifts-1280")
         axe(page, "gifts")
         page.goto(ADMIN + "/gifts/new?template=outage")
-        check(page.input_value("#gems") == "3" and page.input_value("#description") == GIFT_TEXT, "template: gifts and text filled in")
+        check(page.input_value("#lot0_n") == "3" and page.input_value("#description") == GIFT_TEXT, "model: gifts and text filled in")
         shot(page, "template-1280")
-        axe(page, "form")
+        axe(page, "step what")
         page.fill("#title", "W10 test: compensation")
-        page.check("#target-selection")
-        page.fill("#active_days", "")
-        page.click("summary:has-text('List of players')")
+        submit(page, CONTINUE)
+        check(page.url.endswith("/who"), f"draft saved at the first step: {page.url}")
+        base = page.url.removesuffix("/who")
+        campaign = base
+        page.check("#aud-list")
         page.fill("#ids", "T10A\nT10B\nunknown")
-        submit(page, ".form-actions button[name=op][value=count]")
+        page.wait_for_selector("#gc-unknown:has-text('unknown')", timeout=5000)
+        check("2 players" in page.inner_text("#gc-read"), "audience: 2 players counted, the unknown id named")
+        shot(page, "who-1280")
+        axe(page, "step who")
+        submit(page, CONTINUE)
+        check(page.url.endswith("/when"), "step when")
+        page.check("#rhythm-now")
+        shot(page, "when-1280")
+        axe(page, "step when")
+        submit(page, CONTINUE)
         content = page.content()
-        check("Preview of the targeted players" in content and "1 id(s) of the list match no one" in content,
-              "preview: players counted, unknown id reported")
-        check(page.inner_text("#preview .stat-value").strip() == "2", "preview: 2 players targeted")
-        shot(page, "preview-1280")
-        axe(page, "preview")
-        submit(page, ".form-actions button[name=op][value=save]")
-        check("done=draft" in page.url and "draft</span>" in page.content(), "draft saved")
-        campaign = page.url.split("?")[0]
+        check(page.url.endswith("/check") and "Read this before you confirm" in content and "They will be left out: unknown." in content,
+              "check: the sentence and the unknown id")
+        shot(page, "check-1280")
+        axe(page, "step check")
+        page.goto(ADMIN + "/players/T10A/gifts")
+        check(GIFT_TEXT not in page.content(), "nothing goes out before the last step")
+        page.goto(campaign)
+        check("Nothing has gone out." in page.content(), "the draft waits, with its Resume button")
         shot(page, "draft-1280")
         axe(page, "draft")
 
         # 3. Sending, a player's Presents box, cancellation.
-        confirmed(page, "form[action$='/launch'] button[type=submit]")
-        check("done=launched" in page.url, "campaign launched")
-        check(wait_state(page, campaign, "done</span>", ("Sending in progress.",)), "campaign done")
+        page.goto(base + "/check")
+        submit(page, SEND)
+        check(page.url.endswith("/next") and "And now?" in page.content(), "campaign launched, then: and now?")
+        shot(page, "next-1280")
+        axe(page, "and now")
+        check(wait_state(page, campaign, "2 of 2 players received it.", ("Sending in progress",)), "campaign done")
         content = page.content()
-        check("2 / 2" in content and "Gifts created" in content, "progress: 2 players served out of 2")
+        check("2 / 2" in content and "Put in the boxes" in content, "progress: 2 players served out of 2")
         shot(page, "ended-1280")
         axe(page, "ended")
         page.goto(ADMIN + "/players/T10A/gifts")
@@ -219,8 +239,7 @@ def main():
         page.goto(campaign)
         confirmed(page, "form[action$='/cancel'] button[type=submit]")
         check("done=cancelled" in page.url, "campaign cancelled")
-        check(wait_state(page, campaign, "cancelled</span>", ("withdrawal in progress",)), "withdrawal done")
-        check("A cancelled campaign does not go out again" in page.content(), "cancelled page")
+        check(wait_state(page, campaign, "The gifts not claimed yet left the Presents boxes.", ("Withdrawal in progress",)), "withdrawal done")
         shot(page, "cancelled-1280")
         axe(page, "cancelled")
         page.goto(ADMIN + "/players/T10A/gifts")
@@ -232,11 +251,16 @@ def main():
         page.goto(ADMIN + "/gifts/new?template=event")
         page.fill("#title", "W10 test: scheduled")
         page.fill("#description", "Scheduled gift W10")
-        page.fill("#scheduled_at", start.strftime("%Y-%m-%dT%H:%M"))
-        submit(page, ".form-actions button[name=op][value=save]")
-        scheduled = page.url.split("?")[0]
-        submit(page, "form[action$='/schedule'] button[type=submit]")
-        check("done=scheduled" in page.url and "scheduled</span>" in page.content(), "campaign scheduled")
+        submit(page, CONTINUE)
+        scheduled = page.url.removesuffix("/who")
+        page.check("#aud-all")
+        submit(page, CONTINUE)
+        page.check("#rhythm-once")
+        page.fill("#day", start.strftime("%Y-%m-%d"))
+        page.fill("#time", start.strftime("%H:%M"))
+        submit(page, CONTINUE)
+        submit(page, SEND)
+        check(page.url.endswith("/next") and "Your gift is scheduled" in page.content(), "campaign scheduled")
         shot(page, "scheduled-1280")
         axe(page, "scheduled")
         note(f"campaign scheduled for {start.isoformat()}")
@@ -250,17 +274,18 @@ def main():
         page.fill("#fusion_sp_chance_pct", "150")
         # The browser already bounds the input (max=100): with its validation off, the server refuses.
         page.eval_on_selector("form[action='/gifts/settings']", "f => { f.noValidate = true; }")
-        submit(page, ".form-actions button[name=op][value=save]")
+        submit(page, ".savebar-actions button[name=op][value=save]")
         check("a number from 0 to 100." in page.content(), "settings: bound rejected, tied to the field")
         shot(page, "settings-error-1280")
         page.fill("#fusion_sp_chance_pct", "25")
-        submit(page, ".form-actions button[name=op][value=check]")
+        submit(page, ".savebar-actions button[name=op][value=check]")
         content = page.content()
         check("as soon as it is written, without a restart" in content and "server/tuning.json" in content, "settings: dry-run validation")
         shot(page, "settings-preview-1280")
         axe(page, "settings-preview")
-        submit(page, ".form-actions button[name=op][value=save]")
+        submit(page, ".savebar-actions button[name=op][value=save]")
         check("done=saved" in page.url and page.input_value("#capture_floor_pct") == "45", "settings written")
+        check(page.locator("form:has(input[name=op][value=undo])").count() == 1, "settings: the receipt offers the undo")
         shot(page, "settings-written-1280")
         for path, name, text in [("/gifts/capture", "capture", "New rule"), ("/gifts/starter", "starter", "Starter pack"),
                                  ("/gifts/boss", "boss", "read at startup")]:
@@ -270,7 +295,7 @@ def main():
             axe(page, name)
         page.goto(ADMIN + "/gifts/boss")
         page.fill("#chance1", "30")
-        submit(page, ".form-actions button[name=op][value=save]")
+        submit(page, ".savebar-actions button[name=op][value=save]")
         check("done=saved" in page.url and "Pending restart." in page.content(), "boss: written, pending restart")
         shot(page, "boss-written-1280")
 
@@ -291,7 +316,7 @@ def main():
 
         # 4 (continued). The scheduler launched the scheduled campaign at its time.
         wait = max(0, (start - datetime.datetime.now(datetime.timezone.utc)).total_seconds()) + 45
-        check(wait_state(page, scheduled, "done</span>", ("Sending in progress.",), timeout=wait), "scheduled campaign: launched and done by the server")
+        check(wait_state(page, scheduled, "3 of 3 players received it.", ("Sending in progress",), timeout=wait), "scheduled campaign: launched and done by the server")
         check("3 / 3" in page.content(), "scheduled campaign: 3 players served")
         shot(page, "scheduled-ended-1280")
         page.goto(ADMIN + "/audit-log?target_kind=campaign&action=gifts.campaign.start")

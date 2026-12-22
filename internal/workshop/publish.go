@@ -979,10 +979,11 @@ func (s *Service) Plan(ctx context.Context) (*Plan, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.plan(ctx)
+	return s.plan(ctx, nil)
 }
 
-func (s *Service) plan(ctx context.Context) (*Plan, error) {
+// plan previews the publication of the contents ids and of what they need (chosen); nil: all.
+func (s *Service) plan(ctx context.Context, ids []int64) (*Plan, error) {
 	env := s.env(ctx)
 	drafts, err := s.List(ctx)
 	if err != nil {
@@ -990,10 +991,11 @@ func (s *Service) plan(ctx context.Context) (*Plan, error) {
 	}
 	p := &Plan{}
 	pending := map[int64]bool{}
+	chosen := s.chosen(env, drafts, ids)
 	h := sha256.New()
 	writes := map[string]string{} // target path -> hash of the file to write
 	for _, d := range drafts {
-		if !d.Pending() {
+		if !chosen[d.ID] {
 			continue
 		}
 		k, ok := s.Kind(d.Kind)
@@ -1234,7 +1236,11 @@ func (s *Service) Publish(ctx context.Context, actor Actor, key string) (*Public
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p, err := s.plan(ctx)
+	return s.publish(ctx, actor, nil, key)
+}
+
+func (s *Service) publish(ctx context.Context, actor Actor, ids []int64, key string) (*Publication, error) {
+	p, err := s.plan(ctx, ids)
 	if err != nil {
 		return nil, err
 	}

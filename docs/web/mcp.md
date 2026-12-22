@@ -42,22 +42,22 @@ A key carries a list of **scopes**, read separate from write, per domain. Each o
 
 | Scope | Creator's right | What it opens |
 |---|---|---|
-| `server.read` | voir | server state |
-| `players.read` | voir | search, sheet, units (and one unit), items, gifts, username account, login cell, the player's challenges |
-| `players.write` | joueurs.ecrire | currencies, items, gifts, giving, editing and deleting (two steps) a unit, level and EXP, energy, counters, login cell, username account, end of session, the player's raid, Frontier Gate reset and closing a raid room (two steps), refunding a purchase (two steps) |
-| `players.delete` | joueurs.supprimer | deleting a player (two steps) |
-| `game.read` | voir | unified calendar and the game at a date, campaigns and their templates, gift settings, shop, events and Bazaar, login, rules and Vortex, gates, challenges, announcements |
-| `game.write` | contenus.ecrire | campaigns (from a template; launch, scheduling and cancellation in two steps), gift settings (two steps), shop offers and categories, texts of the in-game pages |
-| `site.read` | voir | public site, texts, bounties |
-| `site.write` | contenus.ecrire | site cache, texts of the site and of the free pages, bounties (writing, state, order; deletion and import in two steps) |
-| `overlay.read` | voir | list, read, history, validate as a dry run, export a bundle |
-| `overlay.write` | contenus.ecrire | write a version, import a bundle (two steps; the import also requires the `import` right from the creator, like the Import page) |
+| `server.read` | view | server state |
+| `players.read` | view | search, sheet, units (and one unit), items, gifts, username account, login cell, the player's challenges |
+| `players.write` | players.write | currencies, items, gifts, giving, editing and deleting (two steps) a unit, level and EXP, energy, counters, login cell, username account, end of session, the player's raid, Frontier Gate reset and closing a raid room (two steps), refunding a purchase (two steps) |
+| `players.delete` | players.delete | deleting a player (two steps) |
+| `game.read` | view | unified calendar and the game at a date, campaigns and their templates, gift settings, shop, events and Bazaar, login, rules and Vortex, gates, challenges, announcements |
+| `game.write` | content.write | campaigns (from a template; launch, scheduling and cancellation in two steps), gift settings (two steps), shop offers and categories, texts of the in-game pages |
+| `site.read` | view | public site, texts, bounties |
+| `site.write` | content.write | site cache, texts of the site and of the free pages, bounties (writing, state, order; deletion and import in two steps) |
+| `overlay.read` | view | list, read, history, validate as a dry run, export a bundle |
+| `overlay.write` | content.write | write a version, import a bundle (two steps; the import also requires the `import` right from the creator, like the Import page) |
 | `overlay.rollback` | import | roll back to a version (two steps) |
-| `server.restart` | redemarrer | controlled restart (two steps, with `BF_WEB_RESTART=true`) |
-| `workshop.read` (batch AT4b) | voir | creation workshop: kinds and their fields, contents, one content, form for a new content, dry-run validation, publication preview |
-| `workshop.write` (batch AT4b) | contenus.ecrire | creation workshop: drafts (icon included), files uploaded or copied from the game, publication (two steps; also requires the `import` right from the creator, like the page) |
-| `themes.read` (X19) | voir | seasonal themes: reference (slots, rules, conditions, presets), served state, themes, one theme, calendar, switches |
-| `themes.write` (X19) | contenus.ecrire | seasonal themes: create, edit, archive theme, files (image in base64, game file, removal); manual switch, reload and deletion (two steps) |
+| `server.restart` | restart | controlled restart (two steps, with `BF_WEB_RESTART=true`) |
+| `workshop.read` (batch AT4b) | view | creation workshop: kinds and their fields, contents, one content, form for a new content, dry-run validation, publication preview |
+| `workshop.write` (batch AT4b) | content.write | creation workshop: drafts (icon included), files uploaded or copied from the game, publication (two steps; also requires the `import` right from the creator, like the page) |
+| `themes.read` (X19) | view | seasonal themes: reference (slots, rules, conditions, presets), served state, themes, one theme, calendar, switches |
+| `themes.write` (X19) | content.write | seasonal themes: create, edit, archive theme, files (image in base64, game file, removal); manual switch, reload and deletion (two steps) |
 
 - **Never more than the creator**: at creation and at each edit, each scope is bounded by the creator's rights (and those of whoever edits).
 - **On each request**, the scopes are cross-checked against the creator's current role: a lowered role immediately removes the scopes it no longer has; a disabled account, or one whose password is reset (forced change), switches off all its keys at the same moment.
@@ -71,7 +71,12 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | Tool | Scope | Admin function |
 |---|---|---|
 | `server_state` | server.read | dashboard (`webadmin.Dashboard`, the same function) |
+| `admin_search` | server.read | the search by task of the admin: where to do something, its path and the tool that does the same ([help.md](help.md)) |
+| `setup_check` | server.read | the first steps of a new install, without those about administrator accounts ([diagnostics.md](diagnostics.md)) |
+| `server_health` | server.read | whether the server is well, its problems, its figures and what is normal ([diagnostics.md](diagnostics.md)) |
 | `server_restart` ² | server.restart | `overlay.Service.Restart` |
+| `restart_request` | overlay.write | `overlay.Service.RequestRestart`: asks an owner to put the waiting changes live |
+| `restart_request_decline` | server.restart | `overlay.Service.DeclineRestart` |
 | `server_reload_files` | overlay.write | the reload of the game files (extension X23), like the "Reload the game files now" button of Operations › Missing files: bucket listed again, names under `content/` indexed again, missing files found again, `ai.json` and `raids.json` checked; returns the report |
 | `players_search` | players.read | `SearchPlayers` |
 | `player_sheet`, `player_units`, `player_items`, `player_gifts`, `player_account` | players.read | `GetPlayerSheet`, `PlayerUnitList`, `PlayerInventory`, `ListGifts`, `PlayerAccount` (without the password nor its digest) |
@@ -81,7 +86,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `player_session_end`, `player_account_rename` | players.write | `EndSession`, `RenameAccount` |
 | `player_delete` ² | players.delete | `DeletePlayer` (exact id; an export less than one hour old is required, made by a human) |
 | `campaigns_list`, `campaign_view` | game.read | `ListCampaigns`, `Campaign`, `CampaignProgress`, `CampaignStats`, `PreviewCampaign` |
-| `campaign_save` | game.write | `SaveCampaign` (draft) |
+| `campaign_save` | game.write | `SaveCampaign` (draft); `repeat` is `daily`, `weekly` or `monthly`, with an end as `weekly until 2027-01-17`; the target takes `inactive_days` and `new_days` |
 | `campaign_launch` ², `campaign_schedule` ², `campaign_cancel` ² | game.write | `LaunchCampaign`, `ScheduleCampaign`, `CancelCampaign` |
 | `challenges_state` | game.read | `RaidRooms`, `FrontierGateStats`, `ColosseumStats`, `DailyOverview` |
 | `shop_offers`, `shop_purchases` | game.read | `shop.Offers`, `Categories`, `Purchases` |
@@ -104,13 +109,13 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `player_alt_arts`, `player_alt_art_give`, `player_alt_art_remove` | players.read, players.write | `PlayerAltArts` (with the species that have one), `GiveAltArt`, `RemoveAltArt` (batch AA2, [units.md](units.md#alternate-artworks-batch-aa2)) |
 | `player_challenges` | players.read | `PlayerRaid`, `PlayerFrontierGate`, `PlayerHunter`, `PlayerPvp`, `PlayerDaily` |
 | `player_raid` | players.write | `SetPlayerRaid` |
-| `player_frontier_gate_reset` ², `raid_room_close` ² | players.write | `ResetFrontierGate`, `CloseRaidRoom` (the "Challenges" page puts them under joueurs.ecrire) |
+| `player_frontier_gate_reset` ², `raid_room_close` ² | players.write | `ResetFrontierGate`, `CloseRaidRoom` (the "Challenges" page puts them under players.write) |
 | `calendar` | game.read | `calendar.Compute` (the same function as the Calendar page, output of its handler) |
 | `campaign_templates`, `campaign_from_template` | game.read, game.write | `gifts.Models`, `SaveCampaign` (draft) |
 | `gifts_settings`, `gifts_setting_write` ² | game.read, game.write | `ReadFile`; `Parse…File`, `…Change`, `Validate`, `Write` (the form's parser and builder) |
 | `shop_offer_save`, `shop_offer_duplicate` | game.write | `SaveOffer` (version required for an edit), `DuplicateOffer` |
 | `shop_category_save`, `shop_category_set_state` | game.write | `SaveCategory`, `SetCategoryState` |
-| `shop_purchase_refund` ² | players.write | `Refund` (the page puts it under joueurs.ecrire, in sensitive mode) |
+| `shop_purchase_refund` ² | players.write | `Refund` (the page puts it under players.write, in sensitive mode) |
 | `bounty_write`, `bounty_move` | site.write | `bounty.Parse` (the import's parser), `Create`, `Update` (version required), `Move` |
 | `bounty_delete` ², `bounties_import` ² | site.write | `Delete`; `Parse`, `Plan` then `Import` (a list changed between the two steps is rejected) |
 | `bounties_export` | site.read | `bounty.Export` |
@@ -121,11 +126,13 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `workshop_new_form`, `workshop_validate`, `workshop_preview` | workshop.read | `NewForm` (copy of the template, first free id); `Judge`, `JudgeForm` (a proposed form validated without being saved); `Plan` (nothing is written; `players`: what a deleted alternate artwork takes from the players, lot AA4; a table with `reverted` goes back to the game's own, lot AA5) |
 | `workshop_save` | workshop.write | `CreateWithIcon`, `SaveWithIcon` (creation: missing fields take those of the template; edit: revision required, missing fields kept; unknown field rejected; optional PNG icon in base64) |
 | `workshop_upload` | workshop.write | `Deposit` (PNG in base64, 2 MiB at most once decoded), `CopyGameFile` (a game file) |
+| `workshop_duplicate` | workshop.write | `Duplicate`: a new draft with the values and the files of another content, under the next free id, like the "Duplicate" button |
 | `workshop_copy_template` | workshop.write | `CopyModelFiles` (batch AT5): the missing files, copied from the template (eight for a unit, five for a token), like the page's button |
-| `workshop_publish` ² | workshop.write and the creator's `import` right | `Plan` then `Publish` of the fingerprint of the plan seen in the preview (a draft, a file or the overlay changed between the two steps: rejected) |
+| `workshop_publish` ² | workshop.write and the creator's `import` right | `Plan` then `Publish` of the fingerprint of the plan seen in the preview (a draft, a file or the overlay changed between the two steps: rejected); `contents` (also on `workshop_preview`) publishes only these ids and what they name |
 | **Seasonal themes, X19** ([themes.md](themes.md)) | | |
 | `themes_reference`, `themes_state`, `themes_list`, `theme_view` | themes.read | `themes.Slots`, `ConditionKinds`, `Presets`; `Service.State` (last switch, wanted theme, manual switch, next deadline, published table); `List`; `Get`, its links (name and page, `DescribeLink`) and its occurrences in the year (`Calendar`, `scheduled` for an event condition) |
 | `themes_calendar`, `themes_switches` | themes.read | `Calendar` (three years at most; dated or expected occurrences, `scheduled`; separately, the themes that follow an event condition); `Switches` (200 at most) |
+| `themes_plan`, `theme_review` | themes.read | what the game wears now and over the coming weeks, and why; the checklist of a theme and what its dates run into, a `proposal` included ([diagnostics.md](diagnostics.md)) |
 | `theme_save` | themes.write | `Create`, `Update` (revision required, missing fields kept; `links` replaces the theme's links, `[]` removes them); if the served theme changes, the switch happens at once and the response returns it |
 | `theme_preset`, `theme_file` | themes.write | `FromPreset` (theme disabled, missing files reported); `Upload` (JPEG or PNG in base64, 2 MiB at most decoded, dimensions checked), `UseGameFile`, `ClearFile` |
 | `themes_force` ², `themes_reload` ², `theme_delete` ² | themes.write | `SetForce` (auto, theme, none; until a date); `Reload`; `Delete` (a theme edited between the two steps: rejected) |
@@ -133,6 +140,43 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `player_push` | players.read | a player's push subscription: categories, dates, last successful send, failures; the send address only by its fingerprint |
 | `push_send` ² | players.write | a notification to one player (forced test, without the "in game" and "per hour" filters) or to all subscribers; the text goes out as is to the phones |
 | `vortex_calendar` | game.read | the Vortex calendar (lot V5, [missions.md](missions.md) § "Vortex calendar"): `forge.RulesSnapshot.Plan` (open stretches of each Vortex dungeon and gate that `rules.json` reaches, in server time, over `days` from `from`) and `RotationPeriods` (the next `periods` of each rotation) |
+| `todo` | server.read | what needs an action now, the most pressing first ([diagnostics.md](diagnostics.md)): `diag.Todo`, without the administrator accounts, which stay out of reach of the keys; an item gives its sentence, names and message only to a key that holds the scope of its content (`game.read`; `overlay.read` for the overlay and the restart requests; `workshop.read`; `themes.read`), and its code, severity, module, counts, dates and page to any other |
+| `going_live` | server.read | what waits for a restart, in words, who is in the game, the requests: `diag.GoingLive`; the author, the reason and the records of each file only with `overlay.read` too |
+| `backups_check` | server.read | are the backups good, the last, the next, what is missing: `diag.BackupState`; neither the destination nor the error text of a failed run, which stay on the "Backups" page (configuration permission) |
+| `player_diagnose` | players.read | a player's complaint (`missing_gift`, `lost_unit`, `stuck`, `cannot_login`, `all`): what the server knows of it, each finding with its repair (`diag.PlayerDiagnose`) |
+| `opening_explain` | game.read | whether a mission, a dungeon, a Vortex area or a gate is open at an instant, what decides, the next change; with `proposal`, what a new window would run into (`diag.OpeningExplain`) |
+| `gate_check` | game.read | the publication checklist of a summon gate, "5 of 6" (`diag.GateCheck`) |
+| `rail_board` | game.read | the featured summon tiles of the coming weeks, with what is wrong (`diag.RailBoard`) |
+| `tickets_review` | game.read | what each summon ticket opens, who holds some (`diag.Tickets`) |
+| `rotation_change` ² | overlay.write | swaps two gates or two weeks, replaces a gate, or changes the image of a tile (`diag.RotationPlan`) |
+| `workshop_check` | workshop.read | the checklist of a draft, or of every pending one, "4 of 6" (`diag.ContentCheckByID`, `diag.ContentChecks`) |
+| `unit_stats_reference` | workshop.read | the usual figures of the units of a rarity (`diag.UnitStatsReference`) |
+| `shop_review` | game.read | whether shop offers make sense, a proposed one included: price against the other offers, gain at each purchase, content, dates, section, images (`diag.OfferReview`, `diag.ShopReview`) |
+| `shop_move` | game.write | moves an offer within its category, or a category, one place up or down (`shop.MoveOffer`, `shop.MoveCategory`) |
+| `campaign_review` | game.read | audience, totals given against past campaigns, dates of a gift campaign (`diag.CampaignReview`) |
+| `challenges_check` | game.read | where each challenge mode stands, what comes next, its problems (`diag.ChallengesCheck`) |
+| `hunter_review` | game.read | what a Frontier Hunter event would run into at given dates, without writing (`diag.HunterReview`) |
+| `hunter_rewards_check` | game.read | what each place of the Frontier Hunter receives, the rewards the game does not know (`diag.HunterRewards`) |
+| `guild_raids_season_review` | game.read | what a guild raid season would run into, without writing (`diag.GuildSeasonReview`) |
+| `guild_raids_state` | game.read | guild raids ([guild-raids.md](guild-raids.md#mcp-tools)): mode, data, current match, seasons and their matches |
+| `guild_raids_season_schedule` | game.write | schedules a season, with the rejections of the form and of its review (`guild_raids_season_review`); the check of the number and the write are one transaction |
+| `guild_raids_season_opponent` | game.write | who the guilds of a season meet: the ghost only, or other guilds |
+| `guild_raids_season_remove` ² | game.write | removes a season not played yet |
+| `guild_raids_data_reload` | game.write | reads the guild raid data again |
+| `announcements` | game.read | the announcements and their drafts, with the state of their notification |
+| `announcement_save` | overlay.write | writes a draft: title, text, link, picture, places, dates; nothing is online |
+| `announcement_publish` ² | overlay.write, and players.write with a notification | publishes a draft: news now or at its start, notification sent or planned |
+| `announcement_delete` | overlay.write | deletes a draft |
+| `announcement_review` | game.read | what an announcement runs into: dates, duplicate, picture, room, audience (`diag.AnnouncementReview`) |
+| `push_audience` | players.read | how many players are registered, how many a notification of a kind would reach now, and why not the others (`diag.PushAudience`) |
+| `change_effect` | overlay.read | when players see a change to an overlay file or domain (`diag.EffectOf`, `diag.EffectOfDomain`) |
+| `event_folder` | game.read | whether the event of a week is ready: dungeons, token, Bazaar, gift, announcement, "4 of 6" (`diag.EventFolder`) |
+| `weeks_check` | game.read | the coming weeks, their holes and overlaps (`diag.WeeksCheck`) |
+| `login_calendar_review` | game.read | totals of the login calendar, players by day, players who finished it (`diag.LoginReview`) |
+| `rules_check` | game.read | each rule of `rules.json`: what it is on, its state, what is wrong with it (`diag.RulesCheck`) |
+| `openings_explain` | game.read | `opening_explain` for up to 100 things at once (`diag.OpeningsExplain`) |
+| `mission_clears` | players.read | how many players finished a mission, and the latest (`diag.MissionClears`) |
+| `event_swap_weeks` | overlay.write² | exchanges the events of two weeks of the rotation (`diag.EventSwap`) |
 
 ² in two steps.
 

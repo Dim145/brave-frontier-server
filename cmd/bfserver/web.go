@@ -224,18 +224,26 @@ func startWebAdmin(ctx context.Context, a *app, st *webStack, cs *content.Store,
 		for _, w := range proxyWarnings(cfg) {
 			d.Warnings = append(d.Warnings, w.Msg)
 		}
-		// Backups (web_backups.go): agent silent, last backup too old.
-		d.Warnings = append(d.Warnings, backupWarnings()...)
 		d.Overlay, d.OverlayLate = overlayDashboard(ctx) // batches W3 and 129 (web_overlay.go)
 		// The token JSON API (internal/admin): served by the operations listener, with a token.
 		d.OpsListen, d.TokenAPI = cfg.AdminListen, cfg.AdminListen != "" && cfg.AdminToken != ""
 		return d
 	}
 	// Admin MCP server (batch 131, web_mcp.go): nil when BF_MCP disables it.
-	mcpHandler := newMCPHandler(deps, dashboard)
-	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: st.engine, Content: cs, Origin: cfg.Web.AdminOrigin,
+	// Its dashboard also carries the warnings of the backups (web_backups.go), which the home page
+	// has in its queue "To do".
+	var srv *webadmin.Server // set below, before the first request
+	mcpHandler := newMCPHandler(deps, func(ctx context.Context) webadmin.Dashboard {
+		d := dashboard(ctx)
+		d.Warnings = append(d.Warnings, backupWarnings()...)
+		return d
+	}, func(q string) []webadmin.Found {
+		found, _ := srv.Find(q, nil)
+		return found
+	})
+	srv, err = webadmin.New(webadmin.Config{Auth: auth, Engine: st.engine, Content: cs, Origin: cfg.Web.AdminOrigin,
 		AllowHTTP: cfg.Web.AllowHTTP, RequireTOTP: cfg.Web.RequireTOTP, Lang: cfg.Web.AdminLang, TrustedProxies: cfg.Web.TrustedProxies, Settings: func() []webadmin.Setting { return webSettingsView(cfg) },
-		Dashboard: dashboard, MCP: mcpHandler,
+		Dashboard: dashboard, Pending: overlayPending, Todo: homeTodo(deps), Setup: firstSteps(deps), Home: homePage(deps), MCP: mcpHandler,
 		Preview: preview, Modules: modules, Log: log, StartedAt: info.startedAt})
 	if err != nil {
 		return err

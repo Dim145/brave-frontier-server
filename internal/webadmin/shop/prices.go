@@ -23,6 +23,19 @@ type priceField struct {
 	overlay.ShopPrice
 	Input string // the entered (or current) value
 	Err   string
+	Title i18n.Msg // what the price is for
+	Help  i18n.Msg
+}
+
+// priceWords says each price in a player's words, by its column of define_mst; the server's own
+// words (overlay.ShopPrice) stay in the technical details.
+var priceWords = map[string]struct{ title, help i18n.Msg }{
+	"unit_box_ext_count":      {tr.N("More room for units"), tr.N("Gems for one step. The game announces 5 slots, the server gives 20. At least 1.")},
+	"item_box_ext_count":      {tr.N("More room for items"), tr.N("Gems for one step. The game announces 5 slots, the server gives 20. At least 1.")},
+	"friend_ext_count":        {tr.N("More room for friends"), tr.N("Gems for 5 friend slots. At least 1.")},
+	"action_point_heal_count": {tr.N("Energy refill"), tr.N("Gems for a full refill. 0: free.")},
+	"fight_point_heal_count":  {tr.N("Arena orb refill"), tr.N("Gems for a full refill. 0: free.")},
+	"colosseum_shop_ticket":   {tr.N("Colosseum tickets"), tr.N("How many tickets one gem buys. A player holds 99 at most.")},
 }
 
 type pricesView struct {
@@ -34,6 +47,8 @@ type pricesView struct {
 	CanWrite   bool
 	Report     *overlay.Report
 	Errors     errList
+	Receipt    string
+	Undo       bool
 }
 
 func (m *module) overlay() *overlay.Service {
@@ -44,19 +59,21 @@ func (m *module) overlay() *overlay.Service {
 }
 
 func (m *module) pricesOff(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	m.message(w, r, c, http.StatusServiceUnavailable, messageView{Icon: "layers", Title: c.T("Overlay disabled"),
-		Text: c.T("The prices of the native expansions are written through the overlay (BF_BALANCE_ROOT), which is disabled on this server."),
+	m.message(w, r, c, http.StatusServiceUnavailable, messageView{Icon: "layers", Title: c.T("These prices cannot be changed here"),
+		Text: c.T("The server keeps these prices in its balance folder, and none is set. Set BF_BALANCE_ROOT and restart the server to change them here."),
 		Href: section, Link: c.T("The shop")})
 }
 
 func (m *module) renderPrices(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v pricesView, problem string) {
 	v.Tabs, v.CanWrite = tabs("/shop/expansions"), c.Account.Can(adminauth.PermContentWrite)
-	p := m.page(r, c, c.T("Native expansions"), web.Crumb{Label: c.T("Native expansions")})
+	p := m.page(r, c, c.T("Slots and energy"), web.Crumb{Label: c.T("Slots and energy")})
+	p.Lead = c.T("What players pay in the game itself for more room, energy, orbs and Colosseum tickets.")
+	webadmin.Guide(p, c.T("These prices have no dates and no limit. For a sale that ends, put an offer in the shop."), web.MoodNeutral)
 	switch {
 	case problem != "":
 		p.Problem = problem
 	case len(v.Errors) > 0:
-		p.Problem = c.T("Nothing is written: %d error(s) to fix.", len(v.Errors))
+		p.Problem = c.T("Nothing is saved: %d error(s) to fix.", len(v.Errors))
 	}
 	p.Data = v
 	m.render(w, r, status, "expansions", p)
@@ -65,7 +82,11 @@ func (m *module) renderPrices(w http.ResponseWriter, r *http.Request, c *webadmi
 func pricesViewOf(c *webadmin.Ctx, st overlay.ShopPricesState) pricesView {
 	v := pricesView{SHA: st.SHA, Overridden: st.Overridden, Problem: c.Text(st.Problem)}
 	for _, pr := range st.Prices {
-		v.Fields = append(v.Fields, priceField{ShopPrice: pr, Input: itoa(pr.Value)})
+		f := priceField{ShopPrice: pr, Input: itoa(pr.Value), Title: pr.Label, Help: pr.Hint}
+		if w, ok := priceWords[pr.Name]; ok {
+			f.Title, f.Help = w.title, w.help
+		}
+		v.Fields = append(v.Fields, f)
 	}
 	return v
 }
@@ -81,7 +102,19 @@ func (m *module) prices(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 		m.fail(w, r, c, err)
 		return
 	}
-	m.renderPrices(w, r, c, http.StatusOK, pricesViewOf(c, st), "")
+	v := pricesViewOf(c, st)
+	code := r.URL.Query().Get("done")
+	if msg, ok := priceReceipts[code]; ok {
+		v.Receipt, v.Undo = c.Text(msg), code != "undone" && c.Account.Can(adminauth.PermContentWrite)
+	}
+	m.renderPrices(w, r, c, http.StatusOK, v, "")
+}
+
+// priceReceipts holds what the page says after a write (?done=<code>).
+var priceReceipts = map[string]i18n.Msg{
+	"saved":  tr.N("The prices are saved. Players will pay them after the server restarts."),
+	"image":  tr.N("The original prices come back after the server restarts."),
+	"undone": tr.N("The previous prices are back. Players will pay them after the server restarts."),
 }
 
 // overlayActor returns the logged-in account, for the overlay.
@@ -95,14 +128,15 @@ func writeError(c *webadmin.Ctx, err error) string {
 	var refused *overlay.RefusedError
 	switch {
 	case errors.As(err, &conflict):
-		return c.T("Conflict: the price override has changed since this page was opened (another tab, another account, an external tool). Nothing is written: reload the page.")
+		return c.T("The prices changed since this page was opened (another tab, another account). Nothing is saved: reload the page.")
 	case errors.As(err, &refused):
-		return c.T("Rejected by the dry-run validation of the overlay: nothing is written. The details are below.")
+		return c.T("The server would refuse these prices: nothing is saved. The details are below.")
 	}
 	return ""
 }
 
-// savePrices handles "Check" (dry-run validation), "Write" or "Revert to the image".
+// savePrices handles "Check" (dry-run validation), "Save", "Back to the original prices" and the
+// undo of the last change.
 func (m *module) savePrices(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	s := m.overlay()
 	if s == nil {
@@ -116,7 +150,7 @@ func (m *module) savePrices(w http.ResponseWriter, r *http.Request, c *webadmin.
 	}
 	v := pricesViewOf(c, st)
 	if r.PostFormValue("base") != st.SHA {
-		m.renderPrices(w, r, c, http.StatusConflict, v, c.T("The price override has changed since this page was opened: the page shows the current prices, nothing is written."))
+		m.renderPrices(w, r, c, http.StatusConflict, v, c.T("The prices changed since this page was opened: the page shows the current ones, nothing is saved."))
 		return
 	}
 	op := r.PostFormValue("op")
@@ -129,6 +163,16 @@ func (m *module) savePrices(w http.ResponseWriter, r *http.Request, c *webadmin.
 		}
 		ch = overlay.Change{Path: overlay.PathDefinesMst, Delete: true, BaseSHA: st.SHA}
 		summary = i18n.Encode(tr.N("boutique.agrandissements: back to the prices of the image"))
+	} else if op == "undo" {
+		if ch, err = s.UndoChange(r.Context(), overlay.PathDefinesMst, st.SHA); err != nil {
+			if msg := writeError(c, err); msg != "" {
+				m.renderPrices(w, r, c, http.StatusConflict, v, msg)
+				return
+			}
+			m.fail(w, r, c, err)
+			return
+		}
+		summary = i18n.Encode(tr.N("boutique.agrandissements: last change undone"))
 	} else {
 		values := map[string]int64{}
 		for i := range v.Fields {
@@ -136,7 +180,7 @@ func (m *module) savePrices(w http.ResponseWriter, r *http.Request, c *webadmin.
 			f.Input = strings.TrimSpace(r.PostFormValue(f.Key))
 			n, ok := wholeNumber(f.Input)
 			if !ok || f.Input == "" || n < f.Min || n > f.Max {
-				f.Err = c.T("%s: a whole number from %d to %d.", c.Text(f.Label), f.Min, f.Max)
+				f.Err = c.T("%s: a whole number from %d to %d.", c.Text(f.Title), f.Min, f.Max)
 				v.Errors.add(f.Key, f.Err)
 				continue
 			}
@@ -156,7 +200,7 @@ func (m *module) savePrices(w http.ResponseWriter, r *http.Request, c *webadmin.
 			return
 		}
 	}
-	if op != "write" && op != "image" {
+	if op != "write" && op != "image" && op != "undo" {
 		rep, err := s.Validate(r.Context(), []overlay.Change{ch})
 		if err != nil {
 			m.fail(w, r, c, err)
@@ -182,6 +226,8 @@ func (m *module) savePrices(w http.ResponseWriter, r *http.Request, c *webadmin.
 		code = "unchanged"
 	case op == "image":
 		code = "image"
+	case op == "undo":
+		code = "undone"
 	}
 	http.Redirect(w, r, "/shop/expansions?done="+code, http.StatusSeeOther)
 }

@@ -1,0 +1,53 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
+{{- if .Chosen}}
+<form method="post" action="{{url "/workshop/unit/new"}}" class="cr-chosen">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="model" value="{{if .None}}none{{else}}{{.Chosen.ID}}{{end}}">
+  <div class="cr-who">
+    <span class="cr-portrait">{{if and .Chosen.Art (not .None)}}<img src="{{url .Chosen.Art}}" alt="" width="96" height="96">{{else}}{{icon "swords"}}{{end}}</span>
+    <div>
+      {{- if .None}}
+      <p class="cr-who-name">{{tr "Starting from nothing"}}</p>
+      <p class="subtle">{{tr "Its texts and its skills start empty. The game still needs a skeleton: the battle timing and the stats of %s, which you change next." .Chosen.Name}}</p>
+      {{- else}}
+      <p class="cr-who-name">{{.Chosen.Name}}</p>
+      <p>{{with .Chosen.Element}}{{element lang .}} {{end}}{{with .Chosen.Rarity}}{{stars .}}{{end}} <span class="mono subtle">{{.Chosen.ID}}</span></p>
+      <p class="subtle">{{tr "Your unit starts with its stats, its skills, its texts and its evolution links."}}</p>
+      {{- end}}
+      <p><a href="{{url "/workshop/unit/new"}}">{{icon "rotate-ccw"}} {{tr "Choose another"}}</a></p>
+    </div>
+  </div>
+  {{- if .Refused}}
+  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.Refused}}</p></div>
+  {{- else}}
+  <div class="field"><label for="f-name">{{tr "Its name"}} <span class="req" aria-hidden="true">*</span></label>
+    <input class="input" id="f-name" name="name" value="{{.Name}}" maxlength="50" required autocomplete="off" aria-describedby="f-name-help">
+    <p class="hint" id="f-name-help">{{tr "Players read it everywhere. You can change it until you publish, and after."}}</p></div>
+  <label class="check" for="f-copy"><input type="checkbox" id="f-copy" name="copy_template" value="1"{{if .Copy}} checked{{end}}><span>{{tr "Begin with its pictures and its battle animation"}}<br><span class="hint">{{tr "You replace the ones you want at the Pictures step."}}</span></span></label>
+  <div class="savebar"><p class="mb-0 subtle">{{tr "This saves a draft: nothing goes into the game."}}</p>
+    <div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/workshop"}}">{{tr "Cancel"}}</a><button type="submit" class="btn btn-gold">{{icon "plus"}}{{tr "Create the draft"}}</button></div></div>
+  {{- end}}
+</form>
+{{- else}}
+<form method="get" action="{{url "/workshop/unit/new"}}" class="cr-search" role="search" aria-label="{{tr "Search a unit to start from"}}">
+  <div class="field cr-search-q"><label for="q">{{tr "Which unit does yours look like?"}}</label><input class="input" type="search" id="q" name="q" value="{{.Query}}" placeholder="{{tr "Name or number"}}" autocomplete="off"></div>
+  <div class="field"><label for="element">{{tr "Element"}}</label><select class="select" id="element" name="element"><option value="">{{tr "All##elements"}}</option>{{range .Elements}}<option value="{{.Value}}"{{if eq .Value $v.Element}} selected{{end}}>{{trs .Label}}</option>{{end}}</select></div>
+  <div class="field"><label for="rarity">{{tr "Rarity"}}</label><select class="select" id="rarity" name="rarity"><option value="">{{tr "All##rarities"}}</option>{{range .Rarities}}<option value="{{.Value}}"{{if eq .Value $v.Rarity}} selected{{end}}>{{trs .Label}}</option>{{end}}</select></div>
+  <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search"}}</button>
+</form>
+{{- if .Models}}
+<p class="cr-found" role="status">{{if gt .Found (len .Models)}}{{tr "%d units, the first %d are shown." .Found (len .Models)}}{{else}}{{trn .Found "%d unit" "%d units" .Found}}{{end}}</p>
+<ul class="cr-models">
+  {{- range .Models}}
+  <li><a href="{{url .Href}}">{{template "c-art" (dict "src" .Art "size" 64 "icon" "swords")}}<span><strong lang="en">{{.Name}}</strong><span>{{with .Element}}{{element lang .}} {{end}}{{with .Rarity}}{{stars .}}{{end}}</span><small class="mono">{{.ID}}</small></span></a></li>
+  {{- end}}
+</ul>
+{{- else if not (or .Query .Element .Rarity)}}
+{{template "c-empty" (dict "icon" "folder-open" "title" (trs "The units of the game are missing") "text" (trs "The server has not loaded their table, so there is nothing to start from. The missing files page names it.") "href" "/operations/missing-files" "link" (trs "See the missing files"))}}
+{{- else}}
+{{template "c-empty" (dict "icon" "search" "title" (trs "No unit found") "text" (trs "Try another spelling, or remove a filter."))}}
+{{- end}}
+<p class="cr-none">{{tr "Nothing comes close?"}} <a href="{{url "/workshop/unit/new?model=none"}}">{{tr "Start from nothing"}}</a></p>
+{{- end}}
+{{end}}{{end}}

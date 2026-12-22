@@ -1,0 +1,19 @@
+{{/* Parts of the journey "Announce something". */}}
+
+{{/* Bar of a step. dict "back" (address) "label" (of the gold button) "v" (the view). */}}
+{{define "nw-bar"}}<div class="savebar"><p class="effect-mini">{{tr "Players see nothing before the last step."}}</p><div class="savebar-actions">
+  <button type="submit" class="btn btn-ghost" name="op" value="leave" formnovalidate>{{tr "Finish later"}}</button>
+  {{- with .back}}<a class="btn btn-ghost" href="{{url .}}">{{tr "Back##step"}}</a>{{end}}
+  <button type="submit" class="btn btn-gold" name="op" value="next">{{tr "Continue"}}</button></div></div>{{end}}
+
+{{/* Enter in a field continues, without leaving. */}}
+{{define "nw-default"}}<button type="submit" name="op" value="next" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Continue"}}</button>{{end}}
+
+{{/* A date typed in server time. dict "id" "label" "value" "min" "err" "hint". */}}
+{{define "nw-date"}}<div class="field"><label for="{{.id}}">{{.label}}</label>
+  <div class="input-group"><input class="input" type="datetime-local" id="{{.id}}" name="{{.id}}" value="{{.value}}" min="{{.min}}" aria-describedby="{{.id}}-tz{{if .err}} {{.id}}-err{{end}}"{{if .err}} aria-invalid="true" data-server-invalid="1"{{end}}><span class="addon" id="{{.id}}-tz">{{zone}}</span></div>
+  <p class="hint" data-local-of="{{.id}}" hidden><b></b> {{tr "where you are"}}</p>{{with .hint}}<p class="hint">{{.}}</p>{{end}}
+  {{template "c-field-error" (dict "id" (print .id "-err") "text" .err)}}</div>{{end}}
+
+{{/* Delete the draft. Argument: the page. */}}
+{{define "nw-delete"}}{{if .Data.Path}}<form method="post" action="{{url (print .Data.Path "/delete")}}" class="nw-delete" data-confirm="{{tr "The draft \"%s\" will be lost. Players have not seen it." .Data.A.Title}}" data-confirm-title="{{tr "Delete the draft"}}" data-confirm-ok="{{tr "Delete"}}">{{template "c-csrf" .CSRF}}<button type="submit" class="btn btn-link">{{icon "trash-2"}}{{tr "Delete the draft"}}</button></form>{{end}}{{end}}

@@ -38,9 +38,9 @@ var gameLinks = []gameLink{
 		tr.N("served page: /bf/web/notice/indexCtrl.php")},
 	{"iVgm9n6v", "credit_url", tr.N("Credits"), tr.N("WebView: Menu › Credits"), false, true, "", tr.N("served page: /bf/web/info/html/credit.html")},
 	{"UMRh8tS2", "contact_url", tr.N("Contact"), tr.N("WebView: Help › Contact Us; Support of the title screen (copy saved at login)"), true, false,
-		"/bf/web/contact", tr.N("our page: batch W11; the Support of the title receives neither friendId nor os")},
+		"/bf/web/contact", tr.N("our page; the Support of the title receives neither friendId nor os")},
 	{"Rf63vLu7", "transfer_site_url", tr.N("Account transfer"), tr.N("browser: \"Details\" of the transfer entry"), true, false, "/p/transfer",
-		tr.N("our page: batch W12 (free page \"transfer\")")},
+		tr.N("our page (free page \"transfer\")")},
 	{"ME4h3vDn", "official_site", tr.N("Official site"), tr.N("browser: links to the official site"), true, false, "/", tr.N("home of the public site")},
 	{"R4Dk2FYs", "friend_refeer_url", tr.N("Referral"), tr.N("browser, with ?friend_id=; no button of the Global client opens it"), false, false, "", i18n.Msg{}},
 	{"qlO1kVZZ", "gacha_contents_url", tr.N("Gate contents"), tr.N("WebView of a gate's details"), false, false, "",
@@ -182,8 +182,9 @@ func (m *module) links(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 }
 
 func (m *module) renderLinks(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v linksView, problem string) {
-	p := m.page(r, c, c.T("Game links and Links"), web.Crumb{Label: c.T("Links and Links")})
-	p.Path = "/news"
+	p := m.page(r, c, c.T("Links of the game"), web.Crumb{Label: c.T("Links of the game")})
+	p.Path, p.Lead = "/links", c.T("The addresses behind the buttons of the game, and its Links screen. A change needs a restart of the server.")
+	webadmin.Guide(p, c.T("Change these only when a button of the game leads nowhere: the addresses given with the server work."), web.MoodNeutral)
 	if problem != "" {
 		p.Problem = problem
 	}

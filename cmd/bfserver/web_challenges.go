@@ -44,7 +44,7 @@ func buildChallengeModules(d WebModuleDeps) (webadmin.Module, webadmin.Module) {
 		return challengeModules.ch, challengeModules.ops
 	}
 	cfg := challenges.Config{Engine: d.Engine, Core: admincore.New(admincore.Options{DB: d.DB, Log: d.Log}),
-		Overlay: overlayService.Load, Catalog: catalog.Current, Metrics: metrics.Default.Write, Log: d.Log}
+		Overlay: overlayService.Load, Catalog: catalog.Current, Metrics: metrics.Default.Write, Log: d.Log, Diag: newDiagnostics(d)}
 	// Batch AT8b: the "Raids: content" page rejects workshop quests (the shared workshop, set
 	// by web_workshop.go; read on first use).
 	cfg.Workshop = func() *workshop.Service {
@@ -54,7 +54,7 @@ func buildChallengeModules(d WebModuleDeps) (webadmin.Module, webadmin.Module) {
 		return nil
 	}
 	if d.Content != nil {
-		cfg.Misses = d.Content.Misses
+		cfg.Misses, cfg.HasContent = d.Content.Misses, d.Content.Has
 		// Extensions X23 to X25: the record in the database, the reload of the game files
 		// (reload.go; started by serve, read on each request) and the repair of the placeholders.
 		cfg.Record = d.Content.Record

@@ -1,26 +1,49 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$p := .Plan}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Publish") "level" 1)}}
-</div>
-<p class="lead">{{tr "What goes, all or nothing: the full validation of the overlay, the presence of each requested file, the writing of the files (once each), then that of the overlay (versions, log). The game reads them at startup: the publication then offers the restart."}}</p>
-
-{{- if not $p.Contents}}
-<section class="section">
-  {{template "c-empty" (dict "icon" "circle-check" "title" (trs "Nothing to publish") "text" (trs "No workshop content is waiting for publication.") "href" "/workshop" "link" (trs "Back to the workshop"))}}
-</section>
+{{- if not .Choices}}
+{{template "c-empty" (dict "icon" "circle-check" "title" (trs "Nothing to publish") "text" (trs "No workshop content is waiting for publication.") "href" "/workshop" "link" (trs "Back to the workshop"))}}
 {{- else}}
 <section class="section stack-sm" aria-labelledby="title-contents">
-  <h2 id="title-contents">{{icon "list-ordered"}} {{tr "Contents (%d)" (len $p.Contents)}}</h2>
-  <ul class="stack-sm">
-    {{- range $p.Contents}}
-    <li><a href="{{url (print "/workshop/" .ID)}}"><span class="mono">{{.Kind}} {{.Ident}}</span>{{tr ": %s" .Name}}</a> {{template "at-state" .}}</li>
-    {{- end}}
-  </ul>
+  <h2 id="title-contents">{{tr "What goes"}}</h2>
+  <form method="get" action="{{url "/workshop/publish"}}" class="stack-sm">
+    <input type="hidden" name="choose" value="1">
+    <ul class="cr-choices">
+      {{- range .Choices}}
+      <li><label class="cr-choice" for="c-{{.ID}}"><input type="checkbox" id="c-{{.ID}}" name="c" value="{{.ID}}"{{if .Taken}} checked{{end}}>{{template "c-art" (dict "src" .Art "size" 48 "icon" .Icon)}}<span><strong>{{.Name}}</strong><small>{{.Kind}} <span class="mono">{{.Ident}}</span>{{if .Published}}, {{tr "already published, changed since"}}{{end}}</small></span>{{if eq .State "fix"}}{{template "c-state" "fix"}}{{else if .Ready}}{{template "c-pill" (dict "kind" "ok" "text" (trs "ready") "icon" "check")}}{{else}}{{template "c-pill" (dict "kind" "warn" "text" (trs "incomplete") "icon" "triangle-alert")}}{{end}}</label>
+        <a href="{{url .Href}}">{{tr "Open##verb"}}<span class="visually-hidden"> {{.Name}}</span></a></li>
+      {{- end}}
+    </ul>
+    <p><button type="submit" class="btn btn-blue btn-sm">{{icon "search"}}{{tr "Check this choice"}}</button></p>
+  </form>
+  {{- if .Added}}<div class="alert alert-info" role="status">{{icon "layers"}}<p>{{tr "Added because another one names it:"}} {{range $i, $n := .Added}}{{if $i}}, {{end}}{{$n}}{{end}}.</p></div>{{end}}
 </section>
 
+{{- if not $p.Contents}}
+<p class="alert alert-info">{{icon "info"}}<span>{{tr "Tick what you want to publish, then check your choice."}}</span></p>
+{{- else}}
+<section class="section cr-publish" aria-labelledby="title-publish">
+  <h2 id="title-publish">{{tr "Read it back"}}</h2>
+  {{- if $p.Problems}}{{template "cr-problems" $p}}
+  {{- else}}
+  {{template "cr-plan" .}}
+  {{- with $p.Players}}
+  <div class="alert alert-warn" role="note">{{icon "users"}}<div class="stack-sm"><p><strong>{{tr "At once, for the players who hold one of them:"}}</strong></p><ul class="stack-sm mb-0">{{range .}}<li>{{trs .Text}}</li>{{end}}</ul></div></div>
+  {{- end}}
+  {{- with trs $p.PlacesWarning}}<div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+  {{- with trs $p.RaidsWarning}}<div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>{{end}}
+  <form method="post" action="{{url "/workshop/publish"}}">
+    {{template "c-csrf" $csrf}}
+    <input type="hidden" name="about" value="{{.About}}"><input type="hidden" name="plan" value="{{$p.Key}}">
+    {{- range .IDs}}<input type="hidden" name="c" value="{{.}}">{{end}}
+    <div class="savebar"><p class="mb-0 subtle">{{tr "Your password may be asked again."}}{{if not .Restart}} {{tr "The controlled restart is disabled (BF_WEB_RESTART): you will have to restart the server yourself."}}{{end}}</p>
+      <div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/workshop"}}">{{tr "Cancel"}}</a><button type="submit" class="btn btn-gold">{{icon "upload"}}{{trn (len $p.Contents) "Publish %d creation" "Publish %d creations" (len $p.Contents)}}</button></div></div>
+  </form>
+  {{- end}}
+</section>
+
+<details class="at-fold cr-details"{{if $p.Problems}} open{{end}}><summary>{{tr "The details: files, tables and overlay"}}</summary>
 <section class="section stack-sm" aria-labelledby="title-files">
-  <h2 id="title-files">{{icon "image"}} {{tr "Files"}}</h2>
+  <h2 id="title-files">{{tr "Files"}}</h2>
   {{- if $p.Files}}
   <div class="table-wrap" role="region" aria-labelledby="legend-files" tabindex="0">
     <table class="table table-stack">
@@ -30,7 +53,7 @@
         {{- range $p.Files}}
         <tr>
           <th scope="row" data-label="{{tr "Path"}}" class="mono">content/{{.Slot.Path}}</th>
-          <td data-label="{{tr "Content"}}">{{.Draft.Kind}} {{.Draft.Ident}} ({{trs .Slot.Label}})</td>
+          <td data-label="{{tr "Content"}}">{{.Draft.Name}} ({{trs .Slot.Label}})</td>
           <td data-label="{{tr "State"}}">{{template "at-file-state" .SlotState}}{{with trs .Problem}} <span class="field-error">{{.}}</span>{{end}}</td>
           <td data-label="{{tr "Size"}}" class="num">{{with .File}}{{tr "%s B" (num lang .Size)}}{{end}}</td>
         </tr>
@@ -44,28 +67,14 @@
 </section>
 
 <section class="section stack-sm" aria-labelledby="title-tables">
-  <h2 id="title-tables">{{icon "download"}} {{tr "Client tables"}}</h2>
+  <h2 id="title-tables">{{tr "Client tables"}}</h2>
   {{- if $p.Tables}}
   <p class="hint">{{tr "Each table whose version changes is downloaded again in full by each player, at the next launch of the game."}}</p>
   <ul class="stack-sm">{{range $p.Tables}}<li><span class="mono">{{.ID}}</span>{{tr ": v%d → v%d" .Before .After}}{{if .Reverted}} {{tr "(back to the game's own table: a phone that kept it downloads nothing)"}}{{tr "; at most about %s bytes per player" (num lang .Bytes)}}{{else}}{{if .NewlyPublished}} {{tr "(published for the first time)"}}{{end}}{{tr ", %d more row(s); about %s bytes per player" .RowsAdded (num lang .Bytes)}}{{end}}</li>{{end}}</ul>
-  {{- with trs $p.PlacesWarning}}
-  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>
-  {{- end}}
-  {{- with trs $p.RaidsWarning}}
-  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<p>{{.}}</p></div>
-  {{- end}}
   {{- else}}
   <p class="subtle">{{tr "None: these contents go through tables that the server sends itself; the players download nothing again."}}</p>
   {{- end}}
 </section>
-
-{{- with $p.Players}}
-<section class="section stack-sm" aria-labelledby="title-players">
-  <h2 id="title-players">{{icon "users"}} {{tr "Players"}}</h2>
-  <p class="hint">{{tr "Applied in the publication's transaction, at once (the tables wait for the restart): the client learns it at the next unit dictionary and the next login. Written to the log."}}</p>
-  <div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<ul class="stack-sm mb-0">{{range .}}<li>{{trs .Text}}</li>{{end}}</ul></div>
-</section>
-{{- end}}
 
 {{- if $p.Kept.Any}}{{with $p.Kept}}
 <section class="section stack-sm" aria-labelledby="title-guards">
@@ -84,27 +93,8 @@
 </section>
 {{- end}}{{end}}
 
-{{- if $p.Problems}}
-<section class="section stack-sm" aria-labelledby="title-problems">
-  <h2 id="title-problems">{{icon "octagon-alert"}} {{tr "Publication rejected"}}</h2>
-  <div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "Nothing will be written as long as these points are not settled."}}</p></div>
-  <ul class="stack-sm">{{range $p.Problems}}<li>{{trs .}}</li>{{end}}</ul>
-</section>
-{{- end}}
-
 {{- with $p.Report}}{{template "at-report" (dict "r" . "h" 2)}}{{end}}
-
-{{- if not $p.Problems}}
-<form method="post" action="{{url "/workshop/publish"}}" class="panel stack-sm" aria-labelledby="title-publish">
-  <div class="panel-header"><h2 id="title-publish">{{icon "upload"}} {{tr "Publish these %d content(s)" (len $p.Contents)}}</h2></div>
-  {{template "c-csrf" $csrf}}
-  <input type="hidden" name="plan" value="{{$p.Key}}">
-  <p class="hint">{{tr "Sensitive mode: your password is asked again if it was not entered in the last 10 minutes."}} {{if $v.Restart}}{{tr "The controlled restart is offered next."}}{{else}}{{tr "The controlled restart is disabled (BF_WEB_RESTART): you will have to restart the server yourself."}}{{end}}</p>
-  <div class="form-actions cluster">
-    <button type="submit" class="btn btn-gold">{{icon "upload"}}{{tr "Publish"}}</button>
-    <a class="btn btn-link" href="{{url "/workshop"}}">{{tr "Cancel"}}</a>
-  </div>
-</form>
+</details>
 {{- end}}
 {{- end}}
 {{end}}{{end}}

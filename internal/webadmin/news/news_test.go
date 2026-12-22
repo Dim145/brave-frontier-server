@@ -161,15 +161,24 @@ func (b *browser) get(path string) resp {
 	return b.send(req)
 }
 
-var csrfRe = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+var (
+	csrfRe = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+	seenRe = regexp.MustCompile(`name="seen" value="([^"]+)"`)
+)
 
 func (b *browser) post(from, path string, form url.Values) resp {
 	b.e.t.Helper()
-	m := csrfRe.FindStringSubmatch(b.get(from).body)
+	page := b.get(from).body
+	m := csrfRe.FindStringSubmatch(page)
 	if m == nil {
 		b.e.t.Fatalf("no CSRF token on %s", from)
 	}
 	form.Set("csrf", m[1])
+	if _, given := form["seen"]; !given { // as a browser does with the page's hidden field
+		if sm := seenRe.FindStringSubmatch(page); sm != nil {
+			form.Set("seen", sm[1])
+		}
+	}
 	req, _ := http.NewRequest(http.MethodPost, b.e.srv.URL+path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return b.send(req)
@@ -252,12 +261,14 @@ var previewRe = regexp.MustCompile(`/news/preview/([0-9a-f]{32})/data`)
 func TestPostLifecycle(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "/news", b.get("/news"), "No visible announcement", "/news/preview/current/data")
-	checkPage(t, "/news/new", b.get("/news/new"), `name="title"`, `name="start"`)
+	checkPage(t, "/news", b.get("/news"), "Nothing announced yet", "/news/preview/current/data", `href="/news/announce"`)
+	if r := b.get("/news/new?title=Hello"); r.code != http.StatusSeeOther || r.loc != "/news/announce?title=Hello" {
+		t.Fatalf("/news/new: %d %s", r.code, r.loc)
+	}
 
 	form := url.Values{"title": {"Maintenance"}, "body": {"The server stops for **30 minutes**.\n\n- [Discord](https://discord.gg/x)\n- <b>no</b>"},
 		"start": {""}, "end": {""}, "priority": {"0"}, "base": {""}, "op": {"check"}}
-	r := b.post("/news/new", "/news/new", form)
+	r := b.post("/news", "/news/new", form)
 	checkPage(t, "check", r, "Preview in the game", "live", "NEW badge: id 0 →")
 	m := previewRe.FindStringSubmatch(r.body)
 	if m == nil {
@@ -280,7 +291,7 @@ func TestPostLifecycle(t *testing.T) {
 	}
 
 	form.Set("op", "publish")
-	if r := b.post("/news/new", "/news/new", form); r.code != http.StatusSeeOther || r.loc != "/news?done=published" {
+	if r := b.post("/news", "/news/new", form); r.code != http.StatusSeeOther || r.loc != "/news?done=published" {
 		t.Fatalf("publish: %d %s\n%s", r.code, r.loc, r.body)
 	}
 	f := e.news()
@@ -297,7 +308,7 @@ func TestPostLifecycle(t *testing.T) {
 		t.Fatalf("server verdict: %+v", v)
 	}
 	id, _ := overlay.NewsBadgeAt(f.Posts, e.clock.Unix())
-	checkPage(t, "/news", b.get("/news?done=published"), "Maintenance", "Announcement published", ">"+itoa(id)+"<")
+	checkPage(t, "/news", b.get("/news?done=published"), "Maintenance", "Announcement published", ">"+itoa(id)+" (")
 	checkPage(t, "/news/1", b.get("/news/1"), `value="Maintenance"`, "Delete the announcement")
 
 	// Edit: the publication does not move; republish: it takes the time.
@@ -326,14 +337,14 @@ func TestPostLifecycle(t *testing.T) {
 	}
 	// Field errors.
 	bad := url.Values{"title": {""}, "body": {""}, "start": {"2026-02-30T08:00"}, "end": {"x"}, "priority": {"high"}, "base": {""}, "op": {"check"}}
-	r = b.post("/news/new", "/news/new", bad)
+	r = b.post("/news", "/news/new", bad)
 	if r.code != http.StatusUnprocessableEntity || !strings.Contains(r.body, "The title is required") || !strings.Contains(r.body, "Invalid start date") ||
 		!strings.Contains(r.body, "Invalid end date") || !strings.Contains(r.body, "The priority is a whole number") {
 		t.Fatalf("errors: %d\n%s", r.code, r.body)
 	}
 	// Scheduled: appears at its start.
 	future := e.clock.Add(48 * time.Hour).UTC().Format("2006-01-02T15:04")
-	r = b.post("/news/new", "/news/new", url.Values{"title": {"Soon"}, "body": {"x"}, "start": {future}, "priority": {"0"},
+	r = b.post("/news", "/news/new", url.Values{"title": {"Soon"}, "body": {"x"}, "start": {future}, "priority": {"0"},
 		"base": {e.sha("news/posts.json")}, "op": {"publish"}})
 	if r.loc != "/news?done=scheduled" {
 		t.Fatalf("scheduled: %d %s\n%s", r.code, r.loc, r.body)
@@ -387,7 +398,7 @@ func TestPageCSS(t *testing.T) {
 	if f := e.news(); f.Page.CSS != css || f.Page.Empty != "Nothing yet." {
 		t.Fatalf("written page: %+v", f.Page)
 	}
-	checkPage(t, "/news/page", b.get("/news/page"), "design stylesheet")
+	checkPage(t, "/news/page", b.get("/news/page"), "colours of this server")
 	data := b.get("/news/preview/current/data")
 	if old := b.get("/news/preview/actuel/data"); old.body != data.body { // the former key, for one release
 		t.Error("/news/preview/actuel/data differs from /news/preview/current/data")
@@ -415,7 +426,7 @@ func TestLinks(t *testing.T) {
 		"url_contact_url": {"https://bf.example.org/bf/web/contact"}, "url_transfer_site_url": {"http://dead/transfer"},
 		"url_official_site": {"http://www.a-lim.jp/"}, "url_friend_refeer_url": {"/bf/web/friend.php"}, "url_gacha_contents_url": {""}, "op": {"check"}}
 	r = b.post("/links", "/links/game", game)
-	checkPage(t, "check the links", r, "at the next server startup", "next launch")
+	checkPage(t, "check the links", r, "After a server restart", "one launch later")
 	game.Set("op", "save")
 	if r := b.post("/links", "/links/game", game); r.loc != "/links?done=game-links" {
 		t.Fatalf("links: %d %s\n%s", r.code, r.loc, r.body)
@@ -549,6 +560,11 @@ func TestRoles(t *testing.T) {
 	checkPage(t, "/news", v.get("/news"))
 	checkPage(t, "/links", v.get("/links"))
 	checkPage(t, "/pages", v.get("/pages"))
+	for _, path := range []string{"/links", "/news/page", "/pages/page.guide?lang=en"} {
+		if r := v.get(path); r.code != http.StatusOK || strings.Contains(r.body, `name="op" value="`) {
+			t.Errorf("viewer %s: %d, or a button that writes", path, r.code)
+		}
+	}
 	if r := v.get("/news/new"); r.code != http.StatusForbidden {
 		t.Fatalf("new announcement: %d", r.code)
 	}

@@ -1,9 +1,6 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{with .R}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Entry %d" .ID) "level" 1)}}
-  <div class="page-head-actions">{{template "audit-result" .Result}}</div>
-</div>
+<p>{{template "audit-result" .Result}} <strong>{{if .ActorName}}{{.ActorName}}{{else}}{{tr "Someone not signed in"}}{{end}}</strong>{{tr ":"}} {{if .Summary}}{{decode .Summary}}{{else}}{{.Action}}{{end}}</p>
 <div class="grid-2">
   <section class="panel" aria-labelledby="title-entry">
     <div class="panel-header"><h2 id="title-entry">{{icon "scroll-text"}} {{.Action}}</h2></div>
@@ -30,10 +27,10 @@
   </section>
 </div>
 {{- if or .BeforeJSON .AfterJSON}}
-<div class="grid-2 section">
+<details class="section"><summary>{{tr "Raw values"}}</summary><div class="grid-2">
   <section aria-labelledby="title-before"><h2 id="title-before">{{tr "Before"}}</h2><pre tabindex="0" role="region" aria-labelledby="title-before"><code>{{if .BeforeJSON}}{{prettyJSON .BeforeJSON}}{{else}}—{{end}}</code></pre></section>
   <section aria-labelledby="title-after"><h2 id="title-after">{{tr "After"}}</h2><pre tabindex="0" role="region" aria-labelledby="title-after"><code>{{if .AfterJSON}}{{prettyJSON .AfterJSON}}{{else}}—{{end}}</code></pre></section>
-</div>
+</div></details>
 {{- end}}
 <p><a class="btn btn-ghost btn-sm" href="{{url "/audit-log"}}">{{icon "chevron-left"}}{{tr "Back to the log"}}</a></p>
 {{end}}{{end}}{{end}}

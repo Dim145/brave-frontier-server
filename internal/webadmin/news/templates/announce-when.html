@@ -1,0 +1,20 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<script type="module" src="{{url .Script}}"></script>
+{{template "c-wizard" .Steps}}
+<form method="post" action="{{url (print .Path "/when")}}" data-focus-first-error data-server-zone="{{zone}}" aria-label="{{tr "When"}}">
+  {{template "nw-default"}}{{template "c-csrf" $csrf}}{{template "an-errors" .Errors}}
+  <div class="grid-2">
+    <fieldset class="stack-sm nw-when"><legend><h2>{{tr "It appears"}}</h2></legend>
+      <label class="choice-card"><input type="radio" name="when" value="now"{{if not .Later}} checked{{end}}><span><strong>{{tr "Now"}}</strong><span>{{tr "As soon as you publish it."}}</span></span></label>
+      <label class="choice-card"><input type="radio" name="when" value="at"{{if .Later}} checked{{end}}><span><strong>{{tr "Later"}}</strong><span>{{tr "At the time you give; the notification leaves with it."}}</span></span></label>
+      <div class="nw-at">{{template "nw-date" (dict "id" "start" "label" (trs "Day and time") "value" .Start "min" .StartMin "err" (.ErrFor "start"))}}</div>
+    </fieldset>
+    {{- if .A.News}}
+    <section class="stack-sm" aria-labelledby="nw-end"><h2 id="nw-end">{{tr "It disappears"}}</h2>
+      {{template "nw-date" (dict "id" "end" "label" (trs "Day and time (optional)") "value" .End "min" .StartMin "err" (.ErrFor "end") "hint" (trs "Left empty, it stays until you withdraw it."))}}</section>
+    {{- else}}<input type="hidden" name="end" value="">{{end}}
+  </div>
+  {{template "nw-bar" (dict "back" (print .Path "/where"))}}
+</form>
+{{end}}{{template "nw-delete" .}}{{end}}

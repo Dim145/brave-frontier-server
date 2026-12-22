@@ -1,0 +1,14 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<div class="receipt" role="status">{{icon "circle-check"}}<div><p><strong>{{if .Now}}{{tr "The game is dressed."}}{{else}}{{tr "It is scheduled."}}{{end}}</strong> {{.Read}}</p>
+  <p class="subtle">{{tr "The change is in the audit log."}}</p></div>
+  <form method="post" action="{{url .UndoTo}}">{{template "c-csrf" $csrf}}{{template "th-hidden" .Undo}}{{if .Now}}<input type="hidden" name="about" value="{{tr "Stop %s" .Card.Name}}">{{end}}<button type="submit" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{.UndoText}}</button></form></div>
+{{template "th-effect"}}
+<section class="section" aria-labelledby="th-next"><h2 id="th-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">
+    <li>{{template "c-task" (dict "href" .Announce "icon" "megaphone" "title" (trs "Announce it") "text" (trs "The text and the dates are already filled in"))}}</li>
+    <li>{{template "c-task" (dict "href" "/calendar" "icon" "calendar-days" "title" (trs "See it in the calendar") "text" (trs "With everything else that is planned"))}}</li>
+    <li>{{template "c-task" (dict "href" (print "/themes/" .ThemeID) "icon" "image" "title" (trs "Change its pictures") "text" (trs "On the page of the theme"))}}</li>
+    <li>{{template "c-task" (dict "href" "/themes" "icon" "palette" "title" (trs "Back to the themes") "text" (trs "What the game wears, now and next"))}}</li>
+  </ul></section>
+{{end}}{{end}}

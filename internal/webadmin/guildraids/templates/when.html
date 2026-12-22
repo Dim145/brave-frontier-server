@@ -1,0 +1,44 @@
+{{template "layout/admin" .}}
+{{/* A guild raid season, second step: its length and its start. */}}
+{{define "content"}}{{with .Data}}{{$v := .}}
+{{template "c-wizard" .Steps}}
+{{- if .Errors}}
+<div class="error-summary" role="alert" tabindex="-1"><h2>{{tr "%d error(s) to fix: nothing was written" (len .Errors)}}</h2><ul>{{range .Errors}}<li><a href="#{{.Field}}">{{.Msg}}</a></li>{{end}}</ul></div>
+{{- end}}
+<nav aria-label="{{tr "Ready-made seasons"}}"><ul class="oc-grid gr-presets">
+  {{- range .Presets}}<li><a class="choice-card" href="{{url .Href}}"{{if .On}} aria-current="true"{{end}}>{{if .On}}{{icon "circle-check"}}{{else}}{{icon "calendar-days"}}{{end}}<div><strong>{{tr .Title}}</strong><span>{{tr .Text}}</span></div></a></li>{{end}}
+</ul></nav>
+<form method="get" action="{{url "/guild-raids/season/check"}}" data-focus-first-error>
+  {{template "gr-hidden" .Hidden}}
+  <div class="oc-two">
+    <div class="panel stack">
+      {{template "guild-raids/field" (dict "v" $v "id" "start" "label" (trs "Start of the first preparation") "value" .Start "kind" "datetime-local" "hint" (trs "Server time (%s). The dates on the right also say what time it is where you are." .Zone))}}
+      <div class="grid-2">
+        {{template "guild-raids/field" (dict "v" $v "id" "rounds" "label" (trs "Rounds") "value" .Rounds "kind" "number" "hint" (trs "1 to 20. The rewards are paid at the end of each one."))}}
+        {{template "guild-raids/field" (dict "v" $v "id" "match_count" "label" (trs "Matches per round") "value" .Matches "kind" "number" "hint" (trs "1 to 10."))}}
+      </div>
+      <details{{if or .Custom .Errors}} open{{end}}><summary>{{tr "Lengths of each match"}}</summary>
+        <div class="grid-2 section">
+          {{template "guild-raids/field" (dict "v" $v "id" "preparation" "label" (trs "Preparation (hours)") "value" .Prep "kind" "text" "hint" (trs "Rooms open, guardians are placed."))}}
+          {{template "guild-raids/field" (dict "v" $v "id" "close" "label" (trs "Preparation closed (minutes)") "value" .Closed "kind" "text" "hint" "")}}
+          {{template "guild-raids/field" (dict "v" $v "id" "battle" "label" (trs "Battle (hours)") "value" .Battle "kind" "text" "hint" (trs "The boss changes place every hour."))}}
+          {{template "guild-raids/field" (dict "v" $v "id" "countdown" "label" (trs "Count of the points (hours)") "value" .Consolidation "kind" "text" "hint" "")}}
+          {{template "guild-raids/field" (dict "v" $v "id" "rest" "label" (trs "Rest between two matches (hours)") "value" .Rest "kind" "text" "hint" "")}}
+          {{template "guild-raids/field" (dict "v" $v "id" "results" "label" (trs "Results after the last match (hours)") "value" .Results "kind" "text" "hint" "")}}
+        </div></details>
+      <p class="mb-0"><button type="submit" class="btn btn-blue btn-sm" formaction="{{url "/guild-raids/season/when"}}">{{icon "refresh-cw"}}{{tr "Read it back"}}</button></p>
+    </div>
+    <div class="oc-side">
+      {{- if .Battles}}
+      {{template "gr-read" (dict "v" $v "title" (trs "What you are asking for"))}}
+      {{- range .Notes}}{{template "gr-note" .}}{{end}}
+      <section class="panel stack-sm"><h2>{{tr "Battles"}}</h2><ol class="gr-dates">{{range .Battles}}<li><b>{{.Name}}</b><span>{{dt lang .Battle}}</span></li>{{end}}</ol>
+        <p class="hint mb-0">{{tr "Results on screen until %s." (dt lang .ResultsEnd)}}</p></section>
+      {{- else}}
+      <section class="oc-note oc-note-info">{{icon "info"}}<h3>{{tr "The sentence appears here"}}</h3><p>{{tr "Fix the fields first."}}</p></section>
+      {{- end}}
+    </div>
+  </div>
+  <div class="savebar"><p class="effect-mini">{{tr "Nothing is written before the last step."}}</p><div class="savebar-actions"><a class="btn btn-ghost" href="{{url .Back}}">{{tr "Back##step"}}</a><button type="submit" class="btn btn-gold">{{tr "Continue"}}</button></div></div>
+</form>
+{{end}}{{end}}

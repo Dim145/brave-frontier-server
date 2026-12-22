@@ -1,11 +1,8 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (or .Path (trs "New file")) "level" 1)}}
-  {{- if and .Path (not .NewFile)}}<div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url .FileURL}}">{{icon "chevron-left"}}{{tr "Back to the file"}}</a></div>{{end}}
+<div class="cluster cluster-between">{{template "ov-tabs" .Tabs}}
+  {{- if and .Path (not .NewFile)}}<div><a class="btn btn-ghost btn-sm" href="{{url .FileURL}}">{{icon "chevron-left"}}{{tr "Back to the file"}}</a></div>{{end}}
 </div>
-<p class="lead">{{tr "Expert mode: the file as the server reads it, in the forge's format. \"Check\" validates it as a dry run with the same checks as the server, on the proposed state of the whole overlay, and shows the differences; nothing is written before \"Save\"."}}</p>
-{{template "ov-tabs" .Tabs}}
 
 <form method="post" action="{{url "/overlay/edit"}}" enctype="multipart/form-data" class="stack" aria-labelledby="title-editor" data-focus-first-error>
   {{template "c-csrf" $csrf}}

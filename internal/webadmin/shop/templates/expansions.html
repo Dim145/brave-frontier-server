@@ -1,40 +1,43 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$E := .Errors}}{{$cw := .CanWrite}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Native expansions") "level" 1)}}
-  <div class="page-head-actions">{{if .Overridden}}{{template "c-pill" (dict "kind" "info" "text" (trs "overridden prices") "icon" "layers")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "prices of the image") "icon" "layers")}}{{end}}</div>
-</div>
-<p class="lead">{{tr "The prices the Shop menu shows for Unit+, Item+, Friend+, energy, arena orbs and Colosseum tickets. The client reads them in define_mst at login, and the server (ShopUse) recomputes them from the same table: they change together,"}} <strong>{{tr "at the next server startup"}}</strong>{{tr ". Neither limit nor period: for a limited sale, create an offer that gives an expansion."}}</p>
+{{- if .Receipt}}{{if .Undo}}{{template "c-receipt" (dict "text" .Receipt "undo" "/shop/expansions" "csrf" $csrf "fields" (dict "op" "undo" "base" .SHA))}}{{else}}{{template "c-receipt" (dict "text" .Receipt)}}{{end}}{{end}}
 {{template "bq-tabs" .Tabs}}
 {{- with .Problem}}
-<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The current override is unreadable: %s The values shown are those of the image." .}}</p></div>
+<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{tr "The changed prices cannot be read: %s The page shows the original ones." .}}</p></div>
+{{- end}}
+{{- if not $cw}}
+<div class="alert alert-info" role="status">{{icon "eye"}}<p>{{tr "Read-only: your role does not change the prices."}}</p></div>
 {{- end}}
 
-<form method="post" action="{{url "/shop/expansions"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Prices of the native expansions"}}">
-  <button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check"}}</button>
+<form method="post" action="{{url "/shop/expansions"}}" class="panel stack" data-focus-first-error aria-label="{{tr "Slots and energy"}}">
+  {{if $cw}}<button type="submit" name="op" value="check" class="visually-hidden" tabindex="-1" aria-hidden="true">{{tr "Check without saving"}}</button>{{end}}
   {{template "c-csrf" $csrf}}
   <input type="hidden" name="base" value="{{.SHA}}">
   {{template "bq-errors" .Errors}}
+  <p class="cluster cluster-sm mb-0">{{if .Overridden}}{{template "c-pill" (dict "kind" "info" "text" (trs "changed prices") "icon" "pencil")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "original prices") "icon" "gem")}}{{end}}</p>
   <div class="grid-2">
     {{- range .Fields}}
     <div class="field">
-      <label for="{{.Key}}">{{tr .Label}}</label>
+      <label for="{{.Key}}">{{tr .Title}}</label>
       <input class="input" id="{{.Key}}" name="{{.Key}}" type="number" min="{{.Min}}" max="{{.Max}}" value="{{.Input}}" inputmode="numeric" aria-describedby="{{.Key}}-help"{{if not $cw}} readonly{{end}}{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
-      <p class="hint" id="{{.Key}}-help">{{tr .Hint}} {{tr "Image: %d; key" .Base}} <span class="mono">{{.Name}}</span> (<span class="mono">{{.Key}}</span>).</p>
+      <p class="hint" id="{{.Key}}-help">{{tr .Help}} {{tr "Original: %d." .Base}}</p>
       {{template "c-field-error" (dict "id" (print .Key "-err") "text" .Err)}}
     </div>
     {{- end}}
   </div>
-  {{- if .CanWrite}}
-  <div class="form-actions cluster">
-    <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Check"}}</button>
-    <button type="submit" name="op" value="write" class="btn btn-gold">{{icon "check"}}{{tr "Write to the overlay"}}</button>
-    {{- if .SHA}}
-    <button type="submit" name="op" value="image" class="btn btn-ghost" data-confirm="{{tr "The price override is removed: at the next startup, the prices of the image come back."}}" data-confirm-title="{{tr "Back to the prices of the image"}}" data-confirm-ok="{{tr "Back to the image"}}">{{icon "rotate-ccw"}}{{tr "Back to the prices of the image"}}</button>
-    {{- end}}
-    <a class="btn btn-link" href="{{url "/overlay"}}">{{icon "layers"}}{{tr "The overlay and its restart"}}</a>
-  </div>
-  {{- end}}
+  {{- if $cw}}{{template "c-savebar" (dict "effect" "restart" "check" (trs "Check without saving") "op" "write" "save" (trs "Save the prices") "cancel" "/shop/expansions")}}{{end}}
 </form>
+{{- if and $cw .SHA}}
+<form method="post" action="{{url "/shop/expansions"}}" class="section" data-confirm="{{tr "The original prices come back after the next restart. You can undo it right after."}}" data-confirm-title="{{tr "Back to the original prices"}}" data-confirm-ok="{{tr "Back to the original prices"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="base" value="{{.SHA}}">
+  <button type="submit" name="op" value="image" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Back to the original prices"}}</button>
+</form>
+{{- end}}
 {{- with .Report}}{{template "bq-report" .}}{{end}}
+
+<details class="section"><summary>{{tr "Technical details"}}</summary>
+  <p>{{range trParts "Six columns of define_mst, written to %s and read when the server starts." "server/mst/defines_mst.json"}}{{if .Value}}<a class="mono" href="{{url "/overlay/file/server/mst/defines_mst.json"}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</p>
+  <dl class="kv">{{range .Fields}}<dt>{{tr .Title}}</dt><dd><span class="mono">{{.Name}}</span> (<span class="mono">{{.Key}}</span>)<br>{{tr .Hint}}</dd>{{end}}</dl>
+</details>
 {{end}}{{end}}

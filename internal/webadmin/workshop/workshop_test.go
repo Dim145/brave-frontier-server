@@ -85,6 +85,9 @@ func writeFile(t *testing.T, path string, data []byte) {
 	}
 }
 
+// noGame: newEnv gives a workshop without any table or file of the game.
+var noGame bool
+
 type env struct {
 	t     *testing.T
 	srv   *httptest.Server
@@ -129,6 +132,11 @@ func newEnvGen(t *testing.T, extra func(eng *web.Engine, svc *core.Service) []we
 	dir := t.TempDir()
 	e.root = filepath.Join(dir, "balance")
 	game := filepath.Join(dir, "game")
+	if noGame { // nodata_test.go: neither tables nor files
+		ov := overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "none"), ArchiveRoot: filepath.Join(dir, "archive"),
+			DB: e.db, Log: quiet, Now: now, Restart: func() error { return nil }})
+		return e.serve(eng, core.New(core.Config{DB: e.db, Overlay: ov, GameRoots: []string{game}, Log: quiet, Now: now}), extra, hook)
+	}
 	writeFile(t, filepath.Join(dir, "mst", "event_token_mst.json"),
 		[]byte(`{"l234vdKs":[{"Slkc395l":"1","s35idar9":"ET 0001"},{"Slkc395l":"8112","s35idar9":"Rift Memorial"}]}`))
 	writeFile(t, filepath.Join(game, "content", "mytown_top", "event_token_8112_item_icon.png"), pngOf(t, 98, 98, 10))
@@ -139,6 +147,13 @@ func newEnvGen(t *testing.T, extra func(eng *web.Engine, svc *core.Service) []we
 	ov := overlay.New(overlay.Config{Root: e.root, MstRoot: filepath.Join(dir, "mst"), ArchiveRoot: filepath.Join(dir, "archive"),
 		DB: e.db, Log: quiet, Now: now, Restart: func() error { return nil }})
 	svc := core.New(core.Config{DB: e.db, Overlay: ov, GameRoots: []string{game}, Log: quiet, Now: now})
+	return e.serve(eng, svc, extra, hook)
+}
+
+// serve mounts the module on the service svc.
+func (e *env) serve(eng *web.Engine, svc *core.Service, extra func(eng *web.Engine, svc *core.Service) []webadmin.Module, hook Generation) *env {
+	t := e.t
+	t.Helper()
 	mods := []webadmin.Module{Module(Config{Engine: eng, Service: func() *core.Service { return svc }, Log: quiet, Generation: hook})}
 	if extra != nil {
 		mods = append(mods, extra(eng, svc)...)
@@ -283,7 +298,7 @@ var planRe = regexp.MustCompile(`name="plan" value="([0-9a-f]+)"`)
 func TestFlow(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "/workshop", b.get("/workshop"), "Content workshop", "Event tokens (0)", `href="/workshop/new?kind=token"`)
+	checkPage(t, "/workshop", b.get("/workshop"), "What do you want to create?", "The creations", "No draft", `href="/workshop/new?kind=token"`)
 	checkPage(t, "/workshop/new", b.get("/workshop/new?kind=token"), `name="id" value="9000"`, `data-pick="tokens"`,
 		`name="template" value="8112"`, "Create the draft")
 
@@ -295,7 +310,7 @@ func TestFlow(t *testing.T) {
 	if r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/workshop/1?done=created") {
 		t.Fatalf("creation: %d %s", r.code, r.loc)
 	}
-	checkPage(t, "/workshop/1", b.get("/workshop/1?done=created"), "Draft created", "Incomplete", "content/mytown_top/event_token_9000_item_icon.png",
+	checkPage(t, "/workshop/1", b.get("/workshop/1?done=created"), "Draft created", "files to provide", "content/mytown_top/event_token_9000_item_icon.png",
 		"Copy from the game", `value="mytown_top/event_token_8112_small_icon.png"`, "Delete")
 
 	// A rejected upload, then an accepted one; a copy from the game.
@@ -330,7 +345,7 @@ func TestFlow(t *testing.T) {
 
 	// The preview, then the publication; a plan from another preview is rejected.
 	p := b.get("/workshop/publish")
-	checkPage(t, "/workshop/publish", p, "Contents (1)", "content/mytown_top/event_token_9000_item_icon.png", "server/mst/event_token_mst.json",
+	checkPage(t, "/workshop/publish", p, "Web Token 2", "Publishing adds to the game", "content/mytown_top/event_token_9000_item_icon.png", "server/mst/event_token_mst.json",
 		"None: these contents go through tables that the server sends")
 	m := planRe.FindStringSubmatch(p.body)
 	if m == nil {
@@ -340,10 +355,18 @@ func TestFlow(t *testing.T) {
 		t.Fatalf("stale plan: %d", r.code)
 	}
 	r = b.post("/workshop/publish", "/workshop/publish", url.Values{"plan": {m[1]}})
-	if r.code != http.StatusSeeOther || r.loc != "/workshop?published=1" {
+	if r.code != http.StatusSeeOther || r.loc != "/workshop/published/1" {
 		t.Fatalf("publication: %d %s %s", r.code, r.loc, r.body)
 	}
-	checkPage(t, "/workshop?published=1", b.get("/workshop?published=1"), "Publication no. 1 done", `href="/restart"`, "published", "Web Token 2")
+	if r = b.get("/workshop?published=1"); r.loc != "/workshop/published/1" { // the address of before
+		t.Fatalf("old address: %d %s", r.code, r.loc)
+	}
+	checkPage(t, "/workshop/published/1", b.get("/workshop/published/1"), "Publication no. 1 is done", `href="/restart"`, "And now?", "Web Token 2",
+		`href="/news/announce?title=Web`, "How many players hold it: unknown")
+	checkPage(t, "/workshop?tab=published", b.get("/workshop?tab=published"), "Published (1)", "Web Token 2", `href="/workshop/published/1"`)
+	if r = b.get("/workshop/published/7"); r.code != http.StatusNotFound {
+		t.Fatalf("unknown publication: %d", r.code)
+	}
 	if got, err := os.ReadFile(filepath.Join(core.ContentRoot(e.root), "content", "mytown_top", "event_token_9000_item_icon.png")); err != nil || !bytes.Equal(got, icon) {
 		t.Fatalf("published icon: %v", err)
 	}
@@ -365,17 +388,17 @@ func TestRights(t *testing.T) {
 		t.Fatalf("creation: %d", r.code)
 	}
 	v := e.viewer()
-	checkPage(t, "/workshop", v.get("/workshop"), "Event tokens (1)")
-	checkPage(t, "/workshop/1", v.get("/workshop/1"), "Event token 9000")
+	checkPage(t, "/workshop", v.get("/workshop"), "In progress (1)", "of 6")
+	checkPage(t, "/workshop/1", v.get("/workshop/1"), `<span class="mono">9000</span>`, "Before publishing")
 	if strings.Contains(v.get("/workshop").body, `href="/workshop/new?kind=token"`) {
 		t.Error("the viewer is offered a draft")
 	}
-	for _, p := range []string{"/workshop/new?kind=token", "/workshop/publish"} {
+	for _, p := range []string{"/workshop/new?kind=token", "/workshop/unit/new", "/workshop/publish"} {
 		if r := v.get(p); r.code != http.StatusForbidden {
 			t.Errorf("GET %s by the viewer: %d", p, r.code)
 		}
 	}
-	for _, p := range []string{"/workshop/new", "/workshop/1", "/workshop/1/delete", "/workshop/1/copy", "/workshop/publish"} {
+	for _, p := range []string{"/workshop/new", "/workshop/unit/new", "/workshop/1/step/identity", "/workshop/1", "/workshop/1/delete", "/workshop/1/copy", "/workshop/publish"} {
 		if r := v.post("/workshop", p, url.Values{"revision": {"1"}}); r.code != http.StatusForbidden {
 			t.Errorf("POST %s by the viewer: %d", p, r.code)
 		}

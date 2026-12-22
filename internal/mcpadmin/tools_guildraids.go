@@ -33,6 +33,38 @@ type raidSeasonInput struct {
 	Ghost        bool    `json:"ghost,omitempty" jsonschema:"each room faces the ghost (otherwise the guilds of the same match face each other)"`
 }
 
+// plan is the season plan of the input, the defaults filled in.
+func (in raidSeasonInput) plan() (guildraid.SeasonPlan, error) {
+	p := guildraid.DefaultSeasonPlan()
+	p.ID, p.GhostOnly = in.Season, in.Ghost
+	if in.Map != 0 {
+		p.MapID = in.Map
+	}
+	if in.Rounds != 0 {
+		p.Rounds = in.Rounds
+	}
+	if in.Matches != 0 {
+		p.Matches = in.Matches
+	}
+	set := func(d *time.Duration, v float64, unit time.Duration) {
+		if v != 0 {
+			*d = time.Duration(v * float64(unit))
+		}
+	}
+	set(&p.Prep, in.Preparation, time.Hour)
+	set(&p.Closed, in.Close, time.Minute)
+	set(&p.Battle, in.Combat, time.Hour)
+	set(&p.Consolidation, in.Countdown, time.Hour)
+	set(&p.Rest, in.Rest, time.Hour)
+	set(&p.Results, in.ResultsHours, time.Hour)
+	t, err := time.ParseInLocation("2006-01-02 15:04", strings.TrimSpace(in.Start), gme.LocalZone())
+	if err != nil {
+		return p, refusal{"\"start\": a server date and time, 2026-12-01 20:00"}
+	}
+	p.Start = t.Unix()
+	return p, nil
+}
+
 type raidOpponentInput struct {
 	Season int32 `json:"season" jsonschema:"the number of the season"`
 	Ghost  bool  `json:"ghost" jsonschema:"true: each room faces the ghost; false: the guilds of the same match face each other"`
@@ -105,33 +137,10 @@ func (h *Handler) guildRaidTools() []tool {
 				"then the results. Rejected: season already there, map missing from the data, durations or numbers out of bounds. Audited " +
 				"(guild_raids.season.create)."},
 			func(ctx context.Context, c *call, in raidSeasonInput) (any, error) {
-				p := guildraid.DefaultSeasonPlan()
-				p.ID, p.GhostOnly = in.Season, in.Ghost
-				if in.Map != 0 {
-					p.MapID = in.Map
-				}
-				if in.Rounds != 0 {
-					p.Rounds = in.Rounds
-				}
-				if in.Matches != 0 {
-					p.Matches = in.Matches
-				}
-				set := func(d *time.Duration, v float64, unit time.Duration) {
-					if v != 0 {
-						*d = time.Duration(v * float64(unit))
-					}
-				}
-				set(&p.Prep, in.Preparation, time.Hour)
-				set(&p.Closed, in.Close, time.Minute)
-				set(&p.Battle, in.Combat, time.Hour)
-				set(&p.Consolidation, in.Countdown, time.Hour)
-				set(&p.Rest, in.Rest, time.Hour)
-				set(&p.Results, in.ResultsHours, time.Hour)
-				t, err := time.ParseInLocation("2006-01-02 15:04", strings.TrimSpace(in.Start), gme.LocalZone())
+				p, err := in.plan()
 				if err != nil {
-					return nil, refusal{"\"start\": a server date and time, 2026-12-01 20:00"}
+					return nil, err
 				}
-				p.Start = t.Unix()
 				if content := guildraid.CurrentContent(); content != nil {
 					if _, ok := content.MapOf(p.MapID); !ok {
 						return nil, refusal{"map " + strconv.Itoa(int(p.MapID)) + " missing from the data"}
@@ -144,8 +153,19 @@ func (h *Handler) guildRaidTools() []tool {
 				if _, err := raidSeason(ctx, h, s.ID); err == nil {
 					return nil, refusal{"season " + strconv.Itoa(int(s.ID)) + " already scheduled"}
 				}
+				if d := h.cfg.Diag; d != nil { // what guild_raids_season_review blocks is refused here too
+					rev, err := d.GuildSeasonReview(ctx, s, h.now())
+					if err != nil {
+						return nil, diagErr(err)
+					}
+					if rev.Blocked {
+						return nil, refusal{"season refused by its review: guild_raids_season_review, with the same input, says why"}
+					}
+				}
 				c.target = "season:" + strconv.Itoa(int(s.ID))
-				if err := guildraid.SaveSeason(ctx, h.cfg.DB, s); err != nil {
+				if err := guildraid.CreateSeason(ctx, h.cfg.DB, s); errors.Is(err, guildraid.ErrSeasonExists) {
+					return nil, refusal{"season " + strconv.Itoa(int(s.ID)) + " already scheduled"}
+				} else if err != nil {
 					return nil, err
 				}
 				_, _ = audit.Write(ctx, h.cfg.DB, c.entry(audit.Entry{Action: "guild_raids.season.create", TargetKind: "guild_raids",

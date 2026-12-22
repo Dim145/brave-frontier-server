@@ -21,77 +21,14 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/admincore"
 	"bfserver/internal/content"
+	"bfserver/internal/diag"
 	"bfserver/internal/i18n"
+	"bfserver/internal/metrics"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 )
 
 // ---- Metrics ----------------------------------------------------------------------------
-
-// sample is a series of the Prometheus text format.
-type sample struct {
-	name   string
-	labels map[string]string
-	value  float64
-}
-
-// parseMetrics reads the Prometheus text format (0.0.4) as internal/metrics writes it: one
-// series per line, "name{label="value",…} number"; comments are skipped.
-func parseMetrics(text []byte) []sample {
-	var out []sample
-	for _, line := range strings.Split(string(text), "\n") {
-		if line == "" || line[0] == '#' {
-			continue
-		}
-		s := sample{labels: map[string]string{}}
-		rest := line
-		if i := strings.IndexByte(line, '{'); i >= 0 {
-			s.name = line[:i]
-			rest = line[i+1:]
-			for {
-				eq := strings.IndexByte(rest, '=')
-				if eq < 0 || len(rest) < eq+2 || rest[eq+1] != '"' {
-					break
-				}
-				key := rest[:eq]
-				var val strings.Builder
-				j := eq + 2
-				for ; j < len(rest) && rest[j] != '"'; j++ {
-					if rest[j] == '\\' && j+1 < len(rest) {
-						j++
-						switch rest[j] {
-						case 'n':
-							val.WriteByte('\n')
-						default:
-							val.WriteByte(rest[j])
-						}
-						continue
-					}
-					val.WriteByte(rest[j])
-				}
-				s.labels[key] = val.String()
-				rest = rest[min(j+1, len(rest)):]
-				if strings.HasPrefix(rest, ",") {
-					rest = rest[1:]
-					continue
-				}
-				break
-			}
-			rest = strings.TrimPrefix(rest, "}")
-		} else if i := strings.IndexByte(line, ' '); i >= 0 {
-			s.name, rest = line[:i], line[i:]
-		} else {
-			continue
-		}
-		v, err := strconv.ParseFloat(strings.TrimSpace(rest), 64)
-		if err != nil {
-			continue
-		}
-		s.value = v
-		out = append(out, s)
-	}
-	return out
-}
 
 // histo is a cumulative histogram (le bounds, counts), its sum and its count.
 type histo struct {
@@ -191,6 +128,7 @@ type routeStat struct {
 }
 
 type metricsView struct {
+	Health     *healthView // health.go; nil without the diagnostics
 	Tabs       []tab
 	Known      bool
 	GameCalls  int64
@@ -229,7 +167,7 @@ func p95Text(lang string, h *histo) string {
 }
 
 // summarizeIn returns the summary of the series, its texts in the language lang.
-func summarizeIn(lang string, samples []sample) metricsView {
+func summarizeIn(lang string, samples []metrics.Series) metricsView {
 	v := metricsView{Known: len(samples) > 0}
 	type hstat struct {
 		ok, failed float64
@@ -262,43 +200,43 @@ func summarizeIn(lang string, samples []sample) metricsView {
 	}
 	var total histo
 	for _, s := range samples {
-		switch s.name {
+		switch s.Name {
 		case "bf_game_requests_total":
-			if s.labels["result"] == "error" {
-				handler(s.labels["handler"]).failed = s.value
+			if s.Labels["result"] == "error" {
+				handler(s.Labels["handler"]).failed = s.Value
 			} else {
-				handler(s.labels["handler"]).ok = s.value
+				handler(s.Labels["handler"]).ok = s.Value
 			}
 		case "bf_game_request_duration_seconds_bucket":
-			bucket(handler(s.labels["handler"]).dur, s.labels["le"], s.value)
+			bucket(handler(s.Labels["handler"]).dur, s.Labels["le"], s.Value)
 		case "bf_game_request_duration_seconds_sum":
-			handler(s.labels["handler"]).dur.sum = s.value
-			total.sum += s.value
+			handler(s.Labels["handler"]).dur.sum = s.Value
+			total.sum += s.Value
 		case "bf_game_request_duration_seconds_count":
-			handler(s.labels["handler"]).dur.count = s.value
-			total.count += s.value
+			handler(s.Labels["handler"]).dur.count = s.Value
+			total.count += s.Value
 		case "bf_http_requests_total":
-			route(s.labels["route"]).codes[s.labels["code"]] += s.value
+			route(s.Labels["route"]).codes[s.Labels["code"]] += s.Value
 		case "bf_http_request_duration_seconds_bucket":
-			bucket(route(s.labels["route"]).dur, s.labels["le"], s.value)
+			bucket(route(s.Labels["route"]).dur, s.Labels["le"], s.Value)
 		case "bf_http_request_duration_seconds_sum":
-			route(s.labels["route"]).dur.sum = s.value
+			route(s.Labels["route"]).dur.sum = s.Value
 		case "bf_http_request_duration_seconds_count":
-			route(s.labels["route"]).dur.count = s.value
+			route(s.Labels["route"]).dur.count = s.Value
 		case "bf_http_requests_in_flight":
-			v.InFlight = int64(s.value)
+			v.InFlight = int64(s.Value)
 		case "bf_sessions_active":
-			v.Sessions = int64(s.value)
+			v.Sessions = int64(s.Value)
 		case "go_goroutines":
-			v.Goroutines = int64(s.value)
+			v.Goroutines = int64(s.Value)
 		case "go_memory_heap_objects_bytes":
-			v.Heap = megabytesText(lang, s.value)
+			v.Heap = megabytesText(lang, s.Value)
 		case "go_memory_total_bytes":
-			v.Memory = megabytesText(lang, s.value)
+			v.Memory = megabytesText(lang, s.Value)
 		case "go_gc_cycles_total":
-			v.GCs = int64(s.value)
+			v.GCs = int64(s.Value)
 		case "process_start_time_seconds":
-			v.StartedAt = int64(s.value)
+			v.StartedAt = int64(s.Value)
 		}
 	}
 	for name, h := range handlers {
@@ -356,10 +294,18 @@ func (m *module) metrics(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 	if m.cfg.Metrics != nil {
 		var b bytes.Buffer
 		m.cfg.Metrics(&b)
-		v = summarizeIn(c.Lang, parseMetrics(b.Bytes()))
+		v = summarizeIn(c.Lang, metrics.Parse(b.Bytes()))
 	}
 	v.Tabs = tabs(sectionOps, sectionOps)
-	p := m.page(r, c, sectionOps, c.T("Server metrics"))
+	p := m.page(r, c, sectionOps, c.T("Server health"))
+	if m.diag != nil {
+		h := m.diag.Health(r.Context(), m.now())
+		v.Health = m.health(c, h)
+		p.Lead = uptime(c, h)
+		if h.Severity != diag.Info {
+			webadmin.NoGuide(p) // nothing beside the problem
+		}
+	}
 	p.Data = v
 	m.render(w, r, http.StatusOK, "metrics", p)
 }

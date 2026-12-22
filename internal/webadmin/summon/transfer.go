@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -144,6 +145,7 @@ type importView struct {
 	Token   string
 	Gates   []string
 	Blocked bool
+	Words   *importWords
 }
 
 func (m *module) importForm(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -156,6 +158,18 @@ func (m *module) importForm(w http.ResponseWriter, r *http.Request, c *webadmin.
 func (m *module) renderImport(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v importView) {
 	v.Tabs = m.tabs(c, "/gates/import")
 	p := m.page(r, c, c.T("Import a gate"), webCrumb(c.T("Import##tab")))
+	p.Path = "/gates/import"
+	p.Lead = c.T("Bring in a gate exported from another server: its name, its price, its units, its texts and its tiles.")
+	switch {
+	case v.Token != "":
+		webadmin.Guide(p, c.T("Nothing is written yet. Here is what this file changes."), web.MoodNeutral)
+	case len(v.Errors) > 0 || v.Blocked:
+		webadmin.Guide(p, c.T("This file cannot be taken as it is. The reason is just below."), web.MoodWorried)
+	case v.Report != nil || v.Words != nil:
+		webadmin.Guide(p, c.T("This server already has everything the file contains."), web.MoodHappy)
+	default:
+		webadmin.Guide(p, c.T("Choose the file: I tell you what it changes before anything is written."), web.MoodNeutral)
+	}
 	if v.Report != nil && v.Report.Conflict {
 		p.Problem = writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(v.Report)})
 	}
@@ -295,12 +309,14 @@ func (m *module) importUpload(w http.ResponseWriter, r *http.Request, c *webadmi
 			}
 		}
 	}
+	gates, err := m.s.SummonGates()
+	if err != nil {
+		m.fail(w, r, c, err)
+		return
+	}
+	words := m.importWords(r, c, gates, rows, records)
+	v.Words = &words
 	if len(records) > 0 {
-		gates, err := m.s.SummonGates()
-		if err != nil {
-			m.fail(w, r, c, err)
-			return
-		}
 		ch, err := m.s.GachaChange(records, nil, gates.SHA)
 		if err != nil {
 			m.fail(w, r, c, err)
@@ -323,7 +339,7 @@ func (m *module) importUpload(w http.ResponseWriter, r *http.Request, c *webadmi
 	}
 	v.Errors = ownRejections(c.Lang, rep, ids)
 	v.Report, v.Blocked = rep, rep.Blocked || rep.Conflict || len(v.Errors) > 0
-	if !v.Blocked && len(rep.Changed()) > 0 {
+	if !v.Blocked && !words.Nothing && len(rep.Changed()) > 0 {
 		v.Token = m.pending.put(c.Account.ID, pendingImport{changes: changes, gates: v.Gates})
 	}
 	m.renderImport(w, r, c, http.StatusOK, v)
@@ -340,7 +356,7 @@ func (m *module) importApply(w http.ResponseWriter, r *http.Request, c *webadmin
 		return
 	}
 	summary := i18n.Encode(tr.M("import of gate %s", strings.Join(imp.gates, ", ")))
-	_, rep, err := m.s.Write(r.Context(), actorOf(c), overlay.OriginImport, summary, imp.changes)
+	results, rep, err := m.s.Write(r.Context(), actorOf(c), overlay.OriginImport, summary, imp.changes)
 	if err != nil {
 		if msg := writeError(c.Lang, err); msg != "" {
 			v := importView{Report: rep, Blocked: true, Gates: imp.gates, Errors: []fieldErr{{"import-file", msg}}}
@@ -350,7 +366,12 @@ func (m *module) importApply(w http.ResponseWriter, r *http.Request, c *webadmin
 		m.fail(w, r, c, err)
 		return
 	}
-	http.Redirect(w, r, "/gates?done=import", http.StatusSeeOther)
+	var paths []string
+	for _, x := range results {
+		paths = append(paths, x.Path)
+	}
+	q := url.Values{"gates": {strings.Join(imp.gates, ",")}, "files": {strings.Join(paths, ",")}}
+	http.Redirect(w, r, "/gates/import/done?"+q.Encode(), http.StatusSeeOther)
 }
 
 // ---- Prepared operations (single-use token) -----------------------------------------------
@@ -358,6 +379,11 @@ func (m *module) importApply(w http.ResponseWriter, r *http.Request, c *webadmin
 type pendingImport struct {
 	changes []overlay.Change
 	gates   []string
+	// The undo of a change of the rotation (board.go): its summary, the planned return to cancel
+	// with it (0: none) and what the receipt says about it.
+	summary  i18n.Msg
+	schedule int64
+	note     i18n.Msg
 }
 
 type pendingEntry struct {
@@ -417,6 +443,14 @@ func (p *pendingStore) put(account int64, imp pendingImport) string {
 	}
 	p.m[token] = pendingEntry{account: account, imp: imp, expires: now.Add(pendingTTL)}
 	return token
+}
+
+// peek returns a prepared operation without consuming it.
+func (p *pendingStore) peek(token string, account int64) (pendingImport, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e, ok := p.m[token]
+	return e.imp, ok && e.account == account && !p.now().After(e.expires)
 }
 
 func (p *pendingStore) take(token string, account int64) (pendingImport, bool) {

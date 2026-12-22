@@ -1,0 +1,24 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+{{template "c-wizard" .Steps}}
+<h2 class="visually-hidden">{{tr "Check##step"}}</h2>
+<form method="post" action="{{url (print .Path "/publish")}}">
+  {{template "c-csrf" $csrf}}<input type="hidden" name="seen" value="{{.Seen}}">
+  <div class="nw-two">
+    <div class="stack">
+      <div class="readback"><p class="readback-title">{{tr "Read this before you publish"}}</p><p class="readback-text">{{.Read}}{{with .ReadPush}} {{.}}{{end}}</p></div>
+      <section class="panel stack-sm"><h2>{{tr "Checks##noun"}}</h2>{{template "c-checklist" .Checks}}</section>
+      <section class="panel stack-sm"><h2>{{tr "When players will see it"}}</h2>
+        {{template "c-effect" (dict "key" .Effect "note" (or (and .A.News .Later (trs "The news appears by itself at the time you gave; the NEW badge lights up at each player's next login.")) (and .A.News (trs "The page of the news changes at once; the NEW badge lights up at each player's next login.")) (trs "The phones ring within the minute.")))}}
+        {{- with .ReachSum}}<p class="nw-reach">{{icon "users"}}<span>{{.}}</span></p>{{end}}</section>
+    </div>
+    <div class="nw-side stack">
+      {{- if .A.Push}}{{template "c-notification" (dict "title" .N.Title "text" .N.Body)}}{{end}}
+      {{- if and .A.News .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/draft-" .A.ID "/game") "title" (trs "In the game, among the other news"))}}{{end}}
+    </div>
+  </div>
+  <div class="savebar"><p class="effect-mini">{{if .Ready}}{{tr "You can correct or withdraw the news later. A notification cannot be taken back."}}{{else}}{{tr "Settle the marked points first."}}{{end}}</p>
+    <div class="savebar-actions"><a class="btn btn-ghost" href="{{url "/news?done=draft"}}">{{tr "Finish later"}}</a><a class="btn btn-ghost" href="{{url (print .Path "/when")}}">{{tr "Back##step"}}</a>
+      {{- if .Ready}}<button type="submit" class="btn btn-gold">{{icon "megaphone"}}{{.Button}}</button>{{end}}</div></div>
+</form>
+{{end}}{{template "nw-delete" .}}{{end}}

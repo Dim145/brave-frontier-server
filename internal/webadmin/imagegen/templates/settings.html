@@ -1,7 +1,6 @@
 {{template "layout/admin" .}}
 {{/* Image generation settings (owner, sensitive mode). The key and the servers' tokens are write-only: never in a value attribute. */}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Image generation settings") "level" 1)}}</div>
 {{- with .Check}}
 <section class="section stack-sm" aria-labelledby="title-check">
   <h2 id="title-check" class="visually-hidden">{{tr "Providers check"}}</h2>
@@ -24,7 +23,7 @@
 {{- end}}
 <section class="panel stack" aria-labelledby="title-settings">
   <h2 id="title-settings" class="visually-hidden">{{tr "Image generation settings"}}</h2>
-  <p class="lead">{{tr "Applied at once to the next jobs. The API key and the tokens are never shown again: leave their fields empty to keep them."}}</p>
+  <p class="hint">{{tr "Applied at once to the next jobs. The API key and the tokens are never shown again: leave their fields empty to keep them."}}</p>
   {{- if .Errors}}<div class="error-summary" role="alert" tabindex="-1">
     <h2>{{tr "The settings were not saved"}}</h2>
     <ul>{{range $field, $msg := .Errors}}<li><a href="#{{$field}}">{{$msg}}</a></li>{{end}}</ul>

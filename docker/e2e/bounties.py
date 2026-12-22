@@ -170,12 +170,18 @@ def submit(page, selector):
 
 def reauth(page):
     """Sensitive mode: if the password is asked again (more than ten minutes since it was
-    typed), give it; true: it had to be done, and the action must be done again."""
+    typed), give it, then send the kept form; true: the form was not kept, and the action must be
+    done again."""
     if "/reauth" not in page.url:
         return False
     note("sensitive mode: password asked again")
     page.fill("#password", NEW_PASSWORD)
     submit(page, "form[action='/reauth'] button[type=submit]")
+    # The form was kept: "Here is what you were about to do", sent with one click.
+    if "/reauth/resume" in page.url:
+        page.click("button[name=op][value=send]")
+        page.wait_for_load_state("domcontentloaded")
+        return False
     return True
 
 
@@ -367,20 +373,22 @@ def main():
             submit(page, "button[type=submit]")
             page.goto(ADMIN + "/")
         link = page.locator("nav a[href='/bounties']").first
-        check(link.count() == 1 and "Bounties" in link.inner_text(), "menu: entry \"Bounties\"")
+        check(link.count() == 1 and "Bounties" in link.text_content(), "menu: entry \"Bounties\"")
         response = page.goto(ADMIN + "/bounties", wait_until="networkidle")
         check(response.status == 200 and page.locator("h1").inner_text().strip().lower() == "bounties", "list: main title")
         # The language switch of the account bar: the same page in French, then back to English.
+        page.click(".account-btn")
         submit(page, "form[action='/lang'] button[name=lang][value=fr]")
         check(page.url.split("?")[0].endswith("/bounties") and page.get_attribute("html", "lang") == "fr"
               and page.locator("h1").inner_text().strip().lower() == "avis de recherche" and "page coupée" in page.inner_text("main"),
               f"language switch: the list is not in French ({page.url})")
         shot(page, "admin-empty-fr-1280", full=False)
+        page.click(".account-btn")
         submit(page, "form[action='/lang'] button[name=lang][value=en]")
         check(page.get_attribute("html", "lang") == "en" and page.locator("h1").inner_text().strip().lower() == "bounties",
               "language switch: the list does not come back in English")
         main_text = page.inner_text("main")
-        for want in ("page off", "No bounties", "bounty.enabled", "Texts of the page", "How to send", "We already have", "Export"):
+        for want in ("page off", "No bounties", "Nobody sees this board yet", "Texts of the page", "Settings of the page", "Export"):
             check(want.lower() in main_text.lower(), f"empty list: text missing {want!r}")
         shot(page, "admin-empty-1280")
 
@@ -404,28 +412,30 @@ def main():
         submit(page, "form[action='/bounties/import/apply'] button[type=submit]")
         if reauth(page):
             submit(page, "form[action='/bounties/import/apply'] button[type=submit]")
-        check("done=import" in page.url and "Import applied" in page.inner_text(".alert-ok"), f"application of the import: {page.url}")
-        rows = page.locator("main table tbody tr[id^='bounty-']").count()
+        check("done=import" in page.url and "The import is applied" in page.inner_text("main"), f"application of the import: {page.url}")
+        rows = page.locator("main .bo-card").count()
         check(rows == len(codes), f"list after the import: {rows} bounties for {len(codes)}")
-        check(f"{len(codes)}: {states['wanted']} wanted, {states['partial']} partly found, {states['found']} found" in page.inner_text("main"),
-              "list after the import: counters")
+        for state, n in states.items():
+            check(str(n) in page.inner_text(f"main a[href='/bounties?state={state}']"), f"list after the import: tab {state}")
         shot(page, "admin-list-1280")
 
         # 4. The page stays off; the switch of "Public site" opens it.
         status, _, _ = public("/bounty")
         check(status == 404, f"before the switch: /bounty answers {status}")
         page.goto(ADMIN + "/public-site")
-        check("does not exist" in page.inner_text("#state") and page.locator("#bounty-enabled-en").count() == 1
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
+        check("does not exist" in page.inner_text("main") and page.locator("#bounty-enabled-en").count() == 1
               and page.locator("#bounty-auto-en").count() == 1, "Public site: the two switches")
         page.select_option("#bounty-enabled-en", "true")
         start = time.perf_counter()
         submit(page, "form[data-focus-first-error] button[value=save]")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         status, body = text("/bounty")
         seen = round((time.perf_counter() - start) * 1000)
         check(status == 200 and body.count('class="bounty-card ') == len(codes), f"after the switch: /bounty answers {status}")
         report["measures"]["switch_reread_ms"] = seen
         note(f"page served {seen} ms after the switch was sent")
-        check("is served and linked" in page.inner_text("#state") and f"{len(codes)} bounties" in page.inner_text("#state"), "Public site: state of the bounties page")
+        check("is served and linked" in page.inner_text("main") and f"{len(codes)} bounties" in page.inner_text("main"), "Public site: state of the bounties page")
         shot(page, "admin-site-public-1280", full=False)
         status, home = text("/")
         check('href="/bounty"' in home and "Bounty hunting" in home, "the home page does not link the bounties page")
@@ -438,6 +448,7 @@ def main():
 
         # 6. The automatic section.
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         page.select_option("#bounty-auto-en", "true")
         submit(page, "form[data-focus-first-error] button[value=save]")
         status, body = text("/bounty")
@@ -447,6 +458,7 @@ def main():
         public(missing)
         public("/content/" + urllib.parse.quote("<b>visit http://evil.example</b>") + ".png")
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         submit(page, "form[action='/public-site/cache'] button[type=submit]")
         status, body = text("/bounty")
         check('href="/bounty/lists/auto-files.txt"' in body and "evil.example" not in body and "unit_ills_thum_999999997" not in body,
@@ -482,6 +494,7 @@ def main():
 
         # 7. A bounty through the form: rejection, preview, creation; state, order, edit, deletion.
         page.goto(ADMIN + "/bounties/new")
+        page.eval_on_selector("#code", "el => { el.closest('details').open = true; }")  # expert settings
         page.fill("#code", codes[0])  # already taken: the rejection comes from the server
         page.fill("#title-en", "A notice written by the browser test")
         page.fill("#what-en", "A **test** notice.\n\n<script>alert(1)</script>")
@@ -518,36 +531,34 @@ def main():
         status, lines = text("/bounty/lists/test-1.txt")
         check(status == 200 and lines == "first line\nsecond line\n", f"creation: text list {status} {lines!r}")
         # State.
-        row = page.locator("tr:has(.mono:text-is('TEST-1'))")
-        row.locator("select[name=state]").select_option("found")
+        page.goto(ADMIN + "/bounties")
         with page.expect_navigation():
-            row.locator("form[action$='/state'] button[type=submit]").click()
+            page.locator(".bo-card:has-text('TEST-1') button[name=state][value=found]").click()
         check("done=state" in page.url, f"state: {page.url}")
         status, body = text("/bounty")
         check('class="bounty-card is-found" id="test-1"' in body, "state: the site does not follow")
         # Order: the second combat bounty moves first.
         first, second = codes[0], codes[1]
         check(body.index(f'id="{first.lower()}"') < body.index(f'id="{second.lower()}"'), "unexpected starting order")
-        row = page.locator(f"tr:has(.mono:text-is('{second}'))")
+        row = page.locator(f".bo-card:has-text('{second},')")
         with page.expect_navigation():
             row.locator("button[name=direction][value=up]").click()
         check("done=order" in page.url, f"order: {page.url}")
         status, body = text("/bounty")
         check(body.index(f'id="{second.lower()}"') < body.index(f'id="{first.lower()}"'), "order: the site does not follow")
-        check(page.locator(f"tr:has(.mono:text-is('{second}')) button[value=up]").is_disabled(), "order: the first of the category can still move up")
+        check(page.locator(f".bo-card:has-text('{second},') button[value=up]").is_disabled(), "order: the first of the category can still move up")
         # Edit.
-        page.locator("tr:has(.mono:text-is('TEST-1')) a:has-text('Edit')").click()
+        page.locator(".bo-card:has-text('TEST-1') h3 a").click()
         page.wait_for_url("**/bounties/*")
         check(page.input_value("#code") == "TEST-1" and page.input_value("#list") == "first line\nsecond line", "edit: the form does not take back the bounty")
         # French player content, on purpose: the French texts of the bounty.
+        page.evaluate("document.querySelectorAll('.gc-main details').forEach(d => { d.open = true; })")
         page.fill("#title-fr", "Un avis écrit par l'essai navigateur")
         page.fill("#found-fr", "Tout, grâce à l'essai.")
         submit(page, "form[data-focus-first-error] button[value=save]")
         check("done=modified" in page.url, f"edit: {page.url}")
         status, body_fr = text("/bounty?lang=fr")
         check("Un avis écrit par l&#39;essai navigateur" in body_fr and "Tout, grâce à l&#39;essai." in body_fr, "edit: the site does not follow")
-        page.locator("tr:has(.mono:text-is('TEST-1')) a:has-text('Edit')").click()
-        page.wait_for_url("**/bounties/*")
         shot(page, "admin-bounty-1280")
         # Deletion, with its confirmation.
         page.click("form[action$='/delete'] button[type=submit]")
@@ -593,7 +604,7 @@ def main():
 
         # 9. The admin at three sizes: scrolling, targets, axe-core.
         state = ctx.storage_state()
-        edit_href = page.goto(ADMIN + "/bounties") and page.locator("main table a:has-text('Edit')").first.get_attribute("href")
+        edit_href = page.goto(ADMIN + "/bounties") and page.locator("main .bo-card h3 a").first.get_attribute("href")
         for (w, h, mobile, label) in [(1280, 900, False, "1280"), (768, 1024, False, "768"), (375, 812, True, "375")]:
             small = context(w, h, mobile, state)
             p = small.new_page()
@@ -619,7 +630,9 @@ def main():
                 axe(p, f"admin {name} {label}")
             # The rejected form, the preview, the plan of an import.
             p.goto(ADMIN + "/bounties/new")
+            p.eval_on_selector("#code", "el => { el.closest('details').open = true; }")
             p.fill("#code", codes[0])  # already taken
+            p.eval_on_selector("#title-fr", "el => { const d = el.closest('details'); if (d) d.open = true; }")
             p.fill("#title-fr", "Un titre")
             submit(p, "form[data-focus-first-error] button[value=save]")
             axe(p, f"admin bounty rejected {label}")
@@ -639,6 +652,7 @@ def main():
 
         # 10. The switch off: the page leaves the site.
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         page.select_option("#bounty-enabled-en", "false")
         submit(page, "form[data-focus-first-error] button[value=save]")
         for path in ("/bounty", f"/bounty/lists/{listed['code'].lower()}.txt", "/bounty/lists/auto-files.txt"):
@@ -647,7 +661,7 @@ def main():
         status, home = text("/")
         check("/bounty" not in home, "switch off: the home page still links the page")
         page.goto(ADMIN + "/bounties")
-        check("page off" in page.inner_text("main") and page.locator("main table tbody tr[id^='bounty-']").count() == len(codes),
+        check("page off" in page.inner_text("main") and page.locator("main .bo-card").count() == len(codes),
               "switch off: the bounties are no longer in the admin")
         browser.close()
 

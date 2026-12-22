@@ -2,6 +2,7 @@ package admincore
 
 import (
 	"encoding/json"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,7 +25,11 @@ func TestNextOccurrence(t *testing.T) {
 	}{
 		{"once", CampaignOnce, at, at, 0},
 		{"no time", CampaignWeekly, 0, at, 0},
-		{"unknown", "daily", at, at, 0},
+		{"unknown", "hourly", at, at, 0},
+		{"daily", CampaignDaily, at, at + 60, day(2026, 1, 29)},
+		{"weekly, end included", "weekly until 2026-02-04", at, at, day(2026, 2, 4)},
+		{"weekly, over", "weekly until 2026-02-03", at, at, 0},
+		{"unreadable end", "weekly until soon", at, at, 0},
 		{"weekly", CampaignWeekly, at, at + 60, day(2026, 2, 4)},
 		{"monthly, February", CampaignMonthly, at, at + 60, day(2026, 2, 28)},
 		{"monthly, then March", CampaignMonthly, day(2026, 2, 28), day(2026, 2, 28) + 60, day(2026, 3, 28)},
@@ -51,7 +56,11 @@ func TestCheckCampaignRepeat(t *testing.T) {
 		{"monthly on the 28th", "monthly", time.Date(2026, 1, 28, 9, 0, 0, 0, zone).Unix(), ""},
 		{"weekly without a time", "weekly", 0, "repeat"},
 		{"monthly on the 29th", "monthly", time.Date(2026, 1, 29, 9, 0, 0, 0, zone).Unix(), "repeat"},
-		{"unknown", "daily", time.Date(2026, 1, 2, 9, 0, 0, 0, zone).Unix(), "repeat"},
+		{"daily, with an end", "daily until 2026-01-02", time.Date(2026, 1, 2, 9, 0, 0, 0, zone).Unix(), ""},
+		{"over before it starts", "daily until 2026-01-01", time.Date(2026, 1, 2, 9, 0, 0, 0, zone).Unix(), "repeat"},
+		{"unreadable end", "daily until 2026-13-01", time.Date(2026, 1, 2, 9, 0, 0, 0, zone).Unix(), "repeat"},
+		{"an end alone", " until 2026-01-09", time.Date(2026, 1, 2, 9, 0, 0, 0, zone).Unix(), "repeat"},
+		{"unknown", "hourly", time.Date(2026, 1, 2, 9, 0, 0, 0, zone).Unix(), "repeat"},
 	} {
 		in := base
 		in.Repeat, in.ScheduledAt = c.repeat, c.at
@@ -61,7 +70,7 @@ func TestCheckCampaignRepeat(t *testing.T) {
 			t.Errorf("%s: refused: %+v", c.name, problems)
 		case c.field != "" && (len(problems) != 1 || problems[0].Field != c.field):
 			t.Errorf("%s: problems %+v, want one on %q", c.name, problems, c.field)
-		case c.field == "" && out.Repeat != CampaignRepeats[map[string]int{"": 0, " weekly ": 1, "monthly": 2}[c.repeat]]:
+		case c.field == "" && out.Repeat != strings.TrimSpace(c.repeat):
 			t.Errorf("%s: repeat %q", c.name, out.Repeat)
 		}
 	}
@@ -174,5 +183,33 @@ func TestCampaignRepeatSeries(t *testing.T) {
 	}
 	if n := count(t, d, "SELECT COUNT(*) AS n FROM admin_gift_campaigns WHERE id > $1;", once.ID); n != 0 {
 		t.Errorf("a campaign sent once came back: %d", n)
+	}
+}
+
+// TestCampaignRepeatEnd: a series with an end stops there; the end is a day of the server.
+func TestCampaignRepeatEnd(t *testing.T) {
+	_, d := newService(t)
+	var clock atomic.Int64
+	clock.Store(1_800_000_000)
+	s := New(Options{DB: d, Now: func() time.Time { return time.Unix(clock.Load(), 0) }, Log: quiet})
+	sched := NewScheduler(s, 0)
+	at := clock.Load() + 3600
+	last := NextOccurrence(at, CampaignDaily, at)
+	c := draft(t, s, CampaignInput{Rewards: gems(1), Target: CampaignTarget{All: true}, ScheduledAt: at, Repeat: CampaignRepeatUntil(CampaignDaily, last)})
+	if _, err := s.ScheduleCampaign(ctx, admin, c.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, now := range []int64{at, last, last + 86400, last + 2*86400} {
+		clock.Store(now)
+		sched.Tick(ctx)
+	}
+	if n := count(t, d, "SELECT COUNT(*) AS n FROM admin_gift_campaigns WHERE state = 'done';"); n != 2 {
+		t.Errorf("sendings: %d, want 2", n)
+	}
+	if n := count(t, d, "SELECT COUNT(*) AS n FROM admin_gift_campaigns;"); n != 2 {
+		t.Errorf("campaigns: %d, want 2 (nothing scheduled after the end)", n)
+	}
+	if got := CampaignRepeatLabel("weekly until 2027-01-17").In("en"); !strings.HasPrefix(got, "every week until ") {
+		t.Errorf("label: %q", got)
 	}
 }

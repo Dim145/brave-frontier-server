@@ -1,0 +1,44 @@
+{{/* The composer "Give…" (give.go), on the card or on its own page. dict "g" (*giveView) "csrf". */}}
+
+{{define "pl-give-form"}}{{$g := .g}}
+<form class="give-form" method="post" action="{{url $g.Base}}/give" data-give data-sentence="{{tr "%s to %s, through the Presents box." "{what}" $g.Name}}" data-send="{{tr "Send##gift"}}">
+  {{template "c-csrf" .csrf}}
+  {{- with $g.Problem}}<div class="alert alert-err" role="alert">{{icon "octagon-alert"}}<p>{{.}} <span class="subtle">{{tr "Nothing was sent."}}</span></p></div>{{end}}
+  <fieldset class="give-kinds"><legend>{{tr "What do you give?"}}</legend>
+    {{- range $g.Kinds}}
+    <label class="give-kind"><input type="radio" name="kind" value="{{.Name}}"{{if .Checked}} checked{{end}} data-what="{{if eq .Name "gems"}}{{tr "%s gems" "{n}"}}{{else if eq .Name "zel"}}{{tr "%s zel" "{n}"}}{{else if eq .Name "karma"}}{{tr "%s karma" "{n}"}}{{else}}{{tr "%s × %s" "{n}" "{name}"}}{{end}}"{{if eq .Name "gems"}} data-one="{{tr "1 gem"}}"{{end}}>{{template "c-art" (dict "src" .Thumb "size" 40 "icon" .Icon)}}<span>{{.Label}}</span></label>
+    {{- end}}
+  </fieldset>
+  <div class="give-fields">
+    <div class="field picker give-unit" data-picker="{{url "/search/units"}}">
+      <label for="give-unit">{{tr "Which unit?"}}</label>
+      <input class="input" id="give-unit" name="unit_id_q" role="combobox" aria-expanded="false" aria-controls="give-unit-list" aria-autocomplete="list" autocomplete="off" value="{{$g.UnitQ}}" placeholder="{{tr "Name or id"}}">
+      <input type="hidden" name="unit_id" value="{{$g.UnitID}}">
+      <ul class="picker-results" id="give-unit-list" role="listbox" aria-label="{{tr "Units"}}" hidden></ul>
+    </div>
+    <div class="field picker give-item" data-picker="{{url "/search/items"}}">
+      <label for="give-item">{{tr "Which item?"}}</label>
+      <input class="input" id="give-item" name="item_id_q" role="combobox" aria-expanded="false" aria-controls="give-item-list" aria-autocomplete="list" autocomplete="off" value="{{$g.ItemQ}}" placeholder="{{tr "Name or id"}}">
+      <input type="hidden" name="item_id" value="{{$g.ItemID}}">
+      <ul class="picker-results" id="give-item-list" role="listbox" aria-label="{{tr "Items"}}" hidden></ul>
+    </div>
+    <div class="field give-count"><label for="give-count">{{tr "How many?"}}</label><input class="input num" id="give-count" name="count" inputmode="numeric" autocomplete="off" maxlength="12" value="{{or $g.Count "1"}}"></div>
+    <div class="field give-text"><label for="give-text">{{tr "A word for the player"}} <span class="subtle">{{tr "(optional)"}}</span></label><input class="input" id="give-text" name="text" maxlength="200" autocomplete="off" value="{{$g.Text}}" placeholder="{{tr "Sorry about last night's outage!"}}"></div>
+  </div>
+  {{- if $g.What}}
+  <input type="hidden" name="read" value="{{$g.What}}">
+  <div class="give-read">{{template "c-art" (dict "src" $g.Thumb "size" 56 "icon" $g.Icon)}}{{template "c-readback" (dict "text" (trs "%s to %s, through the Presents box." $g.What $g.Name))}}</div>
+  {{- else}}
+  <p class="give-live" data-give-live hidden></p>
+  {{- end}}
+  <div class="give-end">
+    {{- if $g.What}}
+    <button type="submit" class="btn btn-gold" name="op" value="send">{{icon "gift"}}{{tr "Send##gift"}}</button>
+    <button type="submit" class="btn btn-ghost" name="op" value="check">{{tr "Read it again"}}</button>
+    {{- else}}
+    <button type="submit" class="btn btn-gold" name="op" value="check" data-give-go>{{tr "Read it back"}}</button>
+    {{- end}}
+    <p class="give-other">{{tr "Something else?"}} <a href="{{url $g.Base}}/gifts#send-gift">{{tr "Keys, medals, tickets"}}</a>, <a href="{{url $g.Base}}/units#unit-settings">{{tr "a unit with its level and type"}}</a>, <a href="{{url $g.Base}}/currencies">{{tr "a balance to correct"}}</a>.</p>
+  </div>
+</form>
+{{end}}

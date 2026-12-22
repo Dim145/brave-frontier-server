@@ -12,6 +12,11 @@ import (
 
 func init() {
 	webModules = append(webModules, func(d WebModuleDeps) webadmin.Module {
-		return calendar.Module(calendar.Config{Engine: d.Engine, Catalog: catalog.Current, Themes: themes.Current, Log: d.Log})
+		cfg := calendar.Config{Engine: d.Engine, Catalog: catalog.Current, Themes: themes.Current, Log: d.Log, Diag: newDiagnostics(d),
+			Banners: func() map[int32]string { return catalog.ServerVortexSources().Banners }}
+		if d.Content != nil {
+			cfg.HasContent = d.Content.Has
+		}
+		return calendar.Module(cfg)
 	})
 }

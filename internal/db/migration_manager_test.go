@@ -366,8 +366,10 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		"index account_page_tokens_expiry", "index account_page_tokens_hash", "index account_page_tokens_user",
 		// Web interface (09112026_AdminWeb).
 		"index admin_accounts_login",
+		// Announcements (22122026_Announcements).
+		"index admin_announcements_push",
 		"index admin_audit_actor", "index admin_audit_created",
-		"index admin_audit_target", "index admin_gift_campaigns_state", "index admin_mcp_keys_hash", "index admin_overlay_schedule_state", "index admin_overlay_versions_path",
+		"index admin_audit_target", "index admin_gift_campaigns_state", "index admin_mcp_keys_hash", "index admin_overlay_schedule_state", "index admin_overlay_versions_path", "index admin_restart_requests_state",
 		"index admin_sessions_account", "index admin_sessions_expiry", "index admin_sessions_token",
 		// Seasonal themes (21112026_Themes, X19).
 		"index admin_theme_switches_reload",
@@ -413,9 +415,10 @@ func TestMigrateSchemaMatchesOracle(t *testing.T) {
 		// Bounties (12112026_WebBounties).
 		"index web_bounties_code",
 		"table account_page_tokens", "table admin_accounts",
+		"table admin_announcements",
 		"table admin_audit_log",
 		"table admin_gift_campaigns", "table admin_gift_deliveries", "table admin_mcp_keys", "table admin_overlay_schedule", "table admin_overlay_versions",
-		"table admin_reload_repairs",
+		"table admin_reload_repairs", "table admin_restart_requests",
 		"table admin_sessions",
 		"table admin_theme_files", "table admin_theme_force", "table admin_theme_switches", "table admin_themes",
 		"table admin_totp_recovery",

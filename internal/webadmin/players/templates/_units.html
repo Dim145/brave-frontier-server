@@ -2,9 +2,43 @@
 
 {{define "pl-tab-units"}}{{$v := .v}}{{$csrf := .csrf}}{{$t := $v.Units}}
 {{- if $v.CanWrite}}{{template "pl-online" $v}}{{else}}{{template "pl-readonly"}}{{end}}
-{{- if $v.CanWrite}}
-<section class="panel stack-sm" aria-labelledby="title-give-unit">
-  <div class="panel-header"><h2 id="title-give-unit">{{icon "gift"}} {{tr "Give a unit"}}</h2></div>
+<form class="unit-filters" method="get" data-unit-filters action="{{url $v.Base}}/units" role="search" aria-label="{{tr "Filter the units"}}">
+  <div class="cluster">
+    <div class="field"><label for="f-element">{{tr "Element"}}</label>
+      <select class="select" id="f-element" name="element"><option value="">{{tr "all"}}</option>{{range $t.Elements}}<option value="{{.}}"{{if eq $t.Element .}} selected{{end}}>{{element lang .}}</option>{{end}}</select></div>
+    <div class="field"><label for="f-rarity">{{tr "Rarity"}}</label>
+      <select class="select" id="f-rarity" name="rarity"><option value="">{{tr "all##f"}}</option>{{range $t.Rarities}}<option value="{{.}}"{{if eq $t.Rarity (print .)}} selected{{end}}>{{if eq . 8}}Omni{{else}}{{tr "%d star(s)" .}}{{end}}</option>{{end}}</select></div>
+    <div class="field"><label for="f-state">{{tr "State"}}</label>
+      <select class="select" id="f-state" name="state"><option value="">{{tr "all##f"}}</option>{{range $t.States}}<option value="{{.Key}}"{{if eq $t.State .Key}} selected{{end}}>{{tr .Label}}</option>{{end}}</select></div>
+    <button type="submit" class="btn btn-ghost">{{icon "funnel"}}{{tr "Filter"}}</button>
+    {{- if $t.Filtered}}<a class="btn btn-ghost" href="{{url $v.Base}}/units">{{icon "x"}}{{tr "Clear the filters"}}</a>{{end}}
+  </div>
+</form>
+
+{{- if $t.Rows}}
+<section class="section" aria-labelledby="leg-units">
+  <h2 id="leg-units" class="pl-count" role="status">{{if $t.Filtered}}{{tr "%s of %s units" (num lang (len $t.Rows)) (num lang $t.Total)}}{{else}}{{tr "%s units, %s slots" (num lang $t.Total) (num lang $v.P.UnitCapacity)}}{{end}}</h2>
+  <ul class="unit-grid" id="pl-units"{{if not $t.Filtered}} data-count="{{tr "%s of %s units" "{n}" (num lang $t.Total)}}"{{end}}>
+    {{- range $t.Rows}}
+    <li data-element="{{.Element}}" data-rarity="{{.Rarity}}" data-state="{{if .Locked}}locked {{end}}{{if .InSquad}}squad {{end}}{{if .Leader}}leader {{end}}{{if not (or .Locked .InSquad)}}free{{end}}">
+      <a class="unit-tile" href="{{url .Href}}">{{template "c-art" (dict "src" .Thumb "size" 64 "icon" "swords")}}
+        <span class="unit-tile-text"><strong>{{.Name}}</strong>
+          <span>{{with .Element}}{{element lang .}} {{end}}{{if eq .Rarity 8}}Omni{{if .Omni}}+{{.Omni}}{{end}}{{else if .Rarity}}{{stars .Rarity}}{{end}}</span>
+          <span>{{tr "Level %d, %s" .Level (trs .TypeLabel)}}</span>
+          {{- if or .Locked .InSquad (eq .ImgType 2)}}
+          <span class="unit-marks">{{if .Helper}}<span>{{icon "crown"}}{{tr "leader · friends' helper"}}</span>{{else if .Leader}}<span>{{icon "flag"}}{{tr "leader"}}</span>{{else if .InSquad}}<span>{{icon "layers"}}{{tr "in a squad"}}</span>{{end}}{{if .Locked}}<span>{{icon "lock"}}{{tr "locked##unit"}}</span>{{end}}{{if eq .ImgType 2}}<span>{{icon "image"}}{{tr "alternate art"}}</span>{{end}}</span>{{end}}</span></a></li>
+    {{- end}}
+  </ul>
+</section>
+{{- else if $t.Total}}
+{{template "c-empty" (dict "icon" "funnel" "title" (trs "No unit matches the filters") "text" (trs "Widen or clear the filters.") "href" (printf "%s/units" $v.Base) "link" (trs "Clear the filters"))}}
+{{- else}}
+{{template "c-empty" (dict "icon" "swords" "title" (trs "No units") "text" (trs "A player without units cannot log in: give them one with \"Give…\"."))}}
+{{- end}}
+
+{{if $v.CanWrite}}
+<details class="panel pl-more-settings section" id="unit-settings"{{if or (eq $v.Failed "donner") (not $t.Total)}} open{{end}}>
+  <summary>{{tr "Give a unit with its settings (level, type, BB)"}}</summary>
   <form class="form stack-sm" method="post" action="{{url $v.Base}}/units/give">
     {{template "c-csrf" $csrf}}
     {{template "pl-error" (dict "v" $v "form" "donner")}}
@@ -35,7 +69,7 @@
         <div class="field"><label for="pl-unit-sbb">SBB</label><input class="input" id="pl-unit-sbb" name="sbb" type="number" inputmode="numeric" min="0" value="{{$v.Value "sbb"}}" placeholder="0"></div>
         <div class="field"><label for="pl-unit-omni">Omni+</label><input class="input" id="pl-unit-omni" name="omni" type="number" inputmode="numeric" min="0" max="3" value="{{$v.Value "omni"}}" placeholder="0"></div>
       </div>
-      <p class="hint mb-0">{{tr "Bounds of the game tables: level up to the unit's maximum, BB and SBB up to the last step of SkillLevelMst (SBB at 0 until the BB is at its maximum), Omni+ for Omni units. The rest (imps, spheres, SP) is set afterwards on the unit's page."}}</p>
+      <p class="hint mb-0">{{tr "Bounds of the game tables: level up to the unit's maximum, BB and SBB up to the last step of SkillLevelMst (SBB at 0 until the BB is at its maximum), Omni+ for Omni units. Imps and SP are set afterwards on the unit's page; spheres are equipped by the player, in the game."}}</p>
     </fieldset>
     <div class="grid-2">
       <div class="field"><label for="pl-unit-elgif">{{tr "Carried skill"}} <span class="subtle">{{tr "(Elgif only)"}}</span></label>
@@ -44,45 +78,9 @@
       <div class="field"><label for="pl-unit-text">{{tr "Gift text"}}</label><input class="input" id="pl-unit-text" name="text" maxlength="200" value="{{$v.Value "text"}}" placeholder="Gift from the server administrator" autocomplete="off"></div>
     </div>
     {{template "pl-reason" (dict "v" $v "id" "reason-unit")}}
-    <div class="form-actions"><button type="submit" class="btn btn-gold">{{icon "gift"}}{{tr "Give"}}</button></div>
+    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "gift"}}{{tr "Give"}}</button></div>
   </form>
-</section>
-{{- end}}
-
-<form class="panel form stack-sm section" method="get" action="{{url $v.Base}}/units" role="search" aria-label="{{tr "Filter the units"}}">
-  <div class="grid-tiles">
-    <div class="field"><label for="f-element">{{tr "Element"}}</label>
-      <select class="select" id="f-element" name="element"><option value="">{{tr "all"}}</option>{{range $t.Elements}}<option value="{{.}}"{{if eq $t.Element .}} selected{{end}}>{{element lang .}}</option>{{end}}</select></div>
-    <div class="field"><label for="f-rarity">{{tr "Rarity"}}</label>
-      <select class="select" id="f-rarity" name="rarity"><option value="">{{tr "all##f"}}</option>{{range $t.Rarities}}<option value="{{.}}"{{if eq $t.Rarity (print .)}} selected{{end}}>{{if eq . 8}}Omni{{else}}{{tr "%d star(s)" .}}{{end}}</option>{{end}}</select></div>
-    <div class="field"><label for="f-state">{{tr "State"}}</label>
-      <select class="select" id="f-state" name="state"><option value="">{{tr "all##f"}}</option>{{range $t.States}}<option value="{{.Key}}"{{if eq $t.State .Key}} selected{{end}}>{{tr .Label}}</option>{{end}}</select></div>
-  </div>
-  <div class="form-actions cluster">
-    <button type="submit" class="btn btn-blue">{{icon "funnel"}}{{tr "Filter"}}</button>
-    {{- if $t.Filtered}}<a class="btn btn-ghost" href="{{url $v.Base}}/units">{{icon "x"}}{{tr "Clear the filters"}}</a>{{end}}
-  </div>
-</form>
-
-{{- if $t.Rows}}
-<div class="table-wrap section" role="region" aria-labelledby="leg-units" tabindex="0">
-  <table class="table table-stack" data-sortable>
-    <caption id="leg-units">{{tr "%s unit(s) of %s slots" (num lang $t.Total) (num lang $v.P.UnitCapacity)}}{{if $t.Filtered}}, {{tr "%d after filtering" (len $t.Rows)}}{{end}}</caption>
-    <thead><tr><th scope="col"><span class="visually-hidden">{{tr "Thumbnail"}}</span></th><th scope="col" data-sort="text">{{tr "Unit"}}</th><th scope="col" data-sort="num" class="num">{{tr "Level"}}</th><th scope="col" data-sort="text">{{tr "Type"}}</th><th scope="col" data-sort="num" class="num">BB / SBB</th><th scope="col" data-sort="num" class="num">{{tr "Instance"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
-    <tbody>
-      {{- range $t.Rows}}
-      <tr><td>{{if .Thumb}}<span class="card-thumb thumb-sm"><img src="{{url .Thumb}}" alt="" width="36" height="36" loading="lazy" decoding="async"></span>{{else}}<span class="card-thumb thumb-sm" aria-hidden="true">{{icon "swords"}}</span>{{end}}</td>
-        <th scope="row" data-label="{{tr "Unit"}}"><a href="{{url .Href}}">{{.Name}}</a> <span class="subtle mono">{{.UnitID}}</span>{{if eq .Rarity 8}} {{template "c-pill" (dict "kind" "gold" "text" "Omni" "icon" "crown")}}{{else if .Rarity}} {{stars .Rarity}}{{end}}{{with .Element}} {{element lang .}}{{end}}{{if .Omni}} <span class="subtle">· Omni+{{.Omni}}</span>{{end}}</th>
-        <td data-label="{{tr "Level"}}" class="num">{{.Level}}</td><td data-label="{{tr "Type"}}">{{tr .TypeLabel}}</td><td data-label="BB / SBB" class="num">{{.BbLvl}} / {{.SbbLvl}}</td><td data-label="{{tr "Instance"}}" class="num mono">{{.UserUnitID}}</td>
-        <td data-label="{{tr "State"}}"><span class="cluster cluster-sm">{{if .Locked}}{{template "c-pill" (dict "kind" "locked" "text" (trs "locked##unit") "icon" "lock")}}{{end}}{{if .Helper}}{{template "c-pill" (dict "kind" "gold" "text" (trs "leader · friends' helper") "icon" "crown")}}{{else if .Leader}}{{template "c-pill" (dict "kind" "gold" "text" (trs "leader") "icon" "flag")}}{{end}}{{if and .InSquad (not .Leader)}}{{template "c-pill" (dict "kind" "info" "text" (trs "in a squad") "icon" "layers")}}{{end}}{{if not (or .Locked .InSquad)}}<span class="subtle">{{tr "free##unit"}}</span>{{end}}{{if eq .ImgType 2}}{{template "c-pill" (dict "kind" "info" "text" (trs "alternate art") "icon" "image")}}{{end}}</span></td></tr>
-      {{- end}}
-    </tbody>
-  </table>
-</div>
-{{- else if $t.Total}}
-{{template "c-empty" (dict "icon" "funnel" "title" (trs "No unit matches the filters") "text" (trs "Widen or clear the filters.") "href" (printf "%s/units" $v.Base) "link" (trs "Clear the filters"))}}
-{{- else}}
-{{template "c-empty" (dict "icon" "swords" "title" (trs "No units") "text" (trs "A player without units cannot log in: give them a unit above."))}}
+</details>
 {{- end}}
 
 <section class="panel stack-sm section" id="alt-arts" aria-labelledby="title-alt-arts">
@@ -116,7 +114,7 @@
     <div class="field"><label for="pl-altart">{{tr "Unlock an alternate artwork"}}</label>
       <select class="select" id="pl-altart" name="species" required><option value="">{{tr "pick a unit"}}</option>{{range $t.AltChoices}}<option value="{{.ID}}"{{if eq ($v.Value "species") (print .ID)}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
     {{template "pl-reason" (dict "v" $v "id" "reason-altart")}}
-    <div class="form-actions"><button type="submit" class="btn btn-gold">{{icon "image"}}{{tr "Unlock"}}</button></div>
+    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "image"}}{{tr "Unlock"}}</button></div>
   </form>
   {{- end}}
 </section>

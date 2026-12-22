@@ -160,19 +160,54 @@ func SaveSeason(ctx context.Context, d db.Database, s Season) error {
 	if err := s.Validate(); err != nil {
 		return err
 	}
+	// One transaction: a reader never finds the season without its rounds.
+	return db.RunInTx(ctx, d, func(tx *db.Tx) error { return writeSeason(ctx, tx, s) })
+}
+
+// ErrSeasonExists: CreateSeason found a season of this number.
+var ErrSeasonExists = errors.New("guildraid: this season is already scheduled")
+
+// takeWriteLock is the first query of every game transaction (gme.KTakeWriteLock): an UPDATE
+// that touches no row and makes the transaction a writer from its start.
+const takeWriteLock = "UPDATE migration_status SET hash = hash WHERE 0;"
+
+// CreateSeason writes a new season; ErrSeasonExists when its number is taken. The check and the
+// write share one transaction that takes the write lock first: of two schedulings of the same
+// number at the same moment, one is refused instead of replacing the other.
+func CreateSeason(ctx context.Context, d db.Database, s Season) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	return db.RunInTx(ctx, d, func(tx *db.Tx) error {
+		if _, err := tx.Exec(ctx, takeWriteLock); err != nil {
+			return err
+		}
+		taken, err := tx.Exec(ctx, "SELECT id FROM guild_raid_seasons WHERE id = $1;", s.ID)
+		if err != nil {
+			return err
+		}
+		if !taken.Empty() {
+			return ErrSeasonExists
+		}
+		return writeSeason(ctx, tx, s)
+	})
+}
+
+// writeSeason replaces the season of this number and its rounds.
+func writeSeason(ctx context.Context, tx *db.Tx, s Season) error {
 	ghost := 0
 	if s.GhostOnly {
 		ghost = 1
 	}
-	if _, err := d.Exec(ctx, "INSERT OR REPLACE INTO guild_raid_seasons (id, map_id, result_end, end_at, ghost_only) VALUES ($1, $2, $3, $4, $5);",
+	if _, err := tx.Exec(ctx, "INSERT OR REPLACE INTO guild_raid_seasons (id, map_id, result_end, end_at, ghost_only) VALUES ($1, $2, $3, $4, $5);",
 		s.ID, s.MapID, s.ResultEnd, s.End, ghost); err != nil {
 		return err
 	}
-	if _, err := d.Exec(ctx, "DELETE FROM guild_raid_rounds WHERE season_id = $1;", s.ID); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM guild_raid_rounds WHERE season_id = $1;", s.ID); err != nil {
 		return err
 	}
 	for _, r := range s.Rounds {
-		if _, err := d.Exec(ctx, "INSERT INTO guild_raid_rounds (season_id, round_id, match_id, prep_start, prep_end, battle_start, battle_end, consolidation_end)"+
+		if _, err := tx.Exec(ctx, "INSERT INTO guild_raid_rounds (season_id, round_id, match_id, prep_start, prep_end, battle_start, battle_end, consolidation_end)"+
 			" VALUES ($1, $2, $3, $4, $5, $6, $7, $8);", s.ID, r.Round, r.Match, r.PrepStart, r.PrepEnd, r.BattleStart, r.BattleEnd, r.ConsolidationEnd); err != nil {
 			return err
 		}

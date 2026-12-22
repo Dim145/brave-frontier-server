@@ -245,6 +245,8 @@ func (m *module) vortexCalendar(w http.ResponseWriter, r *http.Request, c *webad
 		}
 	}
 	p := m.page(r, c, c.T("Vortex calendar"), web.Crumb{Label: c.T("Vortex"), Href: "/missions/vortex"}, web.Crumb{Label: c.T("Vortex calendar")})
+	p.Lead = c.T("When each dungeon of the Vortex and each gate with hours opens, week by week.")
+	webadmin.Guide(p, c.T("Look for the empty weeks: they are the ones where players get bored."), web.MoodNeutral)
 	p.Data = v
 	m.render(w, r, http.StatusOK, "vortex-calendar", p)
 }

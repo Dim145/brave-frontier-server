@@ -1,11 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$e := .Errors}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Wave editor") "level" 1)}}
   <div class="page-head-actions">{{template "c-pill" (dict "kind" "info" "text" (trs "hot reload: reread in 2 s") "icon" "timer")}}</div>
 </div>
-<p class="lead">{{tr "A handmade battle (server/missions/&lt;id&gt;.json) composed through forms: waves, enemies, loot and capture, with no JSON to write. Nothing is written before \"Write\"; the battle is first validated by the server's loader, MissionStart test included, and the game reloads it within 2 seconds. The JSON upload stays on"}} <a href="{{url "/missions/battles"}}">{{tr "Handmade battles"}}</a>.</p>
 {{template "ms-tabs" .Tabs}}
+<details class="section"><summary>{{tr "How it works"}}</summary><p>{{tr "A handmade battle (server/missions/&lt;id&gt;.json) composed through forms: waves, enemies, loot and capture, with no JSON to write. Nothing is written before \"Write\"; the battle is first validated by the server's loader, MissionStart test included, and the game reloads it within 2 seconds. The JSON upload stays on"}} <a href="{{url "/missions/battles"}}">{{tr "Handmade battles"}}</a>.</p></details>
 
 {{- if .Start}}
 <form method="get" action="{{url "/missions/battles/editor"}}" class="panel stack section" id="start" data-focus-first-error aria-labelledby="title-start">
@@ -52,6 +51,7 @@
 <form method="post" action="{{url "/missions/battles/editor"}}" class="stack section" id="editor" data-focus-first-error aria-label="{{tr "Battle of mission %s" .Mission}}">
   {{- if .CanWrite}}{{template "ms-default" "check"}}{{end}}
   {{template "c-csrf" $csrf}}
+  {{if not .CanWrite}}<fieldset class="gt-plain" disabled><legend class="visually-hidden">{{tr "Read-only: your role does not change the contents."}}</legend>{{end}}
   <input type="hidden" name="mission" value="{{.Mission}}">
   <input type="hidden" name="base" value="{{.Base}}">
   {{- with .Workshop}}<input type="hidden" name="revision" value="{{.Revision}}">{{end}}
@@ -137,6 +137,7 @@
     <a class="btn btn-link" href="{{url "/missions/battles/editor"}}?mission={{.Mission}}">{{tr "Cancel"}}</a>
   </div>
   {{- end}}
+  {{if not .CanWrite}}</fieldset>{{end}}
 </form>
 {{- end}}
 {{- with .Report}}{{template "ms-report" .}}{{end}}

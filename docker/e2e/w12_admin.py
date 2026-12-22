@@ -203,13 +203,14 @@ def main():
             submit(page, "button[type=submit]")
             page.goto(ADMIN + "/")
         link = page.locator("nav a[href='/public-site']").first
-        check(link.count() == 1 and "Public site" in link.inner_text(), "menu: \"Public site\" entry")
+        check(link.count() == 1 and "Public site" in link.text_content(), "menu: \"Public site\" entry")
         other = page.goto(ADMIN + "/pages")
         csp_other = other.headers.get("content-security-policy", "")
 
         # 2. The page.
         start = time.perf_counter()
         response = page.goto(ADMIN + "/public-site", wait_until="networkidle")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         report["measures"]["page_ms"] = round((time.perf_counter() - start) * 1000, 1)
         csp = response.headers.get("content-security-policy", "")
         check(response.status == 200, f"page: status {response.status}")
@@ -220,16 +221,16 @@ def main():
         check(page.locator("h1").count() == 1 and page.locator("h1").inner_text().strip().lower() == "public site", "main heading")
         check("coming soon" not in page.inner_text("main").lower(), "the \"Coming soon\" page is still served")
         text = page.inner_text("main")
-        # The default texts of the home hero in both languages ("Welcome back, Summoner", "Bon
-        # retour, invocateur") are site content, shown in the preview of each language.
-        for want in ("in service", "BF_WEB_PUBLIC", "BF_WEB_LANG", "BF_WEB_BASE_URL", "BF_WEB_TRUSTED_PROXIES", "Indexing", "closed",
+        # The default texts of the home hero in both languages ("Summoners, Grand
+        # Gaia awaits", "Invocateurs, Grand Gaia vous attend") are site content, shown in the preview of each language.
+        for want in ("The site is online.", "BF_WEB_PUBLIC", "BF_WEB_LANG", "BF_WEB_BASE_URL", "BF_WEB_TRUSTED_PROXIES", "Indexing", "closed",
                      "What the site shows right now", "Visible gates", "Hidden gates", "Units", "Visible announcements", "Free pages",
                      "Rendered pages", "Battle animations", "Flush the site cache", "Site settings", "Server name", "Tagline",
                      "Discord link", "Source code", "Hero", "How to play", "disclaimer", "Default:", "/p/guide", "/p/terms",
-                     "Open the site", "English texts", "French texts", "Welcome back, Summoner", "Bon retour, invocateur"):
+                     "Open the site", "English texts", "French texts", "Summoners, Grand Gaia awaits", "Invocateurs, Grand Gaia vous attend"):
             check(want.lower() in text.lower(), f"page: missing text {want!r}")
         fields = page.locator("form[data-focus-first-error] input:not([type=hidden]), form[data-focus-first-error] textarea, form[data-focus-first-error] select").count()
-        check(fields == 21, f"settings: {fields} fields")
+        check(fields == 22, f"settings: {fields} fields")
         visible, hidden = number(stat(page, "Visible gates")), number(stat(page, "Hidden gates"))
         units, capture = number(stat(page, "Units")), number(stat(page, "Units to capture"))
         check(visible > 0 and hidden >= 0 and units > 1000 and capture > 0, f"what the site shows: {visible} gates, {hidden} hidden, {units} units, {capture} to capture")
@@ -238,7 +239,8 @@ def main():
         note(f"the site shows {visible} gates, hides {hidden}; {units} units, {capture} to capture")
         # The public site says the same: its listed gates are the visible gates.
         _, gates = public("/gates")
-        listed = gates.count('class="gate-card')
+        # The featured gates are the leaning columns of the top, the others the cards.
+        listed = gates.count('class="gate-card') + gates.count('class="vs-link"')
         check(listed == visible, f"/gates lists {listed} gates, the admin counts {visible}")
         opens = page.locator("#preview a:has-text('Open')")
         if BASE_URL:
@@ -250,11 +252,13 @@ def main():
         shot(page, "page-1280")
         check(not console, f"console: {console[:3]}")
         # The language switch of the account bar: the page in French, then back in English.
+        page.click(".account-btn")
         submit(page, "form[action='/lang'] button[name=lang][value=fr]")
         check(page.url.endswith("/public-site") and page.get_attribute("html", "lang") == "fr"
               and page.locator("h1").inner_text().strip().lower() == "site public"
-              and "Site public" in page.locator("nav a[href='/public-site']").first.inner_text()
+              and "Site public" in page.locator("nav a[href='/public-site']").first.text_content()
               and "Ce que le site montre en ce moment" in page.inner_text("main"), f"language switch to French: {page.url}")
+        page.click(".account-btn")
         submit(page, "form[action='/lang'] button[name=lang][value=en]")
         check(page.get_attribute("html", "lang") == "en" and page.locator("h1").inner_text().strip().lower() == "public site",
               f"language switch back to English: {page.url}")
@@ -280,6 +284,7 @@ def main():
 
         # 4. Preview: rendered, without writing.
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         page.fill("#home-hero-en-title", "Hello again")
         page.fill("#home-hero-en", "The **towers** are open.\n\n<script>alert(1)</script>")
         submit(page, "form[data-focus-first-error] button[value=preview]:not(.visually-hidden)")
@@ -293,6 +298,7 @@ def main():
 
         # 5. A write, read back at once on the public site.
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         page.fill("#site-name-en", NAME)
         page.fill("#site-tagline-fr", TAGLINE)
         page.fill("#site-discord-url-en", "https://discord.gg/example")
@@ -318,9 +324,11 @@ def main():
         for path in ("/", "/week", "/gates", "/units", "/calendar"):
             public(path)
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         cached = number(stat(page, "Rendered pages"))
         check(cached >= 5, f"render cache before: {cached} pages")
         submit(page, "form[action='/public-site/cache'] button[type=submit]")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         check("done=cache" in page.url and "Site cache flushed" in page.inner_text(".alert-ok"), f"flush the cache: {page.url}")
         after = number(stat(page, "Rendered pages"))
         check(after == 0, f"render cache after: {after} pages")
@@ -330,10 +338,11 @@ def main():
 
         # 7. Restore the default value, with confirmation.
         page.goto(ADMIN + "/public-site")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         page.click("button[form=reset-default][value='site.name@en']")
         check("default value" in page.inner_text("dialog[open]").lower(), "reset to default: no confirmation")
         confirm(page)
-        check("done=default" in page.url and "default value" in page.inner_text(".alert-ok"), f"reset to default: {page.url}")
+        check("done=default" in page.url and "default value" in page.inner_text(".alert-ok").lower(), f"reset to default: {page.url}")
         _, home = public("/")
         check(NAME not in home, "reset to default: the public site still serves the old name")
         check(page.locator("button[form=reset-default][value='site.name@en']").count() == 0, "reset to default: the setting is still marked modified")
@@ -341,14 +350,17 @@ def main():
         # 8. Indexing.
         _, robots = public("/robots.txt")
         check("Disallow: /" in robots, f"robots.txt at the start: {robots!r}")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         page.select_option("#site-indexing-en", "true")
         submit(page, "form[data-focus-first-error] button[value=save]")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         _, robots = public("/robots.txt")
         check("Allow: /" in robots and "Disallow" not in robots, f"robots.txt, indexing open: {robots!r}")
-        check("search engines can read the site" in page.inner_text("#state"), "state: indexing open")
+        check("search engines can read the site" in page.inner_text("main"), "state: indexing open")
         shot(page, "indexation-1280", full=False)
         page.select_option("#site-indexing-en", "false")
         submit(page, "form[data-focus-first-error] button[value=save]")
+        page.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
         _, robots = public("/robots.txt")
         check("Disallow: /" in robots, f"robots.txt, indexing closed again: {robots!r}")
 
@@ -365,6 +377,7 @@ def main():
             small = context(w, h, mobile, state)
             p = small.new_page()
             p.goto(ADMIN + "/public-site", wait_until="networkidle")
+            p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
             no_horizontal_scroll(p, f"page {label}")
             if mobile:
                 tiny = small_targets(p)
@@ -384,6 +397,7 @@ def main():
             small = context(w, h, mobile, state, bypass=True)
             p = small.new_page()
             p.goto(ADMIN + "/public-site", wait_until="networkidle")
+            p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
             axe(p, f"page {label}")
             p.fill("#site-source-url-fr", "javascript:alert(1)")
             # French site text, typed in the French field.
@@ -391,6 +405,7 @@ def main():
             submit(p, "form[data-focus-first-error] button[value=save]")
             axe(p, f"rejection {label}")
             p.goto(ADMIN + "/public-site")
+            p.evaluate("document.querySelectorAll('main details').forEach(d => { d.open = true; })")
             p.fill("#home-howto-fr", "1. Une étape\n2. Une **autre**")
             submit(p, "form[data-focus-first-error] button[value=preview]:not(.visually-hidden)")
             axe(p, f"preview {label}")

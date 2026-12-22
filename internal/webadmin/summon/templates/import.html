@@ -1,23 +1,20 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Import a gate") "level" 1)}}
-</div>
-<p class="lead">{{tr "The file exported from a gate's page (bf-web-export envelope, domain \"portail\"): its gacha_mst row, its gacha.json record and its tiles are merged by key into the overlay; the other gates do not move. A whole file (rotation, export of a domain) goes through"}} <a href="{{url "/import"}}">{{tr "Overlay › Import"}}</a>.</p>
 {{template "pt-tabs" .Tabs}}
 
+{{- with .Words}}
+<div class="readback"><p class="readback-title">{{tr "What this file changes"}}</p><p class="readback-text">{{.Summary}}{{range .Tiles}} {{.}}{{end}}</p></div>
+<ul class="gt-changes">{{range .Gates}}<li>{{template "c-entity" (dict "name" .Title "src" .Art.Src "size" 56 "tile" (not .Art.Unit) "icon" "sparkles" "id" .ID)}}
+  <div>{{if .New}}<strong>{{tr "New gate##import"}}</strong>{{else if .Same}}<span class="subtle">{{tr "Nothing changes"}}</span>{{end}}{{if .Points}}<ul>{{range .Points}}<li>{{.}}</li>{{end}}</ul>{{end}}</div></li>{{end}}</ul>
+{{- end}}
 {{- if .Token}}
-<section class="panel panel-ornate stack-sm" aria-labelledby="title-apply">
-  <div class="panel-header"><h2 id="title-apply">{{icon "upload"}} {{tr "Gate(s) %s" (join .Gates ", ")}}</h2></div>
-  <p class="mb-0">{{tr "The preview below says what the server would do at the next startup. Applying writes all the files or none."}}</p>
-  <form method="post" action="{{url "/gates/import/apply"}}" class="cluster">
-    {{template "c-csrf" $csrf}}
-    <input type="hidden" name="token" value="{{.Token}}">
-    <button type="submit" class="btn btn-gold">{{icon "check"}}{{tr "Apply the import"}}</button>
-    <a class="btn btn-link" href="{{url "/gates/import"}}">{{tr "Cancel"}}</a>
-  </form>
-</section>
+<form method="post" action="{{url "/gates/import/apply"}}">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="token" value="{{.Token}}">
+  {{template "c-savebar" (dict "effect" "restart" "save" (trs "Apply the import") "cancel" "/gates/import")}}
+</form>
 {{- else}}
+<p>{{tr "Such a file comes from the Export button of a gate. It carries one gate: its name and price, its pool, pictures and texts, and the tiles that show it. The other gates do not move. A whole section goes through"}} <a href="{{url "/import"}}">{{tr "Overlay › Import"}}</a>.</p>
 <form method="post" action="{{url "/gates/import"}}" enctype="multipart/form-data" class="panel stack-sm" data-focus-first-error aria-labelledby="title-upload">
   <div class="panel-header"><h2 id="title-upload">{{icon "upload"}} {{tr "Upload"}}</h2></div>
   {{template "c-csrf" $csrf}}
@@ -25,15 +22,15 @@
   <div class="field">
     <label for="import-file">{{tr "JSON file"}}</label>
     <input class="input" id="import-file" name="file" type="file" accept="application/json,.json" aria-describedby="import-help">
-    <p class="hint" id="import-help">{{tr "16 MiB at most. Or paste the JSON below."}}</p>
+    <p class="hint" id="import-help">{{tr "16 MiB at most."}}</p>
   </div>
-  <div class="field">
+  <details class="gt-fold"{{if .Text}} open{{end}}><summary>{{icon "chevron-right"}}{{tr "Paste the text instead"}}</summary><div class="field">
     <label for="import-text">{{tr "Pasted JSON"}}</label>
     <textarea class="textarea json-editor" id="import-text" name="text" rows="10" spellcheck="false" data-json="import-status">{{.Text}}</textarea>
     <p class="json-status" id="import-status" aria-live="polite"></p>
-  </div>
+  </div></details>
   <div class="form-actions cluster"><button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Check"}}</button></div>
 </form>
 {{- end}}
-{{- with .Report}}{{template "pt-report" .}}{{end}}
+{{- if not (and .Words .Words.Nothing)}}{{with .Report}}<details class="gt-fold"{{if or .Blocked .Conflict}} open{{end}}><summary>{{icon "chevron-right"}}{{tr "The files that change"}}</summary>{{template "pt-report" .}}</details>{{end}}{{end}}
 {{end}}{{end}}

@@ -1,24 +1,32 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Rank rewards") "level" 1)}}
-  <div class="page-head-actions cluster cluster-sm">
-    <a class="btn btn-ghost btn-sm" href="{{url "/challenges/frontier-hunter"}}">{{icon "chevron-left"}}Frontier Hunter</a>
-    {{- if and .CanWrite (not .Problem)}}<a class="btn btn-gold btn-sm" href="{{url "/challenges/frontier-hunter/rewards"}}?line=new#line">{{icon "plus"}}{{tr "New row"}}</a>{{end}}
-  </div>
-</div>
-<p class="lead">{{tr "What a player's place pays at the end of an investigation week: the rows of challenge_rank_reward_mst of the current event"}}{{if .Event.ID}} {{tr "(no. %d)" .Event.ID}}{{end}}{{tr ". They are written as a table override, read at the startup of the server: the table goes out in Initialize, and the end-of-week claim reads it."}}</p>
 {{template "df-tabs" .Tabs}}
 
 {{- if not .Enabled}}
 <div class="alert alert-info" role="status">{{icon "layers"}}<p>{{range trParts "The overlay is disabled (%s empty): the rows below are those the game serves, read-only." "BF_BALANCE_ROOT"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p></div>
-{{- else}}
-{{template "df-files" (dict "Files" .Files "Pending" .Pending)}}
 {{- end}}
 {{- with .Problem}}
 <div class="alert alert-warn" role="status">{{icon "file-json"}}<p>{{tr "The override cannot be edited with this form: %s. The game serves the image's rows as long as it is not taken." .}} <a href="{{url "/overlay/edit/server/mst/challenge_rank_reward_mst.json"}}">{{tr "Open expert mode"}}</a></p></div>
 {{- end}}
 
+{{- if not .Form}}
+{{- if .Readable.First.ID}}<div class="readback section"><p class="readback-title">{{tr "The best of the week"}}</p><p class="readback-text">{{tr .Readable.First}}</p></div>{{end}}
+<div class="oc-two">
+  <section class="panel stack-sm" aria-labelledby="title-places"><h2 id="title-places">{{tr "What each place wins"}}</h2>
+    {{- if .Readable.Tiers}}{{template "df-tiers" .Readable.Tiers}}{{template "df-extra" .Readable.Extra}}{{else}}<p class="subtle mb-0">{{tr "No reward for the total ranking."}}</p>{{end}}
+    {{- if and .CanWrite (not .Problem)}}<p class="mb-0 pt"><a class="btn btn-gold" href="{{url "/challenges/frontier-hunter/rewards"}}?line=new#line">{{icon "plus"}}{{tr "Add a reward"}}</a></p>{{end}}</section>
+  <div class="oc-side">
+    <form class="panel stack-sm" method="get" action="{{url "/challenges/frontier-hunter/rewards"}}"><h2>{{tr "And for a given place?"}}</h2>
+      <div class="field"><label for="place">{{tr "Place in the ranking"}}</label><div class="input-group"><input class="input" id="place" name="place" type="number" min="1" inputmode="numeric" required value="{{.Readable.Place}}"><button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "See"}}</button></div></div>
+      {{- with .Readable.Asked}}<p class="mb-0" role="status"><strong>{{.}}</strong></p>{{end}}</form>
+    {{- range .Readable.Notes}}{{template "df-note" .}}{{end}}
+    <section class="panel stack-sm"><h2>{{tr "When players will see it"}}</h2>{{template "c-effect" (dict "key" "restart" "note" (trs "The rewards of the week in progress are paid with the table in service when players claim them."))}}</section>
+  </div>
+</div>
+{{- if .Readable.Boards}}
+<details class="panel panel-tight section"><summary>{{tr "The best hunter of each speciality (%d)" (len .Readable.Boards)}}</summary>{{template "df-tiers" .Readable.Boards}}</details>
+{{- end}}
+{{- end}}
 {{- with .Form}}
 <form id="line" class="panel form stack" method="post" action="{{url "/challenges/frontier-hunter/rewards"}}" data-focus-first-error aria-labelledby="title-line">
   <div class="panel-header">
@@ -48,17 +56,6 @@
       {{template "c-field-error" (dict "id" "ranking-err" "text" ($v.Errors.For "ranking"))}}
     </div>
     <div class="field">
-      <label for="type">{{tr "Reward"}}</label>
-      <select class="select" id="type" name="type" aria-describedby="type-help{{if $v.Errors.For "type"}} type-err{{end}}"{{if $v.Errors.For "type"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-        {{- $type := .Type}}
-        {{- range $v.Kinds}}
-        <option value="{{.Value}}"{{if eq .Value $type}} selected{{end}}>{{.Label}}</option>
-        {{- end}}
-      </select>
-      <p class="hint" id="type-help">{{tr "10 raises the Hunter Rank by the quantity; the other types go to the Presents box."}}</p>
-      {{template "c-field-error" (dict "id" "type-err" "text" ($v.Errors.For "type"))}}
-    </div>
-    <div class="field">
       <label for="place_min">{{tr "From place"}}</label>
       <input class="input" id="place_min" name="place_min" type="number" min="0" inputmode="numeric" value="{{.Min}}" aria-describedby="place_min-help{{if $v.Errors.For "place_min"}} place_min-err{{end}}"{{if $v.Errors.For "place_min"}} aria-invalid="true" data-server-invalid="1"{{end}}>
       <p class="hint" id="place_min-help">{{tr "1 or more. 0 and 0: the message said to an unranked player, without a reward."}}</p>
@@ -70,25 +67,35 @@
       <p class="hint" id="place_max-help">{{tr "0: \"and beyond\", without a bound."}}</p>
       {{template "c-field-error" (dict "id" "place_max-err" "text" ($v.Errors.For "place_max"))}}
     </div>
-    <div class="field">
-      <label for="target_id">{{tr "Target (id)"}}</label>
-      <input class="input mono" id="target_id" name="target_id" data-pick-from="type" type="number" min="0" inputmode="numeric" value="{{.Target}}" aria-describedby="target-help{{if $v.Errors.For "target_id"}} target-err{{end}}"{{if $v.Errors.For "target_id"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-      <p class="hint" id="target-help">{{tr "The id of the item, of the sphere or of the unit; 0 for the Hunter Rank, zel, karma or gems."}} <a href="{{url "/search"}}">{{tr "Search for an id"}}</a></p>
-      {{template "c-field-error" (dict "id" "target-err" "text" ($v.Errors.For "target_id"))}}
-    </div>
-    <div class="field">
-      <label for="quantity">{{tr "Quantity"}}</label>
-      <input class="input" id="quantity" name="quantity" type="number" min="0" inputmode="numeric" value="{{.Count}}" aria-describedby="quantity-help{{if $v.Errors.For "quantity"}} quantity-err{{end}}"{{if $v.Errors.For "quantity"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-      <p class="hint" id="quantity-help">{{tr "For the Hunter Rank: the ranks earned."}}</p>
-      {{template "c-field-error" (dict "id" "quantity-err" "text" ($v.Errors.For "quantity"))}}
-    </div>
   </div>
-  <div class="field">
+  {{- with $v.Lot}}{{$t := $v.Errors.For "type"}}{{$g := $v.Errors.For "target_id"}}{{$q := $v.Errors.For "quantity"}}
+  <section class="gc-lots ev-compose" aria-labelledby="lot-title">
+    <h3 id="lot-title">{{tr "What this place wins"}}</h3>
+    <div class="gc-lot" role="group" aria-label="{{.Kind}}">
+      <input type="hidden" name="type" id="type" value="{{.Type}}">
+      {{template "c-art" (dict "src" .Src "size" 48 "icon" .Icon)}}
+      {{- if .Pick}}
+      <div class="field"><label for="target_id">{{.Ask}}</label>
+        <input class="input" id="target_id" name="target_id" value="{{.Target}}" data-pick="{{.Pick}}" inputmode="numeric" autocomplete="off"{{if or $t $g}} aria-invalid="true" data-server-invalid="1" aria-describedby="target-err"{{end}}>
+        {{- with .Name}}<p class="hint">{{tr "Now: %s" .}}</p>{{end}}{{template "c-field-error" (dict "id" "target-err" "text" (or $t $g))}}</div>
+      {{- else}}
+      <div class="gc-lot-name"><strong>{{.Kind}}</strong>{{with .Note}}<small>{{.}}</small>{{end}}<input type="hidden" name="target_id" value="{{.Target}}">{{template "c-field-error" (dict "id" "target-err" "text" (or $t $g))}}</div>
+      {{- end}}
+      <div class="gc-count"><label class="visually-hidden" for="quantity">{{tr "Quantity"}}</label><input class="input" id="quantity" name="quantity" type="number" min="0" inputmode="numeric" value="{{.Count}}"{{if $q}} aria-invalid="true" data-server-invalid="1" aria-describedby="quantity-err"{{end}}>{{template "c-field-error" (dict "id" "quantity-err" "text" $q)}}</div>
+    </div>
+    <div class="gc-add" role="group" aria-labelledby="lot-kinds"><strong id="lot-kinds">{{tr "Give something else"}}</strong>
+      <div class="gc-families">{{range .Families}}{{template "df-family" .}}{{end}}</div>
+      <details><summary>{{tr "More kinds"}}</summary><div class="gc-families">{{range .More}}{{template "df-family" .}}{{end}}</div></details></div>
+  </section>
+  {{- end}}
+  <details{{if or .Comment ($v.Errors.For "quote")}} open{{end}}><summary>{{tr "What Randall says to this place (optional)"}}</summary>
+  <div class="field section">
     <label for="quote">{{tr "Navigator's message"}}</label>
     <textarea class="textarea" id="quote" name="quote" rows="3" maxlength="400" aria-describedby="quote-help{{if $v.Errors.For "quote"}} quote-err{{end}}"{{if $v.Errors.For "quote"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Comment}}</textarea>
     <p class="hint" id="quote-help">{{tr "What the lobby says to a player at this place (\"Hunter Rank\" rows of the total ranking), in English like the game."}}</p>
     {{template "c-field-error" (dict "id" "quote-err" "text" ($v.Errors.For "quote"))}}
-  </div>
+  </div></details>
+  {{template "c-effect-mini" (dict "key" "restart" "note" "")}}
   <input type="hidden" name="param" value="{{.Param}}">
   <div class="form-actions cluster">
     <button type="submit" name="op" value="check" class="btn btn-blue">{{icon "search"}}{{tr "Validate as a dry run"}}</button>
@@ -113,7 +120,8 @@
 {{- with .Report}}{{template "df-report" .}}{{end}}
 
 <section class="section stack-sm" aria-labelledby="title-lines">
-  <h2 id="title-lines">{{icon "gift"}} {{tr "Rows of the event (%d)" .Total}}</h2>
+  <h2 id="title-lines">{{tr "Change or remove a reward (%d rows)" .Total}}</h2>
+  {{- if .Enabled}}{{template "df-files" (dict "Files" .Files "Pending" .Pending "CanRestart" ($.Shell.Can "restart"))}}{{end}}
   <p class="hint">{{tr "As the next startup will read them. A player receives all the rows their place is part of: the hunter ranks add up."}}</p>
   {{- if .Rows}}
   <div class="table-wrap" role="region" aria-labelledby="title-lines" tabindex="0">
@@ -163,3 +171,6 @@
   {{- end}}
 </section>
 {{end}}{{end}}
+
+{{/* A kind of reward one can give. Argument: lotFamily. */}}
+{{define "df-family"}}<button type="submit" name="op" value="kind:{{.Type}}" formaction="{{url "/challenges/frontier-hunter/rewards"}}#line" formnovalidate>{{template "c-art" (dict "src" .Src "size" 28 "icon" .Icon)}}{{.Label}}</button>{{end}}

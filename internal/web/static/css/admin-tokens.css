@@ -1,0 +1,133 @@
+/* ==========================================================================
+   Tokens of the admin: the "command room" (redesign, direction D1), night teal
+   and molten gold, flat. Loaded in the admin bundle only, right after
+   tokens.css: it redefines the shared primitives (--bf-*) and semantic tokens
+   (--color-*, --grad-*…), so every rule written against them takes the new
+   look, and adds the admin-only tokens at the end. The in-game bundle never
+   loads this file (TestGameCSSUnchanged). Like tokens.css, the only admin file
+   holding colours. Contrasts checked by TestAdminTokenContrast.
+   Rule: gold is for the main action and the selection, nothing else.
+   ========================================================================== */
+:root {
+  /* ---- Shared primitives, remapped ---- */
+  --bf-night-950: #041c22; /* wells: fields, code */
+  --bf-night-900: #031318; /* page */
+  --bf-navy-800: #06262e;  /* panels */
+  --bf-navy-700: #09333c;  /* raised: popovers, table heads */
+  --bf-navy-600: #0c3f49;  /* hover, selected neutral */
+  --bf-ink-50: #f3ecdc;
+  --bf-ink-200: #cddcdb;
+  --bf-ink-400: #a3c4c9;
+  --bf-gold-300: #f8c862;
+  --bf-gold-400: #f3b33d;
+  --bf-gold-700: #a4651a;
+  --bf-gold-900: #5e4a1e;
+  --bf-gold-ink: #2a1602;
+  --bf-line-500: #4f8992; /* edge of fields and controls: 3:1 */
+  --bf-line-700: #164049; /* thin rules */
+  --bf-outline: #1a0c00;
+  --bf-blue-300: #86ecff; /* links, focus */
+  --bf-blue-600: #1f7f94;
+  --bf-blue-700: #17697b;
+  --bf-red-500: #ff9a8a;
+  --bf-red-600: #ffb3a6;
+  --bf-ok: #63e6a1;
+  --bf-warn: #ffa66b;
+  --bf-err: #ff9a8a;
+  --bf-info: #86ecff;
+  --bf-el-fire: #ffb45e;
+  --bf-el-water: #8fd8ff;
+  --bf-el-earth: #b9e88a;
+  --bf-el-thunder: #ffe48a;
+  --bf-el-light: #fff7e0;
+  --bf-el-dark: #d2a8ff;
+  --bf-rarity-6: #ffa25a;
+  --bf-rarity-7: #ff86c8;
+
+  /* ---- Semantic tokens, remapped ---- */
+  --color-accent: var(--bf-gold-400);
+  --color-accent-strong: var(--bf-gold-300);
+  --color-border: var(--bf-line-500);
+  --color-border-soft: var(--bf-line-700);
+  --color-focus: var(--bf-blue-300);
+  --color-on-strong: var(--bf-ink-50);
+  --color-scrim: rgba(2, 13, 17, 0.78);
+
+  /* ---- Materials: flat ---- */
+  --grad-blue: var(--bf-navy-700);
+  --grad-blue-pressed: var(--bf-navy-600);
+  --grad-red: transparent;
+  --grad-red-pressed: var(--tint-err);
+  --grad-gold: var(--bf-gold-400);
+  --grad-gold-pressed: var(--bf-gold-300);
+  --grad-gold-text: linear-gradient(var(--bf-ink-50), var(--bf-ink-50));
+  --grad-gold-rule: linear-gradient(var(--bf-line-700), var(--bf-line-700));
+  --grad-panel: var(--bf-navy-800);
+  --grad-plate: var(--bf-navy-700);
+  --grad-night: linear-gradient(var(--bf-navy-700), var(--bf-navy-700));
+  --grad-track: linear-gradient(var(--bf-night-950), var(--bf-night-950));
+  --grad-stars: linear-gradient(transparent, transparent);
+  --grad-halo: linear-gradient(transparent, transparent);
+  --grad-veil: linear-gradient(rgba(3, 19, 24, 0.72), rgba(3, 19, 24, 0.94));
+  --glass: var(--bf-night-900);
+  --highlight: transparent;
+  --highlight-soft: rgba(134, 236, 255, 0.06);
+  --shade: rgba(0, 0, 0, 0.18);
+  --tint-gold: rgba(243, 179, 61, 0.07);
+  --tint-gold-strong: rgba(243, 179, 61, 0.13);
+  --tint-ok: rgba(99, 230, 161, 0.1);
+  --tint-warn: rgba(255, 166, 107, 0.12);
+  --tint-err: rgba(255, 154, 138, 0.12);
+  --tint-info: rgba(134, 236, 255, 0.09);
+  --edge-gold-dark: var(--bf-gold-400);
+  --edge-blue-dark: var(--bf-line-500);
+  --edge-red-dark: var(--bf-err);
+  --edge-gold-btn: var(--bf-gold-400);
+  --glow-gold: 0 0 0 0 transparent;
+  --shadow-1: 0 0 0 0 transparent;
+  --shadow-2: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --chevron-gold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a3c4c9' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+  /* ---- Type, radii, layout ---- */
+  --font-title: "Cormorant Garamond", "Cormorant fallback", "Book Antiqua", Georgia, serif; /* the page title only */
+  --font-display: var(--font-body);
+  --tracking-caps: 0;
+  --radius-field: 6px;
+  --radius-card: 8px;
+  --radius-panel: 14px;
+  --dur-hover: 150ms;
+  --dur-press: 150ms;
+  --dur-dialog: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --sidebar-width: 224px;
+
+  /* ---- Admin only ---- */
+  --color-menu: #04191f;
+  --color-select: #1d2c25;       /* selected choice: gold at 10 % on a panel, opaque */
+  --color-calm: #0d3b44;         /* neutral chip and notice */
+  --color-calm-ok: #0b3a37;
+  --color-calm-warn: #2c2f2c;
+  --color-calm-err: #2e2a30;
+  /* Accent of the menu group (thin line and guide's name in the header band). */
+  --place: var(--bf-blue-300);
+  --place-home: #62dbe8;
+  --place-players: #f7b765;
+  --place-schedule: #9bdc72;
+  --place-talk: #ff9fb8;
+  --place-create: #c9b2ff;
+  --place-economy: #7fe3c0;
+  --place-server: #a9c3d6;
+}
+
+@media (min-width: 1181px) {
+  :root { --sidebar-width: 256px; --gutter: 36px; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-border: var(--bf-ink-400);
+    --color-border-soft: var(--bf-line-500);
+    --color-field: var(--bf-ink-400);
+    --color-divider: var(--bf-line-500);
+  }
+}

@@ -437,20 +437,13 @@ The bounties are also a section (`web_bounties`) of the full import and export o
 
 ### Admin
 
-`internal/webadmin/bounties`, registered by `cmd/bfserver/web_bounties.go`: "Bounties" entry of the Web menu (`/bounties`). Reading: "view" right; writing: `content.write`, origin and CSRF token, like the "Page texts".
-
-- **List** by category, with the state of the public page and the link to its switches; change of **state** and **order** (one rank at a time, within the category) from the list.
-- **Form**: identity, texts in both languages, full list, links. "Preview" renders the texts without writing anything; a rejection is shown next to its field; a stale version of the form is rejected (conflict). The version is the modification date, which advances by at least one second on each write: two writes in the same second do not both go through (review 5-13).
-- **Deletion**: sensitive mode, with confirmation. The log keeps the texts of the bounty, not its list (only its number of lines and its fingerprint).
-- **Export**: `GET /bounties/export`, the document `{"format": "bf-bounties", "version": 1, "bounties": […]}`, without date or row id: reimported as is, it changes nothing.
-- **Import** in two steps: the dry-run check reads the document strictly (no unknown field), validates it and says what each bounty would become (created, replaced, unchanged; deleted or kept for those the document does not mention); the application, in sensitive mode, redoes the computation in a transaction: all or nothing. If the list has changed since the check (a change made in the meantime by another account), nothing is written: check again. An import does not take the list beyond 500 bounties (the creation bound): the check already says so (batch 128, reviews 5-08 and 5-09). The order of the document becomes that of the page. A checked import waits thirty minutes under a single-use token, tied to the account; the import page finds it again after the password is re-entered.
-- **Log**: `bounties.create`, `bounties.update`, `bounties.state`, `bounties.order`, `bounties.delete`, `bounties.import` (and one line per bounty created, replaced or deleted), `bounties.export`.
-- The three texts of the page are written in the "Page texts"; the bounty list leads there.
+The board of the admin is described in [bounties.md](bounties.md).
 
 ## "Public site" page of the admin
 
 `internal/webadmin/publicsite`, registered by `cmd/bfserver/web_publicsite.go` (`/public-site`).
 
+- **Order of the page**: is the site online, the settings (name, tagline, hero, party, how to play, Discord, bounties first; search engines, automatic section, source code, legal notice folded), the preview, the free pages, what the site shows now, then the configuration and the caches, folded.
 - **State**: switch, language, public address, indexing, bounties page (enabled or disabled, number of bounties per state, automatic section), proxies; visible and hidden gates (with the reason), units, units to capture, announcements, free pages; render cache and battle animations.
 - **Clear the site cache** (`POST /public-site/cache`, right `content.write`, action `public_site.cache.clear` in the log).
 - **Settings gathered**: eleven keys, in English and in French, default value alongside. Three are switches, set in the site's default language only: `site.indexing`, `bounty.enabled` (the bounties page) and `bounty.auto` (its automatic section); `home.party` (the home page's party, a line of unit numbers) is likewise a single value, checked when written (numbers only, six at most, with the home page's own separators: see "Home page"; its help text lists the units the site leaves out). `site.name` takes 40 characters at most. Writing through `news.Texts.Set` and `Reset`, validation by `news.CheckText`, audit `texts.update` and `texts.reset`: no SQL in the package. A value equal to the default one leaves the database. A rejection is shown next to the field and nothing is written.

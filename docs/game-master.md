@@ -5,8 +5,7 @@ How to run the game day to day once the server is installed ([installation.md](i
 ## Clocks
 
 - **The game day** switches at midnight, server time (`TZ`): daily tasks, daily challenges, the login calendar, the Vortex of the day.
-- **The game week** switches on Monday at midnight, server time: featured gates, featured event and its Bazaar.
-- **Frontier Hunter** counts its week from Monday 00:00 UTC.
+- **The game week** switches on Monday at midnight, server time: featured gates, featured event and its Bazaar, Frontier Hunter investigation.
 - **The Colosseum season** is the month: it switches on the 1st at midnight, server time.
 
 The dashboard shows the next switchovers. **Calendar** shows the coming weeks source by source, and "view the game at…" shows everything active at a given instant ([web/missions.md](web/missions.md)).
@@ -27,14 +26,14 @@ The dashboard shows the next switchovers. **Calendar** shows the coming weeks so
 
 ## What stops, and when
 
-These do not start again by themselves. The **Coming up** block of the dashboard lists the ones it can see in the next 14 days, and those that already need a look:
+These do not start again by themselves. The home page flags in **To do** those that need an action, and lists under **Coming up** the dates of the next 14 days:
 
-- **The login calendar** stops at its last cell, unless its repeat mode makes it start again (extension X26). The block counts the players who reached the last day.
+- **The login calendar** stops at its last cell, unless its repeat mode makes it start again (extension X26). The home page counts the players who reached the last day.
 - **A gift campaign** goes out once, unless it repeats. A failed occurrence stops its series until it is resumed.
-- **Next week's featured gates** need their tile image in the content. Without it, the tile stays empty. The block names them before Monday.
+- **Next week's featured gates** need their tile image in the content. Without it, the tile stays empty. "To do" names them before Monday.
 - **The Frontier Hunter event** stays the same until you name another one (extension X7), unless you give a list of events in turn (extension X30).
-- **An event dungeon** opens and closes only through a window of `rules.json`. The event rotation opens none ([web/events.md](web/events.md#event-rotation)).
-- **A scheduled change** that the server could not write: a file changed by hand since, or a change it would now reject (extension X31). The block shows it for 14 days with its reason; nothing was written.
+- **An event dungeon** opens and closes through a window of `rules.json`. During its week, a featured event keeps its dungeons open even when such a window closes them or their area (extension X35); the event rotation closes none ([web/events.md](web/events.md#event-rotation)).
+- **A scheduled change** that the server could not write: a file changed by hand since, or a change it would now reject (extension X31). The home page shows it for 14 days with its reason; nothing was written.
 
 ## When a change is seen
 
@@ -46,12 +45,12 @@ These do not start again by themselves. The **Coming up** block of the dashboard
 
 ## Monthly routine
 
-1. **Dashboard**: banners, rejected or pending overlay files, **Coming up**.
+1. **Home page**: **To do** from the top, then **Coming up**.
 2. **Calendar**: the next four weeks. Is there a featured event every week? Does each next gate have its image?
 3. **Login calendar**: how many players reached the end? Write the next month's calendar, or let it start again.
 4. **Gifts**: the scheduled and recurring campaigns. Plan the month's gift or the compensation for a downtime (templates).
 5. **Scheduled changes** (Overlay › Scheduled): what the server will write this month, and nothing failed.
-6. **Missing files** (Challenges › Operations): files the phones asked for and did not find. Add them to the content, then reload ([web/challenges.md](web/challenges.md#missing-files)).
+6. **Missing files** (System › Operations): files the phones asked for and did not find. Add them to the content, then reload ([web/challenges.md](web/challenges.md#missing-files)).
 7. **Backups**: last backup and restore test ([web/backups.md](web/backups.md)).
 8. **Audit log**: what the other admins changed.
 

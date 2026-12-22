@@ -26,6 +26,7 @@ import (
 	"bfserver/internal/cache"
 	"bfserver/internal/catalog"
 	"bfserver/internal/db"
+	"bfserver/internal/diag"
 	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	"bfserver/internal/overlay"
@@ -126,7 +127,8 @@ func newEnv(t *testing.T) *env {
 		DB: d, Log: quiet, Now: now})
 	snap := catalog.Build(catalog.Sources{Items: items})
 	mod := Module(Config{Engine: eng, Shop: e.shop, Core: admincore.New(admincore.Options{DB: d, Log: quiet, Now: now}),
-		Overlay: func() *overlay.Service { return e.ov }, Catalog: func() *catalog.Snapshot { return snap }, Log: quiet, Now: now})
+		Overlay: func() *overlay.Service { return e.ov }, Catalog: func() *catalog.Snapshot { return snap }, Log: quiet, Now: now,
+		Diag: diag.New(diag.Config{DB: d, Log: quiet, Catalog: func() *catalog.Snapshot { return snap }})})
 	srv, err := webadmin.New(webadmin.Config{Auth: auth, Engine: eng, Log: quiet, Modules: []webadmin.Module{mod}})
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +254,7 @@ func checkPage(t *testing.T, label string, r resp, code int, want ...string) {
 // offerForm returns a page offer, 5 gems for 1,000 zel, limit 1 per player, always.
 func offerForm(title string) url.Values {
 	return url.Values{"title_en": {title}, "title_fr": {"Pack de gemmes"}, "text_en": {"Five gems."}, "channels": {"page"},
-		"category": {"0"}, "r_gems": {"5"}, "c_zel": {"1000"}, "player_limit": {"1"}, "limit_reset": {"never"},
+		"category": {"0"}, "lot0_type": {"gems"}, "lot0_n": {"5"}, "cost0_type": {"zel"}, "cost0_n": {"1000"}, "player_limit": {"1"}, "limit_reset": {"never"},
 		"max_per_purchase": {"1"}, "always": {"1"}, "p0_start": {""}, "p0_end": {""}, "p1_start": {""}, "p1_end": {""},
 		"op": {"save"}}
 }
@@ -260,15 +262,15 @@ func offerForm(title string) url.Values {
 func TestOfferPages(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "empty list", b.get("/shop"), 200, "Shop", "No offers", "New offer", "Categories", "Native expansions")
-	checkPage(t, "form", b.get("/shop/new"), 200, "New offer", `data-picker="/search/units"`, `data-picker="/search/items"`,
+	checkPage(t, "empty list", b.get("/shop"), 200, "Shop", "No offers yet", "New offer", "Sections", "Slots and energy")
+	checkPage(t, "form", b.get("/shop/new"), 200, "New offer", "Starter pack", `value="add:unit"`, `value="addcost:gems"`,
 		`list="images-bundle" data-pick="images:bundle" data-pick-path="folder"`, `list="icons-bundle" data-pick="images:bundle"`,
-		"Validate as a dry run", "Save the draft", `name="channels" value="page" checked`, "Period 3", "Unit slots (Unit+)")
+		"Put on sale", "Keep as a draft", `name="channels" value="page" checked`, "Sale 3", "Unit slots (Unit+)")
 
 	// Validation shown: missing title, no content, reversed period.
 	bad := url.Values{"title_en": {""}, "channels": {"page"}, "category": {"0"}, "p0_start": {"2026-11-20T10:00"}, "p0_end": {"2026-11-19T10:00"}, "op": {"check"}}
 	r := b.post("/shop/new", "/shop/new", bad)
-	checkPage(t, "dry run, rejected", r, 422, "error(s) to fix", "Give", "Add at least one content", `href="#r_gems"`, `href="#title_en"`, `href="#p0_start"`)
+	checkPage(t, "dry run, rejected", r, 422, "points to fix", "Give", "Add at least one content", `href="#add-content"`, `href="#title_en"`, `href="#p0_start"`)
 	if n := e.count("SELECT COUNT(*) AS n FROM shop_offers;"); n != 0 {
 		t.Fatalf("the dry-run validation wrote %d offer(s)", n)
 	}
@@ -280,8 +282,8 @@ func TestOfferPages(t *testing.T) {
 	// Dry run, valid: the preview in English and in French.
 	f = offerForm("Gem pack")
 	f.Set("op", "check")
-	checkPage(t, "dry run, valid", b.post("/shop/new", "/shop/new", f), 200, "The offer passes the validation", "Gem pack",
-		"Pack de gemmes", "5 gems", "1,000 zel", "1 left for each player", "period: always")
+	checkPage(t, "dry run, valid", b.post("/shop/new", "/shop/new", f), 200, "The offer can go on sale as it is", "Gem pack",
+		"Pack de gemmes", "For <strong>1,000 zel</strong>, the player receives <strong>5 gems</strong>", "Always on sale, once per player.")
 	if n := e.count("SELECT COUNT(*) AS n FROM shop_offers;"); n != 0 {
 		t.Fatal("the dry-run validation wrote an offer")
 	}
@@ -292,7 +294,7 @@ func TestOfferPages(t *testing.T) {
 		t.Fatalf("draft: %d %s\n%s", r.code, r.loc, r.body)
 	}
 	checkPage(t, "offer sheet", b.get("/shop/offers/1?done=draft"), 200, "Gem pack", "draft", "version 1", "5 gems", "1,000 zel",
-		"The draft is saved", "Activate", "Duplicate", "Archive", "No purchases")
+		"The draft is saved", "Put on sale", "Copy it into a new offer", "Archive for good", "Nobody has bought this offer yet")
 	// Actions: activate, duplicate, suspend, archive the copy.
 	for _, step := range []struct{ path, loc string }{
 		{"/shop/offers/1/activate", "/shop/offers/1?done=active"},
@@ -311,7 +313,7 @@ func TestOfferPages(t *testing.T) {
 		t.Errorf("audit of the offers: %d line(s), expected 5 (creation, activation, duplication, pause, archiving)", got)
 	}
 	// List and filters.
-	checkPage(t, "list", b.get("/shop"), 200, "Gem pack", "paused", "All (archived excluded)", "player's page", "always", "0 / ∞")
+	checkPage(t, "list", b.get("/shop"), 200, "Gem pack", "paused", "The whole shop", "Always on sale", "none sold yet")
 	if r := b.get("/shop"); strings.Count(r.body, `href="/shop/offers/`) != 1 {
 		t.Errorf("the default list shows an archived offer")
 	}
@@ -324,6 +326,87 @@ func TestOfferPages(t *testing.T) {
 	}
 }
 
+// TestSell checks the way to a sale: a model, rows added and removed without script, a name
+// typed in place of an id, a closed section opened with the offer, the receipt and what comes
+// next, a copy for the weekend.
+func TestSell(t *testing.T) {
+	e := newEnv(t)
+	b := e.owner()
+	checkPage(t, "model", b.get("/shop/new?model=weekly"), 200, "Weekly Deal", `aria-current="true"`, "once per player a week", "every Monday")
+	f := offerForm("Cure pack")
+	f.Set("op", "add:item")
+	checkPage(t, "row added", b.post("/shop/new", "/shop/new", f), 200, `id="lot1_id"`, `data-pick="items"`, `value="remove:1"`)
+	f.Set("lot1_type", "item")
+	f.Set("lot1_id", "cure")
+	f.Set("lot1_n", "3")
+	f.Set("op", "read")
+	checkPage(t, "name typed", b.post("/shop/new", "/shop/new", f), 200, `name="lot1_id" value="20000"`, "5 gems and 3 Cure")
+	f.Set("op", "remove:0")
+	if r := b.post("/shop/new", "/shop/new", f); r.code != 200 || !strings.Contains(r.body, `name="lot0_id" value="20000"`) || strings.Contains(r.body, "5 gems") {
+		t.Errorf("row removed: %d", r.code)
+	}
+	f.Set("op", "dates:weekend") // Saturday 14 November: this weekend, from now
+	checkPage(t, "weekend", b.post("/shop/new", "/shop/new", f), 200, `name="p0_start" value="2026-11-14T`, `name="p0_end" value="2026-11-16T00:00"`, "Sun 15 Nov at midnight")
+	if n := e.count("SELECT COUNT(*) AS n FROM shop_offers;"); n != 0 {
+		t.Fatalf("%d offer(s) written before the save", n)
+	}
+
+	if _, err := e.shop.SaveCategory(ctx, admincore.AdminActor(1, "admin", ""), 0, shopsvc.CategoryInput{TitleEN: "Bundles"}); err != nil {
+		t.Fatal(err)
+	}
+	f.Set("category", "1")
+	f.Set("op", "sell")
+	checkPage(t, "closed section", b.post("/shop/new", "/shop/new", f), 422, `href="#open_category"`, "nobody would see the offer")
+	f.Set("open_category", "1")
+	r := b.post("/shop/new", "/shop/new", f)
+	if r.code != http.StatusSeeOther || r.loc != "/shop/offers/1?done=active" {
+		t.Fatalf("sale: %d %s\n%s", r.code, r.loc, r.body)
+	}
+	if cat, _ := e.shop.Category(ctx, 1); cat.State != shopsvc.CategoryActive {
+		t.Errorf("section: %s", cat.State)
+	}
+	checkPage(t, "receipt", b.get(r.loc), 200, "The offer is on sale.", "And now?", "/news/announce?", "Take it off sale", `action="/shop/offers/1/suspend"`)
+	checkPage(t, "copy", b.get("/shop/new?from=1&dates=weekend"), 200, `value="Cure pack"`, "This is a copy of", "Sun 15 Nov at midnight")
+
+	// The order, without script; the shop of the players, by section.
+	if r := b.post("/shop/new", "/shop/new", offerForm("Second")); r.code != http.StatusSeeOther {
+		t.Fatalf("second: %d", r.code)
+	}
+	if r := b.post("/shop/new", "/shop/new", offerForm("Third")); r.code != http.StatusSeeOther {
+		t.Fatalf("third: %d", r.code)
+	}
+	if r := b.post("/shop", "/shop/offers/3/order", url.Values{"direction": {"up"}}); r.code != http.StatusSeeOther || r.loc != "/shop?done=order#offer-3" {
+		t.Fatalf("order: %d %s", r.code, r.loc)
+	}
+	body := b.get("/shop").body
+	if a, z := strings.Index(body, "Third"), strings.Index(body, "Second"); a < 0 || z < a || strings.Index(body, "Cure pack") > a {
+		t.Errorf("order of the shop: Third %d, Second %d", a, z)
+	}
+	checkPage(t, "order, no direction", b.post("/shop", "/shop/offers/3/order", url.Values{}), 404)
+}
+
+// TestShopProblems checks what the shop says of an offer that does not sell as intended.
+func TestShopProblems(t *testing.T) {
+	e := newEnv(t)
+	b := e.owner()
+	f := offerForm("Too generous")
+	if r := b.post("/shop/new", "/shop/new", f); r.code != http.StatusSeeOther {
+		t.Fatal(r.code)
+	}
+	f = offerForm("Fifteen")
+	f.Set("lot0_n", "15")
+	f.Set("op", "check")
+	checkPage(t, "three times more", b.post("/shop/new", "/shop/new", f), 200, "about 3 times more gems")
+	f.Set("cost0_type", "gems")
+	f.Set("cost0_n", "2")
+	f.Set("player_limit", "")
+	f.Set("op", "sell")
+	if r := b.post("/shop/new", "/shop/new", f); r.code != http.StatusSeeOther {
+		t.Fatalf("%d\n%s", r.code, r.body)
+	}
+	checkPage(t, "problems", b.get("/shop?filter=problems"), 200, "Fifteen", "This price is below the value of its content", "pays 2 gems and gets 15 back", "To fix")
+}
+
 // TestStaleVersion checks a stale version: two tabs modify the same offer; the second is
 // rejected (409), nothing is written and its inputs stay in the form.
 func TestStaleVersion(t *testing.T) {
@@ -332,7 +415,7 @@ func TestStaleVersion(t *testing.T) {
 	if r := b.post("/shop/new", "/shop/new", offerForm("Gem pack")); r.code != http.StatusSeeOther {
 		t.Fatalf("draft: %d", r.code)
 	}
-	checkPage(t, "edit form", b.get("/shop/offers/1/edit"), 200, `name="version" value="1"`, `value="Gem pack"`, "version 1")
+	checkPage(t, "edit form", b.get("/shop/offers/1/edit"), 200, `name="version" value="1"`, `value="Gem pack"`)
 	first := offerForm("Gem pack v2")
 	first.Set("version", "1")
 	if r := b.post("/shop/offers/1/edit", "/shop/offers/1/edit", first); r.code != http.StatusSeeOther || r.loc != "/shop/offers/1?done=modified" {
@@ -367,21 +450,21 @@ func TestStaleVersion(t *testing.T) {
 	}
 	// An offer on sale keeps a period or "always".
 	low.Set("version", "4")
-	low.Del("always")
+	low.Set("always", "0")
 	checkPage(t, "active without a period", b.post("/shop/offers/1/edit", "/shop/offers/1/edit", low), 422, "pause it first")
 }
 
 func TestCategories(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "empty categories", b.get("/shop/categories"), 200, "No categories", "New category")
+	checkPage(t, "empty categories", b.get("/shop/categories"), 200, "No sections", "New section")
 	checkPage(t, "category without a title", b.post("/shop/categories", "/shop/categories", url.Values{"title_en": {""}, "sort_order": {"x"}}), 422,
 		"Give a title in English", "Order: a whole number")
 	r := b.post("/shop/categories", "/shop/categories", url.Values{"title_en": {"Bundles"}, "title_fr": {"Lots"}, "image": {"bundle_cat.png"}, "sort_order": {"2"}})
 	if r.code != http.StatusSeeOther || r.loc != "/shop/categories/1?done=category" {
 		t.Fatalf("creation: %d %s\n%s", r.code, r.loc, r.body)
 	}
-	checkPage(t, "category", b.get("/shop/categories/1"), 200, "Bundles", "draft", `value="Lots"`, "Activate", "Archive",
+	checkPage(t, "category", b.get("/shop/categories/1"), 200, "Bundles", "state-draft", "Players do not see this section", "/shop/new?category=1", `value="Lots"`, "Open the section", "Archive",
 		`list="images-category" data-pick="images:bundleshop" data-pick-path="folder"`)
 	if r := b.post("/shop/categories/1", "/shop/categories/1/activate", url.Values{}); r.code != http.StatusSeeOther || r.loc != "/shop/categories/1?done=cat-state" {
 		t.Fatalf("activation: %d %s", r.code, r.loc)
@@ -392,19 +475,19 @@ func TestCategories(t *testing.T) {
 	if r := b.post("/shop/categories/1", "/shop/categories/1", url.Values{"title_en": {"Bundles!"}, "image": {"bundle_cat.png"}, "sort_order": {"1"}}); r.code != http.StatusSeeOther {
 		t.Fatalf("edit: %d\n%s", r.code, r.body)
 	}
-	checkPage(t, "category list", b.get("/shop/categories"), 200, "Bundles!", "active", "bundle_cat.png")
+	checkPage(t, "category list", b.get("/shop/categories"), 200, "Bundles!", "state-live", "0 offers")
 	// The category is offered by an offer's form, and a native offer requires it.
-	checkPage(t, "form with a category", b.get("/shop/new"), 200, `<option value="1">Bundles! (active)</option>`)
+	checkPage(t, "form with a category", b.get("/shop/new"), 200, `<option value="1">Bundles!</option>`)
 	f := offerForm("Native pack")
 	f.Set("channels", "native")
-	f.Set("c_zel", "")
-	f.Set("c_gems", "10")
+	f.Set("cost0_type", "gems")
+	f.Set("cost0_n", "10")
 	f.Set("op", "check")
 	checkPage(t, "native without category or image", b.post("/shop/new", "/shop/new", f), 422, `href="#category"`, `href="#image"`)
 	f.Set("category", "1")
 	f.Set("image", "bundle_01.png")
-	checkPage(t, "valid native", b.post("/shop/new", "/shop/new", f), 200, "The offer passes the validation", "Native bundle",
-		"Do you want to buy this bundle for 10 Gems?")
+	checkPage(t, "valid native", b.post("/shop/new", "/shop/new", f), 200, "The offer can go on sale as it is", "For <strong>10 gems</strong>",
+		"in the Shop menu, when they come back to the home screen")
 	if n := e.count("SELECT COUNT(*) AS n FROM admin_audit_log WHERE action LIKE 'shop.category.%' AND result = 'ok';"); n != 3 {
 		t.Errorf("audit of the categories: %d", n)
 	}
@@ -435,12 +518,13 @@ func TestPurchasesExportRefund(t *testing.T) {
 	}
 	p := e.buyOne("P1")
 	e.buyOne("P2")
-	checkPage(t, "purchases", b.get("/shop/purchases"), 200, "2 purchase(s)", "=Gem pack", "P1", "P2", "1,000 zel", "5 gems", "Export as CSV")
-	checkPage(t, "filtered purchases", b.get("/shop/purchases?player=P1&state=done&from=2026-11-14&to=2026-11-14"), 200, "1 purchase(s)", "filtered")
+	checkPage(t, "purchases", b.get("/shop/purchases"), 200, "2 purchases", "<strong>Alice</strong> bought <strong>=Gem pack</strong> for 1,000 zel", "<strong>Bob</strong>", "receives 5 gems", "Export as CSV")
+	checkPage(t, "filtered purchases", b.get("/shop/purchases?player=P1&state=done&from=2026-11-14&to=2026-11-14"), 200, "1 purchase", "with these filters", "Remove this filter")
 	checkPage(t, "badly entered filter", b.get("/shop/purchases?from=hier"), 422, "From: a date")
 	checkPage(t, "offer sheet", b.get("/shop/offers/1"), 200, "Distinct buyers", "2026-11-14", "Gifts pending", "All the purchases of this offer")
 	checkPage(t, "statistics", b.get("/shop/statistics"), 200, "2026-11-14", "Gems delivered", "=Gem pack")
-	checkPage(t, "purchase", b.get(fmt.Sprintf("/shop/purchases/%d", p.ID)), 200, "Alice", "0 claimed, 1 pending", "Refund the purchase", "Shop: =Gem pack")
+	checkPage(t, "purchase", b.get(fmt.Sprintf("/shop/purchases/%d", p.ID)), 200, "Alice", "0 claimed, 1 pending", "Refund the purchase", "Shop: =Gem pack",
+		"Goes back to the player", "1,000 zel", "Leaves their Presents box", "the player can buy it again")
 
 	// CSV export: header, one line per purchase, a formula cell neutralized.
 	r := b.get("/shop/purchases/export?player=P1")
@@ -450,6 +534,9 @@ func TestPurchasesExportRefund(t *testing.T) {
 	recs, err := csv.NewReader(strings.NewReader(r.body)).ReadAll()
 	if err != nil || len(recs) != 2 || recs[0][0] != "purchase" || recs[1][2] != "P1" || recs[1][4] != "'=Gem pack" || recs[1][12] != "done" {
 		t.Fatalf("CSV: %q %v", recs, err)
+	}
+	if n := e.count("SELECT COUNT(*) AS n FROM admin_audit_log WHERE action = 'shop.purchase.export' AND result = 'ok' AND after_json LIKE '%player=P1%';"); n != 1 {
+		t.Errorf("the export of the purchases wrote %d audit entries, expected 1", n)
 	}
 
 	// Refund: sensitive mode, mandatory reason, then rejected a second time.
@@ -463,6 +550,9 @@ func TestPurchasesExportRefund(t *testing.T) {
 	if n := e.count("SELECT COUNT(*) AS n FROM shop_purchases WHERE state = 'refunded';"); n != 0 {
 		t.Fatal("refunded without re-entering the password")
 	}
+	if r := b.get("/shop/purchases/export"); r.code != http.StatusSeeOther || !strings.HasPrefix(r.loc, "/reauth") {
+		t.Fatalf("export of every purchase without re-entry: %d %s", r.code, r.loc)
+	}
 	if _, err := e.db.Exec(ctx, "UPDATE admin_sessions SET reauth_at = $1;", testNow.Unix()); err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +560,7 @@ func TestPurchasesExportRefund(t *testing.T) {
 	if r := b.post(path, path+"/refund", url.Values{"reason": {"price error"}}); r.code != http.StatusSeeOther || r.loc != path+"?done=refunded" {
 		t.Fatalf("refund: %d %s\n%s", r.code, r.loc, r.body)
 	}
-	checkPage(t, "refunded purchase", b.get(path+"?done=refunded"), 200, "refunded", "Gifts of the refund", "removed", "The purchase is refunded")
+	checkPage(t, "refunded purchase", b.get(path+"?done=refunded"), 200, "refunded", "Gifts of the refund", "removed", "The purchase is refunded", "What went back to the player")
 	if n := e.count("SELECT COUNT(*) AS n FROM admin_audit_log WHERE action = 'shop.purchase.refund' AND result = 'ok' AND after_json LIKE '%price error%';"); n != 1 {
 		t.Errorf("audit of the refund (with the reason): %d line(s)", n)
 	}
@@ -499,7 +589,7 @@ func TestRights(t *testing.T) {
 		"/shop/statistics", "/shop/expansions"} {
 		r := viewer.get(path)
 		checkPage(t, "viewer "+path, r, 200)
-		for _, w := range []string{"New offer", "Refund the purchase", "Export as CSV", "Write to the overlay", ">Activate<", "New category"} {
+		for _, w := range []string{"New offer", "Refund the purchase", "Export as CSV", "Save the prices", "Check without saving", "Put on sale", "Move up", "New section"} {
 			if strings.Contains(r.body, w) {
 				t.Errorf("viewer %s: \"%s\" offered", path, w)
 			}
@@ -537,7 +627,7 @@ func TestRights(t *testing.T) {
 func TestPrices(t *testing.T) {
 	e := newEnv(t)
 	b := e.owner()
-	checkPage(t, "prices", b.get("/shop/expansions"), 200, "prices of the image", "unit_box_ext_count", "colosseum_shop_ticket", `name="base" value=""`)
+	checkPage(t, "prices", b.get("/shop/expansions"), 200, "original prices", "More room for units", "unit_box_ext_count", "colosseum_shop_ticket", `name="base" value=""`)
 	form := url.Values{"I73XkAQi": {"2"}, "CA01vo2Q": {"1"}, "3Ep5akHJ": {"1"}, "C8KkHGa7": {"1"}, "sy9G24Su": {"1"}, "OjAiNSoh": {"5"}, "base": {""}}
 	bad := url.Values{}
 	for k, v := range form {
@@ -559,12 +649,12 @@ func TestPrices(t *testing.T) {
 	if err != nil || !st.Overridden || st.Prices[0].Value != 2 {
 		t.Fatalf("read back: %+v %v", st, err)
 	}
-	checkPage(t, "overridden prices", b.get("/shop/expansions"), 200, "overridden prices", "Back to the prices of the image")
+	checkPage(t, "overridden prices", b.get("/shop/expansions"), 200, "changed prices", "Back to the original prices")
 	if n := e.count("SELECT COUNT(*) AS n FROM admin_audit_log WHERE action = 'overlay.write' AND summary LIKE '%boutique.agrandissements%';"); n != 1 {
 		t.Errorf("audit: %d", n)
 	}
 	// A form opened before the write (empty base) is rejected.
-	checkPage(t, "conflict", b.post("/shop/expansions", "/shop/expansions", url.Values{"op": {"write"}, "base": {""}, "I73XkAQi": {"3"}}), 409, "has changed since this page was opened")
+	checkPage(t, "conflict", b.post("/shop/expansions", "/shop/expansions", url.Values{"op": {"write"}, "base": {""}, "I73XkAQi": {"3"}}), 409, "The prices changed since this page was opened")
 	r := b.post("/shop/expansions", "/shop/expansions", url.Values{"op": {"image"}, "base": {st.SHA}})
 	if r.code != http.StatusSeeOther || r.loc != "/shop/expansions?done=image" {
 		t.Fatalf("back to the image: %d %s\n%s", r.code, r.loc, r.body)
@@ -572,6 +662,15 @@ func TestPrices(t *testing.T) {
 	if st, _ := e.ov.ShopPrices(); st.Overridden || st.SHA != "" {
 		t.Errorf("after going back to the image: %+v", st)
 	}
+	// The receipt undoes the last change, once: the changed prices are back.
+	checkPage(t, "receipt", b.get(r.loc), 200, "The original prices come back", `value="undo"`)
+	if r = b.post("/shop/expansions", "/shop/expansions", url.Values{"op": {"undo"}, "base": {""}}); r.loc != "/shop/expansions?done=undone" {
+		t.Fatalf("undo: %d %s\n%s", r.code, r.loc, r.body)
+	}
+	if st, _ := e.ov.ShopPrices(); !st.Overridden || st.Prices[0].Value != 2 {
+		t.Errorf("after the undo: %+v", st)
+	}
+	checkPage(t, "stale undo", b.post("/shop/expansions", "/shop/expansions", url.Values{"op": {"undo"}, "base": {""}}), 409, "The prices changed since this page was opened")
 }
 
 // TestBudgets checks performance budgets (batch W14): the shop's pages stay pages, whatever the

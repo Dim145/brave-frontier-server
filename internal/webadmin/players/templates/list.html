@@ -1,7 +1,6 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Players") "level" 1)}}
   <div class="page-head-actions">{{if .Online}}{{template "c-pill" (dict "kind" "online" "text" (trs "%d online" .Online) "icon" "circle-dot")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "nobody online") "icon" "circle-dot")}}{{end}}</div>
 </div>
 

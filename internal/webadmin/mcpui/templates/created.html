@@ -1,11 +1,10 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{with .Data}}{{$k := .Created}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Key created") "level" 1)}}</div>
 <section class="panel measure" aria-labelledby="title-created">
   <h2 id="title-created">{{tr "Key \"%s\"" $k.Name}}</h2>
   <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p><strong>{{tr "This secret is shown only once."}}</strong> {{tr "Copy it into the configuration of your MCP client; it is never written in a repository or in a message. Lost: revoke the key and create another one."}}</p></div>
   <dl class="kv">
-    <dt>{{tr "Scopes"}}</dt><dd class="mono">{{range $i, $s := $k.Labels}}{{if $i}}, {{end}}{{$s}}{{end}}</dd>
+    <dt>{{tr "What it can do"}}</dt><dd><ul>{{range $k.Can}}<li>{{tr .}}</li>{{end}}</ul></dd>
     <dt>{{tr "Expires"}}</dt><dd>{{dt lang $k.ExpiresAt}}</dd>
   </dl>
   <div class="secret">

@@ -1,6 +1,6 @@
 package summon
 
-// The week's rail, the list of gates and a gate's editor (creation included): identity
+// The week's rail and a gate's editor (creation included): identity
 // (gacha_mst), visuals, texts and weighted pool (gacha.json), live rates, regenerated rates
 // text, place of a new gate (tile or rotation).
 
@@ -63,6 +63,9 @@ type railTile struct {
 	Featured bool // featured slot of the rotation
 	Art      string
 	Gates    []railGate
+	Fix      string // without an image: where to choose it
+	// Instead: without an image, the best picture of its gate, shown beside the warning.
+	Instead picture
 }
 
 // liveRail returns the week's rail as GachaList builds it for a player who has finished the
@@ -127,37 +130,7 @@ func (m *module) liveRail(lang string, now time.Time) []railTile {
 	return out
 }
 
-// ---- Gate list (next startup) -------------------------------------------------------------
-
-type gateRow struct {
-	ID        uint32
-	Title     string
-	Name      string
-	Price     string
-	PriceSort int64
-	Units     int
-	Shares    string
-	Where     string
-	State     pill
-	Rejected  string
-}
-
-type listView struct {
-	Tabs        []tab
-	CanWrite    bool
-	Enabled     bool
-	Files       []overlay.FileState
-	Pending     bool
-	Restart     bool
-	CanRestart  bool
-	Week        int64
-	WeekStarts  int64
-	WeekEnds    int64
-	Rail        []railTile
-	Gates       []gateRow
-	Problems    []string
-	PendingText string
-}
+// ---- Gate texts -------------------------------------------------------------------------
 
 func deref(p *string) string {
 	if p == nil {
@@ -260,69 +233,6 @@ func gateState(lang string, g overlay.SummonGate) pill {
 	return pill{"off", tr.T(lang, "image"), "circle-dot"}
 }
 
-func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	now := m.now()
-	week := gme.GameWeekAt(now.Unix())
-	v := listView{Tabs: m.tabs(c, "/gates"), CanWrite: c.Account.Can(adminauth.PermContentWrite), Enabled: m.s.Enabled(),
-		Week: week, WeekStarts: gme.GameWeekStart(week), WeekEnds: gme.GameWeekStart(week + 1), Rail: m.liveRail(c.Lang, now),
-		CanRestart: c.Account.Can(adminauth.PermRestart)}
-	if v.Enabled {
-		v.Files = m.fileStates(r, overlay.SummonPaths()...)
-		v.Pending = anyPending(v.Files)
-		v.Restart = m.s.RestartEnabled()
-	}
-	gates, err := m.s.SummonGates()
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	for _, p := range []string{c.Text(gates.Problem), c.Text(gates.MstIssue)} {
-		if p != "" {
-			v.Problems = append(v.Problems, p)
-		}
-	}
-	tilesOf := map[uint32][]string{}
-	if tiles, err := m.s.SummonTable("gacha_category_mst.json"); err == nil {
-		if !tiles.Problem.IsZero() {
-			v.Problems = append(v.Problems, c.Text(tiles.Problem))
-		}
-		for _, t := range tiles.Rows {
-			for _, part := range strings.Split(t.Text(overlay.ColTileGates), ",") {
-				if id, ok := parseUint(part); ok {
-					tilesOf[id] = append(tilesOf[id], t.Text(overlay.ColTileID))
-				}
-			}
-		}
-	}
-	inPool := map[uint32]bool{}
-	if rot, err := m.s.SummonRotation(); err == nil {
-		for _, e := range rot.Rotation.Pool {
-			inPool[e.Gate] = true
-		}
-	}
-	cat := m.catalog()
-	for _, g := range gates.List {
-		row := gateRow{ID: g.ID, Title: gateTitle(g), Units: len(g.Record.Pool), Rejected: g.Rejected, State: gateState(c.Lang, g)}
-		if g.Row != nil {
-			row.Name = g.Row.Text(overlay.ColGachaName)
-		}
-		row.Price, row.PriceSort = priceOf(c.Lang, g.Row)
-		row.Shares = sharesText(c.Lang, cat.PoolRates(pullsOf(g.Record.Pool)).ByRarity)
-		var where []string
-		if ts := tilesOf[g.ID]; len(ts) > 0 {
-			where = append(where, c.T("tile %s", strings.Join(ts, ", ")))
-		}
-		if inPool[g.ID] {
-			where = append(where, c.T("rotation"))
-		}
-		row.Where = strings.Join(where, " · ")
-		v.Gates = append(v.Gates, row)
-	}
-	p := m.page(r, c, c.T("Gates"))
-	p.Data = v
-	m.render(w, r, http.StatusOK, "list", p)
-}
-
 // ---- Gate editor --------------------------------------------------------------------------
 
 // pullLine is a line of the pool in the form.
@@ -340,8 +250,12 @@ type gateDraft struct {
 	AddUnit, AddText, AddWeight      string
 	// Creation: the gate's place.
 	Place, Tile, NewTile, NewTileImg, RotArt string
+	// Copy: the creation starts from the button "Duplicate" of a gate.
+	Copy bool
 	// Fingerprints of the files the page was prepared on.
 	BaseMst, BaseGacha, BaseTiles, BaseRot string
+	// Guided: the pool form by intentions, when it was sent (pool.go).
+	Guided *guidedForm `json:"-"`
 }
 
 func draftOf(g overlay.SummonGate) gateDraft {
@@ -485,7 +399,7 @@ func (m *module) build(lang string, d gateDraft, orig overlay.SummonGate, id uin
 		field, value string
 		ptr          **string
 	}{{"button", d.Button, &rec.Button}, {"background", d.Background, &rec.Background}, {"gate", d.Door, &rec.Door}, {"banner", d.Banner, &rec.Banner}} {
-		if v.value != "" && m.gachaArt(v.value) == "" {
+		if v.value != "" && !m.imageOK(v.value) {
 			bad(v.field, tr.T(lang, "\"%s\" is not an image of content/gacha/: choose an existing file.", v.value))
 		}
 		*v.ptr = setPtr(*v.ptr, v.value)
@@ -556,6 +470,8 @@ type lineView struct {
 	PercentText string
 	Known       bool
 	Err         string
+	Removed     bool
+	weight      uint64
 }
 
 // Stars returns the rarity, for stars.
@@ -566,6 +482,8 @@ type rarityView struct {
 	Units   int
 	Percent float64
 	Text    string
+	// Elsewhere: the weights of the lines of the other pages.
+	Elsewhere uint64
 }
 
 type visualView struct {
@@ -586,7 +504,6 @@ type gateView struct {
 	CanWrite    bool
 	New         bool
 	Exists      bool
-	Plate       string
 	D           gateDraft
 	Title       string
 	Type        string
@@ -596,8 +513,7 @@ type gateView struct {
 	Overlay     bool
 	Files       []overlay.FileState
 	Pending     bool
-	Lines       []lineView
-	Rarities    []rarityView
+	Units       int
 	TotalWeight uint64
 	Visuals     []visualView
 	Images      []string
@@ -611,10 +527,15 @@ type gateView struct {
 	DetailStale bool
 	Errors      []fieldErr
 	Report      *overlay.Report
-	Models      []tileOpt
 	TileOpts    []tileOpt
-	JS          string
-	ActionURL   string
+	// Pool: the pool by intentions (pool.go). PoolJS: its script. New: the journey of a gate
+	// being created shows it as one of its steps (create.go), with Carry.
+	Pool   *poolView
+	PoolJS string
+	Carry  string
+	// Checks: the publication checklist (checks.go).
+	Checks []web.Check
+	Seen   string // when players see it, and its price
 }
 
 // errFor returns the error of field field ("": none).
@@ -662,10 +583,8 @@ func (m *module) knownImages(gates *overlay.Gates) []string {
 // view returns the editor page for draft d.
 func (m *module) view(r *http.Request, c *webadmin.Ctx, d gateDraft, g overlay.SummonGate, exists, isNew bool, gates *overlay.Gates) gateView {
 	v := gateView{Tabs: m.tabs(c, ""), CanWrite: c.Account.Can(adminauth.PermContentWrite) && m.s.Enabled(), New: isNew, Exists: exists,
-		D: d, InImage: g.InImage, Overlay: g.RecordOverlay || g.RowOverlay, Rejected: g.Rejected, JS: m.jsURL}
-	v.ActionURL, v.Plate = "/gates/"+d.ID, c.T("Gate %s", d.ID)
+		D: d, InImage: g.InImage, Overlay: g.RecordOverlay || g.RowOverlay, Rejected: g.Rejected}
 	if isNew {
-		v.ActionURL, v.Plate = "/gates/new", c.T("New gate")
 		v.Title = c.T("New gate")
 	} else {
 		v.Title = gateTitle(g)
@@ -677,37 +596,15 @@ func (m *module) view(r *http.Request, c *webadmin.Ctx, d gateDraft, g overlay.S
 	v.Files = m.fileStates(r, overlay.PathGachaMst, overlay.PathGacha)
 	v.Pending = anyPending(v.Files)
 	cat := m.catalog()
-	// The pool: each line, its chance; each rarity, its share (PoolRates: the pull).
 	var pulls []packets.GachaPull
-	var total uint64
-	for i, line := range d.Pool {
-		lv := lineView{Index: i, Unit: line.Unit, Weight: line.Weight, Name: line.Name}
-		unit, okUnit := parseUint(line.Unit)
-		if u, ok := cat.Unit(int32(unit)); okUnit && ok {
-			lv.Known, lv.Rarity, lv.Element = true, u.Rarity, u.Element
-			if lv.Name == "" {
-				lv.Name = u.Name
-			}
-			if m.has(u.Thumb()) {
-				lv.Thumb = u.Thumb()
-			}
-		}
-		if w, err := strconv.ParseUint(line.Weight, 10, 32); err == nil && okUnit && w > 0 {
-			pulls = append(pulls, packets.GachaPull{UnitID: packets.U32Int(unit), Weight: packets.U32Int(w), Name: lv.Name})
-			total += w
-		}
-		v.Lines = append(v.Lines, lv)
-	}
-	v.TotalWeight = total
-	for i := range v.Lines {
-		if w, err := strconv.ParseUint(v.Lines[i].Weight, 10, 32); err == nil && total > 0 {
-			v.Lines[i].Percent = 100 * float64(w) / float64(total)
-			v.Lines[i].PercentText = percent(c.Lang, v.Lines[i].Percent)
+	for _, line := range d.Pool {
+		unit, ok1 := parseUint(line.Unit)
+		if w, ok2 := parseUint(line.Weight); ok1 && ok2 && w > 0 {
+			pulls = append(pulls, packets.GachaPull{UnitID: packets.U32Int(unit), Weight: packets.U32Int(w)})
+			v.TotalWeight += uint64(w)
 		}
 	}
-	for _, rs := range cat.PoolRates(pulls).ByRarity {
-		v.Rarities = append(v.Rarities, rarityView{Rarity: rs.Rarity, Units: rs.Units, Percent: rs.Percent, Text: percent(c.Lang, rs.Percent)})
-	}
+	v.Units = len(d.Pool)
 	if text, ok := cat.RatesText(pulls); ok {
 		v.Generated, v.CanGenerate = text, true
 		v.DetailStale = catalog.IsRatesText(d.Detail) && d.Detail != text
@@ -773,12 +670,22 @@ func (m *module) view(r *http.Request, c *webadmin.Ctx, d gateDraft, g overlay.S
 			}
 		}
 	}
-	if isNew && gates != nil {
-		for _, g := range gates.List {
-			if g.Row != nil && len(g.Record.Pool) > 0 {
-				v.Models = append(v.Models, tileOpt{ID: strconv.FormatUint(uint64(g.ID), 10), Label: strconv.FormatUint(uint64(g.ID), 10) + " · " + gateTitle(g)})
-			}
+	v.Seen = m.price(c, g.Row).Text
+	v.PoolJS = m.poolJSURL
+	form := d.Guided
+	if form == nil {
+		form = m.guidedFormOf(d.Pool)
+		if n, err := strconv.ParseUint(r.URL.Query().Get("draw"), 10, 32); err == nil {
+			form.Seed = n
 		}
+		// ?unit=: the address another page gives (docs/web/gates.md) finds the unit and ticks it.
+		if n, ok := parseUint(r.URL.Query().Get("unit")); ok && n > 0 {
+			form.Query, form.Ticked = strconv.FormatUint(uint64(n), 10), []uint32{n}
+		}
+	}
+	v.Pool = m.poolView(c, form, d, g)
+	if isNew {
+		v.Pool.Action = "/gates/new"
 	}
 	return v
 }
@@ -857,14 +764,19 @@ func (m *module) setBases(d *gateDraft, gates *overlay.Gates) {
 }
 
 func (m *module) renderGate(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v gateView) {
-	crumb := web.Crumb{Label: v.D.ID}
-	title := c.T("Gate %s · %s", v.D.ID, v.Title)
-	if v.New {
-		crumb, title = web.Crumb{Label: c.T("New gate")}, c.T("New gate")
-	}
-	p := m.page(r, c, title, crumb)
+	problem := ""
 	if v.Report != nil && v.Report.Conflict {
-		p.Problem = writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(v.Report)})
+		problem = writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(v.Report)})
+	}
+	m.renderGateProblem(w, r, c, status, v, problem)
+}
+
+// renderGateProblem renders the page of a gate, with the reason of a refusal at its top.
+func (m *module) renderGateProblem(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v gateView, problem string) {
+	p := m.page(r, c, v.Title, web.Crumb{Label: v.D.ID})
+	m.gateBand(r, c, p, &v)
+	if problem != "" {
+		p.Problem = problem
 	}
 	p.Data = v
 	m.render(w, r, status, "gate", p)
@@ -901,39 +813,31 @@ func (m *module) saveGate(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	}
 	d := parseDraft(r)
 	d.ID = strconv.FormatUint(uint64(id), 10)
+	if _, sent := r.PostForm["unit"]; !sent {
+		d.Pool = draftOf(g).Pool // the form of the page: the pool has its own forms
+	}
 	op := r.PostFormValue("op")
 	if op == "image" {
 		m.revert(w, r, c, g, d)
 		return
 	}
-	m.handleEdit(w, r, c, op, d, g, id, false, gates)
+	m.handleEdit(w, r, c, op, d, g, id, gates)
 }
 
-// handleEdit checks, adds a unit, regenerates the rates text, or writes.
+// handleEdit checks, regenerates the rates text, or writes the form of a gate.
 func (m *module) handleEdit(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, op string, d gateDraft,
-	orig overlay.SummonGate, id uint32, isNew bool, gates *overlay.Gates) {
+	orig overlay.SummonGate, id uint32, gates *overlay.Gates) {
 	var errs []fieldErr
-	if msg, _ := m.takeAdd(c.Lang, &d); msg != "" {
-		errs = append(errs, fieldErr{"add_text", msg})
-	}
 	if op == "regenerate" {
-		var pulls []packets.GachaPull
-		for _, line := range d.Pool {
-			u, ok1 := parseUint(line.Unit)
-			wt, ok2 := parseUint(line.Weight)
-			if ok1 && ok2 {
-				pulls = append(pulls, packets.GachaPull{UnitID: packets.U32Int(u), Weight: packets.U32Int(wt)})
-			}
-		}
-		if text, ok := m.catalog().RatesText(pulls); ok {
+		if text, ok := m.ratesText(d.Pool); ok {
 			d.Detail = text
 		} else {
 			errs = append(errs, fieldErr{"detail", c.T("The rates text cannot be computed: the pool names a unit missing from unit_mst, or has no weight.")})
 		}
 	}
-	v := m.view(r, c, d, orig, !isNew, isNew, gates)
-	v.Errors = append(v.Errors, errs...)
-	if op == "add" || op == "regenerate" || op == "prepare" {
+	v := m.view(r, c, d, orig, true, false, gates)
+	v.Errors = errs
+	if op == "regenerate" {
 		status := http.StatusOK
 		if len(v.Errors) > 0 {
 			status = http.StatusUnprocessableEntity
@@ -941,70 +845,88 @@ func (m *module) handleEdit(w http.ResponseWriter, r *http.Request, c *webadmin.
 		m.renderGate(w, r, c, status, v)
 		return
 	}
-	b := m.build(c.Lang, d, orig, id)
+	res := m.writeGate(r, c, d, m.build(c.Lang, d, orig, id), id, false, op == "save", gates)
+	switch {
+	case res.err != nil:
+		m.fail(w, r, c, res.err)
+		return
+	case res.saved != "":
+		http.Redirect(w, r, "/gates/"+d.ID+"?done="+res.saved, http.StatusSeeOther)
+		return
+	}
+	v.Report, v.Errors = res.report, res.errors
+	status := http.StatusOK
+	switch {
+	case res.problem != "" && op == "save":
+		status = http.StatusConflict
+	case res.report == nil:
+		status = http.StatusUnprocessableEntity
+	}
+	m.renderGateProblem(w, r, c, status, v, res.problem)
+}
+
+// gateWrite is the outcome of a check or of a write of a gate.
+type gateWrite struct {
+	saved   string // "saved", "unchanged" or "created" (the codes of done); "": nothing was written
+	report  *overlay.Report
+	errors  []fieldErr // of the form (without a report), or what the server would discard
+	problem string     // why the write was refused
+	err     error      // internal
+}
+
+// writeGate checks what the form describes and, with save, writes it: every page that changes a
+// gate goes through it.
+func (m *module) writeGate(r *http.Request, c *webadmin.Ctx, d gateDraft, b built, id uint32, isNew, save bool, gates *overlay.Gates) gateWrite {
 	changes, placeErrs, err := m.gateChanges(c.Lang, d, b, id, isNew, gates)
 	if err != nil {
-		m.fail(w, r, c, err)
-		return
+		return gateWrite{err: err}
 	}
-	v.Errors = append(v.Errors, b.Errors...)
-	v.Errors = append(v.Errors, placeErrs...)
-	if len(v.Errors) > 0 {
-		m.renderGate(w, r, c, http.StatusUnprocessableEntity, v)
-		return
+	if errs := append(b.Errors, placeErrs...); len(errs) > 0 {
+		return gateWrite{errors: errs}
 	}
 	if len(changes) == 0 {
-		http.Redirect(w, r, "/gates/"+d.ID+"?done=unchanged", http.StatusSeeOther)
-		return
+		return gateWrite{saved: "unchanged"}
 	}
 	// The dry-run validation first, to check and also to write: a record the server would discard
 	// leaves the file "partly applied", which does not block the overlay write; here, the edited
 	// gate must be taken.
 	rep, err := m.s.Validate(r.Context(), changes)
 	if err != nil {
-		m.fail(w, r, c, err)
-		return
+		return gateWrite{err: err}
 	}
-	v.Report = rep
-	v.Errors = append(v.Errors, ownRejections(c.Lang, rep, []uint32{id})...)
-	if op != "save" {
-		m.renderGate(w, r, c, http.StatusOK, v)
-		return
-	}
-	refusal := func(msg string) {
-		p := m.page(r, c, c.T("Gate %s", d.ID), web.Crumb{Label: d.ID})
-		p.Problem = msg
-		p.Data = v
-		m.render(w, r, http.StatusConflict, "gate", p)
-	}
+	out := gateWrite{report: rep, errors: ownRejections(c.Lang, rep, []uint32{id})}
 	switch {
+	case !save:
+		if rep.Conflict {
+			out.problem = writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(rep)})
+		}
+		return out
 	case rep.Conflict:
-		refusal(writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(rep)}))
-		return
-	case rep.Blocked || len(v.Errors) > 0:
-		refusal(writeError(c.Lang, &overlay.RefusedError{Report: rep}))
-		return
+		out.problem = writeError(c.Lang, &overlay.ConflictError{Paths: conflictPaths(rep)})
+		return out
+	case rep.Blocked || len(out.errors) > 0:
+		out.problem = writeError(c.Lang, &overlay.RefusedError{Report: rep})
+		return out
 	}
 	// The audit summary is stored language-neutral (i18n.Encode), shown in the reader's language.
 	summary := i18n.Encode(tr.M("gate %d: %s", id, editSummary(b, isNew)))
 	results, rep, err := m.s.Write(r.Context(), actorOf(c), overlay.OriginAdmin, summary, changes)
 	if err != nil {
-		v.Report = rep
-		if msg := writeError(c.Lang, err); msg != "" {
-			refusal(msg)
-			return
+		out.report = rep
+		if out.problem = writeError(c.Lang, err); out.problem == "" {
+			out.err = err
 		}
-		m.fail(w, r, c, err)
-		return
+		return out
 	}
-	code := "saved"
 	switch {
 	case len(results) == 0:
-		code = "unchanged"
+		out.saved = "unchanged"
 	case isNew:
-		code = "created"
+		out.saved = "created"
+	default:
+		out.saved = "saved"
 	}
-	http.Redirect(w, r, "/gates/"+d.ID+"?done="+code, http.StatusSeeOther)
+	return out
 }
 
 // editSummary returns what a write of the gate changes (audit summary).
@@ -1080,7 +1002,7 @@ func (m *module) gateChanges(lang string, d gateDraft, b built, id uint32, isNew
 			errs = append(errs, fieldErr{"new_tile", msg.In(lang)})
 			break
 		}
-		if d.NewTileImg == "" || m.gachaArt(d.NewTileImg) == "" {
+		if !m.imageOK(d.NewTileImg) {
 			errs = append(errs, fieldErr{"new_tile_image", tr.T(lang, "Choose the tile's image among the files of content/gacha/.")})
 			break
 		}
@@ -1094,12 +1016,11 @@ func (m *module) gateChanges(lang string, d gateDraft, b built, id uint32, isNew
 		if err != nil {
 			return nil, nil, err
 		}
-		if d.RotArt != "" && m.gachaArt(d.RotArt) == "" {
+		if d.RotArt != "" && !m.imageOK(d.RotArt) {
 			errs = append(errs, fieldErr{"rotation_image", tr.T(lang, "\"%s\" is not an image of content/gacha/.", d.RotArt)})
 			break
 		}
-		r := rot.Rotation
-		r.Pool = append(slices.Clone(r.Pool), overlay.RotationGate{Gate: id, Art: d.RotArt})
+		r := overlay.RotationWith(rot.Rotation, overlay.RotationGate{Gate: id, Art: d.RotArt}, gme.GameWeekAt(m.now().Unix()))
 		ch, err := m.s.RotationChange(r, d.BaseRot)
 		if err != nil {
 			return nil, nil, err
@@ -1168,7 +1089,15 @@ func (m *module) revert(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx,
 	}
 	target := "/gates/" + d.ID + "?done=image"
 	if !g.InImage {
-		target = "/gates?done=image"
+		// The gate goes away: its place on the rail too, or players would meet a tile that opens
+		// nothing.
+		target = "/gates?done=removed"
+		more, err := m.unplace(g.ID)
+		if err != nil {
+			m.fail(w, r, c, err)
+			return
+		}
+		changes = append(changes, more...)
 	}
 	if len(changes) == 0 {
 		http.Redirect(w, r, target, http.StatusSeeOther)
@@ -1180,10 +1109,7 @@ func (m *module) revert(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx,
 			gates, _ := m.s.SummonGates()
 			v := m.view(r, c, draftOf(g), g, true, false, gates)
 			v.Report = rep
-			p := m.page(r, c, c.T("Gate %s", d.ID), web.Crumb{Label: d.ID})
-			p.Problem = msg
-			p.Data = v
-			m.render(w, r, http.StatusConflict, "gate", p)
+			m.renderGateProblem(w, r, c, http.StatusConflict, v, msg)
 			return
 		}
 		m.fail(w, r, c, err)
@@ -1226,83 +1152,11 @@ func nextGateID(gates *overlay.Gates) uint32 {
 	return next
 }
 
-func (m *module) newGate(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.disabled(w, r, c) {
-		return
+// copyName returns the name proposed for the copy of a gate, within the bounds of a name.
+func copyName(name string) string {
+	const suffix = " (2)"
+	if r := []rune(name); len(r) > 100-len(suffix) {
+		name = string(r[:100-len(suffix)])
 	}
-	gates, err := m.s.SummonGates()
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	model := uint32(tutorialGate)
-	if q, ok := parseUint(r.URL.Query().Get("template")); ok {
-		model = q
-	}
-	g, ok := gates.Gate(model)
-	if !ok || g.Row == nil {
-		if len(gates.List) == 0 {
-			m.notFound(w, r, c, c.T("No gate to use as a template."))
-			return
-		}
-		g = gates.List[0]
-	}
-	d := draftOf(g)
-	d.ID = strconv.FormatUint(uint64(nextGateID(gates)), 10)
-	d.Model = strconv.FormatUint(uint64(g.ID), 10)
-	d.Name = c.T("New gate")
-	d.Place = "none"
-	m.setBases(&d, gates)
-	m.renderGate(w, r, c, http.StatusOK, m.view(r, c, d, g, false, true, gates))
-}
-
-func (m *module) saveNew(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
-	if m.disabled(w, r, c) {
-		return
-	}
-	gates, err := m.s.SummonGates()
-	if err != nil {
-		m.fail(w, r, c, err)
-		return
-	}
-	d := parseDraft(r)
-	op := r.PostFormValue("op")
-	model, _ := parseUint(d.Model)
-	g, ok := gates.Gate(model)
-	if !ok || g.Row == nil {
-		m.notFound(w, r, c, c.T("The template gate does not exist."))
-		return
-	}
-	if op == "template" {
-		// Change template: the pool, visuals and texts of the new template.
-		nd := draftOf(g)
-		nd.ID, nd.Model, nd.Name = d.ID, d.Model, d.Name
-		nd.Place, nd.Tile, nd.NewTile, nd.NewTileImg, nd.RotArt = d.Place, d.Tile, d.NewTile, d.NewTileImg, d.RotArt
-		nd.BaseMst, nd.BaseGacha, nd.BaseTiles, nd.BaseRot = d.BaseMst, d.BaseGacha, d.BaseTiles, d.BaseRot
-		m.renderGate(w, r, c, http.StatusOK, m.view(r, c, nd, g, false, true, gates))
-		return
-	}
-	id, okID := parseUint(d.ID)
-	var errs []fieldErr
-	switch {
-	case !okID || id == 0:
-		errs = append(errs, fieldErr{"id", c.T("The id is a positive whole number.")})
-	case id >= 20161 && id <= 20213:
-		errs = append(errs, fieldErr{"id", c.T("Gates 20161 to 20213 are those of Race Pick and Unit Pick: choose another id.")})
-	default:
-		if _, exists := gates.Mst.Row(d.ID); exists {
-			errs = append(errs, fieldErr{"id", c.T("gacha_mst already has a row %s: choose a free id.", d.ID)})
-		} else if _, exists := gates.Gate(id); exists {
-			errs = append(errs, fieldErr{"id", c.T("gacha.json already has a gate %s.", d.ID)})
-		}
-	}
-	if len(errs) > 0 && (op == "check" || op == "save") {
-		v := m.view(r, c, d, g, false, true, gates)
-		v.Errors = errs
-		m.renderGate(w, r, c, http.StatusUnprocessableEntity, v)
-		return
-	}
-	// The template gives the row's columns (type, dates…); the record starts from it too: the form
-	// carries its visuals, texts and pool.
-	m.handleEdit(w, r, c, op, d, g, id, true, gates)
+	return name + suffix
 }

@@ -1,0 +1,21 @@
+{
+  "announcement %d \"%s\" published": "annonce %d « %s » publiée",
+  "announcement %d \"%s\" scheduled for %s %s": "annonce %d « %s » programmée pour le %s %s",
+  "choose at least one place": "choisissez au moins un endroit",
+  "draft announcement \"%s\" created": "brouillon d'annonce « %s » créé",
+  "draft announcement \"%s\" deleted": "brouillon d'annonce « %s » supprimé",
+  "draft announcement \"%s\" saved": "brouillon d'annonce « %s » enregistré",
+  "notification of the announcement \"%s\"": "notification de l'annonce « %s »",
+  "the draft was changed at the same moment: read it again, then publish it": "le brouillon a été modifié au même moment : relisez-le, puis publiez-le",
+  "the end is already over, or comes before the start": "la fin est déjà passée, ou précède le début",
+  "the link must start with https://, http:// or /": "le lien doit commencer par https://, http:// ou /",
+  "the picture must be a file of the game, for example banner/name.png": "l'image doit être un fichier du jeu, par exemple banner/nom.png",
+  "the text exceeds 64 KiB": "le texte dépasse 64 Kio",
+  "the text of the notification exceeds %d characters": "le texte de la notification dépasse %d caractères",
+  "the title exceeds %d characters": "le titre dépasse %d caractères",
+  "the title is missing": "le titre manque",
+  "the title of the notification exceeds %d characters": "le titre de la notification dépasse %d caractères",
+  "this announcement does not exist any more": "cette annonce n'existe plus",
+  "this announcement is already published": "cette annonce est déjà publiée",
+  "unknown kind of notification": "genre de notification inconnu"
+}

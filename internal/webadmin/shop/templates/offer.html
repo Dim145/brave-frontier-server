@@ -1,69 +1,47 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$o := .O}}{{$base := print "/shop/offers/" .O.ID}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" .O.TitleEN "level" 1)}}
-  <div class="page-head-actions">{{template "bq-state" (dict "pill" .Pill "label" .Label)}} {{template "c-pill" (dict "kind" "info" "text" (trs "version %d" .O.Version) "icon" "history")}}</div>
+{{- if .Receipt}}{{template "c-receipt" (dict "text" .Receipt "note" (and .Effect .Sale) "undo" .Undo "csrf" $csrf "label" .UndoLabel)}}{{end}}
+{{- with .Next}}
+<section class="section" aria-labelledby="title-next"><h2 id="title-next">{{tr "And now?"}}</h2>
+  <ul class="tasks">{{range .}}<li>{{template "c-task" (dict "href" .Href "title" .Title "text" .Text "icon" .Icon)}}</li>{{end}}</ul></section>
+{{- end}}
+<div class="gc-two">
+  <div class="gc-main">
+    <p class="cluster cluster-sm">{{if .State}}{{template "c-state" .State}}{{else}}{{template "c-pill" (dict "kind" "off" "icon" "ban" "text" .Pill)}}{{end}}
+      {{- with .Category}} <span class="subtle">{{tr "in the section"}} <a href="{{url (print "/shop/categories/" .ID)}}">{{.Title lang}}</a></span>{{end}}</p>
+    {{template "bq-read" .}}
+    {{- with .Effect}}{{template "c-effect" (dict "key" . "note" $.Data.Note)}}{{end}}
+    <div class="gc-pair sh-trade">
+      <section class="panel" aria-labelledby="title-received"><h2 id="title-received">{{tr "The player receives"}}</h2><ul class="gc-given">{{range .Gives}}<li>{{template "c-art" (dict "src" .Src "size" 48 "icon" .Icon)}}<strong>{{.Text}}</strong></li>{{end}}</ul></section>
+      <section class="panel" aria-labelledby="title-paid"><h2 id="title-paid">{{tr "The player pays"}}</h2><ul class="gc-given">{{range .Price}}<li>{{template "c-art" (dict "src" .Src "size" 48 "icon" .Icon)}}<strong>{{.Text}}</strong></li>{{else}}<li><strong>{{tr "Nothing: it is free"}}</strong></li>{{end}}</ul></section>
+    </div>
+    {{range .Points}}{{template "bq-point" .}}{{end}}{{with .Fair}}{{template "bq-point" .}}{{end}}
+    {{- if .CanWrite}}
+    <div class="cluster sh-acts">
+      {{- if or (eq .O.State "draft") (eq .O.State "paused")}}
+      {{- if .Sellable}}
+      <form method="post" action="{{url $base}}/activate">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-gold">{{icon "gem"}}{{if eq .O.State "paused"}}{{tr "Put back on sale"}}{{else}}{{tr "Put on sale"}}{{end}}</button></form>
+      <a class="btn btn-ghost" href="{{url $base}}/edit">{{icon "pencil"}}{{tr "Edit"}}</a>
+      {{- else}}<a class="btn btn-gold" href="{{url $base}}/edit#always">{{icon "clock"}}{{tr "Choose when it sells"}}</a>{{end}}
+      {{- else if eq .Key "ended"}}
+      <a class="btn btn-gold" href="{{url (print "/shop/new?dates=weekend&from=" .O.ID)}}">{{icon "refresh-cw"}}{{tr "Sell it again this weekend"}}</a>
+      <a class="btn btn-ghost" href="{{url $base}}/edit">{{icon "pencil"}}{{tr "Edit"}}</a>
+      {{- else if eq .O.State "active"}}
+      <a class="btn {{if .Next}}btn-ghost{{else}}btn-gold{{end}}" href="{{url $base}}/edit">{{icon "pencil"}}{{tr "Edit"}}</a>
+      <form method="post" action="{{url $base}}/suspend">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-ghost">{{icon "hourglass"}}{{tr "Pause"}}</button></form>
+      {{- end}}
+      <a class="btn {{if eq .O.State "archived"}}btn-gold{{else}}btn-ghost{{end}}" href="{{url (print "/shop/new?from=" .O.ID)}}">{{icon "copy"}}{{tr "Copy it into a new offer"}}</a>
+    </div>
+    {{- end}}
+  </div>
+  <aside class="gc-side" aria-label="{{tr "What the player sees"}}">
+    {{range $i, $p := .Phones}}{{if eq $i 0}}{{template "bq-phone" .}}{{else}}<details class="gt-fold sh-other"><summary>{{icon "chevron-right"}}{{if eq .Lang "fr"}}{{tr "The same page in French"}}{{else}}{{tr "The same page in English"}}{{end}}</summary>{{template "bq-phone" .}}</details>{{end}}{{end}}
+  </aside>
 </div>
-{{template "bq-tabs" .Tabs}}
-
-<section class="section" aria-labelledby="title-content">
-  <h2 id="title-content" class="visually-hidden">{{tr "Content and cost"}}</h2>
-  <div class="grid-2">
-    <article class="panel panel-tight stack-sm" aria-labelledby="title-received">
-      <div class="panel-header"><h3 id="title-received">{{icon "gift"}} {{tr "What one receives (quantity 1)"}}</h3></div>
-      <ul class="stack-sm">{{range .Rewards}}<li>{{.}}</li>{{end}}</ul>
-    </article>
-    <article class="panel panel-tight stack-sm" aria-labelledby="title-paid">
-      <div class="panel-header"><h3 id="title-paid">{{icon "gem"}} {{tr "The cost (quantity 1)"}}</h3></div>
-      {{- if .Cost}}<ul class="stack-sm">{{range .Cost}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="mb-0">{{tr "free"}}</p>{{end}}
-    </article>
-  </div>
-</section>
-
-<section class="section stack-sm" aria-labelledby="title-sale">
-  <h2 id="title-sale">{{icon "users"}} {{tr "Sale"}}</h2>
-  <dl class="kv">
-    <dt>{{tr "Channels"}}</dt><dd>{{.Channel}}</dd>
-    <dt>{{tr "Category"}}</dt><dd>{{with .Category}}<a href="{{url (print "/shop/categories/" .ID)}}">{{.TitleEN}}</a> <span class="subtle">({{.State}})</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</dd>
-    <dt>{{tr "Period"}}</dt><dd>{{.Period}}</dd>
-    <dt>{{tr "Limit per player"}}</dt><dd>{{if .O.PlayerLimit}}{{tr "%s, renewal: %s" (num lang .O.PlayerLimit) .Reset}}{{else}}{{tr "no limit"}}{{end}}</dd>
-    <dt>{{tr "Quantity per purchase"}}</dt><dd>{{tr "%s (page); 1 in native" (num lang .O.MaxPerPurchase)}}</dd>
-    <dt>{{tr "Stock"}}</dt><dd>{{if .O.GlobalStock}}{{tr "%s; sold: %s" (num lang .O.GlobalStock) (num lang .O.Sold)}}{{else}}{{tr "no stock; sold: %s" (num lang .O.Sold)}}{{end}}</dd>
-    <dt>{{tr "Minimum level"}}</dt><dd>{{if .O.MinLevel}}{{.O.MinLevel}}{{else}}{{tr "none"}}{{end}}</dd>
-    <dt>{{tr "Sandbox mode"}}</dt><dd>{{if .O.Sandbox}}{{tr "allowed"}}{{else}}{{tr "excluded"}}{{end}}</dd>
-    <dt>{{tr "Order"}}</dt><dd>{{.O.SortOrder}}</dd>
-    <dt>{{tr "Images"}}</dt><dd>{{if .O.Image}}<span class="mono">{{.O.Image}}</span>{{else}}<span class="subtle">{{tr "none (thumbnail of the content)"}}</span>{{end}}{{with .O.Icon}} · {{tr "icon"}} <span class="mono">{{.}}</span>{{end}}</dd>
-    <dt>{{tr "Created"}}</dt><dd>{{tr "%s by %s; edited %s" (dt lang .O.CreatedAt) .O.CreatedBy (dt lang .O.UpdatedAt)}}</dd>
-  </dl>
-</section>
-
-<section class="section stack-sm" aria-labelledby="title-texts">
-  <h2 id="title-texts">{{icon "message-circle"}} {{tr "Texts"}}</h2>
-  <div class="grid-2">
-    <article class="panel panel-tight stack-sm" lang="en" aria-label="{{tr "English"}}">
-      <p class="mb-0"><strong>{{.O.TitleEN}}</strong></p>
-      {{- with .O.TextEN}}<p class="mb-0">{{.}}</p>{{end}}
-    </article>
-    <article class="panel panel-tight stack-sm" lang="fr" aria-label="{{tr "French"}}">
-      <p class="mb-0"><strong>{{if .O.TitleFR}}{{.O.TitleFR}}{{else}}<span class="subtle">{{tr "(English title)"}}</span>{{end}}</strong></p>
-      {{- with .O.TextFR}}<p class="mb-0">{{.}}</p>{{end}}
-    </article>
-  </div>
-</section>
-
-<section class="section stack-sm" aria-labelledby="title-periods">
-  <h2 id="title-periods">{{icon "clock"}} {{tr "Periods (server time)"}}</h2>
-  {{- if .O.Always}}
-  <p>{{tr "Always on sale."}}</p>
-  {{- else if .Periods}}
-  <ul class="stack-sm">{{range .Periods}}<li>{{.Start}} → {{.End}}{{if .Open}} {{template "c-pill" (dict "kind" "ok" "text" (trs "current") "icon" "circle-check")}}{{end}}</li>{{end}}</ul>
-  {{- else}}
-  <p class="subtle">{{tr "No period: the offer cannot be activated."}}</p>
-  {{- end}}
-</section>
 
 <section class="section stack-sm" aria-labelledby="title-stats">
-  <h2 id="title-stats">{{icon "activity"}} {{tr "Statistics"}}</h2>
+  <h2 id="title-stats">{{tr "How it sells"}}</h2>
+  {{- if or .Recent .O.Sold}}
   {{- with .Stats}}
   <div class="grid-tiles">
     {{template "c-stat" (dict "icon" "gem" "label" (trs "Purchases") "value" (num lang .Purchases) "hint" (trs "%s refunded" (num lang .Refunds)))}}
@@ -71,6 +49,9 @@
     {{template "c-stat" (dict "icon" "users" "label" (trs "Distinct buyers") "value" (num lang .Buyers))}}
     {{template "c-stat" (dict "icon" "layers" "label" (trs "Stock left") "value" (or (and (lt .StockLeft 0) (trs "no stock")) (num lang .StockLeft)))}}
   </div>
+  {{- end}}
+  <details class="gt-fold"><summary>{{icon "chevron-right"}}{{tr "Gifts and totals"}}</summary>
+  {{- with .Stats}}
   <dl class="kv">
     <dt>{{tr "Gifts claimed"}}</dt><dd class="num">{{num lang .PresentsClaimed}}</dd>
     <dt>{{tr "Gifts pending"}}</dt><dd class="num">{{num lang .PresentsPending}}</dd>
@@ -88,9 +69,10 @@
       {{- if .Given}}<dl class="kv">{{range .Given}}<dt>{{.Label}}</dt><dd class="num">{{num lang .Value}}</dd>{{end}}</dl>{{else}}<p class="subtle mb-0">{{tr "nothing"}}</p>{{end}}
     </article>
   </div>
+  </details>
   {{- if .Days}}
-  <details>
-    <summary>{{tr "Sales per day (%d day(s), server time)" (len .Days)}}</summary>
+  <details class="gt-fold">
+    <summary>{{icon "chevron-right"}}{{tr "Sales per day (%d day(s), server time)" (len .Days)}}</summary>
     <div class="table-wrap" role="region" aria-label="{{tr "Sales per day"}}" tabindex="0">
       <table class="table table-stack">
         <thead><tr><th scope="col">{{tr "Day"}}</th><th scope="col" class="num">{{tr "Purchases"}}</th><th scope="col" class="num">{{tr "Quantity"}}</th><th scope="col" class="num">{{tr "Buyers"}}</th><th scope="col" class="num">{{tr "Gems spent"}}</th><th scope="col" class="num">{{tr "Gems delivered"}}</th><th scope="col" class="num">{{tr "Refunded"}}</th></tr></thead>
@@ -103,49 +85,27 @@
     </div>
   </details>
   {{- end}}
+  <h3 id="title-purchases">{{tr "Latest purchases"}}</h3>
+  {{template "bq-purchases" (dict "Rows" .Recent "Label" (trs "Latest purchases of the offer"))}}
+  <p><a href="{{url "/shop/purchases"}}?offer={{.O.ID}}">{{tr "All the purchases of this offer"}}</a></p>
+  {{- else}}<p class="subtle">{{tr "Nobody has bought this offer yet."}}</p>{{end}}
 </section>
 
-<section class="section stack-sm" aria-labelledby="title-purchases">
-  <h2 id="title-purchases">{{icon "history"}} {{tr "Latest purchases"}}</h2>
-  {{- if .Recent}}
-  {{template "bq-purchases" (dict "Rows" .Recent "Label" (trs "Latest purchases of the offer") "Offer" false)}}
-  <p><a href="{{url "/shop/purchases"}}?offer={{.O.ID}}">{{icon "list-ordered"}} {{tr "All the purchases of this offer"}}</a></p>
-  {{- else}}
-  {{template "c-empty" (dict "icon" "history" "title" (trs "No purchases") "text" (trs "Nobody has bought this offer yet."))}}
-  {{- end}}
-</section>
-
-<section class="section stack-sm" aria-labelledby="title-actions">
-  <h2 id="title-actions">{{icon "flag"}} {{tr "Actions"}}</h2>
+<details class="gt-fold"><summary><h2>{{icon "chevron-right"}} {{tr "All its settings"}}</h2></summary>
+  <dl class="kv">
+    <dt>{{tr "Number"}}</dt><dd>{{tr "no. %d" .O.ID}}, {{tr "version %d" .O.Version}}</dd>
+    <dt>{{tr "Where it sells"}}</dt><dd>{{.Channel}}</dd>
+    {{- if .Periods}}<dt>{{tr "Sales##dates"}}</dt><dd><ul class="stack-sm">{{range .Periods}}<li>{{tr "from %s to %s" .Start .End}}{{if .Open}} {{template "c-pill" (dict "kind" "ok" "text" (trs "now") "icon" "circle-check")}}{{end}}</li>{{end}}</ul></dd>{{end}}
+    <dt>{{tr "Copies in one purchase"}}</dt><dd>{{num lang .O.MaxPerPurchase}}</dd>
+    <dt>{{tr "Sandbox mode"}}</dt><dd>{{if .O.Sandbox}}{{tr "allowed"}}{{else}}{{tr "excluded"}}{{end}}</dd>
+    {{- if or .O.Image .O.Icon}}<dt>{{tr "Images"}}</dt><dd class="mono">{{.O.Image}} {{.O.Icon}}</dd>{{end}}
+    <dt>{{tr "Created"}}</dt><dd>{{tr "%s by %s; edited %s" (dt lang .O.CreatedAt) .O.CreatedBy (dt lang .O.UpdatedAt)}}</dd>
+  </dl>
   <div class="cluster">
-    {{- if .CanWrite}}
-    {{- if ne .O.State "archived"}}
-    <a class="btn btn-ghost" href="{{url $base}}/edit">{{icon "pencil"}}{{tr "Edit"}}</a>
+    {{if $.Shell.Can "audit"}}<a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=offer&amp;target_id={{.O.ID}}">{{icon "scroll-text"}}{{tr "Log of the offer"}}</a>{{end}}
+    {{- if and .CanWrite (ne .O.State "archived")}}
+    <form method="post" action="{{url $base}}/archive" data-confirm="{{tr "The offer will never sell again and can no longer be edited. The purchases made remain; copy it to sell it again. This action cannot be undone."}}" data-confirm-title="{{tr "Archive the offer"}}" data-confirm-ok="{{tr "Archive"}}">{{template "c-csrf" $csrf}}<button type="submit" class="btn btn-red btn-sm">{{icon "ban"}}{{tr "Archive for good"}}</button></form>
     {{- end}}
-    {{- if or (eq .O.State "draft") (eq .O.State "paused")}}
-    <form method="post" action="{{url $base}}/activate" data-confirm="{{tr "The offer sells from now on, on its channels and during its periods."}}" data-confirm-title="{{tr "Activate the offer"}}" data-confirm-ok="{{tr "Activate"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-gold">{{icon "circle-check"}}{{tr "Activate"}}</button>
-    </form>
-    {{- end}}
-    {{- if eq .O.State "active"}}
-    <form method="post" action="{{url $base}}/suspend" data-confirm="{{tr "The offer no longer sells, until it is activated again. The purchases made remain."}}" data-confirm-title="{{tr "Pause the offer"}}" data-confirm-ok="{{tr "Pause"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-blue">{{icon "hourglass"}}{{tr "Pause"}}</button>
-    </form>
-    {{- end}}
-    <form method="post" action="{{url $base}}/duplicate" data-confirm="{{tr "A copy of the offer is created as a draft (sales at zero, version 1)."}}" data-confirm-title="{{tr "Duplicate the offer"}}" data-confirm-ok="{{tr "Duplicate"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "copy"}}{{tr "Duplicate"}}</button>
-    </form>
-    {{- if ne .O.State "archived"}}
-    <form method="post" action="{{url $base}}/archive" data-confirm="{{tr "The offer will never sell again and can no longer be edited. The purchases made remain; duplicate it to sell it again. This action cannot be undone."}}" data-confirm-title="{{tr "Archive the offer"}}" data-confirm-ok="{{tr "Archive"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-red">{{icon "ban"}}{{tr "Archive"}}</button>
-    </form>
-    {{- end}}
-    {{- end}}
-    <a class="btn btn-link" href="{{url "/audit-log"}}?target_kind=offer&amp;target_id={{.O.ID}}">{{icon "scroll-text"}}{{tr "Log of the offer"}}</a>
   </div>
-</section>
+</details>
 {{end}}{{end}}

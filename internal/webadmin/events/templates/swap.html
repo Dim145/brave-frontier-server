@@ -1,0 +1,23 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
+<form method="post" action="{{url "/events/swap"}}" class="ev-swap">
+  {{template "c-csrf" $csrf}}
+  <input type="hidden" name="a" value="{{.A}}"><input type="hidden" name="b" value="{{.B}}"><input type="hidden" name="base" value="{{.Base}}">
+  <div class="ev-swap-pair">
+    <div class="panel panel-tight">{{template "c-entity" (dict "name" .EventB "src" .SrcB "size" 64 "icon" "party-popper" "sub" (trs "takes the week of %s" .WeekA))}}</div>
+    {{icon "arrow-up-down"}}
+    <div class="panel panel-tight">{{template "c-entity" (dict "name" .EventA "src" .SrcA "size" 64 "icon" "party-popper" "sub" (trs "takes the week of %s" .WeekB))}}</div>
+  </div>
+  {{template "c-readback" (dict "text" (tr "%s moves to the week of %s; %s takes %s." .EventA .WeekB .EventB .WeekA))}}
+  {{- if .ThisWeek}}
+  <div class="alert alert-warn" role="status">{{icon "triangle-alert"}}<p>{{tr "The event of this week changes too: after the restart, the players will no longer earn its token."}}</p></div>
+  {{- end}}
+  <section class="section" aria-labelledby="title-swap-weeks">
+    <h2 id="title-swap-weeks">{{tr "The weeks that change"}}</h2>
+    <p class="hint">{{tr "The rotation starts again every %d weeks: the two events also trade places in the following rounds." .Every}}</p>
+    <ul class="ev-swap-weeks">{{range .Weeks}}<li><strong>{{.Day}}</strong> <span>{{.After}}</span> <small>{{tr "instead of %s" .Before}}</small></li>{{end}}</ul>
+  </section>
+  {{- if .CanWrite}}{{template "c-savebar" (dict "effect" "restart" "save" (trs "Swap the two weeks") "cancel" (print "/events?week=" .A))}}{{end}}
+</form>
+{{- with .Report}}{{template "ev-report" .}}{{end}}
+{{end}}{{end}}

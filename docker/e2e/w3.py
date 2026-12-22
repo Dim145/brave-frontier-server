@@ -240,15 +240,15 @@ def main():
 
         # 4. Versions and back to the first version of tuning.json.
         page.goto(ADMIN + "/overlay/versions")
-        rows = page.locator("tbody tr").count()
+        rows = page.locator(".gl-history .gl-item").count()
         check(rows >= 3, f"versions: {rows} row(s)")
         shot(page, "versions-1280")
         axe(page, "versions")
         page.goto(ADMIN + "/overlay/file/server/tuning.json")
-        links = page.locator("tbody a[href^='/overlay/versions/']")
+        links = page.locator(".gl-history a[href^='/overlay/versions/']")
         first = links.nth(links.count() - 1).get_attribute("href")
         page.goto(ADMIN + first)
-        check(page.locator("form[action$='/restore']").count() == 1, "version: restore form")
+        check(page.locator("form[action$='/restore']").count() == 1 and "Go back to this version" in page.content(), "version: restore form")
         shot(page, "version-1280")
         axe(page, "version")
         page.click("form[action$='/restore'] button[type=submit]")
@@ -309,7 +309,7 @@ def main():
 
         # 6. Controlled restart: the server comes back, boss_drops.json is applied.
         page.goto(ADMIN + "/restart")
-        check("boss_drops.json" in page.content(), "restart: pending file listed")
+        check("boss_drops.json" in page.content() and "1 change waits" in page.content(), "restart: pending change listed")
         shot(page, "restart-1280")
         axe(page, "restart")
         page.click("form[action='/restart'] button[type=submit]")

@@ -7,16 +7,19 @@
   {{- end}}
 </ul></nav>{{end}}
 
+{{/* Takes back one's own last write of the rules. dict "csrf" "version". */}}
+{{define "ms-undo"}}<form method="post" action="{{url "/missions/rules/undo"}}">{{template "c-csrf" .csrf}}<input type="hidden" name="version" value="{{.version}}"><button type="submit" class="btn btn-ghost btn-sm">{{icon "rotate-ccw"}}{{tr "Undo: put the rules back as they were"}}</button></form>{{end}}
+
 {{/* State of an overlay file. Argument: overlay.FileState. */}}
 {{define "ms-state"}}{{$icon := "circle-dot"}}{{if eq .State "applied"}}{{$icon = "circle-check"}}{{else if eq .State "partial"}}{{$icon = "triangle-alert"}}{{else if eq .State "pending"}}{{$icon = "clock"}}{{else if eq .State "refused"}}{{$icon = "octagon-alert"}}{{end}}{{template "c-pill" (dict "kind" .StatePill "text" (trs .StateLabel) "icon" $icon)}}{{end}}
 
-{{/* The files of a page and their state; the "pending restart" banner. Argument: dict "Files" "Pending". */}}
+{{/* The files of a page and their state; the "pending restart" banner. Argument: dict "Files" "Pending" "CanRestart". */}}
 {{define "ms-files"}}<div class="stack-sm">
   <p class="cluster cluster-sm mb-0">
     {{- range .Files}}<span><a class="mono" href="{{url (print "/overlay/file/" .Spec.Path)}}">{{.Spec.Path}}</a> {{template "ms-state" .}}</span>{{end}}
   </p>
   {{- if .Pending}}
-  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "These files are read at startup: the game still serves their previous version."}} <a href="{{url "/restart"}}">{{tr "Server restart"}}</a></p></div>
+  <div class="alert alert-warn" role="status">{{icon "clock"}}<p><strong>{{tr "Pending restart."}}</strong> {{tr "These files are read at startup: the game still serves their previous version."}} {{template "c-restart" .CanRestart}}</p></div>
   {{- end}}
 </div>{{end}}
 
@@ -137,7 +140,7 @@
 {{define "ms-mission-state"}}{{$k := .Kind}}{{$st := .}}
 {{- if eq $k "open"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##fem") "icon" "lock-open")}}
 {{- else if eq $k "no-battle"}}{{template "c-pill" (dict "kind" "off" "text" (trs "no battle") "icon" "ban")}}
-{{- else if eq $k "closed"}}{{template "c-pill" (dict "kind" "warn" "text" (trs "closed##fem") "icon" "lock")}} <a class="mono" href="{{url "/missions/rules/window"}}?id={{.ClosedBy}}">{{.ClosedBy}}</a>
+{{- else if eq $k "closed"}}{{template "c-pill" (dict "kind" "warn" "text" (trs "closed##fem") "icon" "lock")}} <a class="mono" href="{{if .ClosedByRotation}}{{url "/missions/rules"}}#title-rotations{{else}}{{url "/missions/rules/window"}}?id={{.ClosedBy}}{{end}}">{{.ClosedBy}}</a>
 {{- else if eq $k "off-day"}}{{template "c-pill" (dict "kind" "off" "text" (trs "off its day") "icon" "calendar-days")}}
 {{- else if eq $k "keyed"}}{{template "c-pill" (dict "kind" "info" "text" (trs "with a key") "icon" "key-round")}}
 {{- else if eq $k "prerequisite"}}{{template "c-pill" (dict "kind" "info" "text" (trs "under a prerequisite") "icon" "lock")}} <span class="subtle">{{tr "after##prerequisite"}}</span>{{range $i, $n := .Needs}}{{if $i}},{{end}} {{if $st.NeedKnown $n}}<a class="mono" href="{{url (print "/missions/" $n)}}">{{$n}}</a>{{else}}<span class="mono">{{$n}}</span>{{end}}{{end}}
@@ -161,25 +164,27 @@
   </div>
 </form>{{end}}
 
-{{/* Table of missions with their state. dict "rows" []catalog.MissionState "amp" "caption" "id" "where". */}}
-{{define "ms-missions-table"}}{{$amp := .amp}}{{$where := .where}}<div class="table-wrap" role="region" aria-labelledby="{{.id}}" tabindex="0">
-  <table class="table table-stack">
-    <caption id="{{.id}}" class="visually-hidden">{{.caption}}</caption>
-    <thead><tr><th scope="col" class="num">{{tr "Id"}}</th><th scope="col">{{tr "Mission"}}</th>{{if $where}}<th scope="col">{{tr "Dungeon, area"}}</th>{{end}}<th scope="col" class="num">{{tr "Energy"}}</th><th scope="col" class="num">{{tr "Battles"}}</th><th scope="col">{{tr "State"}}</th></tr></thead>
-    <tbody>
-      {{- range .rows}}
-      <tr>
-        <td data-label="{{tr "Id"}}" class="num mono">{{.ID}}</td>
-        <th scope="row" data-label="{{tr "Mission"}}"><a href="{{url (print "/missions/" .ID)}}{{if $amp}}?{{slice $amp 1}}{{end}}">{{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}}</a></th>
-        {{- if $where}}<td data-label="{{tr "Dungeon, area"}}">{{.DungeonName}} · <a href="{{url "/missions"}}?zone={{.Area}}{{$amp}}">{{.AreaName}}</a></td>{{end}}
-        <td data-label="{{tr "Energy"}}" class="num">{{.Energy}}</td>
-        <td data-label="{{tr "Battles"}}" class="num">{{.Battles}}</td>
-        <td data-label="{{tr "State"}}">{{template "ms-mission-state" .}}</td>
-      </tr>
-      {{- end}}
-    </tbody>
-  </table>
-</div>{{end}}
+{{/* Rows of missions. dict "rows" []missionLine "amp" "where" (bool: picture and place of each). */}}
+{{define "ms-missions"}}{{$amp := .amp}}{{$where := .where}}<ul class="ms-rows">
+  {{- range .rows}}
+  <li>{{if $where}}<span class="ru-pic">{{if .Src}}<img src="{{url .Src}}" alt="" loading="lazy" decoding="async">{{else}}{{icon "swords"}}{{end}}</span>{{end}}
+    <div><a class="ms-name" href="{{url (print "/missions/" .ID)}}{{if $amp}}?{{slice $amp 1}}{{end}}">{{if .Name}}{{.Name}}{{else}}#{{.ID}}{{end}}</a>
+      {{- if $where}}<small>{{.DungeonName}}{{with .AreaName}} · {{.}}{{end}}</small>{{end}}<small>{{tr "Energy %d" .Energy}} · {{trn .Battles "%d battle" "%d battles" .Battles}} · <span class="mono">{{.ID}}</span></small></div>
+    <div class="ms-state">{{template "ms-mission-state" .}}{{with .Why}}<small>{{.}}</small>{{end}}</div></li>
+  {{- end}}
+</ul>{{end}}
+
+{{/* Open or closed at the date of the page. dict "open" bool "at" instant. */}}
+{{define "ms-open"}}{{if .at.Simulated}}{{if .open}}<span class="state state-live">{{icon "circle-check"}}{{tr "Open at this date"}}</span>{{else}}<span class="state">{{icon "lock"}}{{tr "Closed at this date"}}</span>{{end}}{{else}}{{template "oc-state" .open}}{{end}}{{end}}
+
+{{/* Open, closed, or both: links. Argument: []ruleTab. */}}
+{{define "ms-states"}}<nav class="gl-chips" aria-label="{{tr "Open or closed"}}"><ul>{{range .}}<li><a href="{{url .Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}</ul></nav>{{end}}
+
+{{/* Filter by name. dict "name" "id" (of the land or the area) "view" treeView "label" "hint". */}}
+{{define "ms-filter"}}<form method="get" action="{{url "/missions"}}" class="oc-find" role="search"><input type="hidden" name="{{.name}}" value="{{.id}}">
+  {{- if .view.At.Simulated}}<input type="hidden" name="at" value="{{.view.At.Value}}">{{end}}{{with .view.State}}<input type="hidden" name="state" value="{{.}}">{{end}}
+  <div class="field"><label for="filter">{{.label}}</label><input class="input" id="filter" name="filter" type="search" value="{{.view.Filter}}"></div>
+  <button class="btn btn-blue" type="submit">{{icon "funnel"}}{{tr "Filter"}}</button></form>{{end}}
 
 {{/* Named list of rewards. dict "list" ([]rewardEntry) "raw" (the text of the table). */}}
-{{define "ms-rewards"}}{{if .list}}<span class="cluster cluster-sm">{{range .list}}<span>{{if not .Label.IsZero}}{{.Amount}} × {{tr .Label}}{{with .Name}} {{tr "\"%s\"##name" .}}{{end}}{{with .ID}} <span class="mono subtle">{{.}}</span>{{end}}{{with .Skill}} <span class="subtle">{{tr "(skill %s)" .}}</span>{{end}}{{else}}<span class="mono">{{.Raw}}</span> <span class="subtle">{{tr "(unknown type)"}}</span>{{end}}</span>{{end}}<span class="mono subtle">{{.raw}}</span></span>{{else if .raw}}<span class="mono">{{.raw}}</span>{{else}}<span class="subtle">{{tr "no reward"}}</span>{{end}}{{end}}
+{{define "ms-rewards"}}{{if .list}}<span class="cluster cluster-sm">{{range .list}}<span>{{if not .Label.IsZero}}{{.Amount}} × {{tr .Label}}{{with .Name}} {{tr "\"%s\"##name" .}}{{end}}{{with .ID}} <span class="mono subtle">{{.}}</span>{{end}}{{with .Skill}} <span class="subtle">{{tr "(skill %s)" .}}</span>{{end}}{{else}}<span class="mono">{{.Raw}}</span> <span class="subtle">{{tr "(unknown type)"}}</span>{{end}}</span>{{end}}{{with .raw}}<span class="mono subtle">{{.}}</span>{{end}}</span>{{else if .raw}}<span class="mono">{{.raw}}</span>{{else}}<span class="subtle">{{tr "no reward"}}</span>{{end}}{{end}}

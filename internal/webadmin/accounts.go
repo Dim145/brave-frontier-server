@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"bfserver/internal/adminauth"
+	"bfserver/internal/i18n"
 	"bfserver/internal/web"
 )
 
@@ -19,6 +20,53 @@ type accountRow struct {
 	Locked    bool
 	CreatedBy string
 	Self      bool
+}
+
+// accountsView is the list of accounts, with the steps that retire the initial one.
+type accountsView struct {
+	Rows  []accountRow
+	Roles []roleWords
+	// Steps replace the initial "admin" account, nil once it is disabled; InitialID is its id.
+	Steps     []web.Check
+	InitialID int64
+	Disable   bool // the last step can be done from this session
+}
+
+// roleWords is what a role can and cannot do, in words (adminauth.Role; the matrix of rights is
+// in docs/web/security.md).
+type roleWords struct {
+	Role     adminauth.Role
+	Can, Not []i18n.Msg
+}
+
+var roles = []roleWords{
+	{adminauth.RoleOwner, []i18n.Msg{tr.N("everything an editor does"), tr.N("restart the server and set the backups"), tr.N("create accounts and MCP keys, delete a player")}, nil},
+	{adminauth.RoleEditor, []i18n.Msg{tr.N("give gifts, edit players, gates, missions and the shop"), tr.N("write announcements and create content"), tr.N("read the log")},
+		[]i18n.Msg{tr.N("restart the server: they ask an owner"), tr.N("manage accounts, keys and backups")}},
+	{adminauth.RoleViewer, []i18n.Msg{tr.N("read everything: players, content, settings")}, []i18n.Msg{tr.N("change anything")}},
+}
+
+// initialSteps returns the steps that replace the initial account.
+func initialSteps(c *Ctx, rows []accountRow) (steps []web.Check, id int64) {
+	other, mine := false, false
+	for _, r := range rows {
+		switch {
+		case r.A.Disabled || r.A.Role != adminauth.RoleOwner:
+		case r.A.Login == adminauth.DefaultLogin:
+			id = r.A.ID
+		default:
+			other = true
+			mine = mine || r.Self
+		}
+	}
+	if id == 0 {
+		return nil, 0
+	}
+	return []web.Check{
+		{Label: c.T("Create your own owner account"), Note: c.T("With a name that is yours: the log then says who did what."), Href: "/accounts/new?role=owner", OK: other},
+		{Label: c.T("Sign in with it"), Note: c.T("Sign out, then use the temporary password: you choose yours at once."), OK: mine},
+		{Label: c.T("Disable the account \"%s\"", adminauth.DefaultLogin), Note: c.T("Its name is the first one an attacker tries. It stays in the log."), Href: "/accounts/" + strconv.FormatInt(id, 10)},
+	}, id
 }
 
 func (s *Server) accounts(w http.ResponseWriter, r *http.Request, c *Ctx) {
@@ -41,7 +89,14 @@ func (s *Server) accounts(w http.ResponseWriter, r *http.Request, c *Ctx) {
 		rows = append(rows, accountRow{A: a, Locked: a.Locked(now), CreatedBy: by, Self: a.ID == c.Account.ID})
 	}
 	p := s.page(r, c, c.T("Admin accounts"), web.Crumb{Label: c.T("Dashboard"), Href: "/"}, web.Crumb{Label: c.T("Admin accounts")})
-	p.Data = rows
+	v := accountsView{Rows: rows, Roles: roles}
+	v.Steps, v.InitialID = initialSteps(c, rows)
+	v.Disable = len(v.Steps) > 0 && v.Steps[1].OK
+	p.Lead = c.T("The people who run this server with you. Only an owner creates an account: there is no sign-up.")
+	if len(v.Steps) > 0 {
+		Guide(p, c.T("The initial account is still in use. Three steps replace it with yours."), web.MoodWorried)
+	}
+	p.Data = v
 	s.render(w, r, http.StatusOK, "accounts", p)
 }
 
@@ -55,13 +110,18 @@ type newAccountView struct {
 }
 
 func (s *Server) accountNew(w http.ResponseWriter, r *http.Request, c *Ctx) {
-	s.renderNewAccount(w, r, c, http.StatusOK, newAccountView{Role: string(adminauth.RoleEditor), Errors: map[string]string{}})
+	role := string(adminauth.RoleEditor)
+	if r.URL.Query().Get("role") == string(adminauth.RoleOwner) { // first step of initialSteps
+		role = string(adminauth.RoleOwner)
+	}
+	s.renderNewAccount(w, r, c, http.StatusOK, newAccountView{Role: role, Errors: map[string]string{}})
 }
 
 func (s *Server) renderNewAccount(w http.ResponseWriter, r *http.Request, c *Ctx, status int, v newAccountView) {
 	v.Roles = adminauth.Roles
 	p := s.page(r, c, c.T("New account"), web.Crumb{Label: c.T("Dashboard"), Href: "/"},
 		web.Crumb{Label: c.T("Admin accounts"), Href: "/accounts"}, web.Crumb{Label: c.T("New account")})
+	p.Lead = c.T("The account receives a temporary password of 20 characters, shown only once. Its holder will have to change it at the first sign-in.")
 	p.Data = v
 	s.render(w, r, status, "account-new", p)
 }
@@ -107,7 +167,7 @@ type accountView struct {
 	Self      bool
 	Locked    bool
 	CreatedBy string
-	Sessions  []*adminauth.Session
+	Sessions  []sessionRow
 	Roles     []adminauth.Role
 	Now       int64
 }
@@ -154,9 +214,10 @@ func (s *Server) renderAccount(w http.ResponseWriter, r *http.Request, c *Ctx, s
 	now := s.auth.Now().Unix()
 	p := s.page(r, c, acc.Login, web.Crumb{Label: c.T("Dashboard"), Href: "/"},
 		web.Crumb{Label: c.T("Admin accounts"), Href: "/accounts"}, web.Crumb{Label: acc.Login})
+	p.Lead = c.T("What this account may do, where it is signed in, and how to help its holder back in.")
 	p.Problem = problem
 	p.Data = accountView{A: acc, Self: acc.ID == c.Account.ID, Locked: acc.Locked(now), CreatedBy: by,
-		Sessions: sessions, Roles: adminauth.Roles, Now: now}
+		Sessions: sessionRows(sessions), Roles: adminauth.Roles, Now: now}
 	s.render(w, r, status, "account", p)
 }
 

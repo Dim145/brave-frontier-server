@@ -26,15 +26,24 @@ A file the forms cannot read (broken JSON, other mode) sends you to expert mode.
 
 | Route | Permission | Role |
 |---|---|---|
-| `GET /events`, `POST` | view; content | event of the week and the next one (in service), state of the file, weeks W−2 to W+10 and **weeks that change** compared with the written rotation, ordered pool (move up, move down, remove), settings (first Monday, grace period), "Keep this week", "Validate as a dry run", "Write", "Revert to the image" |
-| `GET /events/event/{n}`, `POST` | view; content | an event of the pool (`n`: its place in the written rotation, or `nouveau`): name, token, missions that pay (amount, mode `each`, `daily` or `run`), offers of its Bazaar; a new event goes at the end of the pool; the two tables (beyond 8 rows) and the two add forms are in collapsible sections; opened on a file changed in the meantime, the editor says so (409) and shows the current content of the place, or the rotation if the place no longer exists or for a new event |
+| `GET /events[?week=YYYY-MM-DD]`, `POST` | view; content | the **event of a week** as one folder (this week by default, the others in the strip above): its dungeons and whether they are open and why, what its token buys, the gifts and announcements of that week, a checklist, "Swap two weeks". Below, folded (`?rotation=1` opens it; a draft too): the whole rotation, with the event in service, weeks W−2 to W+10, **weeks that change**, ordered pool (move up, move down, remove), settings (first Monday, grace period), "Keep this week", dry run, "Write", "Revert to the image" |
+| `GET /events/swap?a=&b=`, `POST` | content | the exchange of two weeks: a sentence to read back, the weeks that change, then the write; the receipt offers to undo it (the same exchange again). Opened without its two weeks, it asks for them |
+| `GET /events/event/{n}`, `POST` | view; content | an event of the pool (`n`: its place in the written rotation, or `nouveau`): name, token, missions that pay (amount, and how often: "On every run", "Once a day", "Once in the week", written `run`, `daily`, `each`), offers of its Bazaar; a new event goes at the end of the pool; the two tables (beyond 8 rows) and the two add forms are in collapsible sections; opened on a file changed in the meantime, the editor says so (409) and shows the current content of the place, or the rotation if the place no longer exists or for a new event |
 | `GET /events/bazaar[?offer=id]`, `POST` | view; content | permanent Bazaar of the next startup, by token (image, replaced, added, removed; the server's reason for a record set aside); form for an offer; remove, revert to the image; beyond 8 offers, those of a token are in a collapsible section (`?token=` opens its own, `?expand=1` all of them; the one of the open offer or of the one just written stays open) |
 | `GET /events/player?q=`, `GET /events/players/{id}` | view | a player's tokens and the record of their purchases, read-only |
-| `GET /login-calendar`, `POST` | view; content | days and rewards of the calendar (add or remove a reward, add a day at the end, remove the last one), its cycle (X26), days and cycle served, displayed window; beyond seven days, one collapsible section per week of seven days (`?day=` opens its own, `?expand=1` all of them; "Expand all weeks" keeps the draft) |
+| `GET /login-calendar`, `POST` | view; content | days and rewards of the calendar as a grid with the picture of each gift and the players at each day; the open day (`?day=`, or the first one to fix) in a composer (add a gift by kind, quantity, remove); add a day or a week like the last one, remove the last day; what a player who logs in every day receives in total; the cycle (X26); files folded. `?expand=1`, or "Every day in a list" which keeps the draft: every day with all its fields |
 | `GET /login-calendar/campaign`, `POST` | view; content | object of `login_campaign_mst` (start in server time, duration, banner) and icon of each day |
 | `GET /login-calendar/player?q=`, `GET /login-calendar/players/{id}`, `POST` | view; `players.write` | a player's cell |
 
 The pages work without script (POST then redirect). With the script, the entity pickers search missions, units, items and players (`/search/…`).
+
+A viewer opens every page of the two sections with its fields locked; only the exchange of two weeks needs the right to write. Without the event files, each page says which one is missing ([gates.md](gates.md#without-the-game-data)).
+
+## The event of a week
+
+`diag.EventFolder` answers the checklist, for the page and for the MCP tool `event_folder` ([diagnostics.md](diagnostics.md)). Four points make the event ready: it is planned, its missions can be played that week, its token has a picture, the token buys something. Two are optional: a gift and an announcement that week. A missing point links to the page that fixes it, only for who may write.
+
+**Swap two weeks** exchanges two events in the pool (`diag.EventSwap`), so they also trade places in the following rounds; the page says so, and warns when this week's event changes. Two weeks to come (or this one) with different events are needed. The rotation written in the meantime refuses the write (409) with the sentence brought up to date.
 
 ## Event rotation
 
@@ -42,7 +51,7 @@ The pages work without script (POST then redirect). With the script, the entity 
 - **Changing the size of the pool shifts the coming weeks** (the modulo changes). The table of weeks shows it before writing, and the validation preview lists the weeks that change over 8 weeks.
 - **"Keep this week"** realigns the first week so that the event that the written rotation features this week stays there. The "Keep this week's event" box is checked by default when an event is created.
 - The rotation draft carries only the order and the settings. A file changed in the meantime discards the draft (409, the page shows the current content).
-- **Limit**: the rotation neither opens nor closes any dungeon. For an event dungeon, use a window in `rules.json` (batch W6).
+- **Dungeons**: during its week, the featured event's dungeons ignore the windows and rotations of `rules.json` set on them or on their area; a window on one of its quests still applies (extension X35, [../intended-deviations.md](../intended-deviations.md)). Otherwise the rotation neither opens nor closes any dungeon: use a window in `rules.json` (batch W6).
 
 ### Checks on an event
 
@@ -169,7 +178,7 @@ That is a short batch (half a day of work), low risk: without a file, the loader
 ## On a phone
 
 At 375 px, the Bazaar is 2,734 px (16,400 before), the login calendar 1,807 px (20,900 before), the event editor 2,272 px (8,600 before):
-- the Bazaar offers are in one collapsible section per token, the calendar days in one per week, the editor's two tables and its two add forms in one each;
+- the Bazaar offers are in one collapsible section per token, the calendar is a grid with one day open (one section per week in the list), the editor's two tables and its two add forms in one each;
 - these are `<details>`: they open without script, and their fields are sent with the form even when closed;
 - the server itself opens the section of an error, of the open offer, of the day or row just touched; a short list (8 rows, one week) stays open;
 - fully expanded, the pages get back their former length (16,512, 21,017 and 8,600 px), without horizontal scrolling.
@@ -181,5 +190,5 @@ At 768 and 1280 px, the same pages get shorter too: Bazaar 2,202 and 1,865 px, c
 - `internal/overlay`: `TestEventFormsLikeBoot` (oracle data, real startup: forms taken as they are, conflict, **broken Bazaar** blocked in the dry run then dropped at startup in the same words, duplicate offer dropped on its own, calendar one day longer, calendar with a gap blocked); `TestEventChanges` (Bazaar merge, campaign item, icons).
 - `internal/gme/events` (batch W3, unchanged): `TestValidateEventFilesLikeBoot`, `TestValidateLoginCampaignLikeBoot`.
 - `internal/admincore`: `TestSetLoginCell` (bounds, rejection without writing, cell held or paid by `AdvanceLoginCampaign`, log, tokens and purchases).
-- `internal/webadmin/events`: pages (no inline style or script), rotation (draft, weeks that change, writing, realignment, conflict, back to the image), event (creation, form rejection, edit, editor opened on a changed file: conflict reported, nothing written), Bazaar (offer, removal, revert, rejection), calendar, collapsible sections (week of the day touched or of an error, everything expanded without losing the draft, add form in error), window and icons, a player's cell, read-only reader.
-- Browser: `BF_E2E_SCRIPT=docker/e2e/w8.py scripts/web-e2e.sh bf-w8_default` (fresh stack, `BF_WEB_RESTART=true`): real test on the rotation (one event removed, the week's one kept, controlled restart, `eventRotation.php` reloaded), Bazaar (a token's collapsible section opened with one click), calendar (week of the added day opened); pages at 375, 768 and 1280 px without horizontal scrolling, open collapsible sections included, heights recorded in the report (Bazaar, calendar and editor under 4,000 px at 375 px); axe-core, also at 375 px on these three pages; screenshots and report `data/web/screens/w8-*`.
+- `internal/webadmin/events`: pages (no inline style or script), rotation (draft, weeks that change, writing, realignment, conflict, back to the image), event (creation, form rejection, edit, editor opened on a changed file: conflict reported, nothing written), Bazaar (offer, removal, revert, rejection), calendar (grid, composer, day to fix opened, week added, list without losing the draft, add form in error), window and icons, a player's cell, read-only reader.
+- Browser: `BF_E2E_SCRIPT=docker/e2e/w8.py scripts/web-e2e.sh bf-w8_default` (fresh stack, `BF_WEB_RESTART=true`): real test on the rotation (one event removed, the week's one kept, controlled restart, `eventRotation.php` reloaded), Bazaar (a token's collapsible section opened with one click), calendar (added day opened in the composer); pages at 375, 768 and 1280 px without horizontal scrolling, open collapsible sections included, heights recorded in the report (Bazaar, calendar and editor under 4,000 px at 375 px); axe-core, also at 375 px on these three pages; screenshots and report `data/web/screens/w8-*`.

@@ -1,6 +1,6 @@
 # Player units (batch W5)
 
-Batch W5 completes the "Players" module of the web admin ([players.md](players.md), [../web.md](../web.md)): the Units tab of the player page becomes a filterable list, and each unit has its own page, where it can be **given**, **edited** and **deleted**. The module stays `internal/webadmin/players` (header `pl-head` and tabs `pl-tabs` kept); the writes are in `internal/admincore/players_units.go`.
+Batch W5 completes the "Players" module of the web admin ([players.md](players.md), [../web.md](../web.md)): the Units tab of the player page becomes a filterable grid, and each unit has its own page, where it can be **given**, **edited** and **deleted**. The module stays `internal/webadmin/players` (header `pl-head` and tabs `pl-tabs` kept); the writes are in `internal/admincore/players_units.go`.
 
 As in batch W4, each write:
 - runs in a short transaction, after taking the game's write lock;
@@ -11,7 +11,7 @@ As in batch W4, each write:
 
 | Route | Permission | Role |
 |---|---|---|
-| `GET /players/{id}/units?element=&rarity=&state=` | view | list: thumbnail (the alternate one when the unit shows it), name, rarity, element, Omni+, level, type, BB / SBB, instance, state (locked, leader, friend helper, in a squad, free, alternate art); filters for element, rarity, state; give form; the player's alternate artworks |
+| `GET /players/{id}/units?element=&rarity=&state=` | view | grid of tiles: thumbnail (the alternate one when the unit shows it), name, element, rarity or Omni+, level, type, marks (locked, leader, friend helper, in a squad, alternate art); filters for element, rarity, state, applied by the server, and at once with the script `sheet.js`; the player's alternate artworks; at the bottom, the give form with all its settings (the everyday gift goes through "Give…", [players.md](players.md)). BB, SBB and the instance are on the unit page |
 | `GET /players/{id}/units/{uid}` | view | unit page: level, EXP within the tier, BB and SBB with their maximums, Omni+, equipped spheres, Elgif skill, enhancement SP, stats (base, additions, imps and their cap, overflow, total), uses, the ordinary and the alternate artwork; edit and delete forms |
 | `POST /players/{id}/units/give` | `players.write` | give (`players.unit.give`) |
 | `POST /players/{id}/units/{uid}/edit` | `players.write` | edit (`players.unit.update`) |
@@ -53,7 +53,8 @@ The imp caps and the SP limit come from `inventory.OmniImpBonus` and `inventory.
 **Through the Presents box** (the default, Q11):
 - one present of type 6 per unit (one unit per present), 10 at most at once;
 - the player claims each unit in the game, which creates it like an ordinary present: level 1, random type;
-- an Elgif can carry a chosen skill (`unit_extra_skill`).
+- an Elgif can carry a chosen skill (`unit_extra_skill`);
+- a direct gift setting (type, level, BB, SBB, Omni+) filled with another value than the one the game gives is refused: nothing is sent, and the form keeps what was typed.
 
 **Directly**:
 - `gme.FromArchivedUnit` (chosen type, or random as the game does), then `gme.AddUserUnit`, which updates:

@@ -1,12 +1,11 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}{{$href := .Mission.Href}}{{$action := print $href "/drops/" .Boss.ID}}
 <div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Drops of %s" .Boss.Name) "level" 1)}}
   <div class="page-head-actions cluster cluster-sm">
     <a class="btn btn-ghost btn-sm" href="{{url $href}}#title-boss">{{icon "chevron-left"}}{{.Mission.Name}}</a>
   </div>
 </div>
-<p class="lead">{{tr "What each destroyed part of boss %s pays" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>){{tr ": a won run gives it to each member who collects it, in their Presents box. The guaranteed drop always drops; each random drop drops when a draw from 1 to 10 000 does not exceed its rate, independently of the others. The same item from several parts makes one line, 99 at most. These drops apply to all the quests of this boss."}}</p>
+<p class="hint">{{tr "What each destroyed part of boss %s pays" .Boss.Name}} (<span class="mono">{{.Boss.ID}}</span>){{tr ": a won run gives it to each member who collects it, in their Presents box. The guaranteed drop always drops; each random drop drops when a draw from 1 to 10 000 does not exceed its rate, independently of the others. The same item from several parts makes one line, 99 at most. These drops apply to all the quests of this boss."}}</p>
 {{template "df-tabs" .Tabs}}
 {{template "df-raid-files" .}}
 <p class="hint">{{if .Served}}{{tr "Served now: the file's drops."}}{{else}}{{tr "Served now: no drop."}}{{end}}{{if not .InFile}} {{tr "The file has no drop for this boss yet."}}{{end}}</p>

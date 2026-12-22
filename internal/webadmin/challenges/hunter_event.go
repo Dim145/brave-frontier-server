@@ -40,6 +40,8 @@ type hunterEventQuest struct {
 
 type hunterEventRowView struct {
 	ID          int32
+	Name        string // of its quests, "" without one
+	Src         string // the main boss
 	Description string
 	DungeonID   int32
 	Dungeon     string
@@ -112,6 +114,8 @@ func (m *module) hunterEventRow(r overlay.HunterEventRow) hunterEventRowView {
 	cat := m.catalog()
 	row := hunterEventRowView{ID: r.ID, Description: strings.TrimSpace(r.Description), DungeonID: r.DungeonID, RankRewards: r.RankRewards,
 		Boards: r.Boards, Refusal: r.Refusal}
+	card := m.eventCard(r)
+	row.Name, row.Src = card.Name, card.Src
 	if r.DungeonID != 0 {
 		if d, ok := cat.Dungeon(r.DungeonID); ok {
 			row.Dungeon = d.Name

@@ -192,9 +192,9 @@ FIGHT_NAME = "W6 hand-built fight"
 
 def mission_candidates(page):
     """The missions of the zone shown that a player can reach (open or under a prerequisite)."""
-    return page.evaluate("""() => [...document.querySelectorAll('tbody tr')]
-        .filter(tr => /\\bopen\\b|under a prerequisite/.test(tr.textContent))
-        .map(tr => tr.querySelector('a[href^="/missions/"]')).filter(a => a).map(a => a.getAttribute('href'))""")
+    return page.evaluate("""() => [...document.querySelectorAll('.ms-dungeon .ms-rows > li')]
+        .filter(li => /\\bopen\\b|under a prerequisite/.test(li.querySelector('.ms-state').textContent))
+        .map(li => li.querySelector('a.ms-name')).filter(a => a).map(a => a.getAttribute('href'))""")
 
 
 def fights(page, candidates):
@@ -242,7 +242,7 @@ def fights(page, candidates):
     served = None
     while time.time() - t0 < 8:
         page.goto(ADMIN + f"/missions/{chosen}")
-        if "handmade battle" in page.inner_text("#state-mission"):
+        if "handmade battle" in page.text_content("#state-mission"):
             served = time.time() - t0
             break
         time.sleep(0.2)
@@ -268,7 +268,7 @@ def fights(page, candidates):
     t0 = time.time()
     while time.time() - t0 < 8:
         page.goto(ADMIN + f"/missions/{chosen}")
-        if "handmade battle" not in page.inner_text("#state-mission"):
+        if "handmade battle" not in page.text_content("#state-mission"):
             gone = time.time() - t0
             break
         time.sleep(0.2)
@@ -384,7 +384,7 @@ def after_restart(page, context):
     check(mst.get("applied") is True, f"after restart: mission_mst.json in the game's report ({mst})")
     # The mission of the first pass: the first of the first zone of land 1.
     page.goto(ADMIN + "/missions?land=1")
-    page.goto(ADMIN + page.get_attribute("#table-zones tbody tr th a", "href"))
+    page.goto(ADMIN + page.get_attribute("#zones .ms-card a", "href"))
     candidates = mission_candidates(page)
     if check(bool(candidates), "after restart: the mission of the first pass"):
         mid = candidates[0].rsplit("/", 1)[1]
@@ -466,7 +466,7 @@ def main():
         shot(page, "tree-1280")
         axe(page, "tree")
         page.goto(ADMIN + "/missions?land=1")
-        zone = page.get_attribute("#table-zones tbody tr th a", "href")
+        zone = page.get_attribute("#zones .ms-card a", "href")
         check(bool(zone), "land 1: a zone")
         page.goto(ADMIN + zone)
         shot(page, "zone-1280")
@@ -477,7 +477,7 @@ def main():
         mission = candidates[0]
         mission_id = mission.rsplit("/", 1)[1]
         page.goto(ADMIN + mission)
-        before = page.inner_text("#state-mission")
+        before = page.text_content("#state-mission")
         check("open" in before or "under a prerequisite" in before, f"mission: open before the window ({before!r})")
         shot(page, "mission-1280")
         axe(page, "mission")
@@ -485,7 +485,7 @@ def main():
 
         # 3. Rules: empty list, forge rejection, window closed, then reopened.
         page.goto(ADMIN + "/missions/rules")
-        check("No window" in shown(page), "rules: empty list")
+        check("No rule yet" in shown(page), "rules: empty list")
         shot(page, "rules-empty-1280")
         check(rules_status()["present"] is False, "game port: no rule at the start")
 
@@ -512,7 +512,7 @@ def main():
         closed_sha = st.get("sha256")
         check(delay is not None, f"game port: window reloaded ({st})")
         page.goto(ADMIN + mission)
-        state = page.inner_text("#state-mission")
+        state = page.text_content("#state-mission")
         check("closed" in state and WINDOW in state, f"mission closed by the window: {state!r}")
         closed_after = time.time() - t0
         check(closed_after < 2.0 + 1.0, f"closing seen in {closed_after:.2f} s")
@@ -530,7 +530,7 @@ def main():
         delay, st = wait_rules(page, lambda s: s["present"] and s["sha256"] != closed_sha and not s["error"])
         check(delay is not None, f"game port: reopened window reloaded ({st})")
         page.goto(ADMIN + mission)
-        state = page.inner_text("#state-mission")
+        state = page.text_content("#state-mission")
         check(("open" in state or "under a prerequisite" in state) and "closed" not in state, f"mission reopened: {state!r}")
         opened_after = time.time() - t0
         check(opened_after < 2.0 + 1.0, f"reopening seen in {opened_after:.2f} s")
@@ -554,12 +554,12 @@ def main():
         rewards_id = rewards(page, mission_id)
         vortex_edit = vortex(page)
         open_points(page, zone)
-        page.goto(ADMIN + "/calendar")
+        page.goto(ADMIN + "/calendar?details=1")
         content = page.content()
         check("Game weeks" in shown(page) and WINDOW in content and 'class="current"' in content, "calendar: weeks and window")
         shot(page, "calendar-1280")
         axe(page, "calendar")
-        page.goto(ADMIN + "/calendar?at=2027-01-31T12:00")
+        page.goto(ADMIN + "/calendar?details=1&at=2027-01-31T12:00")
         check("simulated date" in shown(page), "see the game at")
         shot(page, "calendar-au-1280")
         state = ctx.storage_state()

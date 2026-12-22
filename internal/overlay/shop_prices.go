@@ -90,7 +90,7 @@ func rowInt(r Row, col string) (int64, bool) {
 
 // definesBaseRow returns the define_mst object of the image; the six keys are readable in it.
 func (s *Service) definesBaseRow() (Row, error) {
-	b, err := s.mstBase("defines_mst.json")
+	b, err := s.mstFile("defines_mst.json")
 	if err != nil {
 		return nil, err
 	}

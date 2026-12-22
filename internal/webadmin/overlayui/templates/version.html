@@ -1,55 +1,51 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">
-  {{template "c-plate" (dict "text" (trs "Version %d" .V.ID) "level" 1)}}
-  <div class="page-head-actions"><a class="btn btn-ghost btn-sm" href="{{url .FileURL}}">{{icon "chevron-left"}}{{tr "Back to the file"}}</a></div>
-</div>
-<p class="lead mono">{{.V.Path}}</p>
 {{template "ov-tabs" .Tabs}}
-
-<div class="grid-2">
-  <section class="panel stack-sm" aria-labelledby="title-version">
-    <div class="panel-header"><h2 id="title-version">{{icon "history"}} {{tr "This version"}}</h2></div>
-    <dl class="kv">
-      <dt>{{tr "Date"}}</dt><dd>{{dt lang .V.CreatedAt}}</dd>
-      <dt>{{tr "Origin"}}</dt><dd>{{tr .V.OriginLabel}}</dd>
-      <dt>{{tr "Who"}}</dt><dd>{{if .V.By}}{{.V.By}}{{else}}<span class="subtle">—</span>{{end}}</dd>
-      <dt>{{tr "Fingerprint"}}</dt><dd>{{if .V.Deleted}}<span class="subtle">{{tr "file deleted"}}</span>{{else}}<span class="mono">{{.V.SHA}}</span>{{end}}</dd>
-      {{- if not .V.Deleted}}<dt>{{tr "Size"}}</dt><dd>{{tr "%s bytes" (num lang .V.Size)}}{{if not .V.Kept}} · {{tr "content not kept"}}{{end}}</dd>{{end}}
-      {{- if .V.AuditID}}<dt>{{tr "Log"}}</dt><dd><a href="{{url (print "/audit-log/" .V.AuditID)}}">{{tr "entry %d" .V.AuditID}}</a></dd>{{end}}
-    </dl>
-  </section>
-  <section class="panel stack-sm" aria-labelledby="title-current">
-    <div class="panel-header"><h2 id="title-current">{{icon "layers"}} {{tr "The file today"}}</h2></div>
-    <p class="cluster cluster-sm mb-0">{{template "ov-state" .Current}}</p>
-    <dl class="kv">
-      <dt>{{tr "Fingerprint"}}</dt><dd>{{if .Current.Present}}<span class="mono">{{.Current.SHA}}</span>{{else}}<span class="subtle">{{tr "no file"}}</span>{{end}}</dd>
-    </dl>
-  </section>
-</div>
+<section class="section stack-sm" aria-labelledby="title-version">
+  <h2 id="title-version">{{tr .Row.What}}</h2>
+  <p>{{dt lang .V.CreatedAt}} ({{ago lang .V.CreatedAt}}){{with .Row.Why}}{{tr ":"}} {{.}}{{end}}{{if and .V.AuditID .CanLog}} <a href="{{url (print "/audit-log/" .V.AuditID)}}">{{tr "See it in the log"}}</a>{{end}}</p>
+  {{- with .Did}}{{template "ov-changes" .}}{{else}}<p class="subtle">{{tr "It is the oldest version kept: there is nothing before it to compare with."}}</p>{{end}}
+</section>
 
 <section class="section stack-sm" aria-labelledby="title-revert">
   <h2 id="title-revert">{{tr "Go back to this version"}}</h2>
+  {{- if .Why}}
+  <p>{{.Why}}</p>
+  {{- else}}
+  <p>{{tr "Compared with the file of today:"}}</p>
+  {{template "ov-changes" .Back}}
+  {{- end}}
   {{- if .CanRestore}}
-  <p>{{if .V.Deleted}}{{tr "The file will become this version again (it will be deleted). A new \"rollback\" version is kept, the write is recorded in the log, and your password may be asked again."}}{{else}}{{tr "The file will become this version again. A new \"rollback\" version is kept, the write is recorded in the log, and your password may be asked again."}}{{end}}</p>
-  <form method="post" action="{{url (print "/overlay/versions/" .V.ID)}}/restore" data-confirm="{{tr "Restore version %d of %s?" .V.ID .V.Path}}" data-confirm-title="{{tr "Go back to a version"}}" data-confirm-ok="{{tr "Restore"}}" data-confirm-danger="false">
+  {{template "c-readback" (dict "text" (or (and .V.Deleted (trs "The file is deleted again, as on %s: the players get the original content of the game. The content of today stays in the versions." (dt lang .V.CreatedAt))) (trs "The file becomes again what it was on %s. The content of today stays in the versions: you can come back to it." (dt lang .V.CreatedAt))))}}
+  {{with .Effect}}{{template "c-effect" (dict "key" .)}}{{end}}
+  <form method="post" action="{{url (print "/overlay/versions/" .V.ID)}}/restore" data-confirm="{{tr "Restore version %d of %s?" .V.ID .V.Path}}" data-confirm-title="{{tr "Go back to a version"}}" data-confirm-ok="{{tr "Go back to it"}}" data-confirm-danger="false" class="form-actions"><input type="hidden" name="about" value="{{tr .Row.Label}}, {{date lang .V.CreatedAt}}">
     {{template "c-csrf" $csrf}}
     <input type="hidden" name="token" value="{{.Token}}">
-    <button type="submit" class="btn btn-gold">{{icon "rotate-ccw"}}{{tr "Restore this version…"}}</button>
+    <button type="submit" class="btn btn-gold">{{icon "rotate-ccw"}}{{tr "Go back to this version"}}</button>
+    <a class="btn btn-ghost" href="{{url .FileURL}}">{{tr "Back to the file"}}</a>
   </form>
-  {{- else if .Why}}
-  <p class="subtle">{{.Why}}</p>
+  <p class="hint">{{tr "Your password may be asked again. The write is recorded in the log."}}</p>
+  {{- else}}
+  <p><a class="btn btn-ghost" href="{{url .FileURL}}">{{tr "Back to the file"}}</a></p>
   {{- end}}
-  {{- with .Report}}{{template "ov-report" .}}{{end}}
 </section>
 
-{{- if and (not .V.Deleted) .V.Kept}}
-<section class="section stack-sm" aria-labelledby="title-content">
-  <h2 id="title-content">{{tr "Content of the version"}}</h2>
+<details class="section"{{with .Report}}{{if .Blocked}} open{{end}}{{end}}><summary>{{tr "Technical details: raw differences, fingerprints, content"}}</summary>
+  <div class="stack">
+  {{- with .Report}}{{template "ov-report" .}}{{end}}
+  <dl class="kv">
+    <dt>{{tr "File"}}</dt><dd class="mono">{{.V.Path}}</dd>
+    <dt>{{tr "Origin"}}</dt><dd>{{tr .V.OriginLabel}}</dd>
+    <dt>{{tr "Fingerprint"}}</dt><dd>{{if .V.Deleted}}<span class="subtle">{{tr "file deleted"}}</span>{{else}}<span class="mono">{{.V.SHA}}</span>{{end}}</dd>
+    {{- if not .V.Deleted}}<dt>{{tr "Size"}}</dt><dd>{{tr "%s bytes" (num lang .V.Size)}}{{if not .V.Kept}} ({{tr "content not kept"}}){{end}}</dd>{{end}}
+    <dt>{{tr "The file today"}}</dt><dd>{{template "ov-state" .Current}} {{if .Current.Present}}<span class="mono">{{.Current.SHA}}</span>{{else}}<span class="subtle">{{tr "no file"}}</span>{{end}}</dd>
+  </dl>
+  {{- if and (not .V.Deleted) .V.Kept}}
+  <div class="field"><label for="version-content">{{tr "Content of version %d" .V.ID}}</label>
   {{- if .Truncated}}<p class="hint">{{tr "Only the first 256 KiB are shown."}}</p>{{end}}
-  <label for="version-content" class="visually-hidden">{{tr "Content of version %d" .V.ID}}</label>
   <textarea class="textarea json-editor" id="version-content" readonly rows="18" spellcheck="false">
-{{.Content}}</textarea>
-</section>
-{{- end}}
+{{.Content}}</textarea></div>
+  {{- end}}
+  </div>
+</details>
 {{end}}{{end}}

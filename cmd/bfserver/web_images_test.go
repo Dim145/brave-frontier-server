@@ -20,14 +20,15 @@ import (
 type imageField struct{ file, name, pick, path string }
 
 var imageFields = []imageField{
-	{"summon/templates/gate.html", "new_tile_image", "images:gacha", ""},
-	{"summon/templates/gate.html", "rotation_image", "images:gacha", ""},
-	{"summon/templates/gate.html", "{{.Field}}", "images:gacha", ""}, // button, background, door, banner
+	{"summon/templates/new.html", "new_tile_image", "images:gacha", ""},
+	{"summon/templates/new.html", "rotation_image", "images:gacha", ""},
+	{"summon/templates/_fields.html", "{{.Field}}", "images:gacha", ""}, // button, background, door, banner
 	{"summon/templates/tiles.html", "tile_image", "images:gacha", ""},
 	{"summon/templates/tiles.html", "new_image", "images:gacha", ""},
-	{"summon/templates/rotation.html", "art", "images:gacha", ""},
-	{"summon/templates/rotation.html", "add_image", "images:gacha", ""},
-	{"summon/templates/rotation.html", "default_art", "images:gacha", ""},
+	{"summon/templates/order.html", "art", "images:gacha", ""},
+	{"summon/templates/order.html", "add_image", "images:gacha", ""},
+	{"summon/templates/order.html", "default_art", "images:gacha", ""},
+	{"summon/templates/rotation.html", "image", "images:gacha", ""},
 	{"summon/templates/tickets.html", "image", "images:summon_ticket_v2", ""},
 	{"shop/templates/_parts.html", "image", "images:bundleshop", "folder"},
 	{"shop/templates/form.html", "image", "images:bundle", "folder"},
@@ -73,7 +74,7 @@ func TestAdminImageFieldsInTemplates(t *testing.T) {
 	// A field that offers a list of images (datalist) also carries the picker: an image field
 	// added later without it shows up here.
 	listed := regexp.MustCompile(` list="(images|icons)-`)
-	for _, f := range []string{"summon/templates/gate.html", "summon/templates/tiles.html", "summon/templates/rotation.html",
+	for _, f := range []string{"summon/templates/_fields.html", "summon/templates/new.html", "summon/templates/tiles.html", "summon/templates/rotation.html", "summon/templates/order.html",
 		"shop/templates/_parts.html", "shop/templates/form.html", "news/templates/links.html"} {
 		for _, tag := range inputTagRe.FindAllString(read(f), -1) {
 			if listed.MatchString(tag) && !strings.Contains(tag, `data-pick="images:`) {

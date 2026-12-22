@@ -1,0 +1,23 @@
+{{template "layout/admin" .}}
+{{define "content"}}{{with .Data}}
+<form class="panel form stack-sm" method="get" action="{{url .Action}}" role="search" aria-label="{{.Label}}">
+  <div class="field"><label for="pick-q">{{.Label}}</label>
+    <div class="cluster cluster-sm"><input class="input" id="pick-q" name="q" type="search" maxlength="64" value="{{.Q}}" aria-describedby="pick-q-help" autocomplete="off" spellcheck="false">
+      <button type="submit" class="btn btn-blue">{{icon "search"}}{{tr "Search##verb"}}</button></div>
+    <p class="hint" id="pick-q-help">{{.Hint}}</p></div>
+</form>
+<section class="section" aria-labelledby="title-choices">
+  <h2 id="title-choices" class="visually-hidden">{{tr "The choices"}}</h2>
+  {{- if .Rows}}
+  <ul class="cr-models">
+    {{- range .Rows}}
+    <li><a href="{{url .Href}}">{{template "c-art" (dict "src" .Art "size" 56 "icon" .Icon)}}<span><strong>{{.Name}}</strong><small>{{.Text}}</small></span></a></li>
+    {{- end}}
+  </ul>
+  {{- if .More}}<p class="subtle">{{tr "Only the first ones are shown: search to find another."}}</p>{{end}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "search" "title" .Empty "text" .Text "href" .Link "link" .LinkText)}}
+  {{- end}}
+</section>
+<p><a href="{{url .Base}}">{{icon "palette"}} {{tr "Back to %s" .What}}</a></p>
+{{end}}{{end}}

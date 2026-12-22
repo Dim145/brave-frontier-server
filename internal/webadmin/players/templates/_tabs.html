@@ -1,54 +1,46 @@
 {{/* Tabs of the player sheet (batch W4). Each one receives dict "v" (*sheetView) "csrf". */}}
 
 {{define "pl-tab-summary"}}{{$v := .v}}{{$p := $v.P}}{{$csrf := .csrf}}
-<section class="section" aria-labelledby="title-figures">
-  <h2 id="title-figures" class="visually-hidden">{{tr "Figures"}}</h2>
-  <div class="grid-tiles">
-    {{template "c-stat" (dict "icon" "gem" "label" (trs "Gems") "value" (num lang $p.Gems))}}
-    {{template "c-stat" (dict "icon" "crown" "label" "Zel" "value" (num lang $p.Zel))}}
-    {{template "c-stat" (dict "icon" "sparkles" "label" "Karma" "value" (num lang $p.Karma))}}
-    {{template "c-stat" (dict "icon" "trophy" "label" (trs "Honor") "value" (num lang $p.FriendPoints))}}
-    {{template "c-stat" (dict "icon" "swords" "label" (trs "Units") "value" (num lang $p.UnitsOwned) "hint" (trs "%s slots" (num lang $p.UnitCapacity)))}}
-    {{template "c-stat" (dict "icon" "gift" "label" (trs "Pending gifts") "value" (num lang $p.GiftsUnclaimed))}}
-  </div>
-</section>
-<div class="grid-2">
-  <section class="panel stack-sm" aria-labelledby="title-level">
-    <div class="panel-header"><h2 id="title-level">{{icon "star"}} {{tr "Level %d" $p.Level}}</h2></div>
-    {{- if $p.LevelInfo.Next}}
-    {{template "c-rate" (dict "label" (trs "EXP of the tier") "value" $v.ExpPct "text" (printf "%s / %s" (num lang $p.Exp) (num lang $p.LevelInfo.Next)) "blue" true)}}
-    {{- else if $p.LevelInfo.AtMax}}
-    <p class="mb-0">{{tr "Max level (%d) reached." $p.LevelInfo.Max}}</p>
-    {{- else}}
-    <p class="mb-0 subtle">{{tr "Level table missing: tier unknown."}}</p>
-    {{- end}}
+{{template "pl-happening" .}}
+<div class="grid-2 section">
+  <section class="panel stack-sm" aria-labelledby="title-activity">
+    <div class="panel-header"><h2 id="title-activity">{{tr "Activity"}}</h2></div>
+    <dl class="kv">
+      <dt>{{tr "Last request"}}</dt><dd>{{if $p.Activity.LastSeen}}{{dt lang $p.Activity.LastSeen}} <span class="subtle">({{tr "%d request(s) since startup" $p.Activity.Requests}})</span>{{else}}<span class="subtle">{{tr "none since the server started"}}</span>{{end}}</dd>
+      <dt>{{tr "Last login"}}</dt><dd>{{if $p.Activity.LastLogin}}{{dt lang $p.Activity.LastLogin}}{{else}}<span class="subtle">{{tr "never recorded"}}</span>{{end}}</dd>
+      <dt>{{tr "Open battle"}}</dt><dd>{{if $v.Fight}}{{$v.Fight}}{{else}}{{tr "none"}}{{end}}</dd>
+      <dt>{{tr "Game session"}}</dt><dd>{{if $p.SessionOpen}}{{template "c-pill" (dict "kind" "ok" "text" (trs "open##session") "icon" "circle-check")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "closed##session"))}}{{end}}</dd>
+      <dt>{{tr "Chosen helper"}}</dt><dd>{{if $p.ReinforceUserID}}<a class="mono" href="{{url (print "/players/" $p.ReinforceUserID)}}">{{$p.ReinforceUserID}}</a>{{else}}<span class="subtle">{{tr "none##f"}}</span>{{end}}</dd>
+    </dl>
+    {{- if and $v.CanWrite $p.SessionOpen}}{{template "pl-end-session" .}}{{end}}
+  </section>
+  <section class="panel stack-sm" aria-labelledby="title-ranks">
+    <div class="panel-header"><h2 id="title-ranks">{{tr "Ranks and slots"}}</h2></div>
     <dl class="kv">
       <dt>{{tr "Hunter rank"}}</dt><dd class="num">{{$p.HunterRank}}</dd>
       <dt>{{tr "Arena orbs"}}</dt><dd class="num">{{$p.FightPoint}} / {{$p.MaxFightPoint}}</dd>
-      <dt>{{tr "Summon tickets"}}</dt><dd class="num">{{$p.SummonTickets}}</dd>
       <dt>{{tr "Colosseum tickets"}}</dt><dd class="num">{{$p.ColosseumTickets}}</dd>
       <dt>{{tr "Achievement points"}}</dt><dd class="num">{{num lang $p.AchievePoint}}</dd>
       <dt>{{tr "Summoner SP"}}</dt><dd class="num">{{num lang $p.SummonerSP}}</dd>
-      <dt>{{tr "Slots"}}</dt><dd class="num">{{tr "%s units · %s items (%s stacks)" (num lang $p.UnitCapacity) (num lang $p.MaxWarehouseCount) (num lang $p.WarehouseStacks)}}</dd>
+      <dt>{{tr "Units"}}</dt><dd class="num">{{tr "%s of %s slots" (num lang $p.UnitsOwned) (num lang $p.UnitCapacity)}}</dd>
+      <dt>{{tr "Bag"}}</dt><dd class="num">{{tr "%s of %s slots" (num lang $p.WarehouseStacks) (num lang $p.MaxWarehouseCount)}}</dd>
     </dl>
-  </section>
-  <section class="panel stack-sm" aria-labelledby="title-activity">
-    <div class="panel-header"><h2 id="title-activity">{{icon "activity"}} {{tr "Activity"}}</h2></div>
-    <dl class="kv">
-      <dt>{{tr "Last request"}}</dt><dd>{{if $p.Activity.LastSeen}}{{dt lang $p.Activity.LastSeen}} <span class="subtle">· {{tr "%d request(s) since startup" $p.Activity.Requests}}</span>{{else}}<span class="subtle">{{tr "none since the server started"}}</span>{{end}}</dd>
-      <dt>{{tr "Last login"}}</dt><dd>{{if $p.Activity.LastLogin}}{{dt lang $p.Activity.LastLogin}}{{else}}<span class="subtle">{{tr "never recorded"}}</span>{{end}}</dd>
-      <dt>{{tr "Open battle"}}</dt><dd>{{if $p.Activity.OpenMission}}{{tr "mission %d" $p.Activity.OpenMission}}{{else}}{{tr "none"}}{{end}}</dd>
-      <dt>{{tr "Chosen helper"}}</dt><dd>{{if $p.ReinforceUserID}}<span class="mono">{{$p.ReinforceUserID}}</span>{{else}}<span class="subtle">{{tr "none##f"}}</span>{{end}}</dd>
-    </dl>
-    {{- if and $v.CanWrite $p.SessionOpen}}
-    <form method="post" action="{{url $v.Base}}/session" data-confirm="{{tr "End the session of %s? The game will show \"session expired\" then restart." $v.Name}}{{if $p.Activity.OpenMission}} {{tr "The open battle will be lost."}}{{end}}" data-confirm-title="{{tr "End the session"}}" data-confirm-ok="{{tr "End##action"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "log-out"}}{{tr "End the session"}}</button>
-    </form>
-    {{- end}}
   </section>
 </div>
+<nav class="section" aria-label="{{tr "Elsewhere about this player"}}"><ul class="pl-more">
+  {{- if $v.ShopTab}}<li><a href="{{url $v.Base}}/shop">{{tr "Shop purchases"}}</a></li>{{end}}
+  <li><a href="{{url $v.Base}}/account">{{tr "Account and device"}}</a></li>
+  <li><a href="{{url (print "/challenges/players/" $p.ID)}}">{{tr "Raids, Frontier Gate and Hunter"}}</a></li>
+  <li><a href="{{url (print "/events/players/" $p.ID)}}">{{tr "Weekly event"}}</a></li>
+  <li><a href="{{url (print "/login-calendar/players/" $p.ID)}}">{{tr "Login calendar"}}</a></li>
+</ul></nav>
 {{end}}
+
+{{/* End the player's session, its cost in the question. dict "v" "csrf". */}}
+{{define "pl-end-session"}}<form method="post" action="{{url .v.Base}}/session" data-confirm="{{.v.EndSessionQuestion}}" data-confirm-title="{{tr "End the session"}}" data-confirm-ok="{{tr "End##action"}}">
+  {{template "c-csrf" .csrf}}
+  <button type="submit" class="btn btn-ghost">{{icon "log-out"}}{{tr "End the session"}}</button>
+</form>{{end}}
 
 {{define "pl-tab-currencies"}}{{$v := .v}}{{$p := $v.P}}{{$csrf := .csrf}}{{$l := $v.Limits}}
 {{template "pl-online" $v}}
@@ -142,8 +134,46 @@
 {{define "pl-tab-items"}}{{$v := .v}}{{$csrf := .csrf}}{{$inv := $v.Inv}}{{$l := $v.Limits}}
 {{template "pl-online" $v}}
 {{- if not $v.CanWrite}}{{template "pl-readonly"}}{{end}}
-{{- if $v.CanWrite}}
+<section class="section stack-sm" aria-labelledby="title-items">
+  <h2 id="title-items">{{icon "gem"}} {{tr "Items"}} <span class="subtle">· {{tr "%d kind(s), %s stack(s) of %s slots" (len $inv.Items) (num lang $inv.Stacks) (num lang $v.P.MaxWarehouseCount)}}</span></h2>
+  {{template "pl-stocks" (dict "rows" $inv.Items "caption" (trs "Player's items") "id" "leg-items" "count" (trs "Item storage") "extra" (trs "Equipped spheres") "total" true "thumbs" true)}}
+  <p class="hint mb-0">{{tr "The total also counts the battle and raid bars, shown below and never changed here."}}</p>
+</section>
 <div class="grid-2">
+  <section class="section stack-sm" aria-labelledby="title-keys">
+    <h2 id="title-keys">{{icon "key-round"}} {{tr "Dungeon keys"}}</h2>
+    {{template "pl-stocks" (dict "rows" $inv.Keys "caption" (trs "Dungeon keys") "id" "leg-keys" "count" (trs "Owned") "extra" (trs "Cap") "thumbs" true)}}
+  </section>
+  <section class="section stack-sm" aria-labelledby="title-medals">
+    <h2 id="title-medals">{{icon "badge-check"}} {{tr "Medals"}}</h2>
+    {{template "pl-stocks" (dict "rows" $inv.Medals "caption" (trs "Medals") "id" "leg-medals" "count" (trs "Owned") "thumbs" true)}}
+  </section>
+  <section class="section stack-sm" aria-labelledby="title-tokens">
+    <h2 id="title-tokens">{{icon "party-popper"}} {{tr "Event tokens"}}</h2>
+    {{template "pl-stocks" (dict "rows" $inv.Tokens "caption" (trs "Event tokens") "id" "leg-tokens" "count" (trs "Count") "thumbs" true)}}
+  </section>
+  <section class="section stack-sm" aria-labelledby="title-tickets">
+    <h2 id="title-tickets">{{icon "sparkles"}} {{tr "V2 summon tickets and selectors"}}</h2>
+    {{template "pl-stocks" (dict "rows" $inv.TicketsV2 "caption" (trs "V2 summon tickets") "id" "leg-tickets" "count" (trs "V2 tickets"))}}
+    {{template "pl-stocks" (dict "rows" $inv.Selectors "caption" (trs "Selector tickets") "id" "leg-selectors" "count" (trs "Selectors"))}}
+  </section>
+  <section class="section stack-sm" aria-labelledby="title-summoner">
+    <h2 id="title-summoner">{{icon "shield-user"}} {{tr "Summoner"}}</h2>
+    <p class="mb-0">{{tr "Summoner SP:"}} <strong class="num">{{num lang $inv.SummonerSP}}</strong></p>
+    {{template "pl-stocks" (dict "rows" $inv.Arms "caption" (trs "Summoner arms") "id" "leg-weapons" "count" (trs "Level"))}}
+  </section>
+  <section class="section stack-sm" aria-labelledby="title-outside">
+    <h2 id="title-outside">{{icon "lock"}} {{tr "Outside the item storage"}} <span class="subtle">· {{tr "read-only"}}</span></h2>
+    <p class="hint">{{tr "Never changed here: the game deduces the movements from the bar sent by the client."}}</p>
+    {{template "pl-stocks" (dict "rows" $inv.Bar "caption" (trs "Battle item bar") "id" "leg-bar" "count" (trs "Count") "extra" (trs "Slot") "thumbs" true)}}
+    {{- if $inv.BonusBar}}{{template "pl-stocks" (dict "rows" $inv.BonusBar "caption" (trs "Bonus bar") "id" "leg-bonus" "count" (trs "Count") "extra" (trs "Slot") "thumbs" true)}}{{end}}
+    {{- if $inv.RaidBar}}{{template "pl-stocks" (dict "rows" $inv.RaidBar "caption" (trs "Raid bar") "id" "leg-raid" "count" (trs "Count") "extra" (trs "Slot") "thumbs" true)}}{{end}}
+    {{- with $inv.Equipped}}<p class="mb-0">{{tr "Equipped spheres: %d kind(s), counted apart (item storage rows attached to a unit)." (len .)}}</p>{{end}}
+    {{- with $inv.Campaign}}<p class="mb-0">{{tr "Grand Quest in progress, items taken:"}} <span class="mono">{{.}}</span></p>{{end}}
+  </section>
+</div>
+{{if $v.CanWrite}}
+<div class="grid-2 section">
   <section class="panel stack-sm" aria-labelledby="title-give">
     <div class="panel-header"><h2 id="title-give">{{icon "gift"}} {{tr "Give or remove an item"}}</h2></div>
     <form class="form stack-sm" method="post" action="{{url $v.Base}}/items">
@@ -183,65 +213,9 @@
   </section>
 </div>
 {{- end}}
-<section class="section stack-sm" aria-labelledby="title-items">
-  <h2 id="title-items">{{icon "gem"}} {{tr "Items"}} <span class="subtle">· {{tr "%d kind(s), %s stack(s) of %s slots" (len $inv.Items) (num lang $inv.Stacks) (num lang $v.P.MaxWarehouseCount)}}</span></h2>
-  {{template "pl-stocks" (dict "rows" $inv.Items "caption" (trs "Player's items") "id" "leg-items" "count" (trs "Item storage") "extra" (trs "Equipped spheres") "total" true "thumbs" true)}}
-  <p class="hint mb-0">{{tr "The total also counts the battle and raid bars, shown below and never changed here."}}</p>
-</section>
-<div class="grid-2">
-  <section class="section stack-sm" aria-labelledby="title-keys">
-    <h2 id="title-keys">{{icon "key-round"}} {{tr "Dungeon keys"}}</h2>
-    {{template "pl-stocks" (dict "rows" $inv.Keys "caption" (trs "Dungeon keys") "id" "leg-keys" "count" (trs "Owned") "extra" (trs "Cap") "thumbs" true)}}
-  </section>
-  <section class="section stack-sm" aria-labelledby="title-medals">
-    <h2 id="title-medals">{{icon "badge-check"}} {{tr "Medals"}}</h2>
-    {{template "pl-stocks" (dict "rows" $inv.Medals "caption" (trs "Medals") "id" "leg-medals" "count" (trs "Owned") "thumbs" true)}}
-  </section>
-  <section class="section stack-sm" aria-labelledby="title-tokens">
-    <h2 id="title-tokens">{{icon "party-popper"}} {{tr "Event tokens"}}</h2>
-    {{template "pl-stocks" (dict "rows" $inv.Tokens "caption" (trs "Event tokens") "id" "leg-tokens" "count" (trs "Count") "thumbs" true)}}
-  </section>
-  <section class="section stack-sm" aria-labelledby="title-tickets">
-    <h2 id="title-tickets">{{icon "sparkles"}} {{tr "V2 summon tickets and selectors"}}</h2>
-    {{template "pl-stocks" (dict "rows" $inv.TicketsV2 "caption" (trs "V2 summon tickets") "id" "leg-tickets" "count" (trs "V2 tickets"))}}
-    {{template "pl-stocks" (dict "rows" $inv.Selectors "caption" (trs "Selector tickets") "id" "leg-selectors" "count" (trs "Selectors"))}}
-  </section>
-  <section class="section stack-sm" aria-labelledby="title-summoner">
-    <h2 id="title-summoner">{{icon "shield-user"}} {{tr "Summoner"}}</h2>
-    <p class="mb-0">{{tr "Summoner SP:"}} <strong class="num">{{num lang $inv.SummonerSP}}</strong></p>
-    {{template "pl-stocks" (dict "rows" $inv.Arms "caption" (trs "Summoner arms") "id" "leg-weapons" "count" (trs "Level"))}}
-  </section>
-  <section class="section stack-sm" aria-labelledby="title-outside">
-    <h2 id="title-outside">{{icon "lock"}} {{tr "Outside the item storage"}} <span class="subtle">· {{tr "read-only"}}</span></h2>
-    <p class="hint">{{tr "Never changed here: the game deduces the movements from the bar sent by the client."}}</p>
-    {{template "pl-stocks" (dict "rows" $inv.Bar "caption" (trs "Battle item bar") "id" "leg-bar" "count" (trs "Count") "extra" (trs "Slot") "thumbs" true)}}
-    {{- if $inv.BonusBar}}{{template "pl-stocks" (dict "rows" $inv.BonusBar "caption" (trs "Bonus bar") "id" "leg-bonus" "count" (trs "Count") "extra" (trs "Slot") "thumbs" true)}}{{end}}
-    {{- if $inv.RaidBar}}{{template "pl-stocks" (dict "rows" $inv.RaidBar "caption" (trs "Raid bar") "id" "leg-raid" "count" (trs "Count") "extra" (trs "Slot") "thumbs" true)}}{{end}}
-    {{- with $inv.Equipped}}<p class="mb-0">{{tr "Equipped spheres: %d kind(s), counted apart (item storage rows attached to a unit)." (len .)}}</p>{{end}}
-    {{- with $inv.Campaign}}<p class="mb-0">{{tr "Grand Quest in progress, items taken:"}} <span class="mono">{{.}}</span></p>{{end}}
-  </section>
-</div>
 {{end}}
 
 {{define "pl-tab-gifts"}}{{$v := .v}}{{$csrf := .csrf}}
-{{- if $v.CanWrite}}
-<section class="panel stack-sm" aria-labelledby="title-send">
-  <div class="panel-header"><h2 id="title-send">{{icon "gift"}} {{tr "Send a gift"}}</h2></div>
-  <p class="hint mb-0">{{tr "The gift arrives in the player's box; they claim it in the game, which applies the caps and creates the unit or the item as everywhere else."}}</p>
-  <form class="form stack-sm" method="post" action="{{url $v.Base}}/gifts">
-    {{template "c-csrf" $csrf}}
-    {{template "pl-error" (dict "v" $v "form" "gifts")}}
-    <div class="grid-2">
-      <div class="field"><label for="pl-type">{{tr "Type"}}</label><select class="select" id="pl-type" name="type">{{range $v.GiftKinds}}<option value="{{.Name}}"{{if eq ($v.Value "type") .Name}} selected{{end}}>{{tr .Label}} (≤ {{num lang .Max}})</option>{{end}}</select></div>
-      <div class="field"><label for="pl-target-gift">{{tr "ID"}}</label><input class="input mono" id="pl-target-gift" name="target_id" data-pick-from="pl-type" maxlength="32" value="{{$v.Value "target_id"}}" aria-describedby="pl-target-gift-help" autocomplete="off" spellcheck="false">
-        <p class="hint" id="pl-target-gift-help">{{tr "Unit, item, key, medal, ticket… depending on the type; empty for zel, gems, karma, SP, simple tickets and guild tokens."}} <a href="{{url "/search"}}">{{tr "Find an id"}}</a></p></div>
-      <div class="field"><label for="pl-count">{{tr "Count"}}</label><input class="input" id="pl-count" name="count" type="number" inputmode="numeric" min="1" value="{{or ($v.Value "count") "1"}}"></div>
-      <div class="field"><label for="pl-text">{{tr "Text"}}</label><input class="input" id="pl-text" name="text" maxlength="200" value="{{$v.Value "text"}}" placeholder="Gift from the server administrator" autocomplete="off"></div>
-    </div>
-    <div class="form-actions"><button type="submit" class="btn btn-gold">{{icon "gift"}}{{tr "Send"}}</button></div>
-  </form>
-</section>
-{{- end}}
 <section class="section stack-sm" aria-labelledby="title-box">
   <h2 id="title-box">{{icon "mail"}} {{tr "Presents box"}} <span class="subtle">· {{tr "the last 200"}}</span></h2>
   {{template "pl-error" (dict "v" $v "form" "remove")}}
@@ -262,6 +236,24 @@
   {{template "c-empty" (dict "icon" "gift" "title" (trs "Empty box") "text" (trs "No gift for this player."))}}
   {{- end}}
 </section>
+{{if $v.CanWrite}}
+<section class="panel stack-sm section" id="send-gift" aria-labelledby="title-send">
+  <div class="panel-header"><h2 id="title-send">{{icon "gift"}} {{tr "Send any kind of gift"}}</h2></div>
+  <p class="hint mb-0">{{tr "The gift arrives in the player's box; they claim it in the game, which applies the caps and creates the unit or the item as everywhere else."}}</p>
+  <form class="form stack-sm" method="post" action="{{url $v.Base}}/gifts">
+    {{template "c-csrf" $csrf}}
+    {{template "pl-error" (dict "v" $v "form" "gifts")}}
+    <div class="grid-2">
+      <div class="field"><label for="pl-type">{{tr "Type"}}</label><select class="select" id="pl-type" name="type">{{range $v.GiftKinds}}<option value="{{.Name}}"{{if eq ($v.Value "type") .Name}} selected{{end}}>{{tr .Label}} (≤ {{num lang .Max}})</option>{{end}}</select></div>
+      <div class="field"><label for="pl-target-gift">{{tr "ID"}}</label><input class="input mono" id="pl-target-gift" name="target_id" data-pick-from="pl-type" maxlength="32" value="{{$v.Value "target_id"}}" aria-describedby="pl-target-gift-help" autocomplete="off" spellcheck="false">
+        <p class="hint" id="pl-target-gift-help">{{tr "Unit, item, key, medal, ticket… depending on the type; empty for zel, gems, karma, SP, simple tickets and guild tokens."}} <a href="{{url "/search"}}">{{tr "Find an id"}}</a></p></div>
+      <div class="field"><label for="pl-count">{{tr "Count"}}</label><input class="input" id="pl-count" name="count" type="number" inputmode="numeric" min="1" value="{{or ($v.Value "count") "1"}}"></div>
+      <div class="field"><label for="pl-text">{{tr "Text"}}</label><input class="input" id="pl-text" name="text" maxlength="200" value="{{$v.Value "text"}}" placeholder="Gift from the server administrator" autocomplete="off"></div>
+    </div>
+    <div class="form-actions"><button type="submit" class="btn btn-blue">{{icon "gift"}}{{tr "Send"}}</button></div>
+  </form>
+</section>
+{{- end}}
 {{end}}
 
 {{define "pl-tab-progression"}}{{$v := .v}}{{$g := $v.Progress}}
@@ -327,10 +319,7 @@
     <p class="subtle">{{tr "No device row for this player."}}</p>
     {{- end}}
     {{- if and $v.CanWrite $p.SessionOpen}}
-    <form method="post" action="{{url $v.Base}}/session" data-confirm="{{tr "End the session of %s? The game will show \"session expired\" then restart." $v.Name}}{{if $p.Activity.OpenMission}} {{tr "The open battle will be lost."}}{{end}}" data-confirm-title="{{tr "End the session"}}" data-confirm-ok="{{tr "End##action"}}">
-      {{template "c-csrf" $csrf}}
-      <button type="submit" class="btn btn-ghost">{{icon "log-out"}}{{tr "End the session"}}</button>
-    </form>
+    {{template "pl-end-session" .}}
     <p class="hint mb-0">{{tr "The client shows \"session expired\" and restarts; Initialize and UserInfo give it everything back (units, item storage, squads). A battle in progress is lost."}}</p>
     {{- end}}
   </section>
@@ -414,12 +403,13 @@
 <div class="table-wrap section" role="region" aria-labelledby="leg-audit-log" tabindex="0">
   <table class="table table-stack">
     <caption id="leg-audit-log">{{tr "The latest log entries about this player"}}</caption>
-    <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col">{{tr "Action"}}</th><th scope="col">{{tr "Result"}}</th><th scope="col">{{tr "Summary"}}</th></tr></thead>
+    <thead><tr><th scope="col">{{tr "Date"}}</th><th scope="col">{{tr "Who"}}</th><th scope="col">{{tr "What happened"}}</th><th scope="col">{{tr "Result"}}</th></tr></thead>
     <tbody>
       {{- range $v.AuditLog}}
-      <tr><td data-label="{{tr "Date"}}" class="nowrap"><a href="{{url (print "/audit-log/" .ID)}}">{{dt lang .CreatedAt}}</a></td><td data-label="{{tr "Who"}}">{{.ActorName}} <span class="subtle">({{.ActorKind}})</span></td><td data-label="{{tr "Action"}}" class="mono">{{.Action}}</td>
-        <td data-label="{{tr "Result"}}">{{if eq .Result "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "succeeded") "icon" "check")}}{{else if eq .Result "refused"}}{{template "c-pill" (dict "kind" "refused" "text" (trs "rejected") "icon" "ban")}}{{else}}{{template "c-pill" (dict "kind" "err" "text" (trs "error") "icon" "circle-x")}}{{end}}</td>
-        <td data-label="{{tr "Summary"}}">{{decode .Summary}}{{with .Error}}<br><span class="subtle">{{decode .}}</span>{{end}}</td></tr>
+      <tr><td data-label="{{tr "Date"}}" class="nowrap"><a href="{{url (print "/audit-log/" .ID)}}">{{dt lang .CreatedAt}}</a></td>
+        <td data-label="{{tr "Who"}}">{{.ActorName}}{{if eq .ActorKind "player"}} <span class="subtle">{{tr "(the player)"}}</span>{{else if ne .ActorKind "admin"}} <span class="subtle">({{.ActorKind}})</span>{{end}}</td>
+        <td data-label="{{tr "What happened"}}">{{with .Summary}}{{decode .}}{{end}}{{with .Error}}<br><span class="subtle">{{decode .}}</span>{{end}}<br><span class="subtle mono">{{.Action}}</span></td>
+        <td data-label="{{tr "Result"}}">{{if eq .Result "ok"}}{{template "c-pill" (dict "kind" "ok" "text" (trs "succeeded") "icon" "check")}}{{else if eq .Result "refused"}}{{template "c-pill" (dict "kind" "refused" "text" (trs "rejected") "icon" "ban")}}{{else}}{{template "c-pill" (dict "kind" "err" "text" (trs "error") "icon" "circle-x")}}{{end}}</td></tr>
       {{- end}}
     </tbody>
   </table>

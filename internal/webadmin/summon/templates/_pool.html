@@ -1,0 +1,145 @@
+{{/* The pool of a gate by intentions (pool.go), its simulation and the checklist. dict "v" (gateView) "csrf". */}}
+
+{{define "gt-pool"}}{{$v := .v}}{{$p := $v.Pool}}{{$ro := not $v.CanWrite}}{{$here := url $p.Action}}
+<form method="post" action="{{$here}}" class="gt-form" id="pool" data-guided aria-label="{{tr "Pool of the gate"}}"{{if not $v.Report}} data-focus-first-error{{end}}
+  data-odds="{{tr "1 chance in %s" "{n}"}}" data-odds-pct="{{tr "%s of the summons" "{n}"}}" data-in="{{tr "1 in %s" "{n}"}}" data-none="{{tr "no chance"}}" data-left="{{tr "%s left to place: the shares must make 100%%." "{n}"}}" data-over="{{tr "%s too much: the shares must make 100%%." "{n}"}}">
+  {{if $v.New}}{{template "pt-default" "to:when"}}{{else if not $ro}}{{template "pt-default" "check"}}{{end}}
+  {{template "c-csrf" .csrf}}
+  {{- if $v.New}}<input type="hidden" name="carry" value="{{$v.Carry}}"><input type="hidden" name="step" value="units">
+  {{- else}}
+  <input type="hidden" name="base_mst" value="{{$v.D.BaseMst}}"><input type="hidden" name="base_gacha" value="{{$v.D.BaseGacha}}">{{end}}
+  <input type="hidden" name="units" value="{{$p.CSV}}"><input type="hidden" name="draw" value="{{$p.Seed}}">
+  {{- if $p.Inexact}}
+  <div class="alert alert-info" role="note">{{icon "info"}}<p>{{if $p.Rounded}}{{tr "The weights of this gate do not fall on round percentages: the shares below are rounded to the hundredth."}}{{else}}{{trn $p.Moved "The weights of this gate do not follow this form, which shows the closest settings. Saving here would change the chance of %d unit, by up to %s points." "The weights of this gate do not follow this form, which shows the closest settings. Saving here would change the chance of %d units, by up to %s points." $p.Moved $p.Shift}}{{end}} {{tr "The weights stay as they are until you save here."}}</p></div>
+  {{- end}}
+  <div class="gt-two">
+    <fieldset class="gt-plain"{{if $ro}} disabled{{end}}>
+      <legend class="visually-hidden">{{tr "Pool of the gate"}}</legend>
+      <section class="panel" aria-labelledby="t-featured">
+        <div class="gt-head"><h2 id="t-featured">{{tr "Featured units"}}</h2>{{if not $ro}}<a class="btn btn-ghost btn-sm" href="#pool-add">{{icon "plus"}}{{tr "Add a featured unit"}}</a>{{end}}</div>
+        {{- if $p.Featured}}
+        <ul class="gt-featured">
+          {{- range $u := $p.Featured}}
+          <li data-boosted data-rarity="{{.Rarity}}">{{template "c-art" (dict "src" .Thumb "size" 96 "icon" "swords")}}
+            <h3 lang="en">{{.Name}}</h3><p class="gt-stars">{{stars .Stars}}</p>
+            <fieldset class="gt-boost"><legend class="visually-hidden">{{tr "Boost of %s" .Name}}</legend>
+              {{- range $p.Boosts}}<label><input type="radio" name="boost-{{$u.ID}}" value="{{.}}"{{if eq . $u.Boost}} checked{{end}}><span>×{{.}}</span></label>{{end}}</fieldset>
+            <p class="gt-odds"><strong data-odds-with>{{.Odds}}</strong><span data-odds-alone{{if not .Alone}} hidden{{end}}>{{tr "the only %d★: the boost changes nothing" .Rarity}}</span><span data-odds-against{{if .Alone}} hidden{{end}}>{{tr "against"}} <span data-odds-without>{{.Against}}</span> {{tr "without the boost"}}</span></p></li>
+          {{- end}}
+        </ul>
+        {{- else}}
+        <p class="subtle">{{tr "No unit is featured: inside a rarity, all have the same chance. Tick units in the pool below, then \"Feature them\"."}}</p>
+        {{- end}}
+        <details class="gt-fold" id="pool-units"{{if $v.ErrFor "pool-units"}} open{{end}}><summary>{{icon "chevron-right"}}{{trn $p.Count "The %d unit of the pool" "The %d units of the pool" $p.Count}}</summary>
+          {{template "pt-field-error" (dict "id" "pool-units-err" "text" ($v.ErrFor "pool-units"))}}
+          {{- range $p.Groups}}
+          <h3 class="gt-rarity">{{if .Rarity}}{{.Rarity}}★{{else}}{{tr "Unknown to the server"}}{{end}} <span class="subtle">{{trn .Count "%d unit" "%d units" .Count}}</span></h3>
+          {{- if .Units}}
+          <ul class="gt-pick">{{range .Units}}{{template "gt-pick" (dict "u" . "name" "pick" "size" 48)}}{{end}}</ul>{{end}}
+          {{- end}}
+          {{- if $p.Unlisted}}<p class="hint">{{tr "%s other units are not listed here:" (num lang $p.Unlisted)}} {{if not $v.New}}<a href="{{url (print "/gates/" $v.D.ID "/weights")}}">{{tr "the expert mode has them all"}}</a>.{{end}}</p>{{end}}
+          {{- if not $ro}}
+          <div class="gt-acts"><button type="submit" class="btn btn-ghost btn-sm" name="op" value="feature" formaction="{{$here}}#t-featured">{{icon "star"}}{{tr "Feature them (×2)"}}</button>
+            <button type="submit" class="btn btn-red btn-sm" name="op" value="remove" formaction="{{$here}}#pool-units">{{icon "trash-2"}}{{tr "Remove them from the pool"}}</button></div>{{end}}
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="t-shares">
+        <h2 id="t-shares">{{tr "Share per rarity"}}</h2>
+        <table class="gt-shares">
+          <thead><tr><th scope="col">{{tr "Rarity"}}</th><th scope="col">{{tr "Share of the summons"}}</th><th scope="col" class="gt-bar"><span class="visually-hidden">{{tr "Bar"}}</span></th><th scope="col">{{tr "In the pool"}}</th></tr></thead>
+          <tbody>
+            {{- range $p.Shares}}
+            <tr data-share-row data-rarity="{{.Rarity}}" data-parts="{{.Parts}}">
+              <th scope="row"><label for="{{.Field}}">{{if .Rarity}}{{.Rarity}}★{{else}}{{tr "Unknown"}}{{end}}</label></th>
+              <td><span class="gt-pct"><input class="input num" id="{{.Field}}" name="{{.Field}}" value="{{.Text}}" inputmode="decimal" autocomplete="off" maxlength="6" data-share{{if .Err}} aria-invalid="true" aria-describedby="{{.Field}}-err" data-server-invalid="1"{{end}}> %</span></td>
+              <td class="gt-bar">{{template "c-rate" (dict "value" .Percent "text" "" "blue" true)}}</td>
+              <td>{{trn .Units "%d unit" "%d units" .Units}}<small data-each{{if .Zero}} hidden{{end}}>{{tr "each:"}} <span data-each-odds>{{.Each}}</span></small><small class="gt-warn" data-zero{{if not .Zero}} hidden{{end}}>{{tr "At 0%, they never come out and leave the pool when you save."}}</small>{{template "pt-field-error" (dict "id" (print .Field "-err") "text" .Err)}}</td>
+            </tr>
+            {{- end}}
+          </tbody>
+        </table>
+        <div class="gt-total{{if not $p.TotalOK}} gt-total-off{{end}}" id="pool-total" tabindex="-1" data-total role="status">
+          <span class="gt-ok">{{icon "circle-check"}}</span><span class="gt-off">{{icon "triangle-alert"}}</span>
+          <strong data-sum>{{$p.Total}}</strong><p data-gap>{{$p.Gap}}</p><p class="gt-ok">{{tr "The count is right."}}</p>
+          {{- if and $p.CanFill (not $ro)}}<button type="submit" class="btn btn-ghost btn-sm gt-off" name="op" value="fill:{{$p.FillTo}}" formaction="{{$here}}#t-shares">{{tr "Put the difference on the %d★" $p.FillTo}}</button>{{end}}
+        </div>
+      </section>
+
+      {{- if not $ro}}
+      <section class="panel" id="pool-add" aria-labelledby="t-add" tabindex="-1">
+        <h2 id="t-add">{{tr "Add units"}}</h2>
+        {{template "pt-field-error" (dict "id" "pool-add-err" "text" ($v.ErrFor "pool-add"))}}
+        <div class="gt-find" role="search">
+          <div class="field"><label for="pool-q">{{tr "Name or id of a unit"}}</label><input class="input" type="search" id="pool-q" name="q" value="{{$p.Query}}" maxlength="64" autocomplete="off"></div>
+          <div class="field"><label for="pool-element">{{tr "Element"}}</label><select class="select" id="pool-element" name="element"><option value="">{{tr "all##elements"}}</option>{{range $p.Elements}}<option value="{{.}}"{{if eq . $p.Element}} selected{{end}}>{{element lang .}}</option>{{end}}</select></div>
+          <div class="field"><label for="pool-rarity">{{tr "Rarity"}}</label><select class="select" id="pool-rarity" name="rarity"><option value="">{{tr "all##rarities"}}</option>{{range $p.Rarities}}<option value="{{.}}"{{if eq . $p.Rarity}} selected{{end}}>{{.}}★</option>{{end}}</select></div>
+          <button type="submit" class="btn btn-blue" name="op" value="find" formaction="{{$here}}#pool-add" data-find>{{icon "funnel"}}{{tr "Filter"}}</button>
+        </div>
+        {{- if $p.Found}}
+        <ul class="gt-pick gt-pick-big">{{range $p.Found}}{{template "gt-pick" (dict "u" . "name" "found" "size" 64)}}{{end}}</ul>
+        {{- if $p.More}}<p class="hint">{{tr "And %s more: narrow the search with a name, an element or a rarity." (num lang $p.More)}}</p>{{end}}
+        <div class="gt-acts"><button type="submit" class="btn btn-ghost" name="op" value="add" formaction="{{$here}}#pool-add">{{icon "plus"}}{{tr "Add the ticked units"}}</button>
+          <button type="submit" class="btn btn-ghost" name="op" value="add-featured" formaction="{{$here}}#t-featured">{{icon "star"}}{{tr "Add them as featured (×2)"}}</button></div>
+        {{- else}}<p class="subtle">{{tr "No unit matches, or they are already in the pool."}}</p>{{end}}
+      </section>
+      {{- end}}
+    </fieldset>
+
+    <div class="gt-side">
+      <section class="panel" id="draws" aria-labelledby="t-draws">
+        <h2 id="t-draws">{{tr "10 summons"}}{{with $p.Cost}}, {{.}}{{end}}</h2>
+        {{- if $p.Draws}}
+        <ol class="gt-draws">{{range $p.Draws}}<li{{if gt .Boost 1}} class="is-featured"{{end}}>{{template "c-art" (dict "src" .Thumb "size" 48 "icon" "swords")}}<span lang="en">{{.Name}}</span><small>{{.Rarity}}★{{if gt .Boost 1}}<span class="visually-hidden">, {{tr "featured"}}</span>{{end}}</small></li>{{end}}</ol>
+        {{- if $p.Top}}<p class="gt-small">{{tr "In 10 summons, a player has %s of a chance to get at least one %d★" $p.TopOdds $p.Top}}{{with $p.FeaturedOdd}}{{tr ", and %s to get at least one featured unit" .}}{{end}}.</p>{{end}}
+        {{- else}}<p class="subtle">{{tr "The draw comes back when the shares make 100%."}}</p>{{end}}
+        {{- if $ro}}<p class="mb-0"><a class="btn btn-ghost btn-sm" href="?draw={{$p.Again}}#draws">{{icon "refresh-cw"}}{{tr "Draw again"}}</a></p>
+        {{- else}}<button type="submit" class="btn btn-ghost btn-sm" name="op" value="draw" formaction="{{$here}}#draws">{{icon "refresh-cw"}}{{tr "Draw again"}}</button>{{end}}
+      </section>
+      {{- if $v.Checks}}
+      <section class="panel" id="checklist" aria-labelledby="t-checks"><h2 id="t-checks">{{tr "Ready to publish?"}}</h2>{{template "c-checklist" $v.Checks}}</section>
+      {{- end}}
+    </div>
+  </div>
+  {{- if $v.New}}{{template "gt-next" (dict "back" "to:look" "next" "to:when" "label" (trs "Next: when it shows"))}}
+  {{- else if not $ro}}{{template "c-savebar" (dict "effect" "restart" "check" (trs "Check") "save" (trs "Save the rates"))}}{{end}}
+</form>{{end}}
+
+{{/* A unit to tick. dict "u" (poolUnit) "name" (of the field) "size". */}}
+{{define "gt-pick"}}<li><label title="{{.u.Name}} ({{.u.ID}})"><input type="checkbox" name="{{.name}}" value="{{.u.ID}}"{{if .u.Ticked}} checked{{end}}>{{template "c-art" (dict "src" .u.Thumb "size" .size "icon" "swords")}}<span lang="en">{{.u.Name}}</span><small>{{.u.Rarity}}★{{if gt .u.Boost 1}} ×{{.u.Boost}}{{end}}</small></label></li>{{end}}
+
+{{/* Name, price, pictures and texts of a gate. Argument: gateView. */}}
+{{define "gt-fields"}}{{$v := .}}{{$ro := not .CanWrite}}
+  <div class="grid-2">
+    <section class="stack-sm" aria-labelledby="title-identity">
+      <div class="cluster cluster-between"><h2 id="title-identity">{{icon "badge-check"}} {{tr "Name and price"}}</h2></div>
+      <div class="field">
+        <label for="name">{{tr "Name"}} <span class="req" aria-hidden="true">*</span></label>
+        <input class="input" id="name" name="name" value="{{.D.Name}}" required maxlength="100"{{if $ro}} readonly{{end}}{{if $v.ErrFor "name"}} aria-invalid="true" aria-describedby="name-err" data-server-invalid="1"{{end}}>
+        {{template "pt-field-error" (dict "id" "name-err" "text" ($v.ErrFor "name"))}}
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="gems">{{tr "Price in gems"}}</label>
+          <input class="input" id="gems" name="gems" value="{{.D.Gems}}" type="number" min="0" max="1000000" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.ErrFor "gems"}} aria-invalid="true" aria-describedby="gems-err" data-server-invalid="1"{{end}}>
+          {{template "pt-field-error" (dict "id" "gems-err" "text" ($v.ErrFor "gems"))}}
+        </div>
+        <div class="field">
+          <label for="honor">{{tr "Price in honor"}}</label>
+          <input class="input" id="honor" name="honor" value="{{.D.Honor}}" type="number" min="0" max="1000000" inputmode="numeric"{{if $ro}} readonly{{end}}{{if $v.ErrFor "honor"}} aria-invalid="true" aria-describedby="honor-err" data-server-invalid="1"{{end}}>
+          {{template "pt-field-error" (dict "id" "honor-err" "text" ($v.ErrFor "honor"))}}
+        </div>
+      </div>
+      {{template "gt-priority" $v}}
+    </section>
+
+    {{template "gt-visuals" $v}}
+  </div>
+
+  {{template "gt-texts" $v}}{{end}}
+
+{{/* The foot of a step of the journey. dict "back" "next" (values of op) "label". */}}
+{{define "gt-next"}}<div class="savebar"><p class="effect-mini">{{icon "info"}}<span>{{tr "Nothing is written before the last step."}}</span></p>
+  <div class="savebar-actions">{{if .back}}<button type="submit" class="btn btn-ghost" name="op" value="{{.back}}" formnovalidate>{{tr "Back"}}</button>{{else}}<a class="btn btn-ghost" href="{{url "/gates/new"}}">{{tr "Back"}}</a>{{end}}
+    <button type="submit" class="btn btn-gold" name="op" value="{{.next}}">{{.label}}</button></div>
+</div>{{end}}

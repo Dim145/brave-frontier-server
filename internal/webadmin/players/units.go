@@ -277,22 +277,37 @@ func (m *module) unitGive(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	} else if set {
 		g.ElgifSkill = skill
 	}
-	if g.Direct {
-		for _, f := range []struct {
-			name  string
-			label any // i18n.Msg, or a name shown as it is
-			dst   **int64
-		}{{"level", tr.N("Level"), &g.Edit.Level}, {"bb", "BB", &g.Edit.BbLvl}, {"sbb", "SBB", &g.Edit.SbbLvl}, {"omni", "Omni+", &g.Edit.Omni}} {
-			v, set, ok := optInt(r, f.name)
-			if !ok {
-				fail(invalidForm(r, c, tr.M("%s: a whole number is expected.", f.label)))
-				return
-			}
-			if set {
-				*f.dst = &v
-			}
+	// The settings of the direct gift. The Presents box ignores them: one that asks for something
+	// else than what the game gives (def) is refused, not dropped.
+	needsDirect := func(label any) {
+		fail(invalidForm(r, c, tr.M("%s: this setting needs the direct gift. Pick \"Directly\", or clear the direct gift settings (type, level, BB, SBB, Omni+).", label)))
+	}
+	for _, f := range []struct {
+		name  string
+		label any // i18n.Msg, or a name shown as it is
+		def   int64
+		dst   **int64
+	}{{"level", tr.N("Level"), 1, &g.Edit.Level}, {"bb", "BB", 1, &g.Edit.BbLvl}, {"sbb", "SBB", 0, &g.Edit.SbbLvl}, {"omni", "Omni+", 0, &g.Edit.Omni}} {
+		v, set, ok := optInt(r, f.name)
+		if !ok {
+			fail(invalidForm(r, c, tr.M("%s: a whole number is expected.", f.label)))
+			return
 		}
-		g.Type, _, _ = optInt(r, "type")
+		if !set {
+			continue
+		}
+		if g.Direct {
+			*f.dst = &v
+		} else if v != f.def {
+			needsDirect(f.label)
+			return
+		}
+	}
+	if typ, _, _ := optInt(r, "type"); g.Direct {
+		g.Type = typ
+	} else if typ != 0 {
+		needsDirect(tr.N("Type"))
+		return
 	}
 	given, err := m.svc.GiveUnit(r.Context(), actor(c), id, g)
 	if err != nil {
@@ -302,11 +317,11 @@ func (m *module) unitGive(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	base := "/players/" + url.PathEscape(id)
 	switch {
 	case !g.Direct:
-		http.Redirect(w, r, base+"/units?ok=unit-gift", http.StatusSeeOther)
+		http.Redirect(w, r, base+"/units?ok=unit-gift"+m.entryQuery(r, c, id, "unit-gift"), http.StatusSeeOther)
 	case len(given.UserUnitIDs) == 1:
-		http.Redirect(w, r, base+"/units/"+strconv.FormatInt(given.UserUnitIDs[0], 10)+"?ok=unit-given", http.StatusSeeOther)
+		http.Redirect(w, r, base+"/units/"+strconv.FormatInt(given.UserUnitIDs[0], 10)+"?ok=unit-given"+m.entryQuery(r, c, id, "unit-given"), http.StatusSeeOther)
 	default:
-		http.Redirect(w, r, base+"/units?ok=unit-given", http.StatusSeeOther)
+		http.Redirect(w, r, base+"/units?ok=unit-given"+m.entryQuery(r, c, id, "unit-given"), http.StatusSeeOther)
 	}
 }
 
@@ -382,7 +397,7 @@ func (m *module) unitEdit(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	if unitsEqual(&before, &after) {
 		code = "unchanged"
 	}
-	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units/"+strconv.FormatInt(uid, 10)+"?ok="+code, http.StatusSeeOther)
+	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units/"+strconv.FormatInt(uid, 10)+"?ok="+code+m.entryQuery(r, c, id, code), http.StatusSeeOther)
 }
 
 // elgifOf returns the editable skill (the one an Elgif carries, or the one the unit
@@ -424,7 +439,7 @@ func (m *module) altArtGive(w http.ResponseWriter, r *http.Request, c *webadmin.
 		fail(m.fail(r, c, err))
 		return
 	}
-	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok=altart-given#alt-arts", http.StatusSeeOther)
+	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok=altart-given"+m.entryQuery(r, c, id, "altart-given"), http.StatusSeeOther)
 }
 
 func (m *module) altArtRemove(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -443,7 +458,7 @@ func (m *module) altArtRemove(w http.ResponseWriter, r *http.Request, c *webadmi
 		fail(m.fail(r, c, err))
 		return
 	}
-	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok=altart-removed#alt-arts", http.StatusSeeOther)
+	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok=altart-removed"+m.entryQuery(r, c, id, "altart-removed"), http.StatusSeeOther)
 }
 
 func (m *module) unitDelete(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -464,7 +479,7 @@ func (m *module) unitDelete(w http.ResponseWriter, r *http.Request, c *webadmin.
 	if out.SessionEnded {
 		code = "unit-deleted-session"
 	}
-	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok="+code, http.StatusSeeOther)
+	http.Redirect(w, r, "/players/"+url.PathEscape(id)+"/units?ok="+code+m.entryQuery(r, c, id, code), http.StatusSeeOther)
 }
 
 // ---- Unit page ------------------------------------------------------------------------
@@ -498,6 +513,9 @@ type unitPageView struct {
 	}
 	ElgifValue int64 // the editable skill
 }
+
+// Sheet returns the player's sheet, for the parts of the template that expect it.
+func (p *unitPageView) Sheet() *sheetView { return p.sheetView }
 
 // Field returns the value of a field, sent back after a rejection, otherwise the current
 // value.
@@ -555,6 +573,7 @@ func (m *module) unitPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		}
 		m.log.Error("players: unit", "player", id, "error", err)
 		p := m.page(r, c, c.T("Player"), nil, id)
+		p.Lead = c.T("Search for the player by name, id, Friend ID or username.")
 		p.Problem = c.T("The sheet is unavailable (see the server log).")
 		m.mux.Render(w, r, http.StatusInternalServerError, "players/not-found", p)
 		return
@@ -567,6 +586,7 @@ func (m *module) unitPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 		}
 		m.log.Error("players: unit", "player", id, "unit", uid, "error", err)
 		p := m.page(r, c, c.T("Player"), nil, id)
+		p.Lead = c.T("Search for the player by name, id, Friend ID or username.")
 		p.Problem = c.T("The unit is unavailable (see the server log).")
 		m.mux.Render(w, r, http.StatusInternalServerError, "players/not-found", p)
 		return
@@ -593,6 +613,9 @@ func (m *module) unitPage(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	}
 	if res != nil {
 		p.Problem = res.problem
+	}
+	m.dress(r, c, v.sheetView, p)
+	if res != nil {
 		v.Form, v.Failed, v.Problem = res.form, res.failed, res.problem
 	}
 	p.Data = v

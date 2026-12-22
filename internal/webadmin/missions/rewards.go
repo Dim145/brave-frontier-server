@@ -152,6 +152,8 @@ func (m *module) rewardsView(r *http.Request, c *webadmin.Ctx, ms catalog.Missio
 func (m *module) renderRewards(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, v rewardsView, problem string) {
 	title := c.T("Rewards of \"%s\"", v.M.Name)
 	p := m.page(r, c, title, web.Crumb{Label: v.M.Name, Href: "/missions/" + strconv.Itoa(int(v.M.ID))}, web.Crumb{Label: c.T("Rewards")})
+	p.Lead = c.T("What a player finds in the Presents box after this mission.")
+	webadmin.Guide(p, c.T("The first clear is paid once per player: that is the place for the fine prizes."), web.MoodNeutral)
 	if problem != "" {
 		p.Problem = problem
 	} else if v.Report != nil && v.Report.Conflict {

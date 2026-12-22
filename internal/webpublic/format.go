@@ -268,9 +268,6 @@ func (c *pageCtx) starsText(r int32) template.HTML {
 	return template.HTML(`<span aria-hidden="true">` + n + `★</span><span class="sr-inline">` + esc(c.t("rarity.stars", n)) + `</span>`)
 }
 
-// starsRow returns the row of stars of a unit page (seven iridescent stars for an Omni).
-func (c *pageCtx) starsRow(r int32) template.HTML { return c.starsRowOf(r, false) }
-
 // starsRowOf returns the row of stars; each: every star in its own element, so that the game's
 // star image can stand in for each glyph (the unit hero, html.art-star).
 func (c *pageCtx) starsRowOf(r int32, each bool) template.HTML {

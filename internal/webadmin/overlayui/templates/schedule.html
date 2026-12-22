@@ -1,7 +1,5 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}
-<div class="page-head">{{template "c-plate" (dict "text" (trs "Schedule a change") "level" 1)}}</div>
-<p class="lead">{{tr "The server writes this change at the date you give, on your behalf: version, line in the log and verdict, as for a write by hand. If a file changed in the meantime, or if the server would then reject the change, nothing is written and the change shows as failed in \"Coming up\" on the dashboard."}}</p>
 {{template "ov-tabs" .Tabs}}
 {{- if .Gone}}
 <p><a class="btn btn-ghost" href="{{url "/overlay/scheduled"}}">{{icon "timer"}}{{tr "Scheduled changes"}}</a></p>

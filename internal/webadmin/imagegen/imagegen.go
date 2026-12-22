@@ -111,7 +111,8 @@ func Module(cfg Config) webadmin.Module {
 		}
 	}
 	return webadmin.Module{ID: "imagegen", Group: webadmin.GroupSystem, Label: tr.N("Image generation"), Icon: "sparkles",
-		Path: path, Order: 36, Perm: adminauth.PermConfig, Mount: m.mount, Domain: tr}
+		Path: path, Order: 36, Perm: adminauth.PermConfig, Mount: m.mount, Domain: tr,
+		Tasks: []webadmin.TaskEntry{{Group: webadmin.TaskCreate, Order: 30, Icon: "image"}}}
 }
 
 func (m *module) mount(mux *webadmin.Mux) {
@@ -472,7 +473,7 @@ func (m *module) index(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 		return
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	page = max(page, 1)
+	page = min(max(page, 1), 1<<31/perPage) // beyond: the offset would overflow
 	draft, _ := strconv.ParseInt(r.URL.Query().Get("draft"), 10, 64)
 	draft = max(draft, 0)
 	jobs, total, err := m.s.Store().Jobs(ctx, draft, perPage, (page-1)*perPage)
@@ -515,6 +516,8 @@ func (m *module) index(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) 
 	p := m.mux.NewPage(r, c, c.T("Image generation"), web.Crumb{Label: c.T("Dashboard"), Href: "/"},
 		web.Crumb{Label: c.T("Image generation")})
 	p.Path = path
+	p.Lead = c.T("Images drawn from a text and references, for the creations of the workshop. Players see none of them until you put one in a draft and publish it.")
+	webadmin.Guide(p, c.T("Start from the draft you want to illustrate: its references and its text are proposed for you. The cost is shown before each job."), web.MoodNeutral)
 	if msg, ok := done[r.URL.Query().Get("done")]; ok {
 		p.Notice = c.Text(msg)
 	}
@@ -716,6 +719,8 @@ func (m *module) renderSettings(w http.ResponseWriter, r *http.Request, c *webad
 	p := m.mux.NewPage(r, c, c.T("Image generation settings"), web.Crumb{Label: c.T("Image generation"), Href: path},
 		web.Crumb{Label: c.T("Settings")})
 	p.Path = path
+	p.Lead = c.T("Who draws the images, with which models, and how much it may spend in a month.")
+	webadmin.Guide(p, c.T("Set the monthly cap first: no job goes past it."), web.MoodNeutral)
 	p.Problem = problem
 	p.Data = v
 	m.mux.Render(w, r, status, "imagegen/settings", p)
@@ -1095,6 +1100,17 @@ func (m *module) renderGenerate(w http.ResponseWriter, r *http.Request, c *webad
 	p := m.mux.NewPage(r, c, c.T("Generate images"), web.Crumb{Label: c.T("Image generation"), Href: path},
 		web.Crumb{Label: c.T("Generate")})
 	p.Path = path
+	switch {
+	case v.Local && v.Draft != nil:
+		p.Lead = c.T("Your image server %s draws from the text and the references proposed below; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft.", v.ServerLabel)
+	case v.Local:
+		p.Lead = c.T("Your image server %s draws from the text and the reference images, if the model takes any; the images come back on the job's page.", v.ServerLabel)
+	case v.Draft != nil:
+		p.Lead = c.T("The provider draws from the text and the references proposed below. Each image costs money; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft.")
+	default:
+		p.Lead = c.T("The provider draws from the text and the reference images: the illustrations of game units, your own images, or both. Each image costs money; the images come back on the job's page.")
+	}
+	webadmin.Guide(p, c.T("Say who the character is, then the pose, then the light. Two images are enough for a first try."), web.MoodNeutral)
 	p.Problem = problem
 	p.Data = v
 	m.mux.Render(w, r, status, "imagegen/generate", p)

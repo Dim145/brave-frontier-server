@@ -332,6 +332,14 @@ func (m *module) renderJob(w http.ResponseWriter, r *http.Request, c *webadmin.C
 	title := c.T("Job %d", j.ID)
 	p := m.mux.NewPage(r, c, title, web.Crumb{Label: c.T("Image generation"), Href: path}, web.Crumb{Label: title})
 	p.Path = path
+	switch j.State {
+	case ig.StateDone:
+		webadmin.Guide(p, c.T("Look at them at full size: hands, eyes, weapon. Then put the best one in the draft, or try again."), web.MoodHappy)
+	case ig.StateError:
+		webadmin.Guide(p, c.T("It did not work. The reason is just below."), web.MoodWorried)
+	default:
+		webadmin.Guide(p, c.T("The drawing is under way. You can leave this page: the images will be here."), web.MoodNeutral)
+	}
 	p.Problem = problem
 	if msg, ok := done[r.URL.Query().Get("done")]; ok && problem == "" {
 		p.Notice = c.Text(msg)

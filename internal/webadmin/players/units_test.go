@@ -102,6 +102,25 @@ func TestUnitsTabAndPage(t *testing.T) {
 		e.val("SELECT COUNT(*) FROM user_presents WHERE user_id = 'P2' AND present_type = 6 AND target_cnt = 1;") != "2" {
 		t.Errorf("gift through the box: %d %s", code, h.Get("Location"))
 	}
+	// The box gives a level 1 unit: a setting of the direct gift is refused, not dropped, and what
+	// was typed stays. The values the game gives anyway are accepted.
+	for field, value := range map[string]string{"level": "50", "bb": "10", "sbb": "1", "omni": "2", "type": "3"} {
+		code, body, _ = b.post("/players/P2/units/give", url.Values{"unit_id_q": {"10011"}, "count": {"4"}, "mode": {"gift"}, field: {value}})
+		if code != http.StatusUnprocessableEntity || !strings.Contains(body, "this setting needs the direct gift") ||
+			!strings.Contains(body, `name="count" type="number" inputmode="numeric" min="1" max="10" value="4"`) {
+			t.Errorf("%s through the box: %d", field, code)
+		}
+		if field != "type" && !strings.Contains(body, `name="`+field+`" type="number"`) || !strings.Contains(body, `value="`+value+`"`) {
+			t.Errorf("%s through the box: the typed value is lost", field)
+		}
+	}
+	if n := e.val("SELECT COUNT(*) FROM user_presents WHERE user_id = 'P2';"); n != "2" {
+		t.Errorf("refused gifts: %s presents, want 2", n)
+	}
+	code, _, h = b.post("/players/P2/units/give", url.Values{"unit_id_q": {"10011"}, "level": {"1"}, "bb": {"1"}, "sbb": {"0"}, "omni": {"0"}})
+	if code != http.StatusSeeOther || !strings.Contains(h.Get("Location"), "ok=unit-gift") {
+		t.Errorf("gift through the box with the default settings: %d", code)
+	}
 	code, body, _ = b.post("/players/P2/units/give", url.Values{"unit_id": {"10011"}, "mode": {"direct"}, "level": {"5"}})
 	if code != http.StatusUnprocessableEntity || !strings.Contains(body, "missing from the archive") {
 		t.Errorf("direct gift without an archive: %d", code)
