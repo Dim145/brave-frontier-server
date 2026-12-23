@@ -12,6 +12,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"slices"
 	"strings"
 	"testing"
@@ -664,4 +667,63 @@ func TestS3RefreshAll(t *testing.T) {
 	if _, indexed, err := Refresh(context.Background()); indexed || err != nil {
 		t.Fatalf("Refresh on the disk: %v, %v", indexed, err)
 	}
+}
+
+// TestS3ListingCollectsGarbage checks that a full listing runs the garbage collector as it
+// goes (s3ListCollect; production memory of 2026-12-23, docs/s3.md "Memory of a listing"):
+// with a collector that never starts by itself, as on a server whose heap goal is far above
+// its live heap, the relisting of 12,000 keys runs it every 2,000 keys, and the heap never
+// grows by half of what the listing allocates; it grew by all of it.
+func TestS3ListingCollectsGarbage(t *testing.T) {
+	old := s3ListCollect
+	s3ListCollect = 2000
+	t.Cleanup(func() { s3ListCollect = old })
+	files := map[string]string{}
+	for i := 0; i < 12000; i++ {
+		files[fmt.Sprintf("game_content/content/unit/img/unit_ills_thum_%06d.png", i)] = "x"
+	}
+	_, e, _ := newTestS3(t, files, "")
+
+	heap := func() uint64 {
+		s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+		metrics.Read(s)
+		return s[0].Value.Uint64()
+	}
+	defer debug.SetGCPercent(debug.SetGCPercent(-1)) // only the collections the listing asks for
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	base, peak := heap(), uint64(0)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				peak = max(peak, heap())
+			}
+		}
+	}()
+	st, err := e.RefreshAll(context.Background())
+	close(stop)
+	<-stopped
+	peak = max(peak, heap())
+	runtime.ReadMemStats(&after)
+	if err != nil || st.Objects != len(files) {
+		t.Fatalf("relisting: %d objects, %v", st.Objects, err)
+	}
+	if n := after.NumGC - before.NumGC; n < 5 {
+		t.Fatalf("%d collection(s) during the listing of %d keys, one every %d keys expected", n, len(files), s3ListCollect)
+	}
+	allocated, grown := after.TotalAlloc-before.TotalAlloc, peak-min(peak, base)
+	if grown > allocated/2 {
+		t.Fatalf("the heap grew by %d KiB during a listing that allocated %d KiB: its garbage piled up",
+			grown>>10, allocated>>10)
+	}
+	t.Logf("listing of %d keys: %d KiB allocated, heap up by %d KiB at most, %d collections",
+		len(files), allocated>>10, grown>>10, after.NumGC-before.NumGC)
 }

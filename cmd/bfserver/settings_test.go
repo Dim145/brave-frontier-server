@@ -248,6 +248,32 @@ func TestSettingsGachaPreload(t *testing.T) {
 	}
 }
 
+// BF_HUGE_PAGES, off by default, shown by the Configuration page.
+func TestSettingsHugePages(t *testing.T) {
+	clearEnv(t)
+	c, err := loadSettings()
+	if err != nil || c.HugePages {
+		t.Fatalf("default: %v %v", c.HugePages, err)
+	}
+	for v, want := range map[string]bool{"false": false, "0": false, "true": true, "1": true} {
+		t.Setenv("BF_HUGE_PAGES", v)
+		if c, err = loadSettings(); err != nil || c.HugePages != want {
+			t.Errorf("%q: %v %v", v, c.HugePages, err)
+		}
+		shown := false
+		for _, s := range webSettingsView(c) {
+			shown = shown || (s.Name == "BF_HUGE_PAGES" && s.Value == strconv.FormatBool(want))
+		}
+		if !shown {
+			t.Errorf("%q: BF_HUGE_PAGES missing from the Configuration page", v)
+		}
+	}
+	t.Setenv("BF_HUGE_PAGES", "oui")
+	if _, err := loadSettings(); err == nil || !strings.Contains(err.Error(), "BF_HUGE_PAGES") {
+		t.Errorf("invalid value: %v", err)
+	}
+}
+
 // Intended deviation E60: BF_TILE_PAD, active by default, shown by the Configuration page.
 func TestSettingsTilePad(t *testing.T) {
 	clearEnv(t)

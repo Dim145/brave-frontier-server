@@ -5,6 +5,7 @@ import (
 	"errors"
 	stdimage "image"
 	"image/png"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -90,6 +91,19 @@ func TestContentCheck(t *testing.T) {
 	}
 	if list, _ := e.s.ContentChecks(ctx); !list[0].Ready {
 		t.Fatal("a sent file did not refresh the kept dry runs")
+	}
+	// They are kept as long as neither a draft nor an overlay file changes.
+	at := e.s.contentAt
+	if _, err := e.s.ContentChecks(ctx); err != nil || !e.s.contentAt.Equal(at) {
+		t.Fatalf("the dry runs were not kept: %v", err)
+	}
+	loose := filepath.Join(e.root, "loose.json")
+	write(t, loose, "{}")
+	if _, err := e.s.ContentChecks(ctx); err != nil || e.s.contentAt.Equal(at) {
+		t.Fatalf("an overlay file written outside the service did not refresh the kept dry runs: %v", err)
+	}
+	if err := os.Remove(loose); err != nil {
+		t.Fatal(err)
 	}
 	if f := find(t, e.todo().Items, "workshop.ready"); f.Facts.Count != 1 {
 		t.Fatalf("ready: %+v", f)

@@ -109,6 +109,7 @@ All the configuration goes through environment variables: no configuration file.
 | `BF_IMAGEGEN` | AI image generation of the workshop: "Image generation" module, its worker and its metrics ([web/imagegen.md](web/imagegen.md)); each job is billed by the provider | `false`; `true` to generate images |
 | `BF_IMAGEGEN_FAL_KEY_FILE` | file holding the fal.ai API key (a Docker secret); read at each use, it takes precedence over the key set in the admin | empty: the key set in the admin |
 | `BF_ADMIN_LISTEN`, `BF_ADMIN_TOKEN` | operations listener: `/metrics`, `/healthz`, API `/admin/`; token of 32 characters at least | empty: disabled ([operations.md](operations.md)) |
+| `BF_HUGE_PAGES` | `true`: the kernel may back the memory of the server with transparent huge pages; `false`: the server does without them, so that the memory it gave back is not gathered again (Linux) | `false` ([operations.md](operations.md#memory-transparent-huge-pages)) |
 | `BF_LOG_LEVEL` | `debug`, `info`, `warn`, `error` | `info` |
 
 The compose file sets the rest:

@@ -336,6 +336,7 @@ func webSettingsView(cfg settings) []webadmin.Setting {
 		{Group: tr.N("Web interface"), Name: "BF_IMAGEGEN", Value: strconv.FormatBool(cfg.Web.ImageGen), Help: tr.N("AI image generation of the workshop: \"Image generation\" module, its worker and its metrics")},
 		{Group: tr.N("Web interface"), Name: "BF_IMAGEGEN_FAL_KEY_FILE", Value: cfg.Web.ImageGenKey, Help: tr.N("file of the fal.ai API key (Docker secret), used instead of the key set in the admin")},
 		{Group: tr.N("Operations"), Name: "BF_ADMIN_LISTEN", Value: cfg.AdminListen, Help: tr.N("listens on /metrics, /healthz, /admin/ (JSON API)")},
+		{Group: tr.N("Operations"), Name: "BF_HUGE_PAGES", Value: strconv.FormatBool(cfg.HugePages), Help: tr.N("transparent huge pages of the kernel for the memory of the server; false: it does without them, so that the memory it gave back is not gathered again")},
 		{Group: tr.N("Operations"), Name: "BF_ADMIN_TOKEN", ValueText: mask(cfg.AdminToken), Secret: cfg.AdminToken != "", Help: tr.N("token of the JSON API (empty: disabled)")},
 	}
 	// The path prefix, shown only if it is set: without it, the page stays the one from

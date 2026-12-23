@@ -394,8 +394,10 @@ a mission and lists the latest.
 
 `ContentCheckByID(ctx, id)` and `ContentChecks(ctx)` (every pending draft) answer `state` (`draft`, `fix`, `scheduled`:
 published but not read yet, `live`), `checks`, `passed`, `total`, `summary` ("4 of 6"), `ready`, `changed` (published, then
-modified), `with` (the drafts published with it), `notes`, `owners` and, for a unit, `gates`. The dry runs of the list are kept a minute, as
-long as no draft changes.
+modified), `with` (the drafts published with it), `notes`, `owners` and, for a unit, `gates`. The dry runs of the list are kept as long as
+no draft and no overlay file changes (`overlay.Service.Stamp`: path, size, date and ETag of each file, without reading any),
+thirty minutes at most: a run takes seconds and loads the unit tables of the client for two minutes, which the home of the
+workshop cannot pay on every display. The image under the overlay is not stamped: it does not move in service.
 
 | Code | Meaning |
 |---|---|

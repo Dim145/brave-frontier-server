@@ -70,6 +70,7 @@
   "sqlite or postgres": "sqlite ou postgres",
   "the weekend opens the whole Vortex": "le week-end ouvre tout le Vortex",
   "token of the JSON API (empty: disabled)": "jeton de l'API JSON (vide : coupée)",
+  "transparent huge pages of the kernel for the memory of the server; false: it does without them, so that the memory it gave back is not gathered again": "pages énormes transparentes du noyau pour la mémoire du serveur ; false : il s'en passe, pour que la mémoire rendue ne soit pas regroupée à nouveau",
   "trusted proxies (X-Forwarded-*)": "proxys de confiance (X-Forwarded-*)",
   "two-factor authentication required from every admin account": "double facteur exigé de chaque compte admin"
 }

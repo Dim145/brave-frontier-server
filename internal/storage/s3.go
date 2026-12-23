@@ -28,6 +28,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1074,6 +1075,15 @@ var (
 // errListStalled: a listing request brought no key for s3ListStall.
 var errListStalled = errors.New("no answer")
 
+// s3ListCollect: a full listing runs the garbage collector every this many keys. minio-go
+// decodes each page of an answer into structures of about 4 KiB a key, dead once the key is
+// indexed: 290 MiB for the 76,000 files of the game. The collector only starts when the heap
+// reaches its goal, twice the live heap by default, so a server with that much room let them
+// pile up, and its resident memory rose by 300 MiB for three minutes at every relisting
+// (BF_FILES_RELOAD; production, 2026-12-23, docs/s3.md "Memory of a listing"). Collected as
+// the listing goes, they never amount to more than about 40 MiB. A variable for the tests.
+var s3ListCollect int64 = 10_000
+
 // listAll lists the whole bucket (under the prefix): the first levels directory by
 // directory (delimiter "/"), then each prefix of depth s3ListMaxDepth
 // (game_content/content/<dossier>/) with a single recursive listing, in parallel. A
@@ -1112,7 +1122,9 @@ func (s *S3) listAll(ctx context.Context, add func(rel string, n *objectNode)) e
 		for attempt := 1; ; attempt++ {
 			subs = subs[:0]
 			err := s.listPrefix(ctx, prefix, recursive, func(obj minio.ObjectInfo) {
-				listed.Add(1)
+				if listed.Add(1)%s3ListCollect == 0 {
+					runtime.GC() // the other prefixes go on meanwhile
+				}
 				// A common prefix (subdirectory) has neither ETag nor date.
 				if !recursive && obj.Key != prefix && strings.HasSuffix(obj.Key, "/") && obj.ETag == "" &&
 					obj.LastModified.IsZero() {

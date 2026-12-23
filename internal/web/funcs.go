@@ -22,10 +22,10 @@ import (
 	"bfserver/internal/i18n"
 )
 
-// funcs returns the functions of a template set; url adds prefix, and the text functions
-// (trFuncs: tr, trs, trn, trParts, lang, decode) are bound to lang, the language of the set
-// (Render picks the set from Page.Lang), and to the domain d. Each module's pages get the text
-// functions of their own domain (buildPages).
+// funcs returns the functions of a built page; url adds prefix, and the text functions
+// (trFuncs: tr, trs, trn, trParts, lang, decode) are bound to lang, the language of the page
+// (Render builds it for Page.Lang), and to the domain d. Each module's pages get the text
+// functions of their own domain (moduleBase).
 func (e *Engine) funcs(a *Assets, prefix, lang string, d i18n.Domain) template.FuncMap {
 	fm := template.FuncMap{
 		// t and parts take the language and a key of the keyed catalog (i18n/*.json): public

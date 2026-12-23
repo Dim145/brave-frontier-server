@@ -177,6 +177,22 @@ The dashboard shows: game requests per second, error rate, p95 and p99 latencies
 
 The Go runtime lets the process grow to about twice its live heap before collecting. Measured on 2026-11-17 (a few players): live heap about 220 MB, about 490 MB resident without a limit, about 370 MB with `GOMEMLIMIT=350MiB`. The production example sets it (`BF_GOMEMLIMIT`, default `350MiB`). It is a soft limit: above it the collector works harder (at most half of the CPU), it never refuses memory. Raise it when the live heap of the dashboard (`go_memory_heap_objects_bytes`) gets close to it; `off` removes it.
 
+### Memory: what holds it
+
+Measured on 2026-12-23 with a profiled build (trial data on SQLite, no player, admin in French; live heap):
+
+- **About 125 MiB at rest**: the game tables (about 90 MiB) and the rest of the server.
+- **Pages** (admin, public site, in-game): about 0.5 MiB for each page built, the 64 last used at most (`pageKept`, `internal/web/web.go`). Release 1.4.0 built its 200 pages at startup, and all of them again for a second language or under the admin prefix, about 110 MiB each time: 235 MiB at rest, 346 MiB after the first page in French.
+- **Unit tables of the client**: about 200 MiB while a validation reads them, released two minutes after their last use (`forge.cuMemo`). That is at startup (`overlay.Warm`), and when the dry runs of the workshop are run again: a draft or an overlay file changed, or thirty minutes passed ([web/diagnostics.md](web/diagnostics.md)).
+- **Tables of the image under the overlay**: about 45 MiB, released thirty minutes after their last use (`overlay.baseCache`): a validation, a diff, the "To do" list of the admin.
+- **Listing of an S3 bucket** (startup, then every `BF_FILES_RELOAD`): about 4 KiB of decoded answer per key, 290 MiB for the files of the game, collected every 10,000 keys so that no more than about 40 MiB wait at a time, and given back to the system when a relisting ends ([s3.md](s3.md#memory-of-a-listing)). Up to release 1.4.0 they piled up: 200 to 300 MiB more for three minutes, every ten minutes.
+
+### Memory: transparent huge pages
+
+On a host that has transparent huge pages on `always` (`/sys/kernel/mm/transparent_hugepage/enabled`) with the kernel's default `khugepaged/max_ptes_none` (511), the kernel gathers into huge pages again the memory the Go runtime gave back after a burst, and the process holds memory that nothing uses ([Go memory guide](https://go.dev/doc/gc-guide#Linux_transparent_huge_pages)). Measured on such a host on 2026-12-23, for the same live heap: 446 MiB resident with huge pages against 325 MiB without, three minutes after a validation (205 MiB live); 494 MiB against 257 MiB eight minutes later (159 MiB live).
+
+The server therefore turns them off for its own process at startup (`prctl(PR_SET_THP_DISABLE)`, `cmd/bfserver/thp_linux.go`): `/proc/<pid>/status` then says `THP_enabled: 0`. `BF_HUGE_PAGES=true` leaves the kernel's setting, for a host tuned as the guide asks. On a release up to 1.4.0, `GODEBUG=disablethp=1` does the same for the heap; it is a switch of the Go runtime, which its documentation says will be removed.
+
 ### Importing the dashboard into an existing Grafana
 
 1. Grafana, *Dashboards*, *New*, *Import*, load `docker/monitoring/grafana/dashboards/bfserver.json`;

@@ -172,6 +172,10 @@ func New(cfg Config) *Service {
 // Enabled reports whether the workshop can write (overlay set).
 func (s *Service) Enabled() bool { return s != nil && s.cfg.Overlay.Enabled() }
 
+// OverlayStamp returns the stamp of the overlay the dry runs read (overlay.Service.Stamp): a
+// dry run of an unchanged draft stays right as long as it does not change.
+func (s *Service) OverlayStamp() (string, error) { return s.cfg.Overlay.Stamp() }
+
 // Root returns the overlay (BF_BALANCE_ROOT resolved).
 func (s *Service) Root() string {
 	if s.cfg.Overlay == nil {

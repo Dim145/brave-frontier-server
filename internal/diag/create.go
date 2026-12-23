@@ -98,7 +98,9 @@ func (s *Service) ContentCheckByID(ctx context.Context, id int64) (*ContentCheck
 }
 
 // ContentChecks returns the checklist of every draft that is not ready or not live, the last
-// changed first. A dry run is kept as long as no draft changes, contentKept at most.
+// changed first. The dry runs are kept as long as no draft and no overlay file changes,
+// contentKept at most: running them takes seconds and loads the unit tables of the client for
+// minutes (forge.cuMemo), which the home of the workshop cannot pay on every display.
 func (s *Service) ContentChecks(ctx context.Context) ([]ContentCheck, error) {
 	w := s.workshop()
 	if w == nil {
@@ -119,6 +121,12 @@ func (s *Service) ContentChecks(ctx context.Context) ([]ContentCheck, error) {
 		if d.Pending() {
 			pending = append(pending, d)
 		}
+	}
+	// The overlay as it is written: a dry run reads the tables as the next startup will.
+	if key, err := w.OverlayStamp(); err == nil {
+		stamp.WriteString("overlay:" + key)
+	} else {
+		stamp.WriteString("overlay?" + itoa(time.Now().UnixNano())) // unknown: nothing kept
 	}
 	s.contentMu.Lock()
 	defer s.contentMu.Unlock()
@@ -141,8 +149,9 @@ func (s *Service) ContentChecks(ctx context.Context) ([]ContentCheck, error) {
 	return slices.Clone(out), nil
 }
 
-// contentKept: the longest a dry run is kept; an import into the overlay can change it.
-const contentKept = time.Minute
+// contentKept: the longest a dry run is kept. Only what the stamps do not see can make it
+// wrong meanwhile: the image under the overlay, which does not move in service.
+const contentKept = 30 * time.Minute
 
 // ContentCheck sorts the dry run j of draft d into a checklist; drafts: all of them.
 func (s *Service) ContentCheck(ctx context.Context, d *workshop.Draft, j *workshop.Judgment, drafts []*workshop.Draft) ContentCheck {

@@ -347,12 +347,21 @@ func boot(ctx context.Context) (*app, error) {
 func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Before anything is loaded: the process does without transparent huge pages, unless
+	// BF_HUGE_PAGES=true (thp_linux.go). A value that does not parse is refused by boot.
+	var hugePagesErr error
+	if keep, _ := envBool("BF_HUGE_PAGES"); keep == nil || !*keep {
+		hugePagesErr = disableHugePages()
+	}
 	a, err := boot(ctx)
 	if err != nil {
 		return err
 	}
 	defer a.db.Close()
 	cfg, log := a.cfg, a.log
+	if hugePagesErr != nil {
+		log.Warn("transparent huge pages left on: the kernel refused to turn them off for the server", "error", hugePagesErr)
+	}
 	defer closeStorage(log)
 
 	balanceRoot := a.cache.ServerConfig().BalanceRoot

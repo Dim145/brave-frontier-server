@@ -120,6 +120,21 @@ func (c *listCache) reset() {
 	c.mu.Unlock()
 }
 
+// Stamp returns a digest of the overlay as a walk sees it (path, size, date and ETag of each
+// file), without reading any: it changes when a file is written, replaced or removed, through
+// the service or not. What was computed from the overlay can be kept as long as it does not
+// change. "": the overlay is disabled.
+func (s *Service) Stamp() (string, error) {
+	if !s.Enabled() {
+		return "", nil
+	}
+	ls, err := s.scan()
+	if err != nil {
+		return "", err
+	}
+	return ls.key, nil
+}
+
 // scan walks the overlay, with the stamp of each file.
 func (s *Service) scan() (*listing, error) {
 	ls := &listing{stamps: map[string]stamp{}}

@@ -29,6 +29,10 @@ package main
 //	                     /healthz, /admin/; never expose it outside the
 //	                     internal network
 //	BF_ADMIN_TOKEN       token for /admin/ (at least 32 characters)        (empty: /admin/ disabled)
+//	BF_HUGE_PAGES        true: the kernel may back the memory of the       false
+//	                     server with transparent huge pages; false: the
+//	                     server does without them, so that the memory it
+//	                     gave back is not gathered again (Linux; thp_linux.go)
 //
 // Database
 //	BF_DB_DRIVER         database: sqlite or postgres (Go extension)       sqlite
@@ -311,6 +315,7 @@ type settings struct {
 	LockFixes       bool   // BF_LOCK_FIXES, true by default (gme.SetLockFixes; E27, E28)
 	GachaPreload    bool   // BF_GACHA_PRELOAD, true by default (summon.SetPreloadTiles; E43)
 	TilePad         bool   // BF_TILE_PAD, true by default (summon.SetFirstTilePadder; E60)
+	HugePages       bool   // BF_HUGE_PAGES, false by default (thp_linux.go; read by serve before loadSettings)
 	// FilesReload is BF_FILES_RELOAD (X23), 10 min by default; 0: by hand only.
 	FilesReload time.Duration
 	// PlaceholderRepair is BF_PLACEHOLDER_REPAIR (X25), true by default.
@@ -684,6 +689,11 @@ func loadSettings() (settings, error) {
 		return c, err
 	}
 	c.TilePad = tilePad == nil || *tilePad
+	hugePages, err := envBool("BF_HUGE_PAGES")
+	if err != nil {
+		return c, err
+	}
+	c.HugePages = hugePages != nil && *hugePages
 	if c.FilesReload, err = envDuration("BF_FILES_RELOAD", "10m"); err != nil {
 		return c, err
 	}

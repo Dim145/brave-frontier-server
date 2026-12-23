@@ -20,6 +20,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -134,6 +135,12 @@ func (r *filesReloader) Reload(ctx context.Context, by string) content.ReloadRep
 		r.log.Warn("game files reloaded with errors", append(args, "errors", strings.Join(rep.Errors, "; "))...)
 	} else {
 		r.log.Info("game files reloaded", args...)
+	}
+	if rep.Listed {
+		// A relisting replaces the index of the bucket and the index of the names: what they
+		// held goes back to the system now, not minutes later when the runtime gets to it
+		// (docs/s3.md "Memory of a listing").
+		debug.FreeOSMemory()
 	}
 	return rep
 }

@@ -3,7 +3,8 @@
 // WebView.
 //
 //   - Embedded html/template templates (templates/layouts, templates/components), plus
-//     those of each module (AddPages), parsed at startup: an error stops the server.
+//     those of each module (AddPages), all parsed once at startup: an error stops the server.
+//     A page is then built on first use, and the last used are kept (built).
 //     Rendering happens in a buffer, never as a half-written page.
 //   - Embedded resources (static/): CSS concatenated per space, fingerprint in the name,
 //     gzip in memory, immutable cache (assets.go).
@@ -74,25 +75,43 @@ type pageSet struct {
 
 // built holds the templates and resources of one generation (only one outside development).
 //
-// The pages are parsed once per language and per URL prefix (setKey): the text functions of a
-// set (tr, trs, trn, trParts, lang, decode) are bound to its language and to the domain of each
-// module's namespace, url to its prefix. A set is parsed on first
-// use; New and AddPages parse the English set without prefix at once, so that a template error
-// stops startup (the other sets parse the same files with the same functions).
+// A page is a template set of its own: html/template escapes a set as a whole, and each page
+// defines the blocks its layout calls. A page therefore carries a copy of the common templates
+// and of the fragments of its module, and all the pages together weigh more than a hundred
+// megabytes per language. So a page is built on first use, and only the pageKept last used are
+// kept: another one is built again when it is asked for, in a few milliseconds.
+//
+// The text functions of a page (tr, trs, trn, trParts, lang, decode) are bound to its language
+// and to the domain of its module's namespace, url to its prefix: a page is built per language
+// and per URL prefix (pageKey). The common templates are parsed once (base) and never run: each
+// page takes a copy of them, with its own functions.
 type built struct {
 	assets *Assets
-	sets   []pageSet // the modules of this generation
 
 	mu    sync.Mutex
-	pages map[setKey]map[string]*template.Template // set -> "ns/name" -> page template
+	sets  []pageSet          // the modules of this generation
+	base  *template.Template // the common templates, parsed on first use
+	pages map[pageKey]*builtPage
+	clock uint64 // counts the page requests (builtPage.used)
 }
 
-// setKey names a template set: its language, and whether its url function adds the admin
-// prefix (prefix.go).
-type setKey struct {
+// pageKey names a built page: its name ("ns/name"), its language, and whether its url function
+// adds the admin prefix (prefix.go).
+type pageKey struct {
+	name     string
 	lang     string
 	prefixed bool
 }
+
+// builtPage is a page ready to run, and the clock of its last use.
+type builtPage struct {
+	t    *template.Template
+	used uint64
+}
+
+// pageKept: the built pages kept per generation (a page weighs about half a megabyte, more for
+// a module with large fragments). A variable for the tests.
+var pageKept = 64
 
 // Engine is the rendering engine.
 type Engine struct {
@@ -128,8 +147,12 @@ func New(o Options) (*Engine, error) {
 		e.log.Warn("web: BF_WEB_DEV_DIR active, templates and assets reloaded from disk on every request (development only)",
 			"dir", o.DevDir)
 	}
-	b, err := e.buildChecked()
+	b, err := e.build()
 	if err != nil {
+		return nil, err
+	}
+	// The common templates are parsed at once: an error in them stops startup.
+	if _, err := e.common(b); err != nil {
 		return nil, err
 	}
 	e.cur = b
@@ -157,17 +180,23 @@ func (e *Engine) staticFS() fs.FS {
 // page "ns/<name without .html>". ns is also the i18n domain of the texts of these pages
 // (tr.go): a module passes string(tr), tr being its i18n.Domain. devDir is the folder of
 // these templates relative to the repository root, for BF_WEB_DEV_DIR ("internal/webadmin/templates").
+//
+// Every template of the module is parsed here once, and none is kept: a template error is
+// returned now rather than on the first request.
 func (e *Engine) AddPages(ns string, fsys fs.FS, devDir string) error {
+	set := pageSet{ns: ns, fsys: fsys, devDir: devDir}
 	e.mu.Lock()
-	e.sets = append(e.sets, pageSet{ns: ns, fsys: fsys, devDir: devDir})
-	e.mu.Unlock()
-	b, err := e.buildChecked()
-	if err != nil {
+	defer e.mu.Unlock()
+	b := e.cur
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := e.checkSet(b, set); err != nil {
 		return err
 	}
-	e.mu.Lock()
-	e.cur = b
-	e.mu.Unlock()
+	e.sets = append(e.sets, set)
+	// A module registered later under the same namespace takes over the pages of the same name.
+	b.sets = append(b.sets, set)
+	b.pages = map[pageKey]*builtPage{}
 	return nil
 }
 
@@ -181,8 +210,8 @@ func (e *Engine) current() (*built, error) {
 	return e.cur, nil
 }
 
-// build prepares the resources of a new generation; its pages are parsed on first use
-// (built.pagesFor).
+// build prepares the resources of a new generation; its templates are parsed on first use
+// (common, page).
 func (e *Engine) build() (*built, error) {
 	assets, err := buildAssets(e.staticFS(), e.opts.GameFont, e.opts.Art, e.opts.AdminPrefix != "")
 	if err != nil {
@@ -191,54 +220,18 @@ func (e *Engine) build() (*built, error) {
 	e.mu.RLock()
 	sets := append([]pageSet(nil), e.sets...)
 	e.mu.RUnlock()
-	return &built{assets: assets, sets: sets, pages: map[setKey]map[string]*template.Template{}}, nil
+	return &built{assets: assets, sets: sets, pages: map[pageKey]*builtPage{}}, nil
 }
 
-// buildChecked builds a generation and parses its default set at once: a template error is
-// returned here rather than on the first request.
-func (e *Engine) buildChecked() (*built, error) {
-	b, err := e.build()
-	if err != nil {
-		return nil, err
+// common returns the common templates of the generation b (layouts and components), parsed on
+// first use. They are never run, so that each page can take a copy. Under b.mu, or before b is
+// shared.
+func (e *Engine) common(b *built) (*template.Template, error) {
+	if b.base != nil {
+		return b.base, nil
 	}
-	if _, err := e.pagesFor(b, i18n.Source, false); err != nil {
-		return nil, err
-	}
-	return b, nil
-}
-
-// pagesFor returns the pages of a set of the generation b, parsed on first use. An unknown
-// language takes the English set.
-func (e *Engine) pagesFor(b *built, lang string, prefixed bool) (map[string]*template.Template, error) {
-	if !i18n.Valid(lang) {
-		lang = i18n.Source
-	}
-	if e.opts.AdminPrefix == "" {
-		prefixed = false
-	}
-	key := setKey{lang: lang, prefixed: prefixed}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if pages := b.pages[key]; pages != nil {
-		return pages, nil
-	}
-	prefix := ""
-	if prefixed {
-		prefix = e.opts.AdminPrefix
-	}
-	pages, err := e.buildPages(b.assets, b.sets, prefix, lang)
-	if err != nil {
-		return nil, err
-	}
-	b.pages[key] = pages
-	return pages, nil
-}
-
-// buildPages parses the common templates and those of the modules; their url function adds
-// prefix ("": the path as is), their text functions (tr.go) use lang and the domain of the
-// module's namespace.
-func (e *Engine) buildPages(assets *Assets, sets []pageSet, prefix, lang string) (map[string]*template.Template, error) {
-	base := template.New("base").Funcs(e.funcs(assets, prefix, lang, tr))
+	// The functions only have to exist here: each copy gets its own (moduleBase).
+	base := template.New("base").Funcs(e.funcs(b.assets, "", i18n.Source, tr))
 	tfs := e.templatesSub()
 	for _, dir := range []string{"layouts", "components"} {
 		files, err := fs.Glob(tfs, dir+"/*.html")
@@ -256,56 +249,152 @@ func (e *Engine) buildPages(assets *Assets, sets []pageSet, prefix, lang string)
 			}
 		}
 	}
-	pages := map[string]*template.Template{}
-	for _, set := range sets {
-		fsys := set.fsys
-		if e.opts.DevDir != "" && set.devDir != "" {
-			fsys = os.DirFS(filepath.Join(e.opts.DevDir, filepath.FromSlash(set.devDir)))
-		}
-		files, err := fs.Glob(fsys, "*.html")
+	b.base = base
+	return base, nil
+}
+
+// files returns the templates of a module, embedded or reloaded from disk.
+func (e *Engine) files(set pageSet) fs.FS {
+	if e.opts.DevDir != "" && set.devDir != "" {
+		return os.DirFS(filepath.Join(e.opts.DevDir, filepath.FromSlash(set.devDir)))
+	}
+	return set.fsys
+}
+
+// moduleBase returns a copy of the common templates plus the fragments of a module (its
+// "_*.html" files, shared by its pages). Its url function adds prefix ("": the path as is), its
+// text functions (tr.go) use lang and the domain of the module's namespace; the copy has one
+// function map, so the layouts and the components run with them too. Under b.mu.
+func (e *Engine) moduleBase(b *built, set pageSet, prefix, lang string) (*template.Template, error) {
+	base, err := e.common(b)
+	if err != nil {
+		return nil, err
+	}
+	t, err := base.Clone()
+	if err != nil {
+		return nil, err
+	}
+	t.Funcs(e.funcs(b.assets, prefix, lang, tr)).Funcs(trFuncs(lang, i18n.Domain(set.ns)))
+	fsys := e.files(set)
+	frags, err := fs.Glob(fsys, "_*.html")
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(frags)
+	for _, f := range frags {
+		text, err := fs.ReadFile(fsys, f)
 		if err != nil {
 			return nil, err
 		}
-		// The "_*.html" files are fragments shared by the pages of the module. The text
-		// functions of the clone use the domain of the module (its namespace); the clone shares
-		// one function map, so the layouts and components run with them too.
-		modBase, err := base.Clone()
-		if err != nil {
-			return nil, err
-		}
-		modBase.Funcs(trFuncs(lang, i18n.Domain(set.ns)))
-		for _, f := range files {
-			if !strings.HasPrefix(f, "_") {
-				continue
-			}
-			text, err := fs.ReadFile(fsys, f)
-			if err != nil {
-				return nil, err
-			}
-			if _, err := modBase.New(set.ns + "/" + f).Parse(string(text)); err != nil {
-				return nil, fmt.Errorf("web: template %s/%s: %w", set.ns, f, err)
-			}
-		}
-		for _, f := range files {
-			if strings.HasPrefix(f, "_") {
-				continue
-			}
-			text, err := fs.ReadFile(fsys, f)
-			if err != nil {
-				return nil, err
-			}
-			t, err := modBase.Clone()
-			if err != nil {
-				return nil, err
-			}
-			name := set.ns + "/" + strings.TrimSuffix(f, ".html")
-			if _, err := t.New(name).Parse(string(text)); err != nil {
-				return nil, fmt.Errorf("web: page %s: %w", name, err)
-			}
-			pages[name] = t
+		if _, err := t.New(set.ns + "/" + f).Parse(string(text)); err != nil {
+			return nil, fmt.Errorf("web: template %s/%s: %w", set.ns, f, err)
 		}
 	}
-	return pages, nil
+	return t, nil
+}
+
+// parsePage adds the page of file f to t, a moduleBase of its module, under the name "ns/name".
+func (e *Engine) parsePage(t *template.Template, set pageSet, f string) error {
+	text, err := fs.ReadFile(e.files(set), f)
+	if err != nil {
+		return err
+	}
+	name := set.ns + "/" + strings.TrimSuffix(f, ".html")
+	if _, err := t.New(name).Parse(string(text)); err != nil {
+		return fmt.Errorf("web: page %s: %w", name, err)
+	}
+	return nil
+}
+
+// checkSet parses every template of a module as page will, and keeps none. Under b.mu.
+func (e *Engine) checkSet(b *built, set pageSet) error {
+	mod, err := e.moduleBase(b, set, "", i18n.Source)
+	if err != nil {
+		return err
+	}
+	files, err := fs.Glob(e.files(set), "*.html")
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if strings.HasPrefix(f, "_") {
+			continue
+		}
+		t, err := mod.Clone()
+		if err != nil {
+			return err
+		}
+		if err := e.parsePage(t, set, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// locate returns the module and the file of the page "ns/name": name.html at the root of the
+// last module registered under ns that has it. Under b.mu.
+func (e *Engine) locate(b *built, name string) (pageSet, string, bool) {
+	cut := strings.LastIndexByte(name, '/')
+	if cut < 0 || cut == len(name)-1 || name[cut+1] == '_' {
+		return pageSet{}, "", false
+	}
+	ns, f := name[:cut], name[cut+1:]+".html"
+	if !fs.ValidPath(f) {
+		return pageSet{}, "", false
+	}
+	for i := len(b.sets) - 1; i >= 0; i-- {
+		if b.sets[i].ns != ns {
+			continue
+		}
+		if fi, err := fs.Stat(e.files(b.sets[i]), f); err == nil && !fi.IsDir() {
+			return b.sets[i], f, true
+		}
+	}
+	return pageSet{}, "", false
+}
+
+// page returns the page name of the generation b for a language and a prefix, built on first
+// use. An unknown language takes the English page; an unknown page gives ErrNoPage.
+func (e *Engine) page(b *built, name, lang string, prefixed bool) (*template.Template, error) {
+	if !i18n.Valid(lang) {
+		lang = i18n.Source
+	}
+	prefix := ""
+	if prefixed {
+		prefix = e.opts.AdminPrefix
+	}
+	key := pageKey{name: name, lang: lang, prefixed: prefix != ""}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.clock++
+	if p := b.pages[key]; p != nil {
+		p.used = b.clock
+		return p.t, nil
+	}
+	set, f, ok := e.locate(b, name)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNoPage, name)
+	}
+	t, err := e.moduleBase(b, set, prefix, lang)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.parsePage(t, set, f); err != nil {
+		return nil, err
+	}
+	// The least recently used pages leave; one still running stays alive until it is done.
+	for len(b.pages) >= pageKept && len(b.pages) > 0 {
+		var oldest pageKey
+		first := true
+		for k, p := range b.pages {
+			if first || p.used < b.pages[oldest].used {
+				oldest, first = k, false
+			}
+		}
+		delete(b.pages, oldest)
+	}
+	b.pages[key] = &builtPage{t: t, used: b.clock}
+	return t, nil
 }
 
 // Assets returns the resources of the generation in service.
@@ -339,8 +428,10 @@ func (e *Engine) HasPage(name string) bool {
 	if err != nil {
 		return false
 	}
-	pages, err := e.pagesFor(b, i18n.Source, false)
-	return err == nil && pages[name] != nil
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, _, ok := e.locate(b, name)
+	return ok
 }
 
 // Crumb is an item of the breadcrumb trail (empty Href: the current page).
@@ -409,8 +500,8 @@ func NewRequestID() string {
 // ErrNoPage is returned for a page unknown to the engine.
 var ErrNoPage = errors.New("web: unknown page")
 
-// Render writes the page name with the given status, from the template set of p.Lang (the
-// language of tr and lang; "" or unknown: English). Rendering happens in a buffer: on error,
+// Render writes the page name with the given status, built for p.Lang (the language of tr and
+// lang; "" or unknown: English). Rendering happens in a buffer: on error,
 // nothing of the page is sent, a minimal 500 page replaces it (with the request id) and the
 // error is returned. The body is compressed if the client accepts gzip.
 func (e *Engine) Render(w http.ResponseWriter, r *http.Request, status int, name string, p *Page) error {
@@ -418,19 +509,16 @@ func (e *Engine) Render(w http.ResponseWriter, r *http.Request, status int, name
 		p.Lang = "en"
 	}
 	b, err := e.current()
-	var pages map[string]*template.Template
+	var t *template.Template
 	if err == nil {
-		pages, err = e.pagesFor(b, p.Lang, underAdminPrefix(r))
-	}
-	if err == nil && pages[name] == nil {
-		err = fmt.Errorf("%w: %s", ErrNoPage, name)
+		t, err = e.page(b, name, p.Lang, underAdminPrefix(r))
 	}
 	var buf bytes.Buffer
 	if err == nil {
 		p.Version = e.opts.Version
 		p.ArtClass = e.opts.Art.Class()
 		p.GameFont = e.opts.GameFont != nil
-		err = pages[name].ExecuteTemplate(&buf, name, p)
+		err = t.ExecuteTemplate(&buf, name, p)
 	}
 	if err != nil {
 		if p.RequestID == "" {

@@ -2,7 +2,9 @@ package overlay
 
 // The image files under the overlay (tables of mst_root, archives of archive_root), read on
 // demand and kept as long as they do not change (size and date): validation and diffs reread
-// them often, and the image does not move in service.
+// them often, and the image does not move in service. They weigh tens of megabytes and are read
+// in bursts (a validation, a diff, the checklists of the workshop): the cache empties baseIdle
+// after its last use.
 
 import (
 	"path/filepath"
@@ -23,8 +25,28 @@ type baseEntry struct {
 }
 
 type baseCache struct {
-	mu sync.Mutex
-	m  map[string]baseEntry
+	mu   sync.Mutex
+	m    map[string]baseEntry
+	idle *time.Timer // empties m, baseIdle after the last use
+}
+
+// baseIdle: the cache empties after this much time without use. A variable for the tests.
+var baseIdle = 30 * time.Minute
+
+// touch: the cache is in use; it will empty baseIdle later. Under the lock.
+func (c *baseCache) touch() {
+	if c.m == nil {
+		c.m = map[string]baseEntry{}
+	}
+	if c.idle == nil {
+		c.idle = time.AfterFunc(baseIdle, func() {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.m, c.idle = nil, nil
+		})
+		return
+	}
+	c.idle.Reset(baseIdle)
 }
 
 // get returns the value of key, recomputed by load if the file path changed.
@@ -35,9 +57,7 @@ func (c *baseCache) get(key, path string, load func() (any, error)) (any, error)
 		size, mtime = fi.Size(), fi.ModTime()
 	}
 	c.mu.Lock()
-	if c.m == nil {
-		c.m = map[string]baseEntry{}
-	}
+	c.touch()
 	if e, ok := c.m[key]; ok && e.size == size && e.mtime.Equal(mtime) {
 		c.mu.Unlock()
 		return e.value, e.err
@@ -45,6 +65,7 @@ func (c *baseCache) get(key, path string, load func() (any, error)) (any, error)
 	c.mu.Unlock()
 	v, err := load()
 	c.mu.Lock()
+	c.touch() // the cache may have emptied during a long load
 	c.m[key] = baseEntry{size: size, mtime: mtime, value: v, err: err}
 	c.mu.Unlock()
 	return v, err
