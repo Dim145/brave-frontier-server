@@ -292,9 +292,14 @@ function anchors() {
 
 // Batch UN5: the preview of a sprite (data-sprite-img) requested again with its sprite_* settings.
 function spriteLive() {
-  for (const box of $$("[data-sprite]")) box.addEventListener("change", () => {
+  for (const box of $$("[data-sprite]")) box.addEventListener("change", (ev) => {
+    if (ev.target.type == "file") return;
     const q = new URLSearchParams();
-    for (const i of $$("input[name^=sprite_]", box)) if (i.type != "file" && (!/radio|checkbox/.test(i.type) || i.checked)) q.append(i.name, i.value);
-    for (const img of $$("[data-sprite-img]", box)) img.src = img.dataset.spriteImg + "?" + q;
+    for (const i of $$(`input[name^=${box.dataset.sprite || "sprite_"}]`, box)) if (i.type != "file" && (!/radio|checkbox/.test(i.type) || i.checked)) q.append(i.name, i.value);
+    for (const img of $$("[data-sprite-img]", box)) {
+      img.classList.add("is-loading");
+      img.onload = img.onerror = () => img.classList.remove("is-loading");
+      img.src = img.dataset.spriteImg + "?" + q;
+    }
   });
 }

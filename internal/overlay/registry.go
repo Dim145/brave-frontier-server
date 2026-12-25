@@ -96,7 +96,9 @@ var kinds = []Kind{
 	{KindClientUnits, tr.N("Units published to the client (extension X9)"), PathClientUnits, ApplyBoot, tr.N("at startup"),
 		tr.N("strict: \"format\": 1, units, rows (rows of the unit tables) and archive (records added to the unit archive, extension X10); 16 MiB at most"), Raw("import")},
 	{KindClientTexts, tr.N("Client texts by language (extension X13)"), PathClientTexts, ApplyBoot, tr.N("at startup"),
-		tr.N("strict: \"format\": 1, language (\"fr\") and texts (by dictionary sgtext_<name>, text by key, templates of the English); 4 MiB at most"), Raw("import")},
+		tr.N("strict: \"format\": 1, language (\"fr\") and texts (by dictionary sgtext_<name>, text by key, templates of the English); 32 MiB at most"), Raw("import")},
+	{KindClientTextsDict, tr.N("Client texts, one file per dictionary (extension X13)"), ClientTextsDir + "/sgtext_<name>.json", ApplyBoot, tr.N("at startup"),
+		tr.N("strict: \"format\": 2, language (\"fr\"), dictionary (the file's name), then texts, added and english; server.json: format, language and server. Replaces what client_texts.json says of the dictionary; 16 MiB at most"), Raw("import")},
 	{KindClientUnitsWorkshop, tr.N("Workshop units and items (extension X17)"), PathClientUnitsWorkshop, ApplyBoot, tr.N("at startup"),
 		tr.N("the shape of client_units.json (units may be missing with items), validated with it as a single file; written by the workshop at each publication"), tr.N("workshop")},
 	{KindClientPlaces, tr.N("Dungeons, missions and recipes published to the client (extension X20)"), PathClientPlaces, ApplyBoot, tr.N("at startup"),
@@ -395,6 +397,9 @@ func Lookup(p string) (Spec, bool) {
 		s = s.with(KindMission, DomainMissions, tr.M("Hand-made battle of mission %s", strings.TrimSuffix(name, ".json")))
 		s.Mission = id
 		return s, true
+	}
+	if strings.HasPrefix(p, ClientTextsDir+"/") {
+		return clientTextsSpec(s), true
 	}
 	if strings.HasPrefix(p, "content/") {
 		s.Kind = KindByID(KindManifest)

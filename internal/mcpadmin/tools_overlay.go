@@ -211,8 +211,12 @@ func overlayChange(path, content string, remove bool) (overlay.Change, error) {
 	if !remove && content == "" {
 		return overlay.Change{}, refusal{"empty content: to delete the file, set \"delete\" to true"}
 	}
-	if len(content) > overlay.MaxImport {
-		return overlay.Change{}, refusal{"the content exceeds 16 MiB"}
+	limit := MaxBody
+	if overlay.IsClientTexts(p) {
+		limit = overlay.MaxFileSize(p)
+	}
+	if len(content) > limit {
+		return overlay.Change{}, refusal{sprintf("the content exceeds %d MiB", limit>>20)}
 	}
 	return overlay.Change{Path: p, Content: []byte(content), Delete: remove}, nil
 }
@@ -389,7 +393,7 @@ func (h *Handler) overlayTools() []tool {
 				}
 				c.target = v.Path
 				if !v.Deleted() && !v.Kept {
-					return nil, refusal{"the content of this version is not kept (more than 16 MiB): revert impossible"}
+					return nil, refusal{sprintf("the content of this version is not kept (more than %d MiB): revert impossible", overlay.MaxFileSize(v.Path)>>20)}
 				}
 				if in.Confirmation == "" {
 					st, err := s.State(ctx, v.Path)

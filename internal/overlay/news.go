@@ -42,7 +42,8 @@ var linksKeys = map[string]string{"url_mst.json": ColURLID, "banner_info_mst.jso
 // NewsPaths returns the files of the domain written by its forms.
 func NewsPaths() []string { return []string{PathNews, PathURLMst, PathBanners} }
 
-// NewsPost is a news post, in the posts.json format (UTC times "YYYY-MM-DD HH:MM:SS").
+// NewsPost is a news post, in the posts.json format (UTC times "YYYY-MM-DD HH:MM:SS"). The
+// French fields are optional: a file without them is written as it always was.
 type NewsPost struct {
 	ID        int32  `json:"id"`
 	Title     string `json:"title"`
@@ -52,6 +53,16 @@ type NewsPost struct {
 	End       string `json:"end"`
 	Priority  int32  `json:"priority"`
 	Published string `json:"published"`
+	TitleFR   string `json:"title_fr,omitempty"`
+	BodyFR    string `json:"body_fr,omitempty"`
+	HTMLFR    string `json:"html_fr,omitempty"`
+}
+
+// Boot returns the post in the form of internal/gme/boot, which also knows its language
+// (gmeboot.NewsPost.In).
+func (p NewsPost) Boot() gmeboot.NewsPost {
+	return gmeboot.NewsPost{ID: p.ID, Title: p.Title, Body: p.Body, HTML: p.HTML, Start: p.Start,
+		End: p.End, Priority: p.Priority, Published: p.Published, TitleFR: p.TitleFR, BodyFR: p.BodyFR, HTMLFR: p.HTMLFR}
 }
 
 // NewsPage is the header of the news page.
@@ -236,8 +247,7 @@ func NewsBadgeAt(posts []NewsPost, now int64) (int32, int64) {
 func BootPosts(posts []NewsPost) []gmeboot.NewsPost {
 	out := make([]gmeboot.NewsPost, 0, len(posts))
 	for _, p := range posts {
-		out = append(out, gmeboot.NewsPost{ID: p.ID, Title: p.Title, Body: p.Body, HTML: p.HTML, Start: p.Start,
-			End: p.End, Priority: p.Priority, Published: p.Published})
+		out = append(out, p.Boot())
 	}
 	return out
 }

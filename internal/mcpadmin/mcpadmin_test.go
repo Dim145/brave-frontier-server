@@ -663,6 +663,39 @@ func TestLimitsAndOrigin(t *testing.T) {
 	}
 }
 
+// The larger body of a key that reads the overlay is for the client texts alone, in either layout
+// (extension X13, 2026-12-24).
+func TestLargeBodyForClientTexts(t *testing.T) {
+	e := newEnv(t, nil, false)
+	_, secret := e.key(mcpkeys.ScopeOverlayRead, mcpkeys.ScopeOverlayWrite)
+	cs, err := e.client(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	big := strings.Repeat(" ", MaxBody+1)
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"overlay_validate", map[string]any{"path": overlay.PathClientTexts, "content": "{}" + big}, ""},
+		{"overlay_validate", map[string]any{"path": overlay.ClientTextsDir + "/sgtext_en.json", "content": "{}" + big}, ""},
+		{"overlay_validate", map[string]any{"path": "server/tuning.json", "content": "{}" + big}, "the content exceeds 4 MiB"},
+		{"overlay_write", map[string]any{"path": "server/tuning.json", "content": "{}" + big}, "the content exceeds 4 MiB"},
+		{"overlay_import", map[string]any{"path": "server/tuning.json", "document": "{}" + big}, "the document exceeds 4 MiB"},
+		{"overlay_import", map[string]any{"path": overlay.ClientTextsDir + "/sgtext_en.json", "document": "{}" + big}, "the dry-run validation rejects this import"},
+		{"overlay_read", map[string]any{"path": big}, "the arguments exceed 4 MiB"},
+	} {
+		if _, msg := callTool(t, cs, c.tool, c.args); c.want == "" && msg != "" || !strings.Contains(msg, c.want) {
+			t.Errorf("%s: %q, want %q", c.tool, msg[:min(len(msg), 200)], c.want)
+		}
+	}
+	if res, _ := e.post(secret, `{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"`+strings.Repeat("a", MaxTextsBody)+`"}}`, nil); res.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("body over MaxTextsBody: %d", res.StatusCode)
+	}
+}
+
 // No scope, hence no tool, reaches the admin accounts, their sessions, their two-factor
 // authentication, the log or the configuration.
 func TestNoAdminAccountTools(t *testing.T) {

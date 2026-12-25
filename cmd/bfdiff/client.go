@@ -69,6 +69,9 @@ type exchange struct {
 	dur  time.Duration
 }
 
+// gamePath is the route of the game requests.
+const gamePath = "/bf/gme/action.php"
+
 // do sends an HTTP request and builds the response document.
 func (s *side) do(ctx context.Context, method, rawURL string, body []byte, header http.Header) (*http.Response, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, rawURL, bytes.NewReader(body))
@@ -85,6 +88,10 @@ func (s *side) do(ctx context.Context, method, rawURL string, body []byte, heade
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)
+	if strings.EqualFold(req.URL.Path, gamePath) {
+		// Intended deviation E61: the Go server ends its game answers with a zero byte.
+		data = bytes.TrimSuffix(data, []byte{0})
+	}
 	return resp, data, err
 }
 
@@ -195,7 +202,7 @@ func (s *side) game(ctx context.Context, st *Step, seq string) exchange {
 
 	path := st.Path
 	if path == "" {
-		path = "/bf/gme/action.php"
+		path = gamePath
 	}
 	ex.url = s.base + path
 	h := http.Header{}

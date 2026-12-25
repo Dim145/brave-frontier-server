@@ -18,8 +18,8 @@ func payloadCases() []payloadCase {
 	cs := []payloadCase{
 		{"gift", GiftNotification("")},
 		{"gift-description", GiftNotification("  Ten   gems <for> you & \"friends\"  ")},
-		{"campaign", CampaignNotification(42, "")},
-		{"campaign-title", CampaignNotification(7, "Winter campaign")},
+		{"campaign", CampaignNotification(42, "", "")},
+		{"campaign-title", CampaignNotification(7, "Winter campaign", "")},
 		{"friend-request", FriendRequestNotification("Summoner")},
 		{"friend-accepted", FriendAcceptedNotification("Élise")},
 		{"raid-capture-ours", RaidCaptureNotification(true, 3, 12)},

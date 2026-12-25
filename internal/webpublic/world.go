@@ -135,7 +135,7 @@ func (w *world) fingerprint() uint64 {
 		fmt.Fprintf(h, "r%s:%t:%d:%s:%v|", win.ID, win.Open, win.Next, win.Message, win.Gates)
 	}
 	for _, p := range w.posts {
-		fmt.Fprintf(h, "p%d:%d:%s:%s|", p.ID, p.Start, p.Title, p.Body)
+		fmt.Fprintf(h, "p%d:%d:%s:%s:%s:%s|", p.ID, p.Start, p.Title, p.Body, p.TitleFR, p.BodyFR)
 	}
 	fmt.Fprintf(h, "t%d:%d|", w.daily.Day, w.daily.Bonus)
 	for _, t := range w.daily.Tasks {

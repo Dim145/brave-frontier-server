@@ -14,6 +14,9 @@
 {{- range .Rejected}}
 <div class="alert alert-warn">{{icon "triangle-alert"}}<div><p><strong>{{tr "The server would ignore \"%s\": the players would get the original content of the game." (trs .Label)}}</strong></p>{{with .Verdict.Error}}<p class="mono" lang="en">{{.}}</p>{{end}}<p class="mb-0"><a href="{{url .URL}}">{{tr "Fix the file"}}</a></p></div></div>
 {{- end}}
+{{- with .MoreRejected}}
+<p>{{trn . "%d more file of server/client_texts/ would be ignored too." "%d more files of server/client_texts/ would be ignored too." .}}</p>
+{{- end}}
 
 {{- if .Requests}}
 <section class="section" aria-labelledby="title-requests">
@@ -44,17 +47,17 @@
 <section aria-labelledby="title-wait">
   <h2 id="title-wait">{{if .Changes}}{{trn (len .Changes) "1 change waits" "%d changes wait" (len .Changes)}}{{else}}{{tr "Nothing waits"}}{{end}}</h2>
   {{- if .Changes}}
+  {{- if .Shown}}
   <ul class="gl-list">
-    {{- range .Changes}}
-    <li class="gl-item">
-      <div class="cluster cluster-between"><h3 class="mb-0"><a href="{{url .URL}}">{{tr .Label}}</a></h3>{{if .Verdict.BootError}}{{template "c-state" "fix"}}{{else if .Verdict.Refused}}{{template "c-state" "fix"}}{{end}}</div>
-      <p class="mb-0">{{if .Outside}}{{tr "Written outside the admin, %s" (ago lang .At)}}{{else if .By}}{{tr "By %s, %s" .By (ago lang .At)}}{{else}}{{ago lang .At}}{{end}}{{with .Why}}{{tr ":"}} {{.}}{{end}}</p>
-      {{template "ov-changes" .Diff}}
-      {{with .Key}}{{template "c-effect-mini" (dict "key" .)}}{{end}}
-      {{- if .Back}}{{if not .Outside}}<p class="hint mb-0"><a href="{{url (print "/overlay/versions/" .Back)}}">{{tr "Undo this change before it goes live"}}</a></p>{{end}}{{end}}
-    </li>
-    {{- end}}
+    {{- range .Shown}}{{template "gl-change" .}}{{end}}
   </ul>
+  {{- end}}
+  {{- if .Texts}}
+  <details><summary>{{tr "Client texts, one file per dictionary: %d files" (len .Texts)}}</summary>
+  <ul class="gl-list">
+    {{- range .Texts}}{{template "gl-change" .}}{{end}}
+  </ul></details>
+  {{- end}}
   {{- else}}
   {{template "c-empty" (dict "icon" "circle-check" "title" (trs "The players have everything") "text" (trs "What you save elsewhere in the admin shows here when it needs a restart. The rest reaches the players by itself."))}}
   {{- end}}
@@ -90,3 +93,12 @@
 {{- end}}
 {{end}}{{end}}
 {{define "gl-restart"}}<form method="post" action="{{url "/restart"}}" data-confirm="{{tr "Restart the server now? %d open game session(s)." .n}}" data-confirm-title="{{tr "Restart the server"}}" data-confirm-ok="{{tr "Restart"}}">{{template "c-csrf" .csrf}}<button type="submit" class="btn {{.class}}">{{icon "power"}}{{.text}}</button></form>{{end}}
+{{define "gl-change"}}
+    <li class="gl-item">
+      <div class="cluster cluster-between"><h3 class="mb-0"><a href="{{url .URL}}">{{tr .Label}}</a></h3>{{if .Verdict.BootError}}{{template "c-state" "fix"}}{{else if .Verdict.Refused}}{{template "c-state" "fix"}}{{end}}</div>
+      <p class="mb-0">{{if .Outside}}{{tr "Written outside the admin, %s" (ago lang .At)}}{{else if .By}}{{tr "By %s, %s" .By (ago lang .At)}}{{else}}{{ago lang .At}}{{end}}{{with .Why}}{{tr ":"}} {{.}}{{end}}</p>
+      {{template "ov-changes" .Diff}}
+      {{with .Key}}{{template "c-effect-mini" (dict "key" .)}}{{end}}
+      {{- if .Back}}{{if not .Outside}}<p class="hint mb-0"><a href="{{url (print "/overlay/versions/" .Back)}}">{{tr "Undo this change before it goes live"}}</a></p>{{end}}{{end}}
+    </li>
+{{end}}

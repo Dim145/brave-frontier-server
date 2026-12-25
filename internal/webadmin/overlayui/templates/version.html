@@ -16,7 +16,7 @@
   {{template "ov-changes" .Back}}
   {{- end}}
   {{- if .CanRestore}}
-  {{template "c-readback" (dict "text" (or (and .V.Deleted (trs "The file is deleted again, as on %s: the players get the original content of the game. The content of today stays in the versions." (dt lang .V.CreatedAt))) (trs "The file becomes again what it was on %s. The content of today stays in the versions: you can come back to it." (dt lang .V.CreatedAt))))}}
+  {{template "c-readback" (dict "text" (or (and .V.Deleted (tr "The file is deleted again, as on %s: the players get the original content of the game. The content of today stays in the versions." (dt lang .V.CreatedAt))) (tr "The file becomes again what it was on %s. The content of today stays in the versions: you can come back to it." (dt lang .V.CreatedAt))))}}
   {{with .Effect}}{{template "c-effect" (dict "key" .)}}{{end}}
   <form method="post" action="{{url (print "/overlay/versions/" .V.ID)}}/restore" data-confirm="{{tr "Restore version %d of %s?" .V.ID .V.Path}}" data-confirm-title="{{tr "Go back to a version"}}" data-confirm-ok="{{tr "Go back to it"}}" data-confirm-danger="false" class="form-actions"><input type="hidden" name="about" value="{{tr .Row.Label}}, {{date lang .V.CreatedAt}}">
     {{template "c-csrf" $csrf}}

@@ -115,7 +115,8 @@ func EffectOf(path string) (ChangeEffect, error) {
 
 // EffectOfDomain returns when players see a change to an overlay domain, with each file the
 // server reads for it; ErrNotFound for an unknown domain. Hand-made battles
-// (server/missions/<id>.json) are one entry.
+// (server/missions/<id>.json) are one entry, the client texts by dictionary
+// (server/client_texts/) another.
 func EffectOfDomain(id string) (DomainEffect, error) {
 	id = overlay.CanonDomain(id)
 	name := overlay.DomainLabel(id)
@@ -130,6 +131,9 @@ func EffectOfDomain(id string) (DomainEffect, error) {
 	if id == overlay.DomainMissions {
 		paths = append(paths, "server/missions/1.json")
 	}
+	if id == overlay.DomainBalance {
+		paths = append(paths, overlay.ClientTextsDir+"/sgtext_en.json")
+	}
 	slices.Sort(paths)
 	latest := -1
 	for _, p := range slices.Compact(paths) {
@@ -139,6 +143,9 @@ func EffectOfDomain(id string) (DomainEffect, error) {
 		}
 		if e.Kind == overlay.KindMission {
 			e.Path = "server/missions/<id>.json"
+		}
+		if e.Kind == overlay.KindClientTextsDict {
+			e.Path = overlay.ClientTextsDir + "/sgtext_<name>.json"
 		}
 		out.Files = append(out.Files, e)
 		if r := slices.Index(effectRank, e.Effect); r > latest {

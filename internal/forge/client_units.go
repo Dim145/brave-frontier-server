@@ -63,8 +63,7 @@ const (
 	// records weigh 186 KiB; the 331 units that the client does not know fit. Raised again
 	// on 2026-12-13 for the batch of the 665 units with seven-digit ids: with the 425 units
 	// of the earlier batches, 1,090 units and 1,112 records. 16 MiB is also the most the
-	// overlay imports and keeps in a file's history (internal/overlay: MaxImport,
-	// MaxVersionSize).
+	// overlay imports and keeps in a file's history (internal/overlay: MaxImport).
 	kMaxClientUnitsBytes = 16 << 20
 	kMaxClientUnits      = 2048
 	// kMaxClientArchive is the maximum number of archive records (extension X10).

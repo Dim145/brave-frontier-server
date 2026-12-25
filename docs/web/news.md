@@ -43,20 +43,38 @@ The picture only identifies the announcement in the admin: the game's page and t
 /news/announce?title=&text=&link=&image=<folder/name.png>&start=2026-12-24T18:00&end=2026-12-27T18:00
               &news=0&push=1&category=event|gift|server|raid|friend
               &model=maintenance|event|gate|gift    a text to start from
-              &copy=<id of a published post>        "Duplicate"
+              &title_fr=&text_fr=                   the French version, optional
+              &copy=<id of a published post>        "Duplicate", French included
 ```
 
 Dates are in the server's time zone, or in UTC with a trailing `Z`. `link` is http, https or a path; it is added at the end of the text as "Read more". The page of the notifications takes `/notifications?title=&text=&category=&to=all|one&player=`.
 
-The models are offered in the language of the admin. Players read the text as it was written, whatever their language: the page says so above the models.
+The models fill in both versions, English and French, whatever the language of the admin. A title or a text given in the address replaces that of the model, and clears its French when no French comes with it.
 
 "And now?" opens the next journey filled in: a gift with the title as its message, a notification with the same title and text, the calendar.
 
 The checks of the last step are `announcement_review` ([diagnostics.md](diagnostics.md)).
 
+### French version
+
+The title, the text and the two lines of the notification each have an optional French version, folded under "French version (optional)" ("What" for the news, "Where" for the notification). Each player reads the language of their game; English is what everybody else reads, and what everybody reads when there is no French.
+
+| Place | Shows the French when | To whom |
+|---|---|---|
+| News page of the game | the French title and the French text are written (the title alone, for an announcement without a text) | the player's language kept at their login, found through the Friend ID of the address; without one (title screen), English |
+| data: page of `NoticeInfo` (raid world) | same | the language the client announces in `Initialize`, then the player's (extension [X40](../intended-deviations.md#x40-announcements-and-gift-campaigns-in-the-players-language-2026-12-25)) |
+| Public site | same | the pages in French (`?lang=fr`, the cookie or the browser) |
+| Notification | a French title **and** a French text exist: those of the notification, otherwise the French title and text of the announcement, cut like the English ones | the language kept for each player |
+
+- **Never half of each.** A version that lacks its title or its text is kept in the draft, and nobody sees it: the page, or the notification, stays whole in English. The check says so, as a remark that does not hold the publication back (`announce.french_missing`, `announce.french_partial`), and only when players do play in French.
+- The check shows both notifications side by side, and the preview of a post both pages (`?lang=fr`).
+- The notification planned for later is written with its two versions when the announcement is published. Editing the post afterwards moves its date, not its words, as before.
+
 ## News posts
 
-**Format**: the forge's `news/posts.json`, `page {title, css, empty}` and `posts [{id, title, body, html, start, end, priority, published}]`, UTC times `YYYY-MM-DD HH:MM:SS` (the admin enters and shows them in the server's time). The admin rewrites the whole file, atomically, through the overlay (version, audit `overlay.write`, optimistic concurrency: a file changed in the meantime is a conflict). It reads it strictly: an unknown key, a number as text or a second document send to expert mode, so as to lose nothing.
+**Format**: the forge's `news/posts.json`, `page {title, css, empty}` and `posts [{id, title, body, html, start, end, priority, published}]`, with the optional French `title_fr`, `body_fr`, `html_fr`, UTC times `YYYY-MM-DD HH:MM:SS` (the admin enters and shows them in the server's time). The admin rewrites the whole file, atomically, through the overlay (version, audit `overlay.write`, optimistic concurrency: a file changed in the meantime is a conflict). It reads it strictly: an unknown key, a number as text or a second document send to expert mode, so as to lose nothing.
+
+**French fields.** `title_fr`, `body_fr` and `html_fr` are left out of the file when they are empty: a file without French is written and read as before, byte for byte. The French is shown only when it covers everything the English has (`gmeboot.NewsPost.French`: title; body if there is a body; html if there is an html). `html_fr` passes the same checks as `html`. A server older than 2026-12-25 does not know these keys: it shows the English in the game, and its admin, which reads the file strictly, sends it to expert mode. Before going back to such a version, remove the French from the posts.
 
 **Rendering (Q17)**: the body is in restricted Markdown (`internal/web`). The `html` field receives the fragment `<article><h2>titre</h2><p class="date">jour</p>corps rendu</article>` (`news.ArticleHTML`):
 - the data: page of `NoticeInfo` shows it as is (the forge's behaviour, unchanged);
@@ -131,5 +149,6 @@ Regression of the batch (stack `bf-w9` on SQLite, `BF_ACCOUNT_REMINDER=false BF_
 - `internal/overlay`: `TestNewsLikeBoot` (identical re-reading, same verdict as the server, same posts, order, badge and data: page as `gme/boot` at six instants, strict reading), `TestNewsEffects`, `TestLinksTables` (overrides accepted by the forge, back to the image, `groups` mode rejected by the forms).
 - `internal/webadmin/news`: lifecycle of a post (check, double preview, another account's draft rejected, publish, edit, republish, conflict, field errors, schedule, withdraw, delete, audited export), design stylesheet, links and Links (errors, proposed addresses, back to the image), texts (defaults, writing, preview, free page, back to default, audit, `web_content` section), roles, fragment rendering.
 - `cmd/bfserver`: `TestNewsPreviewLikeServed`, preview and served page equal byte for byte.
+- French version: `internal/announce` (`TestFrenchNotification`, `TestFrenchMissing`, `TestFrenchPublished`), `internal/gme/boot` (`TestNewsInThePlayersLanguage`), `internal/gme/handlers/boot` (`TestNoticeInThePlayersLanguage`), `cmd/bfserver` (`TestGameNewsInFrench`), `internal/webpublic` (`TestNewsInFrench`), `internal/webadmin/news` (`TestAnnounceInFrench`, `TestFrenchChecks`, `TestPostWithoutFrench`), `internal/diag` (`TestFrenchReview`), `internal/mcpadmin` (`TestFrenchTools`), `internal/db` (`TestMigrateFrenchTexts`, `TestPostgresMigrateFrenchTexts`).
 - PostgreSQL: `TestPostgresInventory` (`web_content` queries included) and `-tags bfpgtest` on `internal/webadmin/news` and `internal/overlay`.
 - Browser: `docker/e2e/w9.py` (`BF_E2E_SCRIPT=docker/e2e/w9.py scripts/web-e2e.sh bf-w9_default`): post created, checked (double preview), published, then read in the News page served by the game port at 320 × 464 (title once, Markdown rendered, no scrolling at 320 or 300 px); design stylesheet; links written (pending restart); texts; 768 and 375 px; axe-core. Screenshots `data/web/screens/w9-*`.

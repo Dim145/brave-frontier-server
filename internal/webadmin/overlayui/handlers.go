@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -24,10 +25,62 @@ type fileRow struct {
 	URL string
 }
 
+// Name is the file without its folder.
+func (f fileRow) Name() string { return path.Base(f.Spec.Path) }
+
+// textsFamily is the files of server/client_texts/ (a hundred), which the pages fold.
+type textsFamily struct {
+	Rows                       []fileRow
+	Pending, Refused, External int
+}
+
+// foldTexts takes the files of server/client_texts/ out of the rows when there are many.
+func foldTexts(rows []fileRow) (others []fileRow, texts textsFamily) {
+	for _, f := range rows {
+		if !overlay.IsClientTextsDict(f.Spec.Path) {
+			others = append(others, f)
+			continue
+		}
+		texts.Rows = append(texts.Rows, f)
+		if f.Pending {
+			texts.Pending++
+		}
+		if f.State == overlay.StateRefused {
+			texts.Refused++
+		}
+		if f.External {
+			texts.External++
+		}
+	}
+	if len(texts.Rows) <= overlay.FoldClientTexts {
+		return rows, textsFamily{}
+	}
+	return others, texts
+}
+
+// foldPaths splits a list of paths the same way: those shown, and how many files of
+// server/client_texts/ are left out.
+func foldPaths(paths []string) (shown []string, folded int) {
+	for _, p := range paths {
+		if overlay.IsClientTextsDict(p) {
+			folded++
+		} else {
+			shown = append(shown, p)
+		}
+	}
+	if folded <= overlay.FoldClientTexts {
+		return paths, 0
+	}
+	return shown, folded
+}
+
 type listView struct {
 	Tabs           []tab
 	Root           string
 	Rows           []fileRow
+	Texts          textsFamily // the files of server/client_texts/, folded
+	PendingShown   []string    // the pending files named one by one
+	PendingTexts   int         // the others, files of server/client_texts/
 	Domains        []overlay.Domain
 	Domain         string
 	Summary        overlay.Summary
@@ -78,6 +131,8 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		}
 		v.Rows = append(v.Rows, fileRow{FileState: f, URL: fileURL(f.Spec.Path)})
 	}
+	v.Rows, v.Texts = foldTexts(v.Rows)
+	v.PendingShown, v.PendingTexts = foldPaths(v.Summary.Pending)
 	p := m.page(r, c, c.T("Overlay"))
 	p.Lead = c.T("Every file the admin wrote over the original game. You rarely need this page: each form of the admin writes its own file.")
 	if n := len(v.Summary.Refused); n > 0 {
@@ -111,6 +166,8 @@ type fileView struct {
 	CanImport bool
 	EditURL   string
 	ExportURL string
+	// DeleteText is what deleting the file does, when it is not the usual sentence.
+	DeleteText string
 	// ImageDiff is a whole file of server/archive compared with the one in the image.
 	ImageDiff *overlay.Diff
 }
@@ -145,6 +202,13 @@ func (m *module) renderFile(w http.ResponseWriter, r *http.Request, c *webadmin.
 	v := fileView{Tabs: m.tabs(c, "/overlay"), F: st, CanWrite: c.Account.Can(adminauth.PermContentWrite) && st.Spec.Writable,
 		CanImport: c.Account.Can(adminauth.PermImport), EditURL: "/overlay/edit/" + strings.TrimPrefix(fileURL(p), "/overlay/file/"),
 		ExportURL: "/export/download?path=" + url.QueryEscape(p)}
+	switch {
+	case !overlay.IsClientTextsDict(p):
+	case p == overlay.ClientTextsDir+"/server.json":
+		v.DeleteText = c.T("At the next restart, the server's own messages take back what server/client_texts.json says about them if that file is still there, otherwise they are in English. The content stays in the versions: it can be restored.")
+	default:
+		v.DeleteText = c.T("At the next restart, the dictionary takes back what server/client_texts.json says about it if that file is still there, otherwise it is in English. The content stays in the versions: it can be restored.")
+	}
 	if st.Present {
 		data, _, err := m.readCurrent(p)
 		if err != nil {
@@ -242,6 +306,7 @@ func (m *module) editor(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 	}
 	spec, known := overlay.Lookup(path)
 	v.Path, v.Spec, v.Known, v.FileURL = path, spec, known, fileURL(path)
+	v.MaxMiB = overlay.MaxFileSize(path) >> 20
 	data, present, err := m.readCurrent(path)
 	if err != nil {
 		m.fail(w, r, c, err)
@@ -291,9 +356,10 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	}
 	spec, known := overlay.Lookup(path)
 	v.Path, v.Spec, v.Known, v.FileURL = path, spec, known, fileURL(path)
-	if len(v.Content) > overlay.MaxImport {
+	v.MaxMiB = overlay.MaxFileSize(path) >> 20
+	if len(v.Content) > overlay.MaxFileSize(path) {
 		p := page(c.T("Edit %s", path))
-		p.Problem = c.T("The content exceeds 16 MiB: nothing was saved.")
+		p.Problem = c.T("The content exceeds %d MiB: nothing was saved.", v.MaxMiB)
 		v.Content = ""
 		p.Data = v
 		m.render(w, r, http.StatusRequestEntityTooLarge, "edit", p)
@@ -555,6 +621,8 @@ type importView struct {
 	Tables []string
 	Path   string
 	MaxMiB int
+	// TextsMiB: the limit with server/client_texts.json.
+	TextsMiB int
 }
 
 func (m *module) importForm(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -565,7 +633,7 @@ func (m *module) importForm(w http.ResponseWriter, r *http.Request, c *webadmin.
 }
 
 func (m *module) renderImport(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx, status int, path, problem string) {
-	v := importView{Tabs: m.tabs(c, "/import"), Path: path, MaxMiB: overlay.MaxImport >> 20}
+	v := importView{Tabs: m.tabs(c, "/import"), Path: path, MaxMiB: overlay.MaxImport >> 20, TextsMiB: overlay.MaxUpload >> 20}
 	v.Paths, v.Tables = m.editorPaths()
 	p := m.page(r, c, c.T("Import##noun"), web.Crumb{Label: c.T("Import##noun")})
 	p.Problem = problem
@@ -582,7 +650,7 @@ func (m *module) importUpload(w http.ResponseWriter, r *http.Request, c *webadmi
 	name := c.T("pasted text")
 	if f, h, err := r.FormFile("file"); err == nil {
 		defer f.Close()
-		data, err = io.ReadAll(io.LimitReader(f, overlay.MaxImport+1))
+		data, err = io.ReadAll(io.LimitReader(f, overlay.MaxUpload+1))
 		if err != nil {
 			m.fail(w, r, c, err)
 			return
@@ -718,6 +786,7 @@ type exportView struct {
 	Tabs    []tab
 	Domains []domainRow
 	Files   []fileRow
+	Texts   textsFamily // the files of server/client_texts/, folded
 	Total   int
 }
 
@@ -742,6 +811,7 @@ func (m *module) exportPage(w http.ResponseWriter, r *http.Request, c *webadmin.
 			v.Total++
 		}
 	}
+	v.Files, v.Texts = foldTexts(v.Files)
 	for _, d := range overlay.Domains() {
 		v.Domains = append(v.Domains, domainRow{ID: d.ID, Label: c.Text(d.Label), Count: count[d.ID]})
 	}

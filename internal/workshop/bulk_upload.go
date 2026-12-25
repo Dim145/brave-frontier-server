@@ -63,6 +63,8 @@ type Sent struct {
 	Sprite *SpriteSent
 	// Repaint is the model's sheet, repainted (batch UN6, unite_repeint.go); nil: none.
 	Repaint *RepaintSent
+	// Poses is a unit's pose sheets, or "Generate" (batch IG7, unit_poses.go); nil: none.
+	Poses *PosesSent
 }
 
 // SlotPattern returns the expression of the file names that slot sl recognises: its target name,

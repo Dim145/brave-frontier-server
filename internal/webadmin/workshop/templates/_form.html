@@ -103,7 +103,7 @@
           <p class="at-slot-name"><strong>{{trs .Slot.Label}}</strong> {{template "at-file-state" .SlotState}}{{if .ModelPreview}} <span class="subtle at-slot-model">{{tr "preview: the template's"}}</span>{{end}}</p>
           <p class="at-slot-path mono">content/{{.Slot.Path}}</p>
           {{- with .File}}
-          <p class="at-slot-meta"><span class="mono">{{.SHA | printf "%.12s"}}…</span>, {{tr "%s bytes" (num lang .Size)}}{{if .Width}}, {{.Width}} × {{.Height}}{{end}}{{tr ";"}} {{if eq .Source "upload"}}{{tr "uploaded"}}{{else if eq .Source "generated"}}{{tr "taken from the artwork"}}{{else if .Imported}}{{tr "imported frame by frame"}}{{else if eq .Source "generated:sprite"}}{{tr "generated from the sprite"}}{{else if eq .Source "repainted"}}{{tr "template's sprite sheet repainted"}}{{else if .AICandidate}}{{tr "generated with AI, candidate %s…" (printf "%.12s" .AICandidate)}}{{else}}{{.Source}}{{end}}, {{dt lang .CreatedAt}}</p>
+          <p class="at-slot-meta"><span class="mono">{{.SHA | printf "%.12s"}}…</span>, {{tr "%s bytes" (num lang .Size)}}{{if .Width}}, {{.Width}} × {{.Height}}{{end}}{{tr ";"}} {{if eq .Source "upload"}}{{tr "uploaded"}}{{else if eq .Source "generated"}}{{tr "taken from the artwork"}}{{else if .Imported}}{{tr "imported frame by frame"}}{{else if eq .Source "generated:sprite"}}{{tr "generated from the sprite"}}{{else if eq .Source "generated:poses"}}{{tr "made from the pose sheets"}}{{else if eq .Source "repainted"}}{{tr "template's sprite sheet repainted"}}{{else if .AICandidate}}{{tr "generated with AI, candidate %s…" (printf "%.12s" .AICandidate)}}{{else}}{{.Source}}{{end}}, {{dt lang .CreatedAt}}</p>
           {{- end}}
           {{- if $r.Slot.W}}<p class="at-slot-meta">{{tr "Required dimensions: %d × %d pixels" $r.Slot.W $r.Slot.H}}</p>{{end}}
           {{- if $r.ModelW}}<p class="at-slot-meta">{{tr "Template:"}} <span class="mono">content/{{$r.Slot.Model}}</span>, {{$r.ModelW}} × {{$r.ModelH}}{{if $r.DimsDiffer}} {{template "c-pill" (dict "kind" "warn" "text" (trs "different dimensions") "icon" "triangle-alert")}}{{end}}</p>{{end}}
@@ -172,6 +172,10 @@
       {{- with $v.Sprite}}{{template "at-sprite" .}}{{else}}
       <li class="at-way is-soon">{{icon "sparkles"}}<div><p class="mb-0"><strong>{{tr "From a sprite"}}</strong></p>
         <p class="hint mb-0">{{tr "A single image, drawn or made by AI: the server cuts it out and animates it (breathing, jump, rush, bolt), timed on the template's hits. It first needs a valid id and a template unit animated by CGG and CGS."}}</p></div></li>
+      {{- end}}
+      {{- with $v.Poses}}{{template "at-poses" .}}{{else}}
+      <li class="at-way is-soon">{{icon "sparkles"}}<div><p class="mb-0"><strong>{{tr "From AI pose sheets"}}</strong></p>
+        <p class="hint mb-0">{{tr "The unit drawn by AI in several poses: a real breathing, a run, an eight-pose attack and its effects, timed on the template's hits. It first needs a valid id and a template unit animated by CGG and CGS."}}</p></div></li>
       {{- end}}
       {{- with $v.Repaint}}{{template "at-repaint" .}}{{else}}
       <li class="at-way is-soon">{{icon "palette"}}<div><p class="mb-0"><strong>{{tr "Repaint the template"}}</strong></p>
@@ -558,12 +562,104 @@
       </li>
 {{- end}}
 
-{{/* A numeric setting of the sprite (batch UN5). Arguments: dict "s" (spriteView) "key" "label" "unit" "value" "min" "max" "hint". */}}
-{{define "at-sprite-num"}}{{$err := index .s.Err .key}}
-              <div class="field"><label for="f-sprite_{{.key}}">{{.label}} <span class="subtle">({{.unit}})</span></label>
-                <input class="input mono" type="number" step="1" min="{{.min}}" max="{{.max}}" id="f-sprite_{{.key}}" name="sprite_{{.key}}" value="{{.value}}"{{if eq .key "size"}} placeholder="auto"{{end}} aria-describedby="f-sprite_{{.key}}-help{{if $err}} f-sprite_{{.key}}-err{{end}}"{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
-                <p class="hint" id="f-sprite_{{.key}}-help">{{.hint}}</p>
-                {{template "c-field-error" (dict "id" (print "f-sprite_" .key "-err") "text" $err)}}</div>
+{{/* A numeric setting of the sprite (batch UN5) or of the pose sheets (batch IG7). Arguments: dict "s" (spriteView, posesView) "key" "label" "unit" "value" "min" "max" "hint", and "way" ("poses"; none: "sprite"). */}}
+{{define "at-sprite-num"}}{{$err := index .s.Err .key}}{{$name := print (or .way "sprite") "_" .key}}
+              <div class="field"><label for="f-{{$name}}">{{.label}} <span class="subtle">({{.unit}})</span></label>
+                <input class="input mono" type="number" step="1" min="{{.min}}" max="{{.max}}" id="f-{{$name}}" name="{{$name}}" value="{{.value}}"{{if eq .key "size"}} placeholder="auto"{{end}} aria-describedby="f-{{$name}}-help{{if $err}} f-{{$name}}-err{{end}}"{{if $err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                <p class="hint" id="f-{{$name}}-help">{{.hint}}</p>
+                {{template "c-field-error" (dict "id" (print "f-" $name "-err") "text" $err)}}</div>
+{{- end}}
+
+{{/* The battle animation made from pose sheets (batch IG7): the three sheets, each generated with AI or uploaded; the settings, the kind of attack first; on the draft, the preview of the animations, reloaded by the script like the sprite's (data-sprite gives the prefix of the settings). Argument: posesView. */}}
+{{define "at-poses"}}{{$p := .}}
+      <li class="at-way at-sprite" id="from-poses"{{if and .Seqs .CanWrite (not .Locked)}} data-sprite="poses_"{{end}}>{{icon "sparkles"}}
+        <div class="at-sprite-main stack">
+          <div class="stack-sm">
+            <h4 class="at-frames-title">{{tr "From AI pose sheets"}}{{if .Active}} {{template "c-pill" (dict "kind" "ok" "text" (trs "in use") "icon" "check")}}{{else if .Ready}} {{template "c-pill" (dict "kind" "off" "text" (trs "not used") "icon" "circle-dot")}}{{end}}</h4>
+            <p class="hint mb-0">{{tr "The unit drawn by AI in several poses, facing left (towards the enemy): the server cuts the poses out, reduces them to the game's size and plays them. Two sheets are enough, in this order: idle and run, then attack; the effects are a third one."}}</p>
+            <p class="at-frames-hits mb-0">{{icon "swords"}}<span>{{tr "The attack is timed on the template's hits: the blows land at"}} {{with .HitsText}}<strong>{{.}}</strong> {{tr "sixtieths"}}{{else}}<strong>24</strong> {{tr "sixtieths (the template gives none)"}}{{end}} {{tr "from the start of the animation"}}{{with .EndText}}{{tr ", which lasts %s, like the template's" .}}{{end}}.</span></p>
+            {{- with .Ruler}}
+            <svg class="at-sprite-ruler" viewBox="0 0 600 24" role="img" aria-labelledby="poses-rule"><title id="poses-rule">{{.Title}}</title>
+              <line class="at-sprite-ruler-line" x1="12" y1="12" x2="588" y2="12"/>
+              {{- range .Marks}}<path class="at-sprite-ruler-hit" d="M{{.}} 4l8 8-8 8-8-8z"/>{{end}}</svg>
+            {{- end}}
+          </div>
+
+          <ol class="at-poses-sheets" role="list">
+            {{- range .Sheets}}{{$name := print "poses_image_" .Kind}}
+            <li class="at-poses-sheet stack-sm">
+              <h5 class="at-poses-title">{{.Title}} {{if .Has}}{{template "c-pill" (dict "kind" "ok" "text" (trs "in the draft") "icon" "check")}}{{else if .Missing}}{{template "c-pill" (dict "kind" "warn" "text" (trs "lost") "icon" "triangle-alert")}}{{else if .Optional}}{{template "c-pill" (dict "kind" "off" "text" (trs "optional") "icon" "circle-dot")}}{{else}}{{template "c-pill" (dict "kind" "off" "text" (trs "to draw") "icon" "circle-dot")}}{{end}}</h5>
+              {{- if .Src}}
+              <a class="at-poses-thumb" href="{{url .Src}}"><img src="{{url .Src}}" width="{{.W}}" height="{{.H}}" alt="{{tr "%s of this unit, %d × %d pixels" .Title .W .H}}" loading="lazy"></a>
+              {{- end}}
+              <p class="hint mb-0" id="f-{{$name}}-help">{{.Hint}}</p>
+              {{- if .Missing}}<p class="field-error mb-0">{{icon "circle-alert"}}<span>{{tr "No longer in the overlay (restored without it?): draw or upload it again."}}</span></p>{{end}}
+              {{- if and $p.CanWrite (not $p.Locked)}}
+              {{- if .Generate}}
+              <p class="mb-0"><a class="btn {{if .Has}}btn-ghost{{else}}btn-blue{{end}} btn-sm" href="{{url .Generate}}">{{icon "sparkles"}}{{if .Has}}{{tr "Draw another with AI"}}{{else}}{{tr "Draw with AI"}}{{end}}<span class="visually-hidden">{{tr ": %s" .Title}}</span></a></p>
+              {{- else if .Wait}}
+              <p class="hint mb-0">{{icon "sparkles"}} {{tr "Drawn with AI from the idle sheet: put that one in the draft first."}}</p>
+              {{- end}}
+              <div class="field"><label for="f-{{$name}}">{{if .Has}}{{tr "Replace"}}{{else}}{{tr "Upload"}}{{end}} (PNG)<span class="visually-hidden">{{tr ": %s" .Title}}</span></label>
+                <input class="input" type="file" id="f-{{$name}}" name="{{$name}}" accept="image/png" aria-describedby="f-{{$name}}-help{{if .Err}} f-{{$name}}-err{{end}}"{{if .Err}} aria-invalid="true" data-server-invalid="1"{{end}}>
+                {{template "c-field-error" (dict "id" (print "f-" $name "-err") "text" .Err)}}</div>
+              {{- end}}
+            </li>
+            {{- end}}
+          </ol>
+
+          {{- if .Seqs}}
+          <div class="at-preview at-stage at-sprite-stage">
+            {{- range .Seqs}}
+            <figure><img class="at-anim" src="{{url .Src}}" alt="{{tr "%s made from the pose sheets" .Title}}" data-sprite-img="{{url .Src}}" loading="lazy"><figcaption>{{.Title}}</figcaption></figure>
+            {{- end}}
+          </div>
+          {{- if and .CanWrite (not .Locked)}}<p class="hint mb-0">{{tr "The preview follows the tried settings; nothing is saved before \"Make and save\" (or \"Save the draft\")."}}</p>{{end}}
+          {{- end}}
+
+          {{- if .Locked}}
+          <p class="hint mb-0">{{tr "Once published, the sprite sheet, the frame layout and the sequences no longer change (the phone has kept them): for another animation, create another unit."}}</p>
+          {{- else if .CanWrite}}
+          <fieldset class="at-sprite-set" id="f-poses_settings" tabindex="-1"{{with index .Err "settings"}} aria-describedby="f-poses_settings-err"{{end}}>
+            <legend>{{tr "Attack and settings"}}</legend>
+            {{template "c-field-error" (dict "id" "f-poses_settings-err" "text" (index .Err "settings"))}}
+            <div class="at-sprite-grid">
+              <fieldset class="at-sprite-walk at-sprite-file" aria-describedby="f-poses_attack-help{{if index .Err "attack"}} f-poses_attack-err{{end}}">
+                <legend>{{tr "Kind of attack"}}</legend>
+                <div class="cluster cluster-sm">
+                  <label class="radio" for="f-poses_attack"><input type="radio" id="f-poses_attack" name="poses_attack" value="strike"{{if and (ne .Attack "shot") (ne .Attack "spell")}} checked{{end}}><span>{{tr "Weapon strike"}}</span></label>
+                  <label class="radio" for="f-poses_attack_shot"><input type="radio" id="f-poses_attack_shot" name="poses_attack" value="shot"{{if eq .Attack "shot"}} checked{{end}}><span>{{tr "Shot"}}</span></label>
+                  <label class="radio" for="f-poses_attack_spell"><input type="radio" id="f-poses_attack_spell" name="poses_attack" value="spell"{{if eq .Attack "spell"}} checked{{end}}><span>{{tr "Spell"}}</span></label>
+                </div>
+                <p class="hint" id="f-poses_attack-help">{{tr "It sets the rhythm, the place of the effects, and the poses asked of the AI: choose it and save the draft before drawing the attack and effects sheets."}}</p>
+                {{template "c-field-error" (dict "id" "f-poses_attack-err" "text" (index .Err "attack"))}}
+              </fieldset>
+              <fieldset class="at-sprite-walk at-sprite-file" aria-describedby="f-poses_build-help{{if index .Err "build"}} f-poses_build-err{{end}}">
+                <legend>{{tr "Build"}}</legend>
+                <div class="cluster cluster-sm">
+                  <label class="radio" for="f-poses_build"><input type="radio" id="f-poses_build" name="poses_build" value="foot"{{if ne .Build "large"}} checked{{end}}><span>{{tr "On foot"}}</span></label>
+                  <label class="radio" for="f-poses_build_large"><input type="radio" id="f-poses_build_large" name="poses_build" value="large"{{if eq .Build "large"}} checked{{end}}><span>{{tr "Mounted or massive"}}</span></label>
+                </div>
+                <p class="hint" id="f-poses_build-help">{{tr "It sets the size, and the style asked of the AI: choose it and save the draft before drawing the idle sheet."}}{{with .BuildHint}} {{.}}{{end}}</p>
+                {{template "c-field-error" (dict "id" "f-poses_build-err" "text" (index .Err "build"))}}
+              </fieldset>
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "size" "label" (trs "Size") "unit" (trs "pixels high") "value" .Size "min" 32 "max" 256 "hint" .SizeHint)}}
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "advance" "label" (trs "Advance") "unit" (print "% " (trs "of the height")) "value" .Advance "min" 0 "max" 60 "hint" (trs "How far the unit moves during its attack."))}}
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "reach" "label" (trs "Distance of the effects") "unit" (print "% " (trs "of the height")) "value" .Reach "min" -60 "max" 60 "hint" (trs "Above 0: further towards the enemy; below: closer to the unit."))}}
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "lift" "label" (trs "Height of the effects") "unit" (print "% " (trs "of the height")) "value" .Lift "min" -60 "max" 60 "hint" (trs "Above 0: higher; below: lower."))}}
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "effects" "label" (trs "Intensity of the effects") "unit" "%" "value" .Effects "min" 0 "max" 100 "hint" (trs "In additive blending. 0: none."))}}
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "light" "label" (trs "Light") "unit" "%" "value" .Light "min" 50 "max" 150 "hint" (trs "100: the colors as drawn; above, lighter."))}}
+              {{template "at-sprite-num" (dict "s" $p "way" "poses" "key" "outline" "label" (trs "Outline") "unit" "%" "value" .Outline "min" 0 "max" 80 "hint" (trs "How much the edge of the character is darkened. 0: not at all."))}}
+              <div class="field at-sprite-flip"><label class="check" for="f-poses_flip"><input type="checkbox" id="f-poses_flip" name="poses_flip" value="1"{{if .Flip}} checked{{end}}><span>{{tr "The idle sheet faces right: flip it (the attack sheet follows by itself)"}}</span></label></div>
+            </div>
+          </fieldset>
+          <div class="at-frames-actions">
+            <p class="hint mb-0">{{if .Ready}}{{tr "A changed setting remakes the animation when saving; \"Make\" remakes it even without a change (after another import, for example)."}}{{else}}{{tr "The animation is made as soon as the idle sheet and the attack sheet are both there; a sheet alone is kept in the draft."}}{{end}}</p>
+            <button type="submit" name="poses_generate" value="1" class="btn btn-blue">{{icon "swords"}}{{if .New}}{{tr "Make and create the draft"}}{{else}}{{tr "Make and save"}}{{end}}</button>
+          </div>
+          {{- end}}
+        </div>
+      </li>
 {{- end}}
 
 {{/* Repainting the model's sheet (batch UN6): the numbered guide, the three files to download (the sheet, the guide, the layer), the steps, the repainted sheet attached to the draft's form. Argument: repaintView. */}}

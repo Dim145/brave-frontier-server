@@ -95,6 +95,8 @@ func TestValidateTuningAndCaptureLikeReload(t *testing.T) {
 		`{"units": {"10011": {}}}`,
 		`{"missions": {"x": {}}}`,
 		`{"units": {"10011": {"rate": 120}}}`,
+		`{"missions": {"11001": {"10011": {"first_clear": true, "rate": 0}}}}`,
+		`{"units": {"10011": {"first_clear": true, "rate": 5}}}`,
 	}
 	for i, text := range captures {
 		dir := t.TempDir()

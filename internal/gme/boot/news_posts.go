@@ -48,6 +48,35 @@ type NewsPost struct {
 	End       string // UTC, or empty
 	Priority  int32  // highest first; on a tie, the most recent start
 	Published string // UTC, first publication, or empty
+
+	// Go extension (docs/intended-deviations.md X40): the optional French version.
+	TitleFR string
+	BodyFR  string
+	HTMLFR  string
+}
+
+// French reports whether the announcement has a whole French version: whatever the English one
+// has among a title, a body and a pre-rendered page, the French one has too.
+func (p *NewsPost) French() bool {
+	return p.TitleFR != "" && (p.BodyFR != "" || p.Body == "") && (p.HTMLFR != "" || p.HTML == "")
+}
+
+// In returns the announcement as a player whose game is in lang reads it: in French when lang is
+// "fr" and the French version is whole, in English otherwise. Never a part of each.
+func (p NewsPost) In(lang string) NewsPost {
+	if lang == "fr" && p.French() {
+		p.Title, p.Body, p.HTML = p.TitleFR, p.BodyFR, p.HTMLFR
+	}
+	return p
+}
+
+// NewsIn returns the announcements in language lang (In).
+func NewsIn(posts []NewsPost, lang string) []NewsPost {
+	out := make([]NewsPost, len(posts))
+	for i, p := range posts {
+		out[i] = p.In(lang)
+	}
+	return out
 }
 
 // NewsPage is the page header (default values of the C++ struct).
@@ -92,6 +121,9 @@ func (p *NewsPost) fields() []forge.GlzField {
 		{Key: "end", Required: true, Read: func(r *forge.GlzReader) { r.String(&p.End) }},
 		{Key: "priority", Required: true, Read: func(r *forge.GlzReader) { r.Int32(&p.Priority) }},
 		{Key: "published", Required: true, Read: func(r *forge.GlzReader) { r.String(&p.Published) }},
+		{Key: "title_fr", Read: func(r *forge.GlzReader) { r.String(&p.TitleFR) }},
+		{Key: "body_fr", Read: func(r *forge.GlzReader) { r.String(&p.BodyFR) }},
+		{Key: "html_fr", Read: func(r *forge.GlzReader) { r.String(&p.HTMLFR) }},
 	}
 }
 
@@ -448,8 +480,9 @@ func NewsPageURL(page NewsPage, posts []NewsPost) string {
 
 // GetNewsNotice is newsNotice(nowUnix), the NoticeInfo to send: the page of the visible
 // announcements, or (id 0, no badge) a "nothing new" page. ok is false only when balance_root
-// is disabled: system/notice_info.json is then kept.
-func GetNewsNotice(nowUnix uint64) (NewsNotice, bool) {
+// is disabled: system/notice_info.json is then kept. lang is the player's game language: it
+// chooses the version of each announcement (NewsPost.In), never the id.
+func GetNewsNotice(nowUnix uint64, lang string) (NewsNotice, bool) {
 	if balanceRoot() == "" {
 		return NewsNotice{}, false
 	}
@@ -476,13 +509,13 @@ func GetNewsNotice(nowUnix uint64) (NewsNotice, bool) {
 		appeared = max(appeared, ParseNewsTime(posts[i].Start), published)
 	}
 	minutes := min(max((appeared-KNewsEpoch)/60, 0), int64(1<<31-1)-int64(KNewsIDBase))
-	return NewsNotice{ID: KNewsIDBase + int32(minutes), URL: NewsPageURL(page, posts)}, true
+	return NewsNotice{ID: KNewsIDBase + int32(minutes), URL: NewsPageURL(page, NewsIn(posts, lang))}, true
 }
 
-// ApplyNewsNotice is applyNewsNotice(info): it replaces info with newsNotice(now); it leaves
-// it alone when balance_root is disabled.
-func ApplyNewsNotice(info *packets.NoticeInfo) {
-	if news, ok := GetNewsNotice(gme.GameClock.NowSeconds()); ok {
+// ApplyNewsNotice is applyNewsNotice(info): it replaces info with newsNotice(now), in the
+// player's game language lang; it leaves it alone when balance_root is disabled.
+func ApplyNewsNotice(info *packets.NoticeInfo, lang string) {
+	if news, ok := GetNewsNotice(gme.GameClock.NowSeconds(), lang); ok {
 		info.ID = packets.I32Str(news.ID)
 		info.URL = news.URL
 	}

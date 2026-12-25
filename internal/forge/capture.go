@@ -9,6 +9,11 @@ package forge
 //	{"units":    {"<unit id>": {"enabled": false} | {"rate": 25} | {"enabled": true, "rate": 10}},
 //	 "missions": {"<mission id>": {"<unit id>": {… same …}}}}
 //
+// Go extension (X39, docs/intended-deviations.md): a mission's rule also takes
+// "first_clear": true. The capture is then certain until the player's first clear of
+// the mission; afterwards the rest of the rule applies ({"first_clear": true, "rate": 0}:
+// never again).
+//
 // A unit the file does not name keeps the archive's chance; without a file
 // nothing changes. The file is reloaded when it changes (size and date); an
 // unreadable file or a bad value keeps the last good rules.
@@ -31,6 +36,9 @@ const KDefaultCaptureRate uint32 = 40
 type CaptureRule struct {
 	Enabled *bool
 	Rate    *uint32
+	// FirstClear: certain until the player's first clear of the mission (X39); mission
+	// rules only.
+	FirstClear bool
 }
 
 // CaptureRules is forge::CaptureRules.
@@ -50,9 +58,20 @@ func (c *CaptureRules) Find(mission, unit uint32) *CaptureRule {
 	return c.Units[unit]
 }
 
+// FirstClear reports whether mission guarantees the capture of unit until the player's first
+// clear (X39). Never in tutorial missions 1 and 2.
+func (c *CaptureRules) FirstClear(mission, unit uint32) bool {
+	if mission == 1 || mission == 2 {
+		return false
+	}
+	r := c.Missions[mission][unit]
+	return r != nil && r.FirstClear
+}
+
 type rawCaptureRule struct {
-	enabled *bool
-	rate    *float64
+	enabled    *bool
+	rate       *float64
+	firstClear *bool
 }
 
 type rawCapture struct {
@@ -74,6 +93,7 @@ func readRule(r *GlzReader, m map[string]*rawCaptureRule, key string) {
 	r.Object([]GlzField{
 		{"enabled", false, func(r *GlzReader) { r.OptBool(&rule.enabled) }},
 		{"rate", false, func(r *GlzReader) { r.OptFloat64(&rule.rate) }},
+		{"first_clear", false, func(r *GlzReader) { r.OptBool(&rule.firstClear) }},
 	})
 }
 
@@ -105,7 +125,8 @@ func captureID(text string) (uint32, bool) {
 
 // captureRuleOf is ruleOf: the reason for a rejection, or "" and the rule written into out.
 func captureRuleOf(raw *rawCaptureRule, where string, out *CaptureRule) string {
-	if raw.enabled == nil && raw.rate == nil {
+	out.FirstClear = raw.firstClear != nil && *raw.firstClear
+	if raw.enabled == nil && raw.rate == nil && !out.FirstClear {
 		return where + " needs \"enabled\" or \"rate\""
 	}
 	if raw.rate != nil {
@@ -141,8 +162,12 @@ func parseCapture(text string, out *CaptureRules) string {
 		if !ok {
 			return "units: \"" + key + "\" is not a unit id"
 		}
-		if why := captureRuleOf(raw.units[key], "unit "+key, slot(next.Units, unit)); why != "" {
+		rule := slot(next.Units, unit)
+		if why := captureRuleOf(raw.units[key], "unit "+key, rule); why != "" {
 			return why
+		}
+		if rule.FirstClear {
+			return "unit " + key + ": \"first_clear\" only goes in a mission's rule"
 		}
 	}
 	for _, mkey := range sortedKeys(raw.missions) {
@@ -294,6 +319,35 @@ func ApplyCaptureRules(record *packets.MissionRecord, rules *CaptureRules, captu
 		}
 	}
 	return changed
+}
+
+// ApplyFirstClearCaptures makes certain the captures that the mission guarantees until the
+// player's first clear (X39). MissionStart calls it after ApplyCaptureRules, for a player who
+// has not cleared the mission yet. The unit an enemy gives today comes before the one it is
+// drawn as. Returns the number of enemies whose capture is guaranteed.
+func ApplyFirstClearCaptures(record *packets.MissionRecord, rules *CaptureRules, capturable func(unit uint32) bool) int {
+	mission := uint32(record.ID)
+	if len(rules.Missions[mission]) == 0 {
+		return 0
+	}
+	sure := 0
+	for s := range record.Stages {
+		stage := &record.Stages[s]
+		for m := range stage.BattleMonsters {
+			monster := &stage.BattleMonsters[m]
+			for _, unit := range [2]uint32{uint32(monster.UnitDropID), uint32(monster.UnitID)} {
+				if unit == 0 || !rules.FirstClear(mission, unit) || !capturable(unit) {
+					continue
+				}
+				monster.UnitDropID = packets.U32Int(unit)
+				monster.UnitDropLevel = max(monster.UnitDropLevel, 1)
+				monster.UnitDropChance = 100
+				sure++
+				break
+			}
+		}
+	}
+	return sure
 }
 
 // sortedKeys returns the keys of a map in order (walk of std::map / std::set).

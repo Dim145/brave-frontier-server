@@ -49,7 +49,7 @@ var templatesFS embed.FS
 
 // GameRenderer renders the game's news page (internal/webgame) with these announcements, by
 // the same code as the served page.
-type GameRenderer func(w http.ResponseWriter, r *http.Request, page gmeboot.NewsPage, posts []gmeboot.NewsPost)
+type GameRenderer func(w http.ResponseWriter, r *http.Request, lang string, page gmeboot.NewsPage, posts []gmeboot.NewsPost)
 
 // Config is what the module reads from the server.
 type Config struct {

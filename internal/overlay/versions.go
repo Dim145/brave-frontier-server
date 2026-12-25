@@ -3,7 +3,8 @@ package overlay
 // The versions of overlay files (table admin_overlay_versions, migration
 // 09112026_AdminWeb): every admin write, every import, every rollback to a version, and every
 // content found modified outside the admin ("external" version). 50 versions per path, 16 MiB
-// per version at most; beyond that, the hash and size are kept without the content.
+// per version at most (32 for server/client_texts.json: MaxFileSize); beyond that, the hash and
+// size are kept without the content.
 
 import (
 	"bytes"
@@ -28,10 +29,7 @@ const (
 )
 
 // Retention.
-const (
-	KeepVersions   = 50
-	MaxVersionSize = 16 << 20
-)
+const KeepVersions = 50
 
 // Version is one version of a file.
 type Version struct {
@@ -46,7 +44,7 @@ type Version struct {
 	// By is the account id (empty for an external version).
 	By string
 	// Kept, Content: filled by Service.Version only (lists do not read the contents);
-	// Kept: the content is kept (false for a deletion, or beyond 16 MiB).
+	// Kept: the content is kept (false for a deletion, or beyond MaxFileSize).
 	Kept    bool
 	Content []byte
 }
@@ -73,10 +71,10 @@ func (v Version) OriginLabel() i18n.Msg {
 	return Raw(v.Origin)
 }
 
-// storable reports whether the content can be kept as is in the database (UTF-8 without
-// NUL, 16 MiB).
-func storable(b []byte) bool {
-	return len(b) <= MaxVersionSize && utf8.Valid(b) && bytes.IndexByte(b, 0) < 0
+// storable reports whether the content of path can be kept as is in the database (UTF-8
+// without NUL, MaxFileSize).
+func storable(path string, b []byte) bool {
+	return len(b) <= MaxFileSize(path) && utf8.Valid(b) && bytes.IndexByte(b, 0) < 0
 }
 
 // insertVersion inserts a version of path (content nil: deletion), then the retention.
@@ -86,7 +84,7 @@ func insertVersion(ctx context.Context, q db.Database, path string, content []by
 	size := int64(len(content))
 	if !deleted {
 		shaText = sha(content)
-		if storable(content) {
+		if storable(path, content) {
 			text = string(content)
 		}
 	}

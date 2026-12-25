@@ -39,11 +39,19 @@
     <div class="gc-pair">
       <div class="field"><label for="description">{{tr "Message to the players"}}</label>
         <textarea class="input" id="description" name="description" rows="3" maxlength="200" placeholder="{{.DefaultText}}" aria-describedby="description-hint{{if .Errors.For "description"}} description-err{{end}}"{{if .Errors.For "description"}} aria-invalid="true"{{end}}>{{.Description}}</textarea>
-        <p class="hint" id="description-hint">{{tr "It shows in the game, under each gift. The game is in English."}}</p>{{template "c-field-error" (dict "id" "description-err" "text" (.Errors.For "description"))}}</div>
+        <p class="hint" id="description-hint">{{tr "In English: it shows in the game, under each gift."}}</p>{{template "c-field-error" (dict "id" "description-err" "text" (.Errors.For "description"))}}</div>
       <div class="field"><label for="title">{{tr "Name of the campaign"}}</label>
         <input class="input" id="title" name="title" value="{{.Title}}" maxlength="80" required aria-describedby="title-hint{{if .Errors.For "title"}} title-err{{end}}"{{if .Errors.For "title"}} aria-invalid="true"{{end}}>
-        <p class="hint" id="title-hint">{{tr "To find it again. The players do not see it."}}</p>{{template "c-field-error" (dict "id" "title-err" "text" (.Errors.For "title"))}}</div>
+        <p class="hint" id="title-hint">{{tr "In English too: it is the title of the notification on the phones."}}</p>{{template "c-field-error" (dict "id" "title-err" "text" (.Errors.For "title"))}}</div>
     </div>
+    <details class="nw-fr"{{if or .TitleFR .TextFR (.Errors.For "title_fr") (.Errors.For "description_fr")}} open{{end}}><summary>{{tr "French version (optional)"}}</summary>
+      <p class="hint" id="fr-hint">{{tr "For the players whose game is in French. What stays empty is read in English."}}</p>
+      <div class="gc-pair">
+        <div class="field"><label for="description_fr">{{tr "Message in French"}}</label>
+          <textarea class="input" id="description_fr" name="description_fr" rows="3" maxlength="200" lang="fr" aria-describedby="fr-hint{{if .Errors.For "description_fr"}} description_fr-err{{end}}"{{if .Errors.For "description_fr"}} aria-invalid="true"{{end}}>{{.TextFR}}</textarea>{{template "c-field-error" (dict "id" "description_fr-err" "text" (.Errors.For "description_fr"))}}</div>
+        <div class="field"><label for="title_fr">{{tr "Title in French"}}</label>
+          <input class="input" id="title_fr" name="title_fr" value="{{.TitleFR}}" maxlength="80" lang="fr" aria-describedby="fr-hint{{if .Errors.For "title_fr"}} title_fr-err{{end}}"{{if .Errors.For "title_fr"}} aria-invalid="true"{{end}}>{{template "c-field-error" (dict "id" "title_fr-err" "text" (.Errors.For "title_fr"))}}</div>
+      </div></details>
   </div>
   {{template "gc-side" .}}
   {{template "gc-bar" (dict "draft" .Base)}}

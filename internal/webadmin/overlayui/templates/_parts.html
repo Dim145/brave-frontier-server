@@ -53,7 +53,7 @@
 
 {{/* Preview of a change: each file touched, its verdict before and after, its effects and its differences. Argument: *overlay.Report. */}}
 {{define "ov-report"}}<div class="stack">
-  {{- range $i, $f := .Files}}{{with $f}}
+  {{- range $i, $f := .Unfolded}}{{with $f}}
   <article class="panel panel-tight stack-sm" aria-labelledby="report-{{$i}}">
     <div class="panel-header">
       <h3 id="report-{{$i}}">{{icon "file-json"}} <span class="mono">{{.Spec.Path}}</span></h3>
@@ -77,6 +77,21 @@
     {{- if and .Changed (not .NoChange)}}{{template "ov-diff" .Diff}}{{end}}
   </article>
   {{- end}}{{end}}
+  {{- with .Folded}}
+  <details><summary id="title-folded">{{tr "Client texts, one file per dictionary: %d files" (len .)}}</summary>
+  <div class="table-wrap" role="region" aria-labelledby="title-folded" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "After the change"}}</th><th scope="col">{{tr "Differences"}}</th></tr></thead>
+      <tbody>
+        {{- range .}}
+        <tr><td data-label="{{tr "File"}}" class="mono">{{.Spec.Path}}</td>
+          <td data-label="{{tr "After the change"}}">{{template "ov-verdict" .After}}</td>
+          <td data-label="{{tr "Differences"}}">{{if .Delete}}{{tr "deletion"}}{{else if .NoChange}}{{tr "identical"}}{{else if .Changed}}{{tr .Diff.Summary}}{{else}}{{tr "depends on the change"}}{{end}}</td></tr>
+        {{- end}}
+      </tbody>
+    </table>
+  </div></details>
+  {{- end}}
 </div>{{end}}
 
 {{/* A difference in words. Argument: changesView (golive.go). */}}

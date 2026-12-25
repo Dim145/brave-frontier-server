@@ -109,14 +109,14 @@ func TestNewsNoticeLikeOracle(t *testing.T) {
 	// Overlay disabled: system/notice_info.json stays.
 	c.ServerConfig().BalanceRoot = ""
 	info := packets.NoticeInfo{ID: 3876, URL: "http://x"}
-	ApplyNewsNotice(&info)
+	ApplyNewsNotice(&info, "en")
 	if info.ID != 3876 || info.URL != "http://x" {
 		t.Fatalf("overlay disabled: %+v", info)
 	}
 
 	// "./balance" missing, like the oracle: empty page, id 0.
 	c.ServerConfig().BalanceRoot = "./balance"
-	ApplyNewsNotice(&info)
+	ApplyNewsNotice(&info, "en")
 	if info.ID != 0 || info.URL != oracleEmptyNews {
 		t.Fatalf("empty page: %+v", info)
 	}
@@ -162,7 +162,7 @@ func TestNewsPosts(t *testing.T) {
 		t.Fatalf("visible announcements %v, want %v", ids, want)
 	}
 
-	news, ok := GetNewsNotice(now)
+	news, ok := GetNewsNotice(now, "en")
 	if !ok {
 		t.Fatal("announcements disabled")
 	}
@@ -198,7 +198,7 @@ func TestNewsPosts(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if news, ok := GetNewsNotice(now); !ok || news.ID != 0 {
+	if news, ok := GetNewsNotice(now, "en"); !ok || news.ID != 0 {
 		t.Fatalf("file removed: %+v %v", news, ok)
 	}
 }

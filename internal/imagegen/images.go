@@ -16,6 +16,9 @@ import (
 const (
 	// RefSide is the longest side of a reference sent to the provider (the pilot's 1,024).
 	RefSide = 1024
+	// WholeSide is the longest side of a reference the server made for the generation (Given.Whole:
+	// a style sheet of game sprites, whose pixels must stay sharp).
+	WholeSide = 2048
 	// ThumbSide is the longest side of a candidate's thumbnail.
 	ThumbSide = 320
 	// CutoutSide is the longest side of an image sent to a background removal: a candidate is
@@ -166,13 +169,16 @@ func encodePNG(img image.Image) ([]byte, error) {
 
 // PrepareReference returns a reference ready to send: reduced to RefSide pixels at most,
 // flattened on the dark background, in PNG.
-func PrepareReference(data []byte) ([]byte, error) {
+func PrepareReference(data []byte) ([]byte, error) { return prepare(data, RefSide) }
+
+// prepare is PrepareReference for a longest side of side pixels.
+func prepare(data []byte, side int) ([]byte, error) {
 	img, _, err := decode(data)
 	if err != nil {
 		return nil, err
 	}
 	src := toNRGBA(img)
-	w, h := fit(src.Rect.Dx(), src.Rect.Dy(), RefSide)
+	w, h := fit(src.Rect.Dx(), src.Rect.Dy(), side)
 	small := resize(src, w, h)
 	flat := image.NewRGBA(small.Rect)
 	draw.Draw(flat, flat.Rect, image.NewUniform(refBackground), image.Point{}, draw.Src)

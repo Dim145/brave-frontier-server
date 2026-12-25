@@ -21,7 +21,7 @@ func langPages(t *testing.T, langs map[string]string) *Pages {
 	if err != nil {
 		t.Fatal(err)
 	}
-	news := func(uint64) (string, string, []Post) {
+	news := func(uint64, string) (string, string, []Post) {
 		return "Server news", "Nothing new.", []Post{{ID: 1, Title: "Maintenance", Date: "2026-11-13", Body: "Soon."}}
 	}
 	p, err := New(Config{Engine: eng, Log: quiet, News: news, Now: func() time.Time { return time.Unix(1_800_000_000, 0) },

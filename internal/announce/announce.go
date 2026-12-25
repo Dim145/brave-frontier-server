@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,11 +75,15 @@ type Announcement struct {
 	PostID       int32
 	Title        string
 	Body         string // restricted Markdown (web.Markdown)
+	TitleFR      string // French version, optional: French, FrenchPush
+	BodyFR       string
 	Image        string // path under content/, shown by the admin
 	Link         string // http(s) address or /path, added at the end of the text
 	News, Push   bool
 	PushTitle    string // empty: the title
 	PushText     string // empty: the beginning of the text
+	PushTitleFR  string // empty: the French title
+	PushTextFR   string // empty: the beginning of the French text
 	PushCategory string
 	Start, End   int64
 	PushState    string
@@ -99,7 +104,64 @@ func (a *Announcement) Text() string {
 	return strings.TrimRight(a.Body, "\n ") + "\n\n[Read more](" + a.Link + ")"
 }
 
-// Notification returns what the phones receive.
+// TextFR is Text in French; "" while the French of the text is missing.
+func (a *Announcement) TextFR() string {
+	if a.Link == "" || (a.BodyFR == "" && (a.Body != "" || a.TitleFR == "")) {
+		return a.BodyFR
+	}
+	return strings.TrimRight(a.BodyFR, "\n ") + "\n\n[En savoir plus](" + a.Link + ")"
+}
+
+// French reports whether the news have a French version: the title, and the text if there is an
+// English one. A player reads one language from top to bottom, so half a translation is not
+// shown (gmeboot.NewsPost.In applies the same rule to news/posts.json).
+func (a *Announcement) French() bool {
+	return a.TitleFR != "" && (a.BodyFR != "" || a.Body == "")
+}
+
+// FrenchMissing returns the fields whose French keeps a place of the announcement in English
+// (title_fr, body_fr, push_title_fr, push_text_fr), none when all of it is translated; started
+// is false when nothing is written in French at all.
+func (a *Announcement) FrenchMissing() (missing []string, started bool) {
+	if a.News && a.TitleFR == "" {
+		missing = append(missing, "title_fr")
+	}
+	if a.News && a.BodyFR == "" && a.Body != "" {
+		missing = append(missing, "body_fr")
+	}
+	if a.Push {
+		t := a.FrenchPush()
+		if t.Title == "" && !slices.Contains(missing, "title_fr") {
+			missing = append(missing, "push_title_fr")
+		}
+		if t.Body == "" && !slices.Contains(missing, "body_fr") && (t.Title != "" || !a.pushFromTitle()) {
+			missing = append(missing, "push_text_fr")
+		}
+	}
+	return missing, a.TitleFR+a.BodyFR+a.PushTitleFR+a.PushTextFR != ""
+}
+
+// pushFromTitle reports whether the text of the notification is its title, for want of any other.
+func (a *Announcement) pushFromTitle() bool { return a.PushText == "" && Plain(a.Body) == "" }
+
+// FrenchPush returns the French of the notification, taken from the French title and text where
+// it is not written, as the English is; a half that has no French stays empty.
+func (a *Announcement) FrenchPush() push.Text {
+	t := push.Text{Title: a.PushTitleFR, Body: a.PushTextFR}
+	if t.Title == "" {
+		t.Title = cut(a.TitleFR, MaxPushTitle)
+	}
+	if t.Body == "" {
+		t.Body = cut(Plain(a.BodyFR), 160)
+	}
+	if t.Body == "" && a.pushFromTitle() {
+		t.Body = cut(a.TitleFR, MaxPushText)
+	}
+	return t
+}
+
+// Notification returns what the phones receive: the English, and the French for the players
+// whose game is in French when both its title and its text have one (never one of each).
 func (a *Announcement) Notification() push.Notification {
 	cat, ok := push.ParseCategory(a.PushCategory)
 	if !ok {
@@ -114,6 +176,9 @@ func (a *Announcement) Notification() push.Notification {
 	}
 	if n.Body == "" {
 		n.Body = cut(a.Title, MaxPushText)
+	}
+	if fr := a.FrenchPush(); fr.Title != "" && fr.Body != "" {
+		n.Texts = map[string]push.Text{"fr": fr}
 	}
 	return n
 }
@@ -234,6 +299,14 @@ func bounds(a *Announcement) error {
 		return refuse("push_title", tr.M("the title of the notification exceeds %d characters", MaxPushTitle))
 	case utf8.RuneCountInString(a.PushText) > MaxPushText:
 		return refuse("push_text", tr.M("the text of the notification exceeds %d characters", MaxPushText))
+	case utf8.RuneCountInString(a.TitleFR) > MaxTitle:
+		return refuse("title_fr", tr.M("the French title exceeds %d characters", MaxTitle))
+	case len(a.BodyFR) > MaxBody:
+		return refuse("body_fr", tr.N("the French text exceeds 64 KiB"))
+	case utf8.RuneCountInString(a.PushTitleFR) > MaxPushTitle:
+		return refuse("push_title_fr", tr.M("the French title of the notification exceeds %d characters", MaxPushTitle))
+	case utf8.RuneCountInString(a.PushTextFR) > MaxPushText:
+		return refuse("push_text_fr", tr.M("the French text of the notification exceeds %d characters", MaxPushText))
 	}
 	if _, ok := push.ParseCategory(a.PushCategory); a.PushCategory != "" && !ok {
 		return refuse("push_category", tr.N("unknown kind of notification"))
@@ -288,7 +361,8 @@ func (s *Service) inTx(ctx context.Context, fn func(tx *db.Tx) error) (err error
 }
 
 const columns = "id, state, post_id, title, body, image, link, news, push, push_title, push_text, push_category," +
-	" start_at, end_at, push_state, push_at, push_report, push_error, created_at, updated_at, published_at, author"
+	" start_at, end_at, push_state, push_at, push_report, push_error, created_at, updated_at, published_at, author," +
+	" title_fr, body_fr, push_title_fr, push_text_fr"
 
 func scan(r db.Row) *Announcement {
 	a := &Announcement{ID: r.Int64("id"), State: r.String("state"), PostID: r.Int32("post_id"), Title: r.String("title"),
@@ -296,7 +370,8 @@ func scan(r db.Row) *Announcement {
 		PushTitle: r.String("push_title"), PushText: r.String("push_text"), PushCategory: r.String("push_category"),
 		Start: r.Int64("start_at"), End: r.Int64("end_at"), PushState: r.String("push_state"), PushAt: r.Int64("push_at"),
 		PushError: r.String("push_error"), CreatedAt: r.Int64("created_at"), UpdatedAt: r.Int64("updated_at"),
-		PublishedAt: r.Int64("published_at"), Author: r.String("author")}
+		PublishedAt: r.Int64("published_at"), Author: r.String("author"),
+		TitleFR: r.String("title_fr"), BodyFR: r.String("body_fr"), PushTitleFR: r.String("push_title_fr"), PushTextFR: r.String("push_text_fr")}
 	_ = json.Unmarshal([]byte(r.String("push_report")), &a.PushReport)
 	return a
 }
@@ -338,6 +413,8 @@ func flag(b bool) int {
 func (s *Service) Save(ctx context.Context, actor overlay.Actor, a *Announcement) (int64, error) {
 	a.Title, a.PushTitle = plain(a.Title, false), plain(a.PushTitle, false)
 	a.Body, a.PushText = plain(a.Body, true), plain(a.PushText, true)
+	a.TitleFR, a.PushTitleFR = plain(a.TitleFR, false), plain(a.PushTitleFR, false)
+	a.BodyFR, a.PushTextFR = plain(a.BodyFR, true), plain(a.PushTextFR, true)
 	if err := bounds(a); err != nil {
 		return 0, err
 	}
@@ -351,10 +428,10 @@ func (s *Service) Save(ctx context.Context, actor overlay.Actor, a *Announcement
 		summary := tr.M("draft announcement \"%s\" saved", a.Title)
 		if id == 0 {
 			if _, err := tx.Exec(ctx, "INSERT INTO admin_announcements (state, title, body, image, link, news, push, push_title, push_text,"+
-				" push_category, start_at, end_at, created_at, updated_at, author)"+
-				" VALUES ('draft', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);",
+				" push_category, start_at, end_at, created_at, updated_at, author, title_fr, body_fr, push_title_fr, push_text_fr)"+
+				" VALUES ('draft', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);",
 				a.Title, a.Body, a.Image, a.Link, flag(a.News), flag(a.Push), a.PushTitle, a.PushText, a.PushCategory, a.Start, a.End,
-				now, now, actor.Login); err != nil {
+				now, now, actor.Login, a.TitleFR, a.BodyFR, a.PushTitleFR, a.PushTextFR); err != nil {
 				return err
 			}
 			last, err := tx.Exec(ctx, "SELECT MAX(id) AS id FROM admin_announcements;")
@@ -365,9 +442,11 @@ func (s *Service) Save(ctx context.Context, actor overlay.Actor, a *Announcement
 			summary = tr.M("draft announcement \"%s\" created", a.Title)
 		} else {
 			res, err := tx.Exec(ctx, "UPDATE admin_announcements SET title = $1, body = $2, image = $3, link = $4, news = $5, push = $6,"+
-				" push_title = $7, push_text = $8, push_category = $9, start_at = $10, end_at = $11, updated_at = $12"+
-				" WHERE id = $13 AND state = 'draft';",
-				a.Title, a.Body, a.Image, a.Link, flag(a.News), flag(a.Push), a.PushTitle, a.PushText, a.PushCategory, a.Start, a.End, now, id)
+				" push_title = $7, push_text = $8, push_category = $9, start_at = $10, end_at = $11, updated_at = $12,"+
+				" title_fr = $13, body_fr = $14, push_title_fr = $15, push_text_fr = $16"+
+				" WHERE id = $17 AND state = 'draft';",
+				a.Title, a.Body, a.Image, a.Link, flag(a.News), flag(a.Push), a.PushTitle, a.PushText, a.PushCategory, a.Start, a.End, now,
+				a.TitleFR, a.BodyFR, a.PushTitleFR, a.PushTextFR, id)
 			if err != nil {
 				return err
 			}
@@ -411,12 +490,22 @@ func (s *Service) PostOf(a *Announcement, id int32) overlay.NewsPost {
 	if a.Start > now.Unix() {
 		start = time.Unix(a.Start, 0)
 	}
-	p := overlay.NewsPost{ID: id, Title: a.Title, Body: a.Text(), Start: overlay.FormatNewsTime(start), Published: overlay.FormatNewsTime(now)}
+	p := overlay.NewsPost{ID: id, Title: a.Title, Body: a.Text(), Start: overlay.FormatNewsTime(start), Published: overlay.FormatNewsTime(now),
+		TitleFR: a.TitleFR, BodyFR: a.TextFR()}
 	if a.End != 0 {
 		p.End = overlay.FormatNewsTime(time.Unix(a.End, 0))
 	}
-	p.HTML = ArticleHTML(p.Title, p.Start, p.Body)
+	Render(&p)
 	return p
+}
+
+// Render writes the HTML of an announcement of news/posts.json from its texts: the English one,
+// and the French one when the French has all the texts the English has.
+func Render(p *overlay.NewsPost) {
+	p.HTML, p.HTMLFR = ArticleHTML(p.Title, p.Start, p.Body), ""
+	if p.TitleFR != "" && (p.BodyFR != "" || p.Body == "") {
+		p.HTMLFR = ArticleHTML(p.TitleFR, p.Start, p.BodyFR)
+	}
 }
 
 // ErrBusy: the announcement is being published, or already is.
@@ -562,9 +651,13 @@ func (s *Service) send(ctx context.Context, by func(audit.Entry) audit.Entry, id
 		state, why, string(b), s.cfg.Now().Unix(), id); err != nil {
 		return err
 	}
+	after := map[string]any{"category": n.Category, "title": n.Title, "text": n.Body, "report": rep}
+	if fr, ok := n.Texts["fr"]; ok {
+		after["title_fr"], after["text_fr"] = fr.Title, fr.Body
+	}
 	_, err = audit.Write(ctx, s.cfg.DB, by(audit.Entry{Action: "push.send", TargetKind: "announcement",
 		TargetID: strconv.FormatInt(id, 10), Result: result, Summary: i18n.Encode(tr.M("notification of the announcement \"%s\"", a.Title)),
-		After: map[string]any{"category": n.Category, "title": n.Title, "text": n.Body, "report": rep}, Error: why}))
+		After: after, Error: why}))
 	return err
 }
 

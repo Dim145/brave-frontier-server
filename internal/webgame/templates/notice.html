@@ -3,7 +3,7 @@
 {{- if .Posts}}
 <ol class="news-list">
   {{- range .Posts}}
-  <li class="news-item">
+  <li class="news-item"{{with .Lang}} lang="{{.}}"{{end}}>
     <p class="news-date"><time datetime="{{.Date}}">{{.Date}}</time></p>
     <h2>{{.Title}}</h2>
     <div class="news-body">{{.Body}}</div>

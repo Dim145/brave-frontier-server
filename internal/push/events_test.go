@@ -12,8 +12,14 @@ func TestEventTexts(t *testing.T) {
 		g.text("es").Body != "A gift has arrived in your gift box: 500 Gems for you" {
 		t.Fatalf("gift: %+v", g.Texts)
 	}
-	if c := CampaignNotification(4, ""); c.Tag != "campaign-4" || c.text("en").Title != "Gifts for everyone" {
+	if c := CampaignNotification(4, "", ""); c.Tag != "campaign-4" || c.text("en").Title != "Gifts for everyone" {
 		t.Fatalf("campaign: %+v", c)
+	}
+	if c := CampaignNotification(4, "Winter", "Hiver"); c.text("en").Title != "Winter" || c.text("es").Title != "Winter" || c.text("fr").Title != "Hiver" {
+		t.Fatalf("campaign with a French title: %+v", c)
+	}
+	if c := CampaignNotification(4, "Winter", ""); c.text("fr").Title != "Winter" {
+		t.Fatalf("campaign without a French title: %+v", c)
 	}
 	if r := RaidCaptureNotification(false, 2, 9); !r.Urgent || r.Tag != "raid-9" || !strings.Contains(r.text("en").Body, "outpost B") {
 		t.Fatalf("outpost: %+v", r)
@@ -57,6 +63,6 @@ func TestNotifyGuildSkipsPresentMembers(t *testing.T) {
 	}
 	SetService(s)
 	defer SetService(nil)
-	NotifyCampaign(5, "Winter")
+	NotifyCampaign(5, "Winter", "")
 	waitFor(t, "campaign", func() bool { return s.Stats()[Gift][resultQueued] == 2 })
 }

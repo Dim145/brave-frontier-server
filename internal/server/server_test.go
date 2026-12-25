@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -233,7 +234,11 @@ func TestGameEnvelope(t *testing.T) {
 	}
 	for _, c := range cases {
 		r := do(s, http.MethodPost, "/bf/gme/action.php?ignored=1", c.body, "Content-Type", "application/x-www-form-urlencoded")
-		if r.status != c.status || string(r.body) != c.want || r.header.Get("Content-Type") != ctHTML {
+		want := c.want
+		if c.status == http.StatusOK {
+			want += "\x00" // E61: every game answer ends with a zero byte
+		}
+		if r.status != c.status || string(r.body) != want || r.header.Get("Content-Type") != ctHTML {
 			t.Errorf("%s: %d %s", c.body, r.status, r.body)
 		}
 	}
@@ -243,6 +248,33 @@ func TestGameEnvelope(t *testing.T) {
 	r := do(s, http.MethodPost, "/bf/gme/action.php", body)
 	if !strings.Contains(string(r.body), `"iPD12YCr":6`) {
 		t.Errorf("stub: %s", r.body)
+	}
+}
+
+// Intended deviation (E61): the client reads a game answer with strlen and its buffer has no
+// final zero, so the server sends one: exactly one, last, inside the gzip stream too. The web and
+// text routes do not get it.
+func TestGameAnswerEndsWithZero(t *testing.T) {
+	s, _ := testServer(t, nil)
+	// The request id is echoed: long enough here for the answer to be compressed.
+	body := `{"F4q6i9xe":{"Hhgi79M1":"` + strings.Repeat("X", 2048) + `","aV6cLn3v":"1"},"a3vSYuq2":{"Kn51uR4Y":"abc"}}`
+	check := func(name string, got []byte) {
+		t.Helper()
+		if n := bytes.IndexByte(got, 0); n < 0 || n != len(got)-1 {
+			t.Fatalf("%s: first zero at %d of %d bytes, want the last one", name, n, len(got))
+		}
+		if !json.Valid(got[:len(got)-1]) {
+			t.Errorf("%s: not JSON before the zero: %s", name, got)
+		}
+	}
+	check("plain", do(s, http.MethodPost, "/bf/gme/action.php", body).body)
+	r := do(s, http.MethodPost, "/bf/gme/action.php", body, "Accept-Encoding", "gzip")
+	if r.header.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("answer of %d bytes not compressed", len(r.body))
+	}
+	check("gzip", gunzip(t, r.body))
+	if got := do(s, http.MethodGet, "/bf/gme/action/getServerTimeZone.php", "").body; bytes.IndexByte(got, 0) >= 0 {
+		t.Errorf("getServerTimeZone.php: zero byte in %q", got)
 	}
 }
 

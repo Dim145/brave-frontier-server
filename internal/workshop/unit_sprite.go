@@ -18,9 +18,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -83,40 +83,48 @@ func (s *Service) spritePaths(sha string) []string {
 	return []string{s.spritePath(sha), filepath.Join(s.Root(), filepath.FromSlash(SpriteDirLegacy), sha+".png")}
 }
 
-// keepSprite keeps sprite k (nothing if it is already there).
-func (s *Service) keepSprite(k *spriteKeep) error {
-	if k == nil {
-		return nil
-	}
-	p := s.spritePath(k.sha)
-	if _, err := storage.Stat(firstExisting(s.spritePaths(k.sha)...)); err == nil {
-		return nil // already kept (in either directory)
-	}
-	if err := storage.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return err
-	}
-	return storage.WriteFileAtomic(p, k.data, 0o644)
-}
-
-// dropOldSprite removes the sprite that form before named, when after no longer names it (nil:
-// the draft is deleted) and no other content names it.
-func (s *Service) dropOldSprite(ctx context.Context, before, after Form) {
-	old := before.Get(SpriteField)
-	if !shaRe.MatchString(old) || (after != nil && after.Get(SpriteField) == old) {
-		return
-	}
-	drafts, err := s.List(ctx)
-	if err != nil {
-		return
-	}
-	for _, d := range drafts {
-		if d.Form.Get(SpriteField) == old || (d.Published != nil && d.Published.Get(SpriteField) == old) {
-			return
+// keepSprites keeps the images of list (a sprite, pose sheets), except those already there.
+func (s *Service) keepSprites(list []*spriteKeep) error {
+	for _, k := range list {
+		p := s.spritePath(k.sha)
+		if _, err := storage.Stat(firstExisting(s.spritePaths(k.sha)...)); err == nil {
+			continue // already kept (in either directory)
+		}
+		if err := storage.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := storage.WriteFileAtomic(p, k.data, 0o644); err != nil {
+			return err
 		}
 	}
-	for _, p := range s.spritePaths(old) { // where it is
-		if err := storage.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			s.log.Debug("atelier: sprite not removed", "sha256", old, "error", err)
+	return nil
+}
+
+// dropOldSprites removes the images (the sprite, the pose sheets) that form before named, when
+// after no longer names them (nil: the draft is deleted) and no other content does.
+func (s *Service) dropOldSprites(ctx context.Context, before, after Form) {
+	named := func(f Form, sha string) bool {
+		return slices.ContainsFunc(keptImageFields, func(field string) bool { return f.Get(field) == sha })
+	}
+	var drafts []*Draft
+	for _, field := range keptImageFields {
+		old := before.Get(field)
+		if !shaRe.MatchString(old) || named(after, old) {
+			continue
+		}
+		if drafts == nil {
+			var err error
+			if drafts, err = s.List(ctx); err != nil {
+				return
+			}
+		}
+		if slices.ContainsFunc(drafts, func(d *Draft) bool { return named(d.Form, old) || (d.Published != nil && named(d.Published, old)) }) {
+			continue
+		}
+		for _, p := range s.spritePaths(old) { // where it is
+			if err := storage.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				s.log.Debug("atelier: sprite not removed", "sha256", old, "error", err)
+			}
 		}
 	}
 }
@@ -212,28 +220,15 @@ func (s *Service) spriteUploads(env *Env, k Kind, f Form, d *Draft, sent Sent) (
 		return nil, nil, refuse(SpriteImageField, tr.N("From a sprite: this unit has no animation slots (its id is not valid, or its template is not animated by CGG and CGS)."))
 	}
 	combat := append([]Slot{sheetSl, cggSl}, seqSls...)
-	if d != nil {
-		for _, sl := range combat {
-			if file, has := d.File(sl.Name); has && file.Published() {
-				return nil, nil, refuse(SpriteImageField, tr.M("Generation rejected: \"%s\" is published, and a published file never changes (the phone has kept it). The sprite remakes the sprite sheet, the frame layout and all the animations: for another animation, create another unit.",
-					sl.Label))
-			}
-		}
+	if sl, yes := publishedOf(d, combat); yes {
+		return nil, nil, refuse(SpriteImageField, tr.M("Generation rejected: \"%s\" is published, and a published file never changes (the phone has kept it). The sprite remakes the sprite sheet, the frame layout and all the animations: for another animation, create another unit.",
+			sl.Label))
 	}
 	if sent.Frames.HasFiles() {
 		return nil, nil, refuse(SpriteImageField, tr.N("The sprite and the frame-by-frame import both make the battle animation: send one or the other."))
 	}
-	id := f.Get("id")
-	for _, sf := range sent.Files {
-		name := sf.Slot
-		if name == "" {
-			name = MatchSlot(slots, id, sf.Name)
-		}
-		for _, sl := range combat {
-			if sl.Name == name {
-				return nil, nil, refuse(SpriteImageField, tr.M("\"%s\" goes to \"%s\", which the sprite already makes: send one or the other.", sf.Name, sl.Label))
-			}
-		}
+	if sf, sl, yes := sentTo(sent.Files, slots, combat, f.Get("id")); yes {
+		return nil, nil, refuse(SpriteImageField, tr.M("\"%s\" goes to \"%s\", which the sprite already makes: send one or the other.", sf.Name, sl.Label))
 	}
 	var data []byte
 	var keep *spriteKeep
@@ -256,11 +251,7 @@ func (s *Service) spriteUploads(env *Env, k Kind, f Form, d *Draft, sent Sent) (
 	if err != nil {
 		return nil, nil, refuse(SpriteImageField, tr.M("Sprite rejected: %v.", err))
 	}
-	var seqs []string
-	for _, sl := range seqSls {
-		seqs = append(seqs, strings.TrimPrefix(sl.Name, "cgs-"))
-	}
-	res, err := unitsprite.MakeFrom(fig, params, s.modelTiming(env, f.Get("template")), seqs)
+	res, err := unitsprite.MakeFrom(fig, params, s.modelTiming(env, f.Get("template")), seqNames(seqSls))
 	if err != nil {
 		field := SpriteImageField
 		// The size is to reduce (err.Error() is the English text of unitsprite).
@@ -269,58 +260,34 @@ func (s *Service) spriteUploads(env *Env, k Kind, f Form, d *Draft, sent Sent) (
 		}
 		return nil, nil, refuse(field, tr.M("From a sprite: %v.", err))
 	}
-	var out []*upload
-	add := func(sl Slot, b []byte) error {
-		rel, ok := cleanRel(sl.Path)
-		if !ok {
-			return refuse(SpriteImageField, tr.M("The target path %s is not a content path.", sl.Path))
-		}
-		w, h, err := checkSlotData(sl, b)
-		if err != nil {
-			return refuse(SpriteImageField, tr.M("%s made from the sprite: %v", sl.Label, err))
-		}
-		sum := shaHex(b)
-		if why, err := s.pathProblem(rel, sum); err != nil {
-			return err
-		} else if !why.IsZero() {
-			return refuse(SpriteImageField, tr.M("%s: %s", sl.Label, why))
-		}
-		up := &upload{data: b, sha: sum, rel: rel, w: w, h: h, slot: sl.Name, source: SourceSprite, name: path.Base(rel), sl: sl}
-		if d != nil {
-			if prev, ok := d.File(sl.Name); ok {
-				up.prev = &prev
-			}
-		}
-		out = append(out, up)
-		return nil
-	}
-	if err := add(sheetSl, res.Sheet); err != nil {
+	out, err := s.battleUploads(d, sheetSl, cggSl, seqSls, res, SourceSprite, func(m i18n.Msg) error { return refuse(SpriteImageField, m) })
+	if err != nil {
 		return nil, nil, err
-	}
-	if err := add(cggSl, res.CGG); err != nil {
-		return nil, nil, err
-	}
-	for _, sl := range seqSls {
-		if err := add(sl, res.CGS[strings.TrimPrefix(sl.Name, "cgs-")]); err != nil {
-			return nil, nil, err
-		}
 	}
 	f[SpriteField], f[SpriteTuneField] = sha, res.Params.String()
 	return out, keep, nil
 }
 
 // wayUploads returns the other ways of making a unit's battle animation, attached to the form:
-// from a sprite (batch UN5), the template's sprite sheet repainted (batch UN6). One at a time.
-func (s *Service) wayUploads(env *Env, k Kind, f Form, d *Draft, sent Sent) ([]*upload, *spriteKeep, error) {
-	sups, keep, serr := s.spriteUploads(env, k, f, d, sent)
+// from a sprite (batch UN5), the template's sprite sheet repainted (batch UN6), from pose sheets
+// (batch IG7). One at a time. It also returns the images to keep (the sprite, the sheets).
+func (s *Service) wayUploads(env *Env, k Kind, f Form, d *Draft, sent Sent) ([]*upload, []*spriteKeep, error) {
+	sups, sprite, serr := s.spriteUploads(env, k, f, d, sent)
 	rups, rerr := s.repaintUploads(env, k, f, d, sent)
-	if serr == nil && rerr == nil && len(sups) > 0 && len(rups) > 0 {
-		return nil, nil, &InputError{[]FieldError{{RepaintField, tr.N("The repainted sprite sheet and the sprite both make the battle animation (a changed sprite setting remakes it): send one or the other.")}}}
-	}
-	if err := mergeInput(serr, rerr); err != nil {
+	pups, keep, perr := s.posesUploads(env, k, f, d, sent)
+	if err := mergeInput(mergeInput(serr, rerr), perr); err != nil {
 		return nil, nil, err
 	}
-	return append(sups, rups...), keep, nil
+	if len(sups) > 0 && len(rups) > 0 {
+		return nil, nil, &InputError{[]FieldError{{RepaintField, tr.N("The repainted sprite sheet and the sprite both make the battle animation (a changed sprite setting remakes it): send one or the other.")}}}
+	}
+	if len(pups) > 0 && len(sups)+len(rups) > 0 {
+		return nil, nil, &InputError{[]FieldError{{PosesTuneField, tr.N("The pose sheets and another way (the sprite, the repainted sprite sheet) both make the battle animation (a changed setting remakes it): send one or the other.")}}}
+	}
+	if sprite != nil {
+		keep = append(keep, sprite)
+	}
+	return append(append(sups, rups...), pups...), keep, nil
 }
 
 // ---- the preview and the page ----

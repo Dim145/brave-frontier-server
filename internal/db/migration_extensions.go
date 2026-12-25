@@ -899,6 +899,26 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 
 	// Restart requests of the web admin (migration_restart_requests.go, docs/web/overlay.md).
 	migrate("22122026_RestartRequests", createRestartRequests)
+
+	// French version of the announcements and of the gift campaigns (docs/web/news.md,
+	// docs/web/gifts.md): '' for the rows already there, which stay in English.
+	migrate("25122026_FrenchTexts", addFrenchTexts)
+}
+
+// frenchTexts are the columns of 25122026_FrenchTexts, per table.
+var frenchTexts = []struct{ table, column string }{
+	{"admin_announcements", "title_fr"}, {"admin_announcements", "body_fr"},
+	{"admin_announcements", "push_title_fr"}, {"admin_announcements", "push_text_fr"},
+	{"admin_gift_campaigns", "title_fr"}, {"admin_gift_campaigns", "description_fr"},
+}
+
+// addFrenchTexts adds the columns that are missing (25122026_FrenchTexts).
+func addFrenchTexts(p *migrationClient) {
+	for _, c := range frenchTexts {
+		if _, err := p.db.Exec(p.ctx, "SELECT "+c.column+" FROM "+c.table+" WHERE 0;"); err != nil {
+			p.execSqlSync("ALTER TABLE " + c.table + " ADD COLUMN " + c.column + " TEXT NOT NULL DEFAULT '';")
+		}
+	}
 }
 
 // addCampaignRepeat adds admin_gift_campaigns.repeat_every if it is missing (12122026_GiftRepeat).

@@ -70,7 +70,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
-        client_max_body_size 32m;           # overlay imports (16 MiB)
+        client_max_body_size 48m;           # overlay imports (32 MiB), MCP (40 MiB)
     }
     location / {                            # public site: the game port (BF_GAME_PORT)
         proxy_pass http://127.0.0.1:8080;
@@ -552,7 +552,7 @@ The limits of each module are in its file; the ones an operator runs into are ga
 - Challenges: forcing an occupied raid room closed and changing a ranking are not offered; a Frontier Gate reset is not rejected during an open battle (the page warns).
 - Two-factor authentication: the login tickets and the key being activated are in memory (a restart between the two steps asks for the password again; with several instances, both steps must reach the same one); the server time must be right to within 30 seconds ([web/security.md](web/security.md#limits)).
 - Gifts: finished campaigns are not purged and are not in the overlay export; "registered before or after" relies on the date of the device account, which a transfer changes ([web/gifts.md](web/gifts.md#limits)).
-- Overlay: 50 versions kept per file. Beyond 16 MiB, a version keeps its hash without its content: no going back. A prepared import or return to a version stays 30 minutes in memory, and a dry run kept for scheduling two hours: a restart in the meantime means doing it again. A file changed by hand stops a scheduled change of it ([web/overlay.md](web/overlay.md#scheduled-changes-extension-x31)).
+- Overlay: 50 versions kept per file (each file of `server/client_texts/` has its own). Beyond 16 MiB (32 for `server/client_texts.json`), a version keeps its hash without its content: no going back. A prepared import or return to a version stays 30 minutes in memory, and a dry run kept for scheduling two hours: a restart in the meantime means doing it again. A file changed by hand stops a scheduled change of it ([web/overlay.md](web/overlay.md#scheduled-changes-extension-x31)).
 - Players: an online player can overwrite a write from the admin (the player page warns). The battle bars, the Grand Quest and the raid are read without being changed. Setting a level does not touch energy ([web/players.md](web/players.md)).
 - Units: SP already spent (`fe_used_sp`) cannot be changed ([web/units.md](web/units.md)).
 - Events: the rotation closes no dungeon (for that, a window in `rules.json`); during its week, the dungeons of the featured event stay open when a window on them or on their area closes them (extension X35). Changing the pool size shifts the coming weeks. Changing the id of a Bazaar offer resets the players' purchase limits ([web/events.md](web/events.md)).

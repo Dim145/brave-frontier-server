@@ -4,7 +4,8 @@ package boot
 // are in the client (F_SCENARIO_MST); the server keeps those the player has seen
 // (user_scenarios).
 //
-//	GetScenarioPlayingInfo  VRfsv4e3  the set of scenarios seen (sBbp47fi)
+//	GetScenarioPlayingInfo  VRfsv4e3  the set of scenarios seen (sBbp47fi), with those of the
+//	                                  won missions, in a single row (E47)
 //	RaidUpScenarioInfo      R38qvphm  stores a scenario seen ("Up" = update)
 //
 // Registered here, and not with the missions: startup requests (ported by
@@ -12,6 +13,7 @@ package boot
 
 import (
 	"context"
+	"strconv"
 
 	"bfserver/internal/gme"
 	"bfserver/internal/gme/handlers"
@@ -38,40 +40,62 @@ func GetScenarioPlayingInfo(ctx context.Context, session *handlers.Session, json
 	}
 	userID := identity.UserID
 
-	var resp packets.GetScenarioPlayingInfoResp
 	rows, err := handlers.TheDb().Exec(ctx,
 		"SELECT scenario_id FROM user_scenarios WHERE user_id = $1;", userID)
 	if err != nil {
 		return handlers.HandleResult{}, err
 	}
-	seen := map[uint32]bool{}
+	recorded := make([]uint32, 0, len(rows.Rows()))
 	for _, row := range rows.Rows() {
-		id := row.Uint32("scenario_id")
-		seen[id] = true
-		resp.Scenarios = append(resp.Scenarios, packets.UserScenarioInfo{
-			ScenarioID: packets.U32Str(id),
-		})
+		recorded = append(recorded, row.Uint32("scenario_id"))
+	}
+
+	// BF_SCENARIO_REPLAY=false: the C++ response, one row per scenario.
+	if !gme.ScenarioReplay() {
+		var resp packets.GetScenarioPlayingInfoResp
+		for _, id := range recorded {
+			resp.Scenarios = append(resp.Scenarios, packets.UserScenarioInfo{ScenarioID: packets.U32Str(id)})
+		}
+		return handlers.SuccessPacket(&resp), nil
 	}
 
 	// Intended deviation E47: the scenarios of the won missions and of their dungeons, for the
-	// Gate of memories (gme.ReplayableScenarios; BF_SCENARIO_REPLAY=false: nothing).
-	if gme.ScenarioReplay() {
-		done, err := gme.GetClearedMissions(ctx, handlers.TheDb(), identity)
-		if err != nil {
-			return handlers.HandleResult{}, err
-		}
-		cleared := make([]int32, 0, len(done))
-		for _, d := range done {
-			cleared = append(cleared, int32(d.MissionID))
-		}
-		for _, id := range gme.ReplayableScenarios(cleared) {
-			if !seen[id] {
-				resp.Scenarios = append(resp.Scenarios, packets.UserScenarioInfo{ScenarioID: packets.U32Str(id)})
-			}
-		}
+	// Gate of memories (gme.ReplayableScenarios), in the shape the client reads.
+	done, err := gme.GetClearedMissions(ctx, handlers.TheDb(), identity)
+	if err != nil {
+		return handlers.HandleResult{}, err
 	}
+	cleared := make([]int32, 0, len(done))
+	for _, d := range done {
+		cleared = append(cleared, int32(d.MissionID))
+	}
+	var ids util.SortedSet[uint32]
+	for _, id := range recorded {
+		ids.Insert(id)
+	}
+	for _, id := range gme.ReplayableScenarios(cleared) {
+		ids.Insert(id)
+	}
+	return handlers.Success(scenarioListJSON(ids.Values())), nil
+}
 
-	return handlers.SuccessPacket(&resp), nil
+// scenarioListJSON writes the scenarios the way the client reads them: a single row whose
+// mC1JcVM9 holds every id, separated by commas. UserScenarioInfoResponse::readParam
+// (0x14013B4) gives each mC1JcVM9 to ReplayScenarioInfo::parseScenarioIDList (0x12742AC),
+// which empties the list before splitting the string: with one row per scenario, as the C++
+// server writes them, only the last one is left (E47).
+func scenarioListJSON(ids []uint32) string {
+	if len(ids) == 0 {
+		return `{"sBbp47fi":[]}`
+	}
+	b := []byte(`{"sBbp47fi":[{"mC1JcVM9":"`)
+	for i, id := range ids {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = strconv.AppendUint(b, uint64(id), 10)
+	}
+	return string(append(b, `"}]}`...))
 }
 
 // RaidUpScenarioInfo is HANDLEF(RaidUpScenarioInfo), stores a scenario seen. The format of

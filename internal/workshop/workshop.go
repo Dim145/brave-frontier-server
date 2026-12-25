@@ -757,7 +757,7 @@ func (s *Service) CreateWith(ctx context.Context, actor Actor, kind string, in F
 			return nil, err
 		}
 	}
-	if err := s.keepSprite(keep); err != nil {
+	if err := s.keepSprites(keep); err != nil {
 		dropAll()
 		return nil, err
 	}
@@ -889,7 +889,7 @@ func (s *Service) SaveWith(ctx context.Context, actor Actor, id, rev int64, in F
 		}
 		staged = append(staged, up)
 	}
-	if err := s.keepSprite(keep); err != nil {
+	if err := s.keepSprites(keep); err != nil {
 		dropStaged()
 		return nil, err
 	}
@@ -984,7 +984,7 @@ func (s *Service) SaveWith(ctx context.Context, actor Actor, id, rev int64, in F
 	for _, sha := range dropped {
 		s.dropUpload(ctx, sha)
 	}
-	s.dropOldSprite(ctx, d.Form, f) // batch UN5: a replaced sprite
+	s.dropOldSprites(ctx, d.Form, f) // batch UN5: a replaced sprite
 	d, err = s.Get(ctx, id)
 	if err != nil {
 		return nil, err
@@ -1029,7 +1029,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id, rev int64) error 
 	for _, f := range d.Files {
 		s.dropUpload(ctx, f.SHA)
 	}
-	s.dropOldSprite(ctx, d.Form, nil) // lot UN5
+	s.dropOldSprites(ctx, d.Form, nil) // lot UN5
 	return nil
 }
 

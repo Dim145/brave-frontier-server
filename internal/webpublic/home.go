@@ -166,7 +166,8 @@ func (c *pageCtx) pageLink(slug string) *linkView {
 
 // newsItem returns a summarized announcement for a list.
 func (c *pageCtx) newsItem(p Post, n int) newsItemView {
-	v := newsItemView{Title: c.frText(p.Title), Href: c.newsHref(p), Text: c.frText(excerpt(plainText(p.Body), n))}
+	title, body, _ := p.in(c.lang)
+	v := newsItemView{Title: c.frText(title), Href: c.newsHref(p), Text: c.frText(excerpt(plainText(body), n))}
 	if p.Start > 0 {
 		t := web.InZone(p.Start)
 		v.ISO, v.Day, v.Month = t.Format("2006-01-02"), t.Format("02"), c.monthShort(t.Month())

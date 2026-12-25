@@ -12,6 +12,8 @@ package workshop
 //     then deposited like an upload (Deposit: same checks, source "imagegen:<sha256>"), which
 //     redoes what an upload of that slot redoes (UN2 square, strip, portrait and thumbnail; the
 //     AA4 alternate square, portrait, thumbnail and five frames by the batch 109 rule).
+// A unit's pose sheets (IG7, unit_poses.go) are targets too, under paths of their own
+// ("poses/idle"…): a chosen candidate is kept as the sheet, and the battle animation is made.
 // The workshop itself never calls a provider: the module and its jobs are internal/imagegen.
 
 import (
@@ -24,6 +26,7 @@ import (
 
 	"bfserver/internal/i18n"
 	"bfserver/internal/storage"
+	"bfserver/internal/unitsprite"
 )
 
 // SourceAI is the source of a file made from an AI candidate: "imagegen:<sha256 of the
@@ -59,6 +62,12 @@ type GenTarget struct {
 	// "" for the default).
 	W, H    int
 	RefPath string
+	// Sheet: a pose sheet of the battle animation ("idle", "attack", "effects", batch IG7; "" for an
+	// artwork): W, H is the size asked for; Attack: the kind of attack of the draft's settings; Large:
+	// their build, mounted or massive; Tall: the height of the unit in its sprite sheet.
+	Sheet, Attack string
+	Large         bool
+	Tall          int
 }
 
 // GenDraft is a draft as the image generation shows it: its header and its slots.
@@ -99,6 +108,8 @@ type GenReference struct {
 	Path  string
 	// Preview is the admin path of its image (/workshop/<id>/file/<slot> or /content/<path>).
 	Preview string
+	// Whole: made for the generation at the right size: sent as it is, not reduced.
+	Whole bool
 }
 
 // elementLabel returns the label of element e ("1" to "6"), from the unit form's choices.
@@ -160,6 +171,7 @@ func (s *Service) GenerationDraft(ctx context.Context, id int64) (GenDraft, erro
 				g.Targets = append(g.Targets, t)
 			}
 		}
+		g.Targets = append(g.Targets, s.posesTargets(env, k, d)...)
 	case altArtKindID:
 		if row := (altArtKind{}).gameRow(env, g.Unit); row != nil {
 			g.Element = elementLabel(row.Text(colUnitElement))
@@ -206,6 +218,8 @@ func (s *Service) GenerationTarget(ctx context.Context, id int64, p string) (Gen
 		return g, t, fileErr(tr.N("This draft has no image that AI generation can fill (only units and alternate artworks have)."))
 	case !ok:
 		return g, t, fileErr(tr.M("This draft has no slot content/%s for a generated image.", p))
+	case t.Frozen && t.Sheet != "":
+		return g, t, fileErr(tr.N("The battle animation of this unit is published: it never changes. For another animation, create another unit."))
 	case t.Frozen:
 		return g, t, fileErr(tr.M("The file of \"%s\" is published: it is never replaced.", t.Slot.Label))
 	}
@@ -272,7 +286,7 @@ func (s *Service) contentFile(rel string) ([]byte, bool) {
 }
 
 // GenerationReferences returns the references proposed for slot path p of draft id, at most
-// eight, in this order:
+// eight, in this order (a pose sheet, IG7: posesReferences):
 //   - the unit's artwork (IG3): the draft's current file in that slot, the template's artwork,
 //     then the other forms of the template's evolution line, from the last;
 //   - an alternate artwork (IG6): the unit's own artwork (AA4: the draft's artwork, else the
@@ -327,6 +341,14 @@ func (s *Service) GenerationReferences(ctx context.Context, id int64, p string) 
 		return l
 	}
 	switch {
+	case t.Sheet != "": // IG7: a pose sheet
+		if t.Sheet == unitsprite.SheetAttack && d.Form.Get(PosesSheetPrefix+unitsprite.SheetIdle) == "" {
+			return nil, fileErr(tr.N("The attack sheet is drawn from the approved sprite of the idle sheet: put an idle sheet into the draft first."))
+		}
+		if t.Sheet != unitsprite.SheetAttack && !draftFile("ills-full", tr.N("This unit's artwork (the draft's)")) {
+			game(g.Template, "", tr.M("Artwork of the template unit %s", g.Template))
+		}
+		out = append(out, s.posesReferences(env, d, t.Sheet)...)
 	case !t.Alt: // IG3: a unit's artwork
 		draftFile(t.Slot.Name, tr.N("This draft's current artwork"))
 		game(g.Template, "", tr.M("Artwork of the template unit %s", g.Template))
@@ -367,6 +389,13 @@ func (s *Service) GenerationReferenceData(ctx context.Context, id int64, key str
 	if slot, ok := strings.CutPrefix(key, "draft:"); ok {
 		b, _, err := s.FileData(ctx, id, slot)
 		return b, err
+	}
+	if name, ok := strings.CutPrefix(key, "poses:"); ok {
+		d, err := s.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return s.posesReference(s.env(ctx), d.Form, name)
 	}
 	rel, ok := strings.CutPrefix(key, "game:")
 	if !ok || !strings.HasPrefix(rel, "unit/img/unit_ills_full_") || !strings.HasSuffix(rel, ".png") || strings.Contains(rel, "..") {
@@ -478,6 +507,10 @@ type UseResult struct {
 	Fit  Fit
 	// SHA is the SHA-256 of the fitted PNG (the slot's new file).
 	SHA string
+	// Sheet: the pose sheet it became (IG7; File is then nil, SHA the kept sheet's); Animated: the
+	// battle animation was made with it.
+	Sheet    string
+	Animated bool
 }
 
 // UseGenerated puts candidate (a PNG, SHA-256 sha) into slot path p of draft id: checked as a
@@ -489,6 +522,9 @@ func (s *Service) UseGenerated(ctx context.Context, actor Actor, id int64, p str
 	_, t, err := s.GenerationTarget(ctx, id, p)
 	if err != nil {
 		return UseResult{}, err
+	}
+	if t.Sheet != "" {
+		return s.usePoses(ctx, actor, id, t.Sheet, candidate)
 	}
 	fitted, fit, err := FitArtwork(candidate, t.W, t.H, keepBackground)
 	if err != nil {

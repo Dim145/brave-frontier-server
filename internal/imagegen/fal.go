@@ -56,9 +56,9 @@ var falFamilies = []Family{
 			Aspects:     []string{"21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16"},
 			Resolutions: []string{"1K", "2K", "4K"}, Aspect: "5:4", Resolution: "2K", DoubleAt: "4K"}},
 	{ID: "gpt-image", Provider: "fal", Op: OpGenerate, Label: "GPT Image 2.6",
-		Endpoint: "openai/gpt-image-2.6/flare/edit", Price: 250_000,
-		Caps: Capabilities{MinReferences: 1, MaxReferences: 16, MaxImages: 4, Transparency: true,
-			Sizes: []Size{{2048, 1664}, {1664, 2048}, {2048, 2048}, {2048, 1536}, {1536, 2048}, {1024, 1024}},
+		Endpoint: "openai/gpt-image-2.6/flare/edit", Price: 100_000, // measured: $0.05 to $0.09 an image
+		Caps: Capabilities{MinReferences: 1, MaxReferences: 16, MaxImages: 4, Transparency: true, Reasoning: true,
+			Sizes: []Size{{2048, 1664}, {1664, 2048}, {2048, 2048}, {2048, 1536}, {1536, 2048}, {2048, 1360}, {2304, 1280}, {2048, 1024}, {1024, 1024}},
 			Size:  Size{2048, 1664}}},
 	{ID: "flux-klein", Provider: "fal", Op: OpGenerate, Label: "FLUX.3 Klein",
 		Endpoint: "blackforestlabs/flux-3/klein/edit-image", Price: 20_000,
@@ -215,6 +215,9 @@ func (f *Fal) body(req Request) (map[string]any, error) {
 		b["background"] = "opaque"
 		if p.Transparent {
 			b["background"] = "transparent"
+		}
+		if p.Reasoning != "" {
+			b["reasoning_effort"] = p.Reasoning
 		}
 	case "flux-klein":
 		b["image_size"] = map[string]int{"width": p.Width, "height": p.Height}

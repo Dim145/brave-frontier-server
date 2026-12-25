@@ -11,13 +11,19 @@
 {{- else}}
 {{- with .Draft}}
 <section class="panel stack-sm" aria-labelledby="title-draft">
-  <h2 id="title-draft">{{icon "palette"}} {{if .Alt}}{{tr "Alternate artwork for a workshop draft"}}{{else}}{{tr "Artwork for a workshop draft"}}{{end}}</h2>
+  <h2 id="title-draft">{{icon "palette"}} {{if .Sheet}}{{tr "Battle animation of a workshop draft"}}{{else if .Alt}}{{tr "Alternate artwork for a workshop draft"}}{{else}}{{tr "Artwork for a workshop draft"}}{{end}}</h2>
   <dl class="kv">
     <dt>{{tr "Draft"}}</dt><dd><a href="{{url .Href}}">#{{.ID}}</a> · {{.Kind}} {{.Unit}}{{with .Name}} · {{.}}{{end}}</dd>
     {{- with .Element}}<dt>{{tr "Element"}}</dt><dd>{{.}}</dd>{{end}}
     {{- with .Template}}<dt>{{if $v.Draft.Alt}}{{tr "Game unit or template"}}{{else}}{{tr "Template unit"}}{{end}}</dt><dd class="mono">{{.}}</dd>{{end}}
-    <dt>{{tr "Target"}}</dt><dd>{{.SlotLabel}} · <span class="mono">content/{{.Slot}}</span></dd>
+    <dt>{{tr "Target"}}</dt><dd>{{.SlotLabel}}{{if not .Sheet}} · <span class="mono">content/{{.Slot}}</span>{{end}}</dd>
+    {{- if .Sheet}}
+    {{- if eq .Sheet "idle"}}<dt>{{tr "Build"}}</dt><dd>{{if .Large}}{{tr "Mounted or massive"}}{{else}}{{tr "On foot"}}{{end}} <span class="subtle">{{tr "(set in the draft, before the generation: the text follows it)"}}</span></dd>{{end}}
+    {{- if ne .Sheet "idle"}}<dt>{{tr "Kind of attack"}}</dt><dd>{{if eq .Attack "shot"}}{{tr "Shot"}}{{else if eq .Attack "spell"}}{{tr "Spell"}}{{else}}{{tr "Weapon strike"}}{{end}} <span class="subtle">{{tr "(set in the draft, before the generation: the text follows it)"}}</span></dd>{{end}}
+    <dt>{{tr "Size"}}</dt><dd>{{tr "%d × %d pixels, or the closest the model offers; the unit is about %d pixels tall in the game." .W .H .Tall}}</dd>
+    {{- else}}
     <dt>{{tr "Reference size"}}</dt><dd>{{tr "%d × %d pixels: a chosen image is fitted to it (trimmed, scaled down, feet on the bottom edge)." .W .H}}</dd>
+    {{- end}}
   </dl>
   <p class="hint mb-0"><a href="{{url .JobsHref}}">{{tr "AI generations for this draft"}}</a></p>
 </section>
@@ -42,8 +48,9 @@
 
   <div class="field">
     <label for="prompt">{{tr "Text"}} <span class="req" aria-hidden="true">*</span></label>
-    <textarea class="textarea" id="prompt" name="prompt" rows="6" required minlength="3" maxlength="4000" aria-describedby="prompt-hint{{if index .Errors "prompt"}} prompt-err{{end}}"{{if index .Errors "prompt"}} aria-invalid="true"{{end}}>{{.Prompt}}</textarea>
+    <textarea class="textarea" id="prompt" name="prompt" rows="6" required minlength="3" maxlength="4000" aria-describedby="prompt-hint{{if and $v.Draft (eq $v.Draft.Sheet "idle")}} weapon-hint{{end}}{{if index .Errors "prompt"}} prompt-err{{end}}"{{if index .Errors "prompt"}} aria-invalid="true"{{end}}>{{.Prompt}}</textarea>
     <p class="hint" id="prompt-hint">{{tr "What to draw, in English: the character, the pose, the style of the references, the background. 3 to 4,000 characters."}}</p>
+    {{- with .Draft}}{{if eq .Sheet "idle"}}<p class="hint" id="weapon-hint">{{tr "Weapon small, or lost among chains and ornaments in the artwork? Describe it in a few words at the end of the \"Weapon\" line: \"a short white wand topped with a purple crystal\"."}}</p>{{end}}{{end}}
     {{template "c-field-error" (dict "id" "prompt-err" "text" (index .Errors "prompt"))}}
   </div>
 
@@ -100,6 +107,7 @@
     {{- else}}
     <p class="hint">{{tr "From %d to %d. They are reduced to 1,024 pixels and their transparent parts flattened on a dark background before they are sent." .MinRefs .MaxRefs}}</p>
     {{- end}}
+    {{- with .Draft}}{{if and .Sheet (ne .Sheet "effects")}}<p class="hint">{{tr "The sprites the workshop proposes keep their sharp pixels: they are sent up to 2,048 pixels."}}</p>{{end}}{{end}}
     {{- if .Fill}}<p class="hint">{{tr "The workflow has %d image inputs: with fewer references, the last one fills the others." .MaxRefs}}</p>{{end}}
     {{template "c-field-error" (dict "id" "refs-err" "text" (index .Errors "refs"))}}
     {{- with .Draft}}

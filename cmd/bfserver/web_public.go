@@ -103,12 +103,18 @@ func publicGaps(snap *catalog.Snapshot, cs *content.Store, archived func(id int3
 	return g
 }
 
-// publicNews returns the announcements visible on the public site, in game order.
+// publicNews returns the announcements visible on the public site, in game order, with their
+// French version when it is whole.
 func publicNews(now time.Time) []webpublic.Post {
 	_, posts := gmeboot.NewsBoard(uint64(max(now.Unix(), 0)))
 	out := make([]webpublic.Post, 0, len(posts))
 	for _, p := range posts {
-		out = append(out, webpublic.Post{ID: p.ID, Title: p.Title, Start: gmeboot.ParseNewsTime(p.Start), Body: publicNewsBody(p)})
+		post := webpublic.Post{ID: p.ID, Title: p.Title, Start: gmeboot.ParseNewsTime(p.Start), Body: publicNewsBody(p)}
+		if p.French() {
+			fr := p.In("fr")
+			post.TitleFR, post.BodyFR = fr.Title, publicNewsBody(fr)
+		}
+		out = append(out, post)
 	}
 	return out
 }

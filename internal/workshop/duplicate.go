@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"slices"
 	"strconv"
 
 	"bfserver/internal/storage"
@@ -43,8 +44,9 @@ func (s *Service) Duplicate(ctx context.Context, actor Actor, id int64) (*Draft,
 	for name, v := range d.Form {
 		f[name] = v
 	}
-	for _, name := range append(append([]string{}, altHidden...), spriteFields...) {
-		// A withdrawal bears on the original; the animation a sprite made is copied as files.
+	for _, name := range slices.Concat(altHidden, spriteFields, posesFields) {
+		// A withdrawal bears on the original; the animation a sprite or pose sheets made is copied
+		// as files.
 		delete(f, name)
 	}
 	if _, ok := f["name"]; ok {

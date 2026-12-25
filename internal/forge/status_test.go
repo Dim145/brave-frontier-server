@@ -233,6 +233,68 @@ func TestCaptureRules(t *testing.T) {
 	}
 }
 
+// X39: a capture that a mission guarantees until the player's first clear.
+func TestFirstClearCaptures(t *testing.T) {
+	resetForge(t, "")
+	var rules CaptureRules
+	text := `{"units": {"300": {"rate": 5}}, "missions": {"9": {"100": {"rate": 0, "first_clear": true}, "200": {"first_clear": true},
+		"300": {"first_clear": false, "rate": 7}, "500": {"first_clear": true}, "600": {"enabled": false, "first_clear": true}},
+		"1": {"100": {"first_clear": true}}}}`
+	if why := parseCapture(text, &rules); why != "" {
+		t.Fatal(why)
+	}
+	capturable := func(unit uint32) bool { return unit != 500 }
+	// serve plays MissionStart for a player who has cleared the mission or not.
+	serve := func(mission uint32, cleared bool) ([]packets.BattleMonster, int) {
+		r := packets.MissionRecord{ID: packets.U32Int(mission), Stages: []packets.MissionStage{{BattleMonsters: []packets.BattleMonster{
+			monster(100, 0, 0), monster(900, 200, 30), monster(300, 300, 30), monster(500, 0, 0), monster(600, 600, 50), monster(100, 100, 40),
+		}}}}
+		ApplyCaptureRules(&r, &rules, capturable, true)
+		sure := 0
+		if !cleared {
+			sure = ApplyFirstClearCaptures(&r, &rules, capturable)
+		}
+		return r.Stages[0].BattleMonsters, sure
+	}
+	chances := func(list []packets.BattleMonster) (out [6][2]uint32) {
+		for i, m := range list {
+			out[i] = [2]uint32{uint32(m.UnitDropID), uint32(m.UnitDropChance)}
+		}
+		return out
+	}
+	list, sure := serve(9, false)
+	if want := [6][2]uint32{{100, 100}, {200, 100}, {300, 7}, {0, 0}, {600, 100}, {100, 100}}; chances(list) != want || sure != 4 {
+		t.Errorf("before the first clear: %v, %d guaranteed", chances(list), sure)
+	}
+	if list[0].UnitDropLevel != 1 {
+		t.Errorf("level of an added capture: %d", list[0].UnitDropLevel)
+	}
+	// Afterwards the rest of the rule: rate 0, the battle's own chance, forbidden.
+	list, _ = serve(9, true)
+	if want := [6][2]uint32{{0, 0}, {200, 30}, {300, 7}, {0, 0}, {600, 0}, {100, 0}}; chances(list) != want {
+		t.Errorf("after the first clear: %v", chances(list))
+	}
+	// Another mission, and the tutorial, which no rule touches.
+	if _, sure = serve(8, false); sure != 0 {
+		t.Errorf("another mission: %d guaranteed", sure)
+	}
+	if _, sure = serve(1, false); sure != 0 || rules.FirstClear(1, 100) {
+		t.Errorf("tutorial: %d guaranteed", sure)
+	}
+	if !rules.FirstClear(9, 100) || rules.FirstClear(9, 300) || rules.FirstClear(8, 100) {
+		t.Error("FirstClear")
+	}
+	for _, c := range []struct{ text, want string }{
+		{`{"units": {"7": {"first_clear": true}}}`, `unit 7: "first_clear" only goes in a mission's rule`},
+		{`{"missions": {"9": {"7": {"first_clear": false}}}}`, `mission 9 unit 7 needs "enabled" or "rate"`},
+	} {
+		var out CaptureRules
+		if why := parseCapture(c.text, &out); why != c.want {
+			t.Errorf("%s: %q", c.text, why)
+		}
+	}
+}
+
 func TestRepeatRewards(t *testing.T) {
 	resetForge(t, "")
 	SetGme(GmeHooks{ExtraSkillFromParam: func(packed string) int32 {

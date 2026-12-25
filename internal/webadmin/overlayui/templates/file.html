@@ -75,7 +75,7 @@
 {{- if and .CanWrite .F.Present}}
 <section class="panel panel-tight measure stack-sm" aria-labelledby="title-delete">
   <div class="panel-header"><h2 id="title-delete">{{icon "trash-2"}} {{tr "Delete this file"}}</h2></div>
-  <p class="mb-0">{{if eq .F.Spec.Kind.Apply 1}}{{tr "The game will serve the image (or the default settings) at the next restart. The content stays in the versions: it can be restored."}}{{else}}{{tr "The game will serve the image (or the default settings) from the next reload. The content stays in the versions: it can be restored."}}{{end}}</p>
+  <p class="mb-0">{{if .DeleteText}}{{.DeleteText}}{{else if eq .F.Spec.Kind.Apply 1}}{{tr "The game will serve the image (or the default settings) at the next restart. The content stays in the versions: it can be restored."}}{{else}}{{tr "The game will serve the image (or the default settings) from the next reload. The content stays in the versions: it can be restored."}}{{end}}</p>
   <form method="post" action="{{url "/overlay/delete"}}" data-confirm="{{tr "Delete %s from the overlay?" .F.Spec.Path}}" data-confirm-title="{{tr "Delete the file"}}" data-confirm-ok="{{tr "Delete"}}">
     {{template "c-csrf" $csrf}}
     <input type="hidden" name="path" value="{{.F.Spec.Path}}">

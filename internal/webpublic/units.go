@@ -261,8 +261,24 @@ func (c *pageCtx) captureOf(src catalog.UnitSource, self int32) sourceView {
 		v.Title = "#" + strconv.Itoa(int(src.Mission))
 	}
 	v.Href = c.missionHref(src.Mission) // batch 132b
-	c.formLine(&v, src, self, form.Rarity, c.missionLine(src))
+	line := c.missionLine(src)
+	if src.First {
+		if line != "" {
+			line = dot + line
+		}
+		line = c.firstCapture(src.After) + line
+	}
+	c.formLine(&v, src, self, form.Rarity, line)
 	return v
+}
+
+// firstCapture says that a capture is certain until the player's first clear, and the chance
+// afterwards.
+func (c *pageCtx) firstCapture(after float64) string {
+	if after <= 0 {
+		return c.t("unit.src.first")
+	}
+	return c.t("unit.src.first.then", percent(c.lang, after, 0))
 }
 
 // rewardOf returns a reward that gives the unit, and how many.

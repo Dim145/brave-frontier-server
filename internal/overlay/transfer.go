@@ -24,6 +24,7 @@ import (
 
 	"bfserver/internal/audit"
 	"bfserver/internal/db"
+	"bfserver/internal/forge"
 	"bfserver/internal/i18n"
 )
 
@@ -31,9 +32,20 @@ import (
 const (
 	ExportFormat  = "bf-web-export"
 	ExportVersion = 1
-	// MaxImport: the size of an import.
+	// MaxImport: the size of an import, server/client_texts.json aside.
 	MaxImport = 16 << 20
+	// MaxUpload: the size of an import that carries server/client_texts.json, whose cap is higher
+	// (extension X13).
+	MaxUpload = forge.MaxClientTextsBytes
 )
+
+// MaxFileSize is the largest content the admin writes at path and keeps in its history.
+func MaxFileSize(path string) int {
+	if path == PathClientTexts {
+		return forge.MaxClientTextsBytes
+	}
+	return MaxImport
+}
 
 // Envelope is the export envelope.
 type Envelope struct {
@@ -222,10 +234,11 @@ func (e *ImportError) Unwrap() error { return &i18n.Error{Msg: e.Msg} }
 func importErr(m i18n.Msg) error { return &ImportError{Msg: m} }
 
 // ParseImport reads an import: an envelope, or a single file (path given by path, otherwise
-// deduced from the content). Strict JSON, 16 MiB at most.
+// deduced from the content). Strict JSON, 16 MiB at most; 32 with
+// server/client_texts.json (MaxUpload), the rest of an envelope staying within 16.
 func (s *Service) ParseImport(data []byte, path string) (*Import, error) {
-	if len(data) > MaxImport {
-		return nil, importErr(tr.M("The import is %d bytes; 16 MiB at most.", len(data)))
+	if len(data) > MaxUpload {
+		return nil, importErr(tr.M("The import is %d bytes; %d MiB at most.", len(data), MaxUpload>>20))
 	}
 	if !utf8.Valid(data) {
 		return nil, importErr(tr.N("The import is not UTF-8 text."))
@@ -254,6 +267,9 @@ func (s *Service) ParseImport(data []byte, path string) (*Import, error) {
 		}
 		imp.Files = []ImportFile{{Path: p, Content: canonical(data)}}
 	}
+	if limit := MaxFileSize(imp.Files[0].Path); len(data) > limit {
+		return nil, importErr(tr.M("The import is %d bytes; %d MiB at most.", len(data), limit>>20))
+	}
 	if err := checkImportPaths(imp.Files); err != nil {
 		return nil, err
 	}
@@ -279,6 +295,9 @@ func (s *Service) parseEnvelope(data []byte) (*Import, error) {
 	paths := make([]string, 0, len(env.Files))
 	for p := range env.Files {
 		paths = append(paths, p)
+	}
+	if rest := len(data) - len(env.Files[PathClientTexts]); rest > MaxImport {
+		return nil, importErr(tr.M("The import is %d bytes without server/client_texts.json; %d MiB at most.", rest, MaxImport>>20))
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
@@ -399,6 +418,14 @@ func deducePath(v any) (string, bool) {
 			// The client texts per language (extension X13): these three fields alone, plus the
 			// optional sections of batch 104 ("added", "server") and of 2026-12-06 ("english").
 			return PathClientTexts, true
+		case has(t, "format", "language", "dictionary") && len(t) == 3+countKeys(t, "texts", "added", "english"):
+			// The client texts of a dictionary (X13, one file per dictionary): it names its file.
+			name, _ := t["dictionary"].(string)
+			p := ClientTextsDir + "/" + name + ".json"
+			return p, p != forge.ClientTextsServerFile && IsClientTextsDict(p)
+		case has(t, "format", "language", "server") && len(t) == 3:
+			// The server's own texts, in the same folder.
+			return forge.ClientTextsServerFile, true
 		case has(t, "format") && (has(t, "quests") || has(t, "drops")):
 			// The original raids (extension X8).
 			return PathRaids, true

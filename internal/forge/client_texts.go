@@ -18,8 +18,12 @@ package forge
 // An unpatched client always reads the first value, English. languageCheck.php
 // (internal/server, X12) offers French only if this file is accepted, and the file is
 // accepted only if BF_LANGUAGES offers French: the column and the offer go together. The
-// file is validated as a whole: one rejected text rejects the file, and nothing is
+// file is validated as a whole: one rejected text rejects the file, and nothing of it is
 // published. Without a file, nothing is read: the previous path.
+//
+// Since 2026-12-24 the same texts are also read from one file per dictionary, under
+// <balance_root>/server/client_texts/ (client_texts_files.go): both layouts are judged together
+// and give the same dictionaries.
 
 import (
 	"archive/zip"
@@ -39,7 +43,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf8"
 
 	"bfserver/internal/storage"
@@ -49,12 +52,18 @@ const (
 	// PathClientTexts is the file, relative to the balance root.
 	PathClientTexts = "server/client_texts.json"
 
-	kMaxClientTextsBytes = 4 << 20
-	kMaxClientTexts      = 50000
-	kMaxClientTextBytes  = 4096
+	// MaxClientTextsBytes is what is read of the file, and kMaxClientTexts what it may hold (4 MiB
+	// and 50,000 texts until 2026-12-24): the French translation of the whole content of the game is
+	// 100,048 texts in 11.4 MiB. The overlay imports the file, and keeps it in its history, up to
+	// the same size (internal/overlay: MaxFileSize).
+	MaxClientTextsBytes = 32 << 20
+	kMaxClientTexts     = 200000
+	kMaxClientTextBytes = 4096
 	// kMaxClientAdded, kMaxServerTexts: the optional sections of batch 104 ("added": keys added
-	// to a dictionary; "server": texts of our server).
-	kMaxClientAdded = 1000
+	// to a dictionary; "server": texts of our server). 1,000 added keys until 2026-12-24, a margin
+	// taken for the three keys of batch 104: nothing in the client or in the server depends on it,
+	// an added key is one more line of its dictionary (104,151 lines in the 103 of the game).
+	kMaxClientAdded = 20000
 	kMaxServerTexts = 5000
 	// kMaxClientEnglish: the optional "english" section (2026-12-06): keys whose English is
 	// replaced.
@@ -105,14 +114,15 @@ type ClientTextsSource struct {
 	Languages []string
 }
 
-// ClientTextsStatus is what startup did with client_texts.json.
+// ClientTextsStatus is what startup did with the client texts: server/client_texts.json and the
+// files of server/client_texts/.
 type ClientTextsStatus struct {
 	Present   bool
 	Applied   bool
-	Sha256    string
-	Error     string
+	Sha256    string // of client_texts.json ("": absent)
+	Error     string // why nothing is applied
 	Language  string
-	Texts     int             // texts of the file
+	Texts     int             // texts taken, all files together
 	Touched   int             // dictionaries that receive at least one text
 	Published int             // published dictionaries (all those of F_RESOURCE_MST)
 	Lines     int             // lines that receive a text of the file
@@ -121,6 +131,8 @@ type ClientTextsStatus struct {
 	Added     int             // keys added to the dictionaries ("added" section, batch 104)
 	Server    int             // server texts ("server" section, batch 104)
 	English   int             // lines whose English is replaced ("english" section, 2026-12-06)
+	// Files is what startup did with each file, by its overlay path.
+	Files map[string]ClientTextsFileStatus
 }
 
 // ClientTextsVerdict is the dry-run verdict.
@@ -158,6 +170,8 @@ type clientTexts struct {
 	touched  int
 	lines    int
 	dicts    []clientDict
+	// versions numbers the dictionaries of this build (client_texts_versions.go); nil: dictVersion.
+	versions *dictVersions
 	byFile   map[string]int // published name -> index in dicts
 	resource ClientTableInfo
 	parts    []resourcePart
@@ -170,6 +184,8 @@ type clientTexts struct {
 	byEnglish map[string]string
 	// added: keys added to the dictionaries (batch 104).
 	added int
+	// origin: the files taken, for the log ("server/client_texts.json", "server/client_texts/").
+	origin string
 	// english: lines whose English is replaced ("english" section, 2026-12-06).
 	english int
 	// server, serverPatterns: the texts of our server ("server" section, batch 104): exact
@@ -253,7 +269,11 @@ func SetClientTextsForTest(language string, resource ClientTableInfo) (restore f
 
 // ---- reading the file ----
 
+// clientTextsFile is a file read: client_texts.json (every dictionary), or a file of
+// server/client_texts/ (one dictionary, or the server's texts).
 type clientTextsFile struct {
+	path     string // overlay path
+	own      string // the dictionary of a file of server/client_texts/ ("": client_texts.json, server.json)
 	language string
 	texts    map[string]map[string]string
 	count    int
@@ -264,6 +284,57 @@ type clientTextsFile struct {
 	english map[string]map[string]string
 	// server: optional "server" section (batch 104): English -> text in the language.
 	server map[string]string
+}
+
+// at names a section in a message: "texts.sgtext_en" in client_texts.json, "texts" in the
+// dictionary's own file.
+func (f *clientTextsFile) at(section, name string) string {
+	if f.own != "" {
+		return section
+	}
+	return section + "." + name
+}
+
+// has reports whether the file says something of this dictionary.
+func (f *clientTextsFile) has(name string) bool {
+	return len(f.texts[name]) > 0 || len(f.added[name]) > 0 || len(f.english[name]) > 0
+}
+
+// problems returns what gathers the refusals of the file: the first one for client_texts.json,
+// the first five for the file of a dictionary, which one corrects by hand.
+func (f *clientTextsFile) problems() *ctProblems {
+	if f.own != "" {
+		return &ctProblems{max: 5}
+	}
+	return &ctProblems{max: 1}
+}
+
+// ctProblems gathers the refusals of a file.
+type ctProblems struct {
+	max  int
+	list []string
+	more int // beyond max
+}
+
+// add records a refusal; true: only the first one is wanted, stop there.
+func (p *ctProblems) add(msg string) (stop bool) {
+	if len(p.list) < p.max {
+		p.list = append(p.list, msg)
+	} else {
+		p.more++
+	}
+	return p.max == 1
+}
+
+func (p *ctProblems) err() error {
+	if len(p.list) == 0 {
+		return nil
+	}
+	msg := strings.Join(p.list, " ")
+	if p.more > 0 {
+		msg += " And " + ctPlural(p.more, "more problem", "more problems") + " in this file."
+	}
+	return refuse(msg)
 }
 
 // clientTextProblem returns what prevents a text from fitting into a client line, apart
@@ -298,22 +369,55 @@ func tokensText(t []string) string {
 	return strings.Join(t, " ")
 }
 
-// parseClientTextsForm checks the form of the file and each text on its own, without
-// reading anything else.
-func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
-	if len(b) > kMaxClientTextsBytes {
-		return nil, refuse("client_texts.json is " + strconv.Itoa(len(b)) + " bytes; at most 4 MiB is read.")
-	}
+// ctTopLevel reads the JSON object of a file.
+func ctTopLevel(b []byte, form string) (map[string]json.RawMessage, error) {
 	if !utf8.Valid(b) {
 		return nil, refuse("The file is not UTF-8 text.")
 	}
 	var top map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(b))
 	if err := dec.Decode(&top); err != nil || top == nil {
-		return nil, refuse("The file is not a JSON object: {\"format\": 1, \"language\": \"fr\", \"texts\": {\"sgtext_<name>\": {\"<key>\": \"<text>\"}}}.")
+		return nil, refuse("The file is not a JSON object: " + form + ".")
 	}
 	if dec.More() {
 		return nil, refuse("The file has text after its JSON object.")
+	}
+	return top, nil
+}
+
+// readLanguage reads the "language" key.
+func (f *clientTextsFile) readLanguage(raw json.RawMessage) error {
+	if err := json.Unmarshal(raw, &f.language); err != nil || f.language == "" {
+		return refuse("language must be a language code written as text (\"fr\").")
+	}
+	if _, ok := clientTextColumns[f.language]; !ok {
+		return refuse("language \"" + f.language + "\" has no column in the client: only \"fr\" (French, the seventh value of each line, read by the client patched with --language) is published.")
+	}
+	return nil
+}
+
+// parseClientTextsForm checks the form of client_texts.json and each text on its own, without
+// reading anything else, its totals included.
+func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
+	f, err := readClientTextsForm(b)
+	if err != nil {
+		return nil, err
+	}
+	if msg := f.totals().over(); msg != "" {
+		return nil, refuse(msg)
+	}
+	return f, nil
+}
+
+// readClientTextsForm is parseClientTextsForm without the totals, which are counted over
+// everything read (judgeClientTextsFiles).
+func readClientTextsForm(b []byte) (*clientTextsFile, error) {
+	if len(b) > MaxClientTextsBytes {
+		return nil, refuse("client_texts.json is " + strconv.Itoa(len(b)) + " bytes; at most " + strconv.Itoa(MaxClientTextsBytes>>20) + " MiB is read.")
+	}
+	top, err := ctTopLevel(b, "{\"format\": 1, \"language\": \"fr\", \"texts\": {\"sgtext_<name>\": {\"<key>\": \"<text>\"}}}")
+	if err != nil {
+		return nil, err
 	}
 	for name := range top {
 		if name != "format" && name != "language" && name != "texts" && name != "added" && name != "server" && name != "english" {
@@ -324,12 +428,9 @@ func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
 	if string(bytes.TrimSpace(top["format"])) != "1" {
 		return nil, refuse("format must be 1.")
 	}
-	f := &clientTextsFile{texts: map[string]map[string]string{}}
-	if err := json.Unmarshal(top["language"], &f.language); err != nil || f.language == "" {
-		return nil, refuse("language must be a language code written as text (\"fr\").")
-	}
-	if _, ok := clientTextColumns[f.language]; !ok {
-		return nil, refuse("language \"" + f.language + "\" has no column in the client: only \"fr\" (French, the seventh value of each line, read by the client patched with --language) is published.")
+	f := &clientTextsFile{path: PathClientTexts, texts: map[string]map[string]string{}}
+	if err := f.readLanguage(top["language"]); err != nil {
+		return nil, err
 	}
 	var dicts map[string]json.RawMessage
 	if err := json.Unmarshal(top["texts"], &dicts); err != nil || dicts == nil {
@@ -339,35 +440,12 @@ func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
 		if !sgtextName.MatchString(name) {
 			return nil, refuse("texts names \"" + name + "\", which is not a dictionary name (sgtext_<name>, without _<version>.zip).")
 		}
-		var texts map[string]json.RawMessage
-		if err := json.Unmarshal(dicts[name], &texts); err != nil || texts == nil {
-			return nil, refuse("texts." + name + " must be an object of texts: {\"<key>\": \"<text>\"}.")
+		if err := f.readTexts(name, dicts[name]); err != nil {
+			return nil, err
 		}
-		if len(texts) == 0 {
-			return nil, refuse("texts." + name + " has no text.")
-		}
-		out := make(map[string]string, len(texts))
-		for _, key := range sortedKeys(texts) {
-			var text string
-			if err := json.Unmarshal(texts[key], &text); err != nil {
-				return nil, refuse("texts." + name + "." + key + " must be a text (a JSON string).")
-			}
-			if key == "" || strings.ContainsAny(key, "^\r\n") {
-				return nil, refuse("texts." + name + " has a key \"" + key + "\" that no line of a dictionary can have.")
-			}
-			if why := clientTextProblem(text); why != "" {
-				return nil, refuse("The text of " + key + " in " + name + " " + why + ".")
-			}
-			out[key] = text
-			f.count++
-		}
-		f.texts[name] = out
 	}
 	if f.count == 0 {
 		return nil, refuse("texts has no text; there is nothing to publish.")
-	}
-	if f.count > kMaxClientTexts {
-		return nil, refuse("texts holds " + strconv.Itoa(f.count) + " texts; at most " + strconv.Itoa(kMaxClientTexts) + " are taken.")
 	}
 	if raw, ok := top["added"]; ok {
 		if err := parseClientAdded(raw, f); err != nil {
@@ -387,6 +465,41 @@ func parseClientTextsForm(b []byte) (*clientTextsFile, error) {
 	return f, nil
 }
 
+// readTexts reads the texts of a dictionary.
+func (f *clientTextsFile) readTexts(name string, raw json.RawMessage) error {
+	at := f.at("texts", name)
+	var texts map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &texts); err != nil || texts == nil {
+		return refuse(at + " must be an object of texts: {\"<key>\": \"<text>\"}.")
+	}
+	if len(texts) == 0 {
+		return refuse(at + " has no text.")
+	}
+	bad := f.problems()
+	out := make(map[string]string, len(texts))
+	for _, key := range sortedKeys(texts) {
+		var text string
+		why := ""
+		if err := json.Unmarshal(texts[key], &text); err != nil {
+			why = at + "." + key + " must be a text (a JSON string)."
+		} else if key == "" || strings.ContainsAny(key, "^\r\n") {
+			why = at + " has a key \"" + key + "\" that no line of a dictionary can have."
+		} else if p := clientTextProblem(text); p != "" {
+			why = "The text of " + key + " in " + name + " " + p + "."
+		}
+		if why != "" {
+			if bad.add(why) {
+				return bad.err()
+			}
+			continue
+		}
+		out[key] = text
+		f.count++
+	}
+	f.texts[name] = out
+	return bad.err()
+}
+
 // parseClientEnglish reads the optional "english" section (2026-12-06, extension of X13):
 // keys that a dictionary already has, with the English that replaces theirs in the first six
 // values (every client reads it), and as the language's value unless texts gives one. The
@@ -399,40 +512,51 @@ func parseClientEnglish(raw json.RawMessage, f *clientTextsFile) error {
 	if err := json.Unmarshal(raw, &dicts); err != nil || dicts == nil || len(dicts) == 0 {
 		return refuse("english must be a non-empty object: {\"sgtext_<name>\": {\"<existing key>\": \"<English text>\"}}.")
 	}
-	f.english = map[string]map[string]string{}
-	n := 0
 	for _, name := range sortedKeys(dicts) {
 		if !sgtextName.MatchString(name) {
 			return refuse("english names \"" + name + "\", which is not a dictionary name (sgtext_<name>, without _<version>.zip).")
 		}
-		var keys map[string]json.RawMessage
-		if err := json.Unmarshal(dicts[name], &keys); err != nil || keys == nil || len(keys) == 0 {
-			return refuse("english." + name + " must be a non-empty object: {\"<existing key>\": \"<English text>\"}.")
+		if err := f.readEnglish(name, dicts[name]); err != nil {
+			return err
 		}
-		out := make(map[string]string, len(keys))
-		for _, key := range sortedKeys(keys) {
-			var en string
-			if err := json.Unmarshal(keys[key], &en); err != nil {
-				return refuse("english." + name + "." + key + " must be the English text (a JSON string).")
-			}
-			if key == "" || strings.ContainsAny(key, "^\r\n") {
-				return refuse("english." + name + " has a key \"" + key + "\" that no line of a dictionary can have.")
-			}
-			if _, added := f.added[name][key]; added {
-				return refuse("Key " + key + " of " + name + " is in both added and english; a key is either missing (added) or there (english).")
-			}
-			if why := clientTextProblem(en); why != "" {
-				return refuse("The English given for " + key + " in " + name + " " + why + ".")
-			}
-			out[key] = en
-			n++
-		}
-		f.english[name] = out
-	}
-	if n > kMaxClientEnglish {
-		return refuse("english holds " + strconv.Itoa(n) + " keys; at most " + strconv.Itoa(kMaxClientEnglish) + " are taken.")
 	}
 	return nil
+}
+
+// readEnglish reads the replaced English of a dictionary, after its added keys.
+func (f *clientTextsFile) readEnglish(name string, raw json.RawMessage) error {
+	at := f.at("english", name)
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil || keys == nil || len(keys) == 0 {
+		return refuse(at + " must be a non-empty object: {\"<existing key>\": \"<English text>\"}.")
+	}
+	bad := f.problems()
+	out := make(map[string]string, len(keys))
+	for _, key := range sortedKeys(keys) {
+		var en string
+		why := ""
+		if err := json.Unmarshal(keys[key], &en); err != nil {
+			why = at + "." + key + " must be the English text (a JSON string)."
+		} else if key == "" || strings.ContainsAny(key, "^\r\n") {
+			why = at + " has a key \"" + key + "\" that no line of a dictionary can have."
+		} else if _, added := f.added[name][key]; added {
+			why = "Key " + key + " of " + name + " is in both added and english; a key is either missing (added) or there (english)."
+		} else if p := clientTextProblem(en); p != "" {
+			why = "The English given for " + key + " in " + name + " " + p + "."
+		}
+		if why != "" {
+			if bad.add(why) {
+				return bad.err()
+			}
+			continue
+		}
+		out[key] = en
+	}
+	if f.english == nil {
+		f.english = map[string]map[string]string{}
+	}
+	f.english[name] = out
+	return bad.err()
 }
 
 // englishValues returns the values of a line whose English is replaced by en: en in the first
@@ -456,37 +580,49 @@ func parseClientAdded(raw json.RawMessage, f *clientTextsFile) error {
 	if err := json.Unmarshal(raw, &dicts); err != nil || dicts == nil || len(dicts) == 0 {
 		return refuse("added must be a non-empty object: {\"sgtext_<name>\": {\"<new key>\": \"<English text>\"}}.")
 	}
-	f.added = map[string]map[string]string{}
-	n := 0
 	for _, name := range sortedKeys(dicts) {
 		if !sgtextName.MatchString(name) {
 			return refuse("added names \"" + name + "\", which is not a dictionary name (sgtext_<name>, without _<version>.zip).")
 		}
-		var keys map[string]json.RawMessage
-		if err := json.Unmarshal(dicts[name], &keys); err != nil || keys == nil || len(keys) == 0 {
-			return refuse("added." + name + " must be a non-empty object: {\"<new key>\": \"<English text>\"}.")
+		if err := f.readAdded(name, dicts[name]); err != nil {
+			return err
 		}
-		out := make(map[string]string, len(keys))
-		for _, key := range sortedKeys(keys) {
-			var en string
-			if err := json.Unmarshal(keys[key], &en); err != nil {
-				return refuse("added." + name + "." + key + " must be the English text (a JSON string).")
-			}
-			if !addedKeyForm.MatchString(key) {
-				return refuse("added." + name + " has a key \"" + key + "\"; an added key is made of letters, digits and _.")
-			}
-			if why := clientTextProblem(en); why != "" {
-				return refuse("The English of added key " + key + " in " + name + " " + why + ".")
-			}
-			out[key] = en
-			n++
-		}
-		f.added[name] = out
-	}
-	if n > kMaxClientAdded {
-		return refuse("added holds " + strconv.Itoa(n) + " keys; at most " + strconv.Itoa(kMaxClientAdded) + " are taken.")
 	}
 	return nil
+}
+
+// readAdded reads the added keys of a dictionary.
+func (f *clientTextsFile) readAdded(name string, raw json.RawMessage) error {
+	at := f.at("added", name)
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil || keys == nil || len(keys) == 0 {
+		return refuse(at + " must be a non-empty object: {\"<new key>\": \"<English text>\"}.")
+	}
+	bad := f.problems()
+	out := make(map[string]string, len(keys))
+	for _, key := range sortedKeys(keys) {
+		var en string
+		why := ""
+		if err := json.Unmarshal(keys[key], &en); err != nil {
+			why = at + "." + key + " must be the English text (a JSON string)."
+		} else if !addedKeyForm.MatchString(key) {
+			why = at + " has a key \"" + key + "\"; an added key is made of letters, digits and _."
+		} else if p := clientTextProblem(en); p != "" {
+			why = "The English of added key " + key + " in " + name + " " + p + "."
+		}
+		if why != "" {
+			if bad.add(why) {
+				return bad.err()
+			}
+			continue
+		}
+		out[key] = en
+	}
+	if f.added == nil {
+		f.added = map[string]map[string]string{}
+	}
+	f.added[name] = out
+	return bad.err()
 }
 
 // parseServerTexts reads the optional "server" section (batch 104, X14): the texts that our
@@ -496,9 +632,6 @@ func parseServerTexts(raw json.RawMessage, f *clientTextsFile) error {
 	var texts map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &texts); err != nil || texts == nil || len(texts) == 0 {
 		return refuse("server must be a non-empty object: {\"<English text of the server>\": \"<text>\"}.")
-	}
-	if len(texts) > kMaxServerTexts {
-		return refuse("server holds " + strconv.Itoa(len(texts)) + " texts; at most " + strconv.Itoa(kMaxServerTexts) + " are taken.")
 	}
 	f.server = make(map[string]string, len(texts))
 	for _, en := range sortedKeys(texts) {
@@ -701,8 +834,8 @@ const kDictVersionSpan = 1000
 // dictionaries, exceeded memory: seen on the emulator on 2026-11-13, the game killed by the
 // system at 2.8 GiB right after F_RESOURCE_MST, before the first dictionary. Here the list
 // grows by at most 2,000 names per dictionary. The same content keeps its number; changed
-// content gets another, except once in a thousand (the client would then keep its file:
-// changing the batch again, or removing the file for one startup, brings it up to date).
+// content gets another, except once in a thousand: this rule alone numbers only a dictionary
+// never recorded, and client_texts_versions.go keeps a changed one from taking its number again.
 func dictVersion(base int32, content []byte) int32 {
 	sum := sha256.Sum256(content)
 	return base + 1 + int32(binary.BigEndian.Uint32(sum[:4])%kDictVersionSpan)
@@ -768,28 +901,24 @@ func zipOne(name string, content []byte, like *zip.FileHeader) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// judgeClientTexts validates the whole file against F_RESOURCE_MST and the client's
-// dictionaries. build false (dry-run verdict): the versions are computed, the zips are not
-// built.
-func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts, error) {
-	f, err := parseClientTextsForm(b)
-	if err != nil {
-		return nil, err
-	}
-	if !slices.Contains(src.Languages, f.language) {
-		return nil, refuse("BF_LANGUAGES does not offer " + f.language + ": the column of a language is published only when " +
-			"languageCheck.php offers it. Add " + f.language + " to BF_LANGUAGES, or remove this file.")
-	}
-	col := clientTextColumns[f.language]
-	files, parts, baseVersion, err := ctResourceTable(src)
-	if err != nil {
-		return nil, err
-	}
+// ctGame is what the client texts are judged against: the F_RESOURCE_MST of the game, and its
+// rows that designate a dictionary.
+type ctGame struct {
+	files   []string
+	parts   [][]json.RawMessage
+	version int32
+	rows    []sgtextRow
+	byName  map[string][]int // dictionary -> its rows
+}
 
-	// The rows that designate a dictionary.
-	var rows []sgtextRow
-	byName := map[string][]int{}
-	for i, part := range parts {
+// readCtGame reads the client's F_RESOURCE_MST.
+func readCtGame(src ClientTextsSource) (*ctGame, error) {
+	g := &ctGame{byName: map[string][]int{}}
+	var err error
+	if g.files, g.parts, g.version, err = ctResourceTable(src); err != nil {
+		return nil, err
+	}
+	for i, part := range g.parts {
 		for j, raw := range part {
 			if !bytes.Contains(raw, []byte("sgtext")) {
 				continue
@@ -803,219 +932,216 @@ func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts
 			if m == nil {
 				continue
 			}
-			byName[m[1]] = append(byName[m[1]], len(rows))
-			rows = append(rows, sgtextRow{part: i, row: j, name: m[1], base: path.Base(p), path: p})
+			g.byName[m[1]] = append(g.byName[m[1]], len(g.rows))
+			g.rows = append(g.rows, sgtextRow{part: i, row: j, name: m[1], base: path.Base(p), path: p})
 		}
 	}
-	if len(rows) == 0 {
+	if len(g.rows) == 0 {
 		return nil, refuse("The client's " + clientResourceSpec.ID + " names no dictionary (/sgtext/sgtext_<name>_<version>.zip).")
 	}
-	for _, name := range sortedKeys(f.texts) {
-		if _, ok := byName[name]; !ok {
-			return nil, refuse("texts names " + name + ", which the client's " + clientResourceSpec.ID + " does not list.")
-		}
-	}
-	for _, name := range sortedKeys(f.added) {
-		if _, ok := byName[name]; !ok {
-			return nil, refuse("added names " + name + ", which the client's " + clientResourceSpec.ID + " does not list.")
-		}
-	}
-	for _, name := range sortedKeys(f.english) {
-		if _, ok := byName[name]; !ok {
-			return nil, refuse("english names " + name + ", which the client's " + clientResourceSpec.ID + " does not list.")
-		}
-	}
+	return g, nil
+}
 
-	out := &clientTexts{language: f.language, texts: f.count, touched: len(f.texts), byFile: map[string]int{},
-		flat: flattenClientTexts(f.texts), byEnglish: map[string]string{}}
-	if len(f.server) > 0 {
-		out.server, out.serverPatterns = buildServerTexts(f.server)
-	}
-	ambiguous := map[string]bool{}
-	newRows := make([][]json.RawMessage, len(parts))
-	for i := range parts {
-		newRows[i] = slices.Clone(parts[i])
-	}
-	changed := map[int]bool{}
-	for _, r := range rows {
-		text, entry, err := readClientDict(src, r)
-		if err != nil {
-			return nil, err
+// listed checks that F_RESOURCE_MST lists each dictionary the file names.
+func (f *clientTextsFile) listed(g *ctGame) error {
+	if f.own != "" {
+		if _, ok := g.byName[f.own]; !ok {
+			return refuse("The client's " + clientResourceSpec.ID + " does not list a dictionary " + f.own + ".")
 		}
-		batch := f.texts[r.name]
-		// Added keys ("added" section, batch 104): missing from the dictionary.
-		adds := f.added[r.name]
-		// Replaced English ("english" section, 2026-12-06): keys the dictionary has.
-		repl := f.english[r.name]
-		// Each text of the file: its key is in the dictionary, its placeholders are those of
-		// the English of its first line.
-		end := strings.HasSuffix(text, "\n")
-		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-		if len(batch) > 0 || len(adds) > 0 || len(repl) > 0 {
-			english := map[string]string{}
-			bare := map[string]bool{}
-			replacing := map[string]bool{}
-			for _, line := range lines {
-				key, vals, _, ok := splitDictLine(line)
-				if _, add := adds[key]; add {
-					return nil, refuse("added." + r.name + " names key " + key + ", which the client's dictionary " + r.base +
-						" already has; only a key the dictionary lacks is added (give its text in texts instead).")
-				}
-				if en, has := repl[key]; has {
-					// The English given keeps the placeholders of the English it replaces: the
-					// client fills them the same way.
-					if !ok {
-						return nil, refuse("english." + r.name + " names key " + key + ", whose line in " + r.base +
-							" has no value (no ^): there is no English to replace.")
-					}
-					if !replacing[key] {
-						replacing[key] = true
-						if got, want := clientTextTokens(en), clientTextTokens(vals[0]); !slices.Equal(got, want) {
-							return nil, refuse("The English given for " + key + " in " + r.name + " has the placeholders " + tokensText(got) +
-								", but the English it replaces has " + tokensText(want) + " (same placeholders, in the same order, are required).")
-						}
-					}
-				}
-				if _, want := batch[key]; !want {
-					continue
-				}
-				if !ok {
-					bare[key] = true
-					continue
-				}
-				if _, seen := english[key]; !seen {
-					english[key] = vals[0]
-				}
-			}
-			for _, key := range sortedKeys(repl) {
-				if !replacing[key] {
-					return nil, refuse("english." + r.name + " names key " + key + ", which the client's dictionary " + r.base +
-						" does not have; a missing key goes in added.")
-				}
-			}
-			for key, en := range adds {
-				english[key] = en
-			}
-			for key, en := range repl {
-				english[key] = en
-			}
-			for _, key := range sortedKeys(batch) {
-				en, ok := english[key]
-				if !ok {
-					if bare[key] {
-						return nil, refuse("Key " + key + " of " + r.name + " has no value on its line (no ^): it cannot take a " + f.language + " text.")
-					}
-					return nil, refuse("texts." + r.name + " names key " + key + ", which the client's dictionary " + r.base + " does not have.")
-				}
-				if got, want := clientTextTokens(batch[key]), clientTextTokens(en); !slices.Equal(got, want) {
-					return nil, refuse("The text of " + key + " in " + r.name + " has the placeholders " + tokensText(got) +
-						", but the English has " + tokensText(want) + " (same placeholders, in the same order, are required).")
-				}
-				if en == "" {
-					continue
-				}
-				if prev, seen := out.byEnglish[en]; seen && prev != batch[key] {
-					ambiguous[en] = true
-				}
-				out.byEnglish[en] = batch[key]
+		return nil
+	}
+	for _, s := range []struct {
+		section string
+		dicts   map[string]map[string]string
+	}{{"texts", f.texts}, {"added", f.added}, {"english", f.english}} {
+		for _, name := range sortedKeys(s.dicts) {
+			if _, ok := g.byName[name]; !ok {
+				return refuse(s.section + " names " + name + ", which the client's " + clientResourceSpec.ID + " does not list.")
 			}
 		}
-		// The seven-value dictionary.
-		var csv strings.Builder
-		csv.Grow(len(text) + len(text)/5)
-		placed := 0
-		lastCR := false
-		for k, line := range lines {
-			if k > 0 {
-				csv.WriteByte('\n')
+	}
+	return nil
+}
+
+// checkDict checks what the file says of a dictionary against its lines: each key of texts is
+// there or added, an added key is missing, a replaced English is there, the placeholders are
+// those of the English. It returns the English of each key of texts.
+func (f *clientTextsFile) checkDict(r sgtextRow, lines []string) (map[string]string, error) {
+	batch, adds, repl := f.texts[r.name], f.added[r.name], f.english[r.name]
+	bad := f.problems()
+	english := map[string]string{}
+	bare := map[string]bool{}
+	replacing := map[string]bool{}
+	for _, line := range lines {
+		key, vals, _, ok := splitDictLine(line)
+		if _, add := adds[key]; add {
+			if bad.add(f.at("added", r.name) + " names key " + key + ", which the client's dictionary " + r.base +
+				" already has; only a key the dictionary lacks is added (give its text in texts instead).") {
+				return nil, bad.err()
 			}
-			key, vals, cr, ok := splitDictLine(line)
+		}
+		if en, has := repl[key]; has {
+			// The English given keeps the placeholders of the English it replaces: the
+			// client fills them the same way.
 			if !ok {
-				csv.WriteString(line)
-				continue
+				if bad.add(f.at("english", r.name) + " names key " + key + ", whose line in " + r.base +
+					" has no value (no ^): there is no English to replace.") {
+					return nil, bad.err()
+				}
+			} else if got, want := clientTextTokens(en), clientTextTokens(vals[0]); !replacing[key] && !slices.Equal(got, want) {
+				if bad.add("The English given for " + key + " in " + r.name + " has the placeholders " + tokensText(got) +
+					", but the English it replaces has " + tokensText(want) + " (same placeholders, in the same order, are required).") {
+					return nil, bad.err()
+				}
 			}
-			lastCR = cr
-			value := vals[0]
-			if en, has := repl[key]; has {
-				// The English replaced ("english" section): in the first six values, and as
-				// the language's value unless the file gives one.
-				vals, value = englishValues(vals, en), en
-				out.english++
-			}
-			if t, has := batch[key]; has {
-				value = t
-				placed++
-			}
-			csv.WriteString(key)
-			for _, v := range withColumn(vals, col, value) {
-				csv.WriteByte('^')
-				csv.WriteString(v)
-			}
-			if cr {
-				csv.WriteByte('\r')
-			}
+			replacing[key] = true
 		}
-		// The added keys, as new lines at the end: the English in the first six values (every
-		// client reads English), the language's text in its column (otherwise the English), the
-		// line ending of the dump's lines.
-		for _, key := range sortedKeys(adds) {
-			en, value := adds[key], adds[key]
-			if t, has := batch[key]; has {
-				value = t
-				placed++
-			}
-			csv.WriteByte('\n')
-			csv.WriteString(key)
-			for _, v := range withColumn([]string{en}, col, value) {
-				csv.WriteByte('^')
-				csv.WriteString(v)
-			}
-			if lastCR {
-				csv.WriteByte('\r')
-			}
-			out.added++
+		if _, want := batch[key]; !want {
+			continue
 		}
-		if end {
-			csv.WriteByte('\n')
+		if !ok {
+			bare[key] = true
+			continue
 		}
-		content := []byte(csv.String())
-		dictBase, err := strconv.Atoi(sgtextPath.FindStringSubmatch(r.path)[2])
-		if err != nil || dictBase < 0 || dictBase > 1<<30 {
-			return nil, refuse("The client's " + clientResourceSpec.ID + " line of " + r.base + " has no usable version.")
+		if _, seen := english[key]; !seen {
+			english[key] = vals[0]
 		}
-		d := clientDict{name: r.name, base: r.base, version: dictVersion(int32(dictBase), content), lines: placed}
-		d.file = r.name + "_" + strconv.Itoa(int(d.version)) + ".zip"
-		if build {
-			if d.zip, err = zipOne(strings.TrimSuffix(d.file, ".zip")+".csv", wrap64(content), entry); err != nil {
-				return nil, errors.New("zip of " + d.file + ": " + err.Error())
-			}
-		}
-		if _, dup := out.byFile[d.file]; dup {
-			return nil, refuse("Two lines of the client's " + clientResourceSpec.ID + " name " + r.name + " with the same content; it cannot be published twice.")
-		}
-		out.byFile[d.file] = len(out.dicts)
-		out.dicts = append(out.dicts, d)
-		out.lines += placed
-		// The F_RESOURCE_MST row: the name replaced in its bytes (the dump's writing style
-		// stays its own), then read again.
-		raw := parts[r.part][r.row]
-		if bytes.Count(raw, []byte(r.base)) != 1 {
-			return nil, refuse("The client's " + clientResourceSpec.ID + " line of " + r.base + " cannot be rewritten.")
-		}
-		neu := bytes.Replace(raw, []byte(r.base), []byte(d.file), 1)
-		var back map[string]string
-		if json.Unmarshal(neu, &back) != nil || back[colResourcePath] != "/sgtext/"+d.file {
-			return nil, refuse("The client's " + clientResourceSpec.ID + " line of " + r.base + " cannot be rewritten.")
-		}
-		newRows[r.part][r.row] = json.RawMessage(neu)
-		changed[r.part] = true
 	}
-
-	for en := range ambiguous {
-		delete(out.byEnglish, en)
+	for _, key := range sortedKeys(repl) {
+		if !replacing[key] {
+			if bad.add(f.at("english", r.name) + " names key " + key + ", which the client's dictionary " + r.base +
+				" does not have; a missing key goes in added.") {
+				return nil, bad.err()
+			}
+		}
 	}
+	for key, en := range adds {
+		english[key] = en
+	}
+	for key, en := range repl {
+		english[key] = en
+	}
+	for _, key := range sortedKeys(batch) {
+		why := ""
+		if en, ok := english[key]; !ok {
+			if bare[key] {
+				why = "Key " + key + " of " + r.name + " has no value on its line (no ^): it cannot take a " + f.language + " text."
+			} else {
+				why = f.at("texts", r.name) + " names key " + key + ", which the client's dictionary " + r.base + " does not have."
+			}
+		} else if got, want := clientTextTokens(batch[key]), clientTextTokens(en); !slices.Equal(got, want) {
+			why = "The text of " + key + " in " + r.name + " has the placeholders " + tokensText(got) +
+				", but the English has " + tokensText(want) + " (same placeholders, in the same order, are required)."
+		}
+		if why != "" && bad.add(why) {
+			return nil, bad.err()
+		}
+	}
+	return english, bad.err()
+}
 
-	// F_RESOURCE_MST: version derived from its new rows; the changed parts re-encrypted.
+// buildClientDict builds the seven-value dictionary of a row, from what f says of it (nil:
+// nothing), and rewrites its row of F_RESOURCE_MST. build false: the version is computed, the zip
+// is not built.
+func (out *clientTexts) buildClientDict(g *ctGame, r sgtextRow, f *clientTextsFile, text string, lines []string, entry *zip.FileHeader,
+	build bool) (row json.RawMessage, err error) {
+	var batch, adds, repl map[string]string
+	if f != nil {
+		batch, adds, repl = f.texts[r.name], f.added[r.name], f.english[r.name]
+	}
+	col := clientTextColumns[out.language]
+	var csv strings.Builder
+	csv.Grow(len(text) + len(text)/5)
+	placed := 0
+	lastCR := false
+	for k, line := range lines {
+		if k > 0 {
+			csv.WriteByte('\n')
+		}
+		key, vals, cr, ok := splitDictLine(line)
+		if !ok {
+			csv.WriteString(line)
+			continue
+		}
+		lastCR = cr
+		value := vals[0]
+		if en, has := repl[key]; has {
+			// The English replaced ("english" section): in the first six values, and as
+			// the language's value unless the file gives one.
+			vals, value = englishValues(vals, en), en
+			out.english++
+		}
+		if t, has := batch[key]; has {
+			value = t
+			placed++
+		}
+		csv.WriteString(key)
+		for _, v := range withColumn(vals, col, value) {
+			csv.WriteByte('^')
+			csv.WriteString(v)
+		}
+		if cr {
+			csv.WriteByte('\r')
+		}
+	}
+	// The added keys, as new lines at the end: the English in the first six values (every
+	// client reads English), the language's text in its column (otherwise the English), the
+	// line ending of the dump's lines.
+	for _, key := range sortedKeys(adds) {
+		en, value := adds[key], adds[key]
+		if t, has := batch[key]; has {
+			value = t
+			placed++
+		}
+		csv.WriteByte('\n')
+		csv.WriteString(key)
+		for _, v := range withColumn([]string{en}, col, value) {
+			csv.WriteByte('^')
+			csv.WriteString(v)
+		}
+		if lastCR {
+			csv.WriteByte('\r')
+		}
+		out.added++
+	}
+	if strings.HasSuffix(text, "\n") {
+		csv.WriteByte('\n')
+	}
+	content := []byte(csv.String())
+	dictBase, err := strconv.Atoi(sgtextPath.FindStringSubmatch(r.path)[2])
+	if err != nil || dictBase < 0 || dictBase > 1<<30 {
+		return nil, refuse("The client's " + clientResourceSpec.ID + " line of " + r.base + " has no usable version.")
+	}
+	d := clientDict{name: r.name, base: r.base, version: out.versions.assign(r.name, int32(dictBase), content), lines: placed}
+	d.file = r.name + "_" + strconv.Itoa(int(d.version)) + ".zip"
+	if build {
+		if d.zip, err = zipOne(strings.TrimSuffix(d.file, ".zip")+".csv", wrap64(content), entry); err != nil {
+			return nil, errors.New("zip of " + d.file + ": " + err.Error())
+		}
+	}
+	if _, dup := out.byFile[d.file]; dup {
+		return nil, refuse("Two lines of the client's " + clientResourceSpec.ID + " name " + r.name + " with the same content; it cannot be published twice.")
+	}
+	out.byFile[d.file] = len(out.dicts)
+	out.dicts = append(out.dicts, d)
+	out.lines += placed
+	// The F_RESOURCE_MST row: the name replaced in its bytes (the dump's writing style
+	// stays its own), then read again.
+	raw := g.parts[r.part][r.row]
+	if bytes.Count(raw, []byte(r.base)) != 1 {
+		return nil, refuse("The client's " + clientResourceSpec.ID + " line of " + r.base + " cannot be rewritten.")
+	}
+	neu := bytes.Replace(raw, []byte(r.base), []byte(d.file), 1)
+	var back map[string]string
+	if json.Unmarshal(neu, &back) != nil || back[colResourcePath] != "/sgtext/"+d.file {
+		return nil, refuse("The client's " + clientResourceSpec.ID + " line of " + r.base + " cannot be rewritten.")
+	}
+	return json.RawMessage(neu), nil
+}
+
+// publish computes F_RESOURCE_MST: its version derived from its new rows, the changed parts
+// re-encrypted.
+func (out *clientTexts) publish(g *ctGame, newRows [][]json.RawMessage, changed map[int]bool) {
 	sum := sha256.New()
 	total := 0
 	for _, part := range newRows {
@@ -1026,31 +1152,32 @@ func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts
 		}
 	}
 	v := int32(1000000 + binary.BigEndian.Uint32(sum.Sum(nil)[:4])%9000000)
-	out.resource = ClientTableInfo{ID: clientResourceSpec.ID, Version: v, Base: baseVersion, FileCount: int32(len(parts)),
-		RecordNum: int32(total), Replaced: len(rows), FileKey: clientResourceSpec.FileKey}
-	for i := range parts {
-		p := resourcePart{file: files[i]}
+	out.resource = ClientTableInfo{ID: clientResourceSpec.ID, Version: v, Base: g.version, FileCount: int32(len(g.parts)),
+		RecordNum: int32(total), Replaced: len(g.rows), FileKey: clientResourceSpec.FileKey}
+	for i := range g.parts {
+		p := resourcePart{file: g.files[i]}
 		if changed[i] {
 			p = resourcePart{data: cuEncryptPart(newRows[i], clientResourceSpec.key())}
 		}
 		out.parts = append(out.parts, p)
 	}
-	return out, nil
 }
 
-// ValidateClientTexts returns the verdict client_texts.json would get at startup on these
+// judgeClientTexts validates client_texts.json alone against F_RESOURCE_MST and the client's
+// dictionaries. build false (dry-run verdict): the versions are computed, the zips are not
+// built.
+func judgeClientTexts(b []byte, src ClientTextsSource, build bool) (*clientTexts, error) {
+	j := judgeClientTextsFiles(map[string][]byte{PathClientTexts: b}, src, build)
+	if j.applied == nil {
+		return nil, refuse(j.reason())
+	}
+	return j.applied, nil
+}
+
+// ValidateClientTexts returns the verdict client_texts.json alone would get at startup on these
 // bytes, without recording anything or building any zip.
 func ValidateClientTexts(b []byte, src ClientTextsSource) ClientTextsVerdict {
-	c, err := judgeClientTexts(b, src, false)
-	if err != nil {
-		var r *overlayRefusal
-		if errors.As(err, &r) {
-			return ClientTextsVerdict{Error: r.msg}
-		}
-		return ClientTextsVerdict{Error: "The file could not be judged: " + err.Error()}
-	}
-	return ClientTextsVerdict{Language: c.language, Texts: c.texts, Touched: c.touched, Published: len(c.dicts),
-		Lines: c.lines, Resource: c.resource}
+	return ValidateClientTextsFiles(map[string][]byte{PathClientTexts: b}, src).ClientTextsVerdict
 }
 
 // ---- startup ----
@@ -1060,73 +1187,6 @@ func ctPlural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return strconv.Itoa(n) + " " + many
-}
-
-// LoadClientTextsAtBoot reads <balance_root>/server/client_texts.json once, at startup
-// (after the tables are loaded: mst_root is known), and records the report. Without a root
-// or without a file: nothing is read or logged.
-func LoadClientTextsAtBoot(mstRoot string) {
-	var status ClientTextsStatus
-	var applied *clientTexts
-	defer func() {
-		clientTextsState.Lock()
-		clientTextsState.status, clientTextsState.applied = status, applied
-		clientTextsState.Unlock()
-	}()
-	root := BalanceRoot()
-	if root == "" {
-		return
-	}
-	p := filepath.Join(root, "server", "client_texts.json")
-	if !isRegularFile(p) {
-		return
-	}
-	status.Present = true
-	const kept = " The client's dictionaries stay those of the game: no language column is published."
-	b, err := storage.ReadFile(p)
-	if err != nil {
-		status.Error = "The file could not be read: " + err.Error() + "."
-		logger().Warn("forge: client_texts.json REJECTED: " + status.Error + kept)
-		return
-	}
-	status.Sha256 = Sha256Hex(b)
-	start := time.Now()
-	v, err := judgeClientTexts(b, ClientTextsSource{MstRoot: mstRoot, AssetRoots: ClientAssetRoots(), BalanceRoot: root,
-		Languages: ClientLanguages()}, true)
-	if err != nil {
-		var r *overlayRefusal
-		if errors.As(err, &r) {
-			status.Error = r.msg
-		} else {
-			status.Error = "The file could not be judged: " + err.Error()
-		}
-		logger().Warn("forge: client_texts.json REJECTED: " + status.Error + kept)
-		return
-	}
-	applied = v
-	status.Applied, status.Language, status.Texts, status.Touched = true, v.language, v.texts, v.touched
-	status.Published, status.Lines, status.Resource = len(v.dicts), v.lines, v.resource
-	status.BuildMs = time.Since(start).Milliseconds()
-	status.Added, status.Server, status.English = v.added, len(v.server), v.english
-	extra := ""
-	if v.added > 0 || len(v.server) > 0 {
-		// Batch 104: nothing is added to the previous log line without these sections.
-		extra = "; " + ctPlural(v.added, "key", "keys") + " added, " + ctPlural(len(v.server), "server text", "server texts")
-	}
-	if v.english > 0 {
-		// 2026-12-06: likewise, nothing without the "english" section.
-		if extra == "" {
-			extra = "; "
-		} else {
-			extra += ", "
-		}
-		extra += ctPlural(v.english, "English text", "English texts") + " replaced"
-	}
-	logger().Info("forge: client_texts.json taken: " + ctPlural(v.texts, "text", "texts") + " in " +
-		ctPlural(v.touched, "dictionary", "dictionaries") + ", " + ctPlural(len(v.dicts), "dictionary", "dictionaries") +
-		" published with a column for " + v.language + " (" + ctPlural(v.lines, "line takes", "lines take") + " a text of the file), " +
-		clientResourceSpec.ID + " v" + strconv.Itoa(int(v.resource.Version)) + " (built in " +
-		strconv.FormatInt(status.BuildMs, 10) + " ms)" + extra)
 }
 
 // flattenClientTexts returns the texts of a file, key -> text; a key in two dictionaries

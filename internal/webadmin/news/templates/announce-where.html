@@ -18,6 +18,10 @@
         <div class="field"><label for="push_title">{{tr "Title of the notification"}}</label><input class="input" id="push_title" name="push_title" maxlength="80" value="{{.A.PushTitle}}" placeholder="{{.N.Title}}" data-mirror="notif-title" autocomplete="off">{{template "c-field-error" (dict "id" "push_title-err" "text" (.ErrFor "push_title"))}}</div>
         <div class="field"><label for="push_text">{{tr "Text of the notification"}}</label><textarea class="textarea" id="push_text" name="push_text" maxlength="500" rows="3" placeholder="{{.N.Body}}" data-mirror="notif-text" aria-describedby="push_text-help">{{.A.PushText}}</textarea>
           <p class="hint" id="push_text-help">{{tr "Leave both empty to use the announcement itself. A phone shows two lines."}}</p>{{template "c-field-error" (dict "id" "push_text-err" "text" (.ErrFor "push_text"))}}</div>
+        <details class="nw-fr"{{if .FROpen}} open{{end}}><summary>{{tr "French version (optional)"}}</summary>
+          <p class="hint" id="push-fr-help">{{tr "Left empty, they come from the French title and text of the announcement. As long as one of the two is missing, the players whose game is in French get the English."}}</p>
+          <div class="field"><label for="push_title_fr">{{tr "Title of the notification in French"}}</label><input class="input" id="push_title_fr" name="push_title_fr" maxlength="80" value="{{.A.PushTitleFR}}" placeholder="{{.PushFR.Title}}" data-mirror="notif-fr-title" autocomplete="off" lang="fr" aria-describedby="push-fr-help">{{template "c-field-error" (dict "id" "push_title_fr-err" "text" (.ErrFor "push_title_fr"))}}</div>
+          <div class="field"><label for="push_text_fr">{{tr "Text of the notification in French"}}</label><textarea class="textarea" id="push_text_fr" name="push_text_fr" maxlength="500" rows="3" placeholder="{{.PushFR.Body}}" data-mirror="notif-fr-text" lang="fr" aria-describedby="push-fr-help">{{.A.PushTextFR}}</textarea>{{template "c-field-error" (dict "id" "push_text_fr-err" "text" (.ErrFor "push_text_fr"))}}</div></details>
         <div class="field"><label for="category">{{tr "Kind"}}</label><select class="select" id="category" name="category" aria-describedby="category-help">{{range .Kinds}}<option value="{{.Key}}"{{if eq .Key $v.A.PushCategory}} selected{{end}}>{{tr .Label}}</option>{{end}}</select>
           <p class="hint" id="category-help">{{tr "Each player chooses the kinds they accept, in the settings of the phone."}}</p></div>
         {{- with .ReachSum}}<p class="nw-reach">{{icon "users"}}<span>{{.}}</span></p>{{end}}
@@ -25,7 +29,7 @@
       {{- else}}<p class="hint">{{tr "Your account may not write to the players: only the news is possible."}}</p>{{end}}
     </section>
     </div>
-    <div class="nw-side stack">{{if .CanPush}}{{template "c-notification" (dict "title" .N.Title "text" .N.Body)}}{{end}}{{if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/draft-" .A.ID "/game") "title" (trs "In the game, among the other news"))}}{{end}}</div>
+    <div class="nw-side stack">{{if .CanPush}}{{template "nw-notifications" .}}{{end}}{{if .HasGame}}{{template "nw-phones" .}}{{end}}</div>
   </div>
   {{template "nw-bar" (dict "back" (print .Path "/what"))}}
 </form>

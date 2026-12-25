@@ -486,6 +486,7 @@
 .gc-phone ul { display: grid; gap: 6px; }
 .gc-phone li { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; margin: 0; padding: 8px 10px; border: 1px solid var(--color-field); border-radius: 9px; background: var(--color-surface-2); font-size: 0.875rem; line-height: 1.3; overflow-wrap: anywhere; }
 .gc-phone p { text-align: center; color: var(--color-text-muted); }
+.gc-phone .gc-phone-fr { margin-top: var(--space-3); font-size: 0.875rem; }
 @media (width < 1100px) { .gc-two { grid-template-columns: minmax(0, 1fr); } .gc-side { position: static; margin-top: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(268px, 100%), 1fr)); align-items: start; } }
 @media (width < 760px) { .gc-lot { grid-template-columns: 56px minmax(0, 1fr) 44px; } .gc-lot > .btn { grid-column: 3; grid-row: 1; } .gc-count, .gc-total { grid-column: 2; } }
 
@@ -693,6 +694,7 @@
 .nw-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: var(--space-6); align-items: start; margin-bottom: var(--space-6); }
 .nw-side { min-width: 0; }
 .nw-side .phone { margin: 0 auto; }
+.nw-side.stack-sm > .phone + .phone { margin-top: var(--space-4); }
 .nw-side > .btn { display: flex; width: fit-content; margin: var(--space-3) auto 0; }
 .nw-side > .hint { text-align: center; }
 .nw-blank { display: grid; place-content: center; justify-items: center; gap: var(--space-3); min-height: 280px; padding: var(--space-6); border: 2px dashed var(--color-border); border-radius: 18px; color: var(--color-text-subtle); text-align: center; }
@@ -723,6 +725,8 @@
 .nw-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 250px; }
 .nw-counts { margin: var(--space-2) 0 0; padding-left: 1.2em; }
 .nw-tech { margin-top: var(--space-5); }
+/* "French version (optional)" of an announcement, a post, a gift */
+.nw-fr > .field, .nw-fr > .gc-pair { margin-top: var(--space-4); }
 .nw-health { display: flex; gap: 12px; align-items: center; margin: 0 0 var(--space-5); }
 .nw-health .icon { flex: none; color: var(--color-success); }
 .nw-health.is-down .icon { color: var(--color-warning); }

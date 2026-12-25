@@ -267,6 +267,50 @@ func TestTransferByUsernameClaimAltvid(t *testing.T) {
 	}
 }
 
+// Fix (accounts, X5): the advertising id of a Transfer is not always the one of the login that
+// follows. Without an answer from Google Play services the client sends its android_id in
+// 6K7LToCD, and the next start of the game may read the real id. The reservation is therefore
+// made on both ids of the request, so that altvid, which does not change, finds it.
+func TestTransferClaimsBothIDs(t *testing.T) {
+	accountFixture(t)
+	d := handlers.TheDb()
+	const androidID = "0123456789abcdef"
+	const altvid = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+	body := func(adid, deviceID string) string {
+		return `{"IKqx1Cn9":[{"h7eY3sAK":"uOld","iN7buP0j":"SM-F946B_android17","nrg19RGe":"0","LZ2PfNm4":"Alice",` +
+			`"4WSu1irc":"password1","Ma5GnU0H":"` + deviceID + `","DFY3k6qp":"2","6K7LToCD":"` + adid + `"}],"u3JU7LzQ":[{}]}`
+	}
+	if res, err := call(t, Transfer, body(androidID, altvid)); err != nil || res.IsError() {
+		t.Fatalf("transfer: %+v %v", res, err)
+	}
+	for _, id := range []string{androidID, altvid} {
+		if n := scalar(t, d, "SELECT COUNT(*) FROM transfer_device_claims WHERE vid_hash = $1 AND to_gumi_user_id = 'gOld'"+
+			" AND created_at = 1800000000;", account.Sha256Hex("vid:"+id)); n != 1 {
+			t.Errorf("reservation on %s: %d", id, n)
+		}
+	}
+	// The audit row keeps the first id, the C++ one: a resent request is recognised by it.
+	if n := scalar(t, d, "SELECT COUNT(*) FROM account_transfers WHERE claim_vid_hash = $1;",
+		account.Sha256Hex("vid:"+androidID)); n != 1 {
+		t.Errorf("audit: %d", n)
+	}
+	if res, err := call(t, Transfer, body(androidID, altvid)); err != nil || res.IsError() {
+		t.Fatalf("replay: %+v %v", res, err)
+	}
+	if n := scalar(t, d, "SELECT COUNT(*) FROM account_transfers;"); n != 1 {
+		t.Errorf("replay: %d audit rows", n)
+	}
+	// The original client sends the same id twice: one reservation, as before.
+	exec(t, d, "DELETE FROM transfer_device_claims;")
+	exec(t, d, "DELETE FROM account_transfers;")
+	if res, err := call(t, Transfer, body(androidID, androidID)); err != nil || res.IsError() {
+		t.Fatalf("original client: %+v %v", res, err)
+	}
+	if n := scalar(t, d, "SELECT COUNT(*) FROM transfer_device_claims;"); n != 1 {
+		t.Errorf("original client: %d reservations", n)
+	}
+}
+
 // Same rate limiting of tries as a code: per requester (5 failures), account lock at the
 // tenth failure (own message), and Transfer forgives the lock after a recent Check, as long as
 // the failures counted since then stay under the bound (review 127, 2-02).

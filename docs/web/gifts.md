@@ -53,11 +53,12 @@ Another page opens the first step with the gift already in it. Nothing is writte
 ```
 /gifts/new?kind=<type>&id=<id>&count=<n>      one gift; count: 1 by default
           &title=&message=                    title of the campaign, text in the Presents box
+          &title_fr=&message_fr=              the same in French, optional
           &player=<player id>                 the audience of the next step: this player
           &model=<model>                      a built-in model, or the number of a kept one
 ```
 
-`kind` takes the type names of `admincore.GiftKinds` (`gems`, `zel`, `item`, `unit`, `summon_ticket_v2`…) and the short names `ticket`, `selector`, `token`, `key`, `weapon`. `ticket=<id>` is the same as `id=<id>`, `text` as `message`, `template` as `model`.
+`kind` takes the type names of `admincore.GiftKinds` (`gems`, `zel`, `item`, `unit`, `summon_ticket_v2`…) and the short names `ticket`, `selector`, `token`, `key`, `weapon`. `ticket=<id>` is the same as `id=<id>`, `text` as `message`, `text_fr` as `message_fr`, `template` as `model`. A title or a message given without its French clears that of the model.
 
 "And now?" hands over in the same way: to `/news/announce` with a title, a text naming the gifts, the date of the sending and the gift category, and to `/notifications` with the same words (to the one player when there is only one).
 
@@ -67,6 +68,7 @@ Another page opens the first step with the gift already in it. Nothing is writte
 
 - **Gifts**: at most 12 per player, validated like the gift to one player (`checkGift`: type known to `PresentReceipt`, bounds per type, unit from the archive, item from `item_mst`). Units, items and players have a picker (`data-pick`); the item, material or sphere type follows `item_type`.
 - **Text**: the line shown in the Presents box (200 characters; empty: "Gift from the server administrator").
+- **French version**, optional: see [below](#french-version).
 - **Target** (`target_json`): "all", or a selection whose filters combine:
 
 | Filter | Meaning |
@@ -126,12 +128,22 @@ With no campaign in one of these states, a pass is a read that returns nothing: 
 The step "When", choice "As a series": every day, every week or every month ([../intended-deviations.md](../intended-deviations.md#x28-recurring-gift-campaigns-improvements-study-2026-12-12-daily-end-of-a-series-filters-and-test-2026-12-22)). A recurring campaign needs a start time; a monthly one starts on day 1 to 28, a day every month has.
 
 - **End of a series**: a number of sendings, stored as the last day in the repetition (`weekly until 2027-01-12`, that day included, in the time zone of the server). The last occurrence schedules nothing.
-- When an occurrence is done, the same transaction writes the next one: a new campaign, a copy (title, text, gifts, target, repetition, author) in the "scheduled" state, at the same time a day, 7 days or a month later. Each occurrence has its own deliveries: a player is served once per occurrence. The audit line `gifts.campaign.finish` names it (`next`, `next_at`).
+- When an occurrence is done, the same transaction writes the next one: a new campaign, a copy (title, text, their French, gifts, target, repetition, author) in the "scheduled" state, at the same time a day, 7 days or a month later. Each occurrence has its own deliveries: a player is served once per occurrence. The audit line `gifts.campaign.finish` names it (`next`, `next_at`).
 - A server stopped past one or more dates: the occurrence due goes out at the startup, once, and the next one is the first date to come; the dates missed are not caught up.
 - The series stops with its scheduled occurrence: "Back to draft" or cancellation. An occurrence that fails stops it too until it is resumed; once served, it schedules the next one.
 - The start of a series to all players or to filters asks for the password once, at the first scheduling (sensitive mode); the next occurrences are started by the server, as a scheduled campaign.
 - The list and the page of a campaign show the repetition ("every week"). A content export carries a draft or a scheduled occurrence with its repetition; it leaves out the past occurrences of a series (its next occurrence is carried).
 - MCP: `campaign_save` takes `repeat` (`daily`, `weekly`, `monthly`, each with an optional ` until YYYY-MM-DD`), and the targets `inactive_days` and `new_days`.
+
+### French version
+
+The title (80 characters) and the text (200) each have an optional French version (`title_fr`, `description_fr`, migration `25122026_FrenchTexts`). The language is chosen player by player, when the gift is delivered: the one the server keeps for them ([X14](../intended-deviations.md#x14-player-language-in-game-pages-in-their-language-multilingual-batch-b4-2026-11-13)). English is for everyone else, and for a campaign without French.
+
+- **Text**: the French text goes to the Presents box of a player whose game is in French. The words stay as they were delivered: a player who changes the language of the game later keeps the line already in the box.
+- **Title**: players see it only in the push notification, whose other words ("You have received a gift…") exist in both languages. The two are therefore independent: a French text without a French title gives a French box and a notification that keeps the English title.
+- The occurrences of a series, a campaign started again from another ("The same again"), a kept model and a content export carry the French. The five built-in models have both versions.
+- The check says when targeted players play in French and what they would read in English (`campaign.french_missing`, `campaign.french_partial`): a remark, which never holds the sending back.
+- MCP: `campaign_save` takes `title_fr` and `description_fr`. On an existing draft, a field left out keeps its French, an empty text removes it.
 
 ### Audit
 
@@ -141,7 +153,7 @@ Target `campaign` and its id. By the account: `gifts.campaign.create`, `.update`
 
 Five templates ("models" on the pages) pre-fill the journey; nothing goes out without its last step. Their ids also serve `campaign_from_template` (MCP).
 
-| Template | Gifts | Text | Target |
+| Template | Gifts | Text (English; the French is written too) | Target |
 |---|---|---|---|
 | `christmas` | 5 gems, 2 summon tickets, 100,000 zel | "Merry Christmas to all summoners!" | all |
 | `outage` | 3 gems, 50,000 zel, 10,000 karma | "Sorry for the downtime! Thank you for your patience." | active in the last 30 days |
@@ -158,7 +170,7 @@ After a write the page shows a receipt with **Undo** (`op=undo`, `base`: the ver
 | Page | File | Applied | Content and bounds |
 |---|---|---|---|
 | Settings | `server/tuning.json` | live | SP chance on fusion and bonus per star (0 to 100), evolution by duplicate (allowed or not, zel and karma as % of the recipe), capture floor (integer from 0 to 100), boss captures by evolution line rarity 1 to 8 and value of a copy (integers from 0 to 100; empty: `boss_drops.json`). An empty field keeps the server default; an unknown key in the file is kept; with no value at all, the file is deleted |
-| Capture | `server/capture.json` | live | rules per unit, or per unit in a mission: capture allowed or forbidden, integer rate from 0 to 100; one rule per pair; with no rule, the file is deleted |
+| Capture | `server/capture.json` | live | rules per unit, or per unit in a mission: capture allowed or forbidden, integer rate from 0 to 100, and, with a mission, "Guaranteed until the first clear" (`first_clear`, extension [X39](../intended-deviations.md#x39-a-capture-guaranteed-until-the-first-clear-first_clear-in-servercapturejson-2026-12-25)): certain as long as the player has not won the mission, then the rest of the rule (rate 0: captured only once); one rule per pair; with no rule, the file is deleted |
 | Starter pack | `server/starter.json` | live (at the next tutorial end) | gems (9,999), zel and karma (99,999,999), **at most 10 item rows** (1 to 999, each item only once), **at most 10 units**; a pack that gives nothing is rejected |
 | Comeback gift | `server/comeback_gift.json` (extension X29) | live (at the next login) | on or off, absence from 2 to 365 days (14 by default), gift text (200 characters), **1 to 12 gifts** checked as a gift to a player (type, id the game knows, count within the type's bounds). See below |
 | Boss | `server/archive/boss_drops.json` | at startup | chance by evolution line rarity 1 to 8 and value of a copy (integers from 0 to 100), note; the file replaces the one in the image; "pending restart" until the server has restarted |

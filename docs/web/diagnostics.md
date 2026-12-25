@@ -182,6 +182,8 @@ most for a series).
 | `campaign.unknown_players` | soon | ids of the list that match nobody; `count`, `items` |
 | `campaign.above_usual` | soon | 5 times the usual total or more; `reason` gift type, `count`, `total` usual, `factor`, `items` |
 | `campaign.no_date` | info | a draft without date goes out only by hand |
+| `campaign.french_missing` | info | no French version, and targeted players have the game in French; `count` of them, `items` fields |
+| `campaign.french_partial` | info | only the title or only the text is in French; `count`, `items` what is missing |
 
 It also gives the `gift.*` codes of `todo` for this campaign. It cannot know who will match an
 "active players" target on the day of the sending, nor judge a gift no past campaign gave.
@@ -317,6 +319,8 @@ urgent finding) and `findings`:
 | `announce.duplicate` | soon | another one has the same title at overlapping dates (`id`) |
 | `announce.page_full` | soon | more than 30 visible: the game drops the oldest |
 | `announce.night` | soon | the notification rings at night, server time |
+| `announce.french_missing` | info | no French version, and players have the game in French; `count` of them (with a notification alone, those who registered a phone), `items` fields |
+| `announce.french_partial` | info | a French version was begun and lacks something: nobody would see it; `count`, `items` what is missing |
 | `push.off`, `push.unreachable` | urgent | `BF_PUSH` is off; the relay does not answer |
 | `push.nobody_registered`, `push.nobody_reached` | soon | nobody would get it |
 | `push.some_missed` | info | some registered players would not get it now |

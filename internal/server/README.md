@@ -60,6 +60,7 @@ The HTTP controllers of the C++ server (`gimuserver/controller`), the `GimuServe
     - Full session table: one sweep per second at most.
     - `summonUnits.php` is cached for one minute, and recomputed when the game week rolls over.
     - The request tag goes through the context (`handlers.WithRequestTag`), no longer through the session.
+13. **Final zero byte** (E61): every 200 answer of `action.php` ends with a zero byte after its JSON, because the client reads it with `strlen`; details in [docs/intended-deviations.md](../../docs/intended-deviations.md#e61-every-game-answer-ends-with-a-zero-byte-2026-12-25).
 
 ## Tests
 

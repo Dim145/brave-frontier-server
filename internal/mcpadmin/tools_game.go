@@ -47,8 +47,10 @@ type limitInput struct {
 
 type campaignInput struct {
 	ID          int64                      `json:"id,omitempty" jsonschema:"campaign to modify (draft or scheduled); absent: a new campaign"`
-	Title       string                     `json:"title" jsonschema:"title of the campaign (internal)"`
-	Description string                     `json:"description,omitempty" jsonschema:"text of the gift in the box (default: standard text)"`
+	Title       string                     `json:"title" jsonschema:"title of the campaign, in English, 80 characters at most: also the title of its notification on the phones"`
+	TitleFR     *string                    `json:"title_fr,omitempty" jsonschema:"French title of the notification, for the players whose game is in French; empty: the title; absent on an existing campaign: unchanged"`
+	Description string                     `json:"description,omitempty" jsonschema:"text of the gift in the box, in English, 200 characters at most (default: standard text)"`
+	TextFR      *string                    `json:"description_fr,omitempty" jsonschema:"French text of the gift in the box, for the players whose game is in French; empty: the description; absent on an existing campaign: unchanged"`
 	Rewards     []admincore.CampaignReward `json:"rewards" jsonschema:"the gifts: type (gems, zel, karma, item, unit…), id, count"`
 	Target      admincore.CampaignTarget   `json:"target" jsonschema:"the targeted players: all, or ids and filters (levels, active_days, inactive_days: away for N days, new_days: signed up within N days, sign-up dates, username, sandbox)"`
 	ScheduledAt int64                      `json:"scheduled_at,omitempty" jsonschema:"planned start time (Unix seconds UTC), taken by campaign_schedule; 0: none"`
@@ -113,8 +115,22 @@ func (h *Handler) gameTools() []tool {
 			add(h, spec{Name: "campaign_save", Title: "Save a campaign", Scope: mcpkeys.ScopeGameWrite,
 				Desc: "Creates or modifies a gift campaign draft, checked as in the admin. Nothing is sent: campaign_launch sends it right away, campaign_schedule at the \"scheduled_at\" time."},
 				func(ctx context.Context, c *call, in campaignInput) (any, error) {
-					camp, err := core.SaveCampaign(ctx, c.coreActor(), in.ID, admincore.CampaignInput{Title: in.Title, Description: in.Description,
-						Rewards: in.Rewards, Target: in.Target, ScheduledAt: in.ScheduledAt, Repeat: in.Repeat})
+					input := admincore.CampaignInput{Title: in.Title, Description: in.Description,
+						Rewards: in.Rewards, Target: in.Target, ScheduledAt: in.ScheduledAt, Repeat: in.Repeat}
+					if in.ID != 0 { // a client that says nothing of the French does not erase it
+						old, err := core.Campaign(ctx, in.ID)
+						if err != nil {
+							return nil, err
+						}
+						input.TitleFR, input.DescriptionFR = old.TitleFR, old.DescriptionFR
+					}
+					if in.TitleFR != nil {
+						input.TitleFR = *in.TitleFR
+					}
+					if in.TextFR != nil {
+						input.DescriptionFR = *in.TextFR
+					}
+					camp, err := core.SaveCampaign(ctx, c.coreActor(), in.ID, input)
 					if err != nil {
 						return nil, err
 					}

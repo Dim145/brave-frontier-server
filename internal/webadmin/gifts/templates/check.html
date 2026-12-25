@@ -8,7 +8,7 @@
     {{template "c-readback" (dict "title" (trs "Read this before you confirm") "text" (tr .Read))}}
     <p class="gc-local">{{template "gc-local" .Instant}}</p>
     {{- range $i, $w := .Warnings}}
-    <section class="gc-note gc-note-{{if .Urgent}}err{{else}}warn{{end}}" aria-labelledby="gc-w{{$i}}">{{template "gc-note" (dict "icon" "triangle-alert" "title" .Title "text" .Text "id" (print "gc-w" $i))}}
+    <section class="gc-note gc-note-{{if .Urgent}}err{{else if .Info}}info{{else}}warn{{end}}" aria-labelledby="gc-w{{$i}}">{{template "gc-note" (dict "icon" (or (and .Info "info") "triangle-alert") "title" .Title "text" .Text "id" (print "gc-w" $i))}}
       <div class="cluster">{{with .Keep}}<a class="btn btn-ghost btn-sm" href="{{url .}}">{{tr "It is intended"}}</a>{{end}}<a class="btn btn-link btn-sm" href="{{url .FixTo}}">{{.Fix}}</a></div></section>
     {{- end}}
     <section class="panel" aria-labelledby="gc-totals"><h2 id="gc-totals">{{tr "Given in all"}}</h2>

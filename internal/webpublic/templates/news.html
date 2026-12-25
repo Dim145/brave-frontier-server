@@ -9,10 +9,11 @@
   {{- with .Month}}
   <h2 class="news-month-title">{{.}}</h2>
   {{- end}}
-  {{/* The announcements are written in the game's language (English), whatever the page's. */ -}}
+  {{/* The announcements are in the game's language (English), whatever the page's, save those
+         that have a version in the language of the page. */ -}}
   <ol class="news-list news-full" role="list"{{if ne .Lang "en"}} lang="en"{{end}}>
     {{- range .Posts}}
-    <li class="news-item" id="{{.Anchor}}">
+    <li class="news-item" id="{{.Anchor}}"{{with .Lang}} lang="{{.}}"{{end}}>
       <time class="news-date"{{with .ISO}} datetime="{{.}}"{{end}}><span class="news-day">{{.Day}}</span><span class="news-month">{{.Month}}</span></time>
       <article class="news-body">
         <h2 class="news-title">{{.Title}}</h2>

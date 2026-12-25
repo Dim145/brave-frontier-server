@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -26,6 +27,7 @@ import (
 	"bfserver/internal/overlay"
 	"bfserver/internal/packets"
 	"bfserver/internal/storage"
+	"bfserver/internal/unitsprite"
 )
 
 // unitKindID is the kind's identifier (in the database).
@@ -203,7 +205,12 @@ func (unitKind) Info() KindInfo {
 		// Batch UN5: the kept sprite (its digest) and its settings, set in the page's "From a
 		// sprite" mode.
 		Field{Name: SpriteField, Label: tr.N("Sprite"), Type: FieldText, Max: 64, Hidden: true},
-		Field{Name: SpriteTuneField, Label: tr.N("Sprite settings"), Type: FieldText, Max: 200, Hidden: true})
+		Field{Name: SpriteTuneField, Label: tr.N("Sprite settings"), Type: FieldText, Max: 200, Hidden: true},
+		// Batch IG7: the kept pose sheets (their digests) and their settings.
+		Field{Name: PosesSheetPrefix + unitsprite.SheetIdle, Label: SheetTitle(unitsprite.SheetIdle), Type: FieldText, Max: 64, Hidden: true},
+		Field{Name: PosesSheetPrefix + unitsprite.SheetAttack, Label: SheetTitle(unitsprite.SheetAttack), Type: FieldText, Max: 64, Hidden: true},
+		Field{Name: PosesSheetPrefix + unitsprite.SheetEffects, Label: SheetTitle(unitsprite.SheetEffects), Type: FieldText, Max: 64, Hidden: true},
+		Field{Name: PosesTuneField, Label: tr.N("Pose sheet settings"), Type: FieldText, Max: 200, Hidden: true})
 	// Lot AA4: the alternate artwork (optional), with its Merit Shop offer.
 	fields = append(fields, altFields(tr.N("Three more images named after the id with \"_2\" (artwork, battle portrait, thumbnail) and five frames: a player who unlocks it (Merit Shop, gift, admin) switches the unit's look to it in the game (\"Switch Display\"). None: the unit no longer takes its template's."))...)
 	for _, side := range evoSides {
@@ -444,7 +451,7 @@ func (k unitKind) PrepareForm(env *Env, f, prev Form) {
 	// Batch UN2: the crop fields the page does not send (its editor is only shown with the unit's
 	// artwork) stay those of the draft; for new content, portrait and thumbnail generated, the
 	// squad crop of the template (an attached artwork redoes it).
-	for _, name := range append(cropFields, spriteFields...) { // batch UN5: the sprite and its settings
+	for _, name := range slices.Concat(cropFields, spriteFields, posesFields) { // batches UN5 and IG7: the images kept, their settings
 		if f.Get(name) == "" && prev != nil {
 			f[name] = prev.Get(name)
 		}

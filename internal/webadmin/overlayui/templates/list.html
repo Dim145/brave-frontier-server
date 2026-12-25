@@ -22,7 +22,7 @@
 <section class="panel panel-ornate stack-sm" aria-labelledby="title-wait">
   <div class="panel-header"><h2 id="title-wait">{{icon "clock"}} {{tr "Pending restart"}}</h2></div>
   <p class="mb-0">{{tr "These files are read at startup and have changed since: the game still serves their previous version."}}</p>
-  <ul class="cluster cluster-sm">{{range .Summary.Pending}}<li><a class="mono" href="{{url (print "/overlay/file/" .)}}">{{.}}</a></li>{{end}}</ul>
+  <ul class="cluster cluster-sm">{{range .PendingShown}}<li><a class="mono" href="{{url (print "/overlay/file/" .)}}">{{.}}</a></li>{{end}}{{if .PendingTexts}}<li><a href="#texts">{{tr "%d files of server/client_texts/" .PendingTexts}}</a></li>{{end}}</ul>
   <p class="mb-0">{{if .CanRestart}}<a class="btn btn-ghost btn-sm" href="{{url "/restart"}}">{{icon "power"}}{{tr "See what waits and put it live"}}</a>{{else}}{{tr "An owner must restart the server for the change to reach the game."}}{{if .CanWrite}} <a href="{{url "/restart"}}">{{tr "Ask an owner"}}</a>{{end}}{{end}}</p>
 </section>
 {{- end}}
@@ -45,22 +45,32 @@
       <caption id="legend-files" class="visually-hidden">{{tr "Overlay files and their state"}}</caption>
       <thead><tr><th scope="col" data-sort="text">{{tr "File"}}</th><th scope="col">{{tr "Reading"}}</th><th scope="col" data-sort="text">{{tr "State"}}</th><th scope="col" data-sort="num">{{tr "Size"}}</th><th scope="col">{{tr "Last version"}}</th></tr></thead>
       <tbody>
-        {{- range .Rows}}
-        <tr>
-          <td data-label="{{tr "File"}}"><a href="{{url .URL}}">{{tr .Spec.Label}}</a><br><span class="mono subtle">{{.Spec.Path}}</span></td>
-          <td data-label="{{tr "Reading"}}">{{if .Spec.Unread}}<span class="subtle">{{tr "never"}}</span>{{else}}{{template "ov-apply" .Spec}}{{end}}<br><span class="subtle">{{tr .Spec.Kind.Label}}</span></td>
-          <td data-label="{{tr "State"}}" data-value="{{.State}}"><span class="cluster cluster-sm">{{template "ov-state" .}}{{if .External}}{{template "c-pill" (dict "kind" "warn" "text" (trs "outside the admin") "icon" "git-compare")}}{{end}}</span></td>
-          <td data-label="{{tr "Size"}}" data-value="{{.Size}}">{{if .Present}}<span title="{{.SHA}}">{{tr "%s bytes" (num lang .Size)}}</span>{{else}}<span class="subtle">{{tr "no file"}}</span>{{end}}</td>
-          <td data-label="{{tr "Last version"}}">{{with .Last}}<a href="{{url (print "/overlay/versions/" .ID)}}">{{dt lang .CreatedAt}}</a><br><span class="subtle">{{tr .OriginLabel}}{{with .By}} · {{.}}{{end}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
-        </tr>
-        {{- end}}
+        {{- range .Rows}}{{template "ls-row" .}}{{end}}
       </tbody>
     </table>
   </div>
-  {{- else}}
+  {{- else if not .Texts.Rows}}
   {{template "c-empty" (dict "icon" "layers" "title" (trs "No file") "text" (trs "No file of this domain in the overlay: the game serves the image."))}}
   {{- end}}
 </section>
+
+{{- if .Texts.Rows}}
+<details class="section stack-sm" id="texts"{{if .Texts.Refused}} open{{end}}><summary id="title-texts">{{tr "Client texts, one file per dictionary: %d files" (len .Texts.Rows)}}
+  {{- if .Texts.Pending}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d pending restart" .Texts.Pending) "icon" "clock")}}{{end}}
+  {{- if .Texts.Refused}} {{template "c-pill" (dict "kind" "err" "text" (trs "%d rejected" .Texts.Refused) "icon" "octagon-alert")}}{{end}}
+  {{- if .Texts.External}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d outside the admin" .Texts.External) "icon" "git-compare")}}{{end}}</summary>
+  <p class="hint">{{tr "Each file replaces what server/client_texts.json says of its dictionary."}} {{tr "They are all read at startup."}}</p>
+  <div class="cluster" hidden><label class="visually-hidden" for="filter-texts">{{tr "Filter the dictionaries"}}</label><input class="input" id="filter-texts" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-texts"></div>
+  <div class="table-wrap" role="region" aria-labelledby="title-texts" tabindex="0">
+    <table class="table table-stack" id="table-texts" data-sortable>
+      <thead><tr><th scope="col" data-sort="text">{{tr "File"}}</th><th scope="col" data-sort="text">{{tr "State"}}</th><th scope="col" data-sort="num">{{tr "Size"}}</th><th scope="col">{{tr "Last version"}}</th></tr></thead>
+      <tbody>
+        {{- range .Texts.Rows}}{{template "ls-text" .}}{{end}}
+      </tbody>
+    </table>
+  </div>
+</details>
+{{- end}}
 
 <details class="section"><summary id="title-kinds">{{tr "The kinds of files"}}</summary>
   <p>{{range trParts "The files are under %s, in the forge's formats." .Root}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
@@ -76,3 +86,22 @@
   </div>
 </details>
 {{end}}{{end}}
+{{define "ls-row"}}
+        <tr>
+          <td data-label="{{tr "File"}}"><a href="{{url .URL}}">{{tr .Spec.Label}}</a><br><span class="mono subtle">{{.Spec.Path}}</span></td>
+          <td data-label="{{tr "Reading"}}">{{if .Spec.Unread}}<span class="subtle">{{tr "never"}}</span>{{else}}{{template "ov-apply" .Spec}}{{end}}<br><span class="subtle">{{tr .Spec.Kind.Label}}</span></td>
+          <td data-label="{{tr "State"}}" data-value="{{.State}}"><span class="cluster cluster-sm">{{template "ov-state" .}}{{if .External}}{{template "c-pill" (dict "kind" "warn" "text" (trs "outside the admin") "icon" "git-compare")}}{{end}}</span></td>
+          <td data-label="{{tr "Size"}}" data-value="{{.Size}}">{{if .Present}}<span title="{{.SHA}}">{{tr "%s bytes" (num lang .Size)}}</span>{{else}}<span class="subtle">{{tr "no file"}}</span>{{end}}</td>
+          <td data-label="{{tr "Last version"}}">{{with .Last}}<a href="{{url (print "/overlay/versions/" .ID)}}">{{dt lang .CreatedAt}}</a><br><span class="subtle">{{tr .OriginLabel}}{{with .By}} · {{.}}{{end}}</span>{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+        </tr>
+{{end}}
+
+{{/* A file of server/client_texts/ in the folded list: one line. */}}
+{{define "ls-text"}}
+        <tr>
+          <td data-label="{{tr "File"}}"><a class="mono" href="{{url .URL}}">{{.Name}}</a></td>
+          <td class="nowrap" data-label="{{tr "State"}}" data-value="{{.State}}">{{template "ov-state" .}}{{if .External}} {{template "c-pill" (dict "kind" "warn" "text" (trs "outside the admin") "icon" "git-compare")}}{{end}}</td>
+          <td class="nowrap" data-label="{{tr "Size"}}" data-value="{{.Size}}">{{if .Present}}<span title="{{.SHA}}">{{tr "%s bytes" (num lang .Size)}}</span>{{else}}<span class="subtle">{{tr "no file"}}</span>{{end}}</td>
+          <td class="nowrap" data-label="{{tr "Last version"}}">{{with .Last}}<a href="{{url (print "/overlay/versions/" .ID)}}">{{date lang .CreatedAt}}</a>{{with .By}} <span class="subtle">· {{.}}</span>{{end}}{{else}}<span class="subtle">{{tr "none##fem"}}</span>{{end}}</td>
+        </tr>
+{{end}}

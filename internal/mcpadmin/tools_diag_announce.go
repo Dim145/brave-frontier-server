@@ -22,12 +22,16 @@ import (
 type announcementText struct {
 	Title        *string `json:"title,omitempty" jsonschema:"title, 200 characters at most"`
 	Text         *string `json:"text,omitempty" jsonschema:"text in restricted Markdown (bold, italic, links, lists), as players read it"`
+	TitleFR      *string `json:"title_fr,omitempty" jsonschema:"French title, for the players whose game is in French, 200 characters at most; shown only with text_fr: as long as one of the two is missing, they read the English; empty: none"`
+	TextFR       *string `json:"text_fr,omitempty" jsonschema:"French text, in the same restricted Markdown; empty: none"`
 	Image        *string `json:"image,omitempty" jsonschema:"picture shown next to it in the admin, a path under content/, for example banner/name.png"`
 	Link         *string `json:"link,omitempty" jsonschema:"address added at the end of the text (https://, http:// or /path)"`
 	News         *bool   `json:"news,omitempty" jsonschema:"in the news of the game and of the public site (a new draft: true)"`
 	Push         *bool   `json:"push,omitempty" jsonschema:"notification to every registered player, when the announcement starts (a new draft: false)"`
 	PushTitle    *string `json:"push_title,omitempty" jsonschema:"title of the notification, 80 characters at most; empty: the title"`
 	PushText     *string `json:"push_text,omitempty" jsonschema:"text of the notification, 500 characters at most; empty: the beginning of the text"`
+	PushTitleFR  *string `json:"push_title_fr,omitempty" jsonschema:"French title of the notification, 80 characters at most; empty: the French title"`
+	PushTextFR   *string `json:"push_text_fr,omitempty" jsonschema:"French text of the notification, 500 characters at most; empty: the beginning of the French text"`
 	PushCategory *string `json:"push_category,omitempty" jsonschema:"raid, event (default), gift, friend or server"`
 	Start        *string `json:"start,omitempty" jsonschema:"start, YYYY-MM-DD HH:MM in server time; empty: at once"`
 	End          *string `json:"end,omitempty" jsonschema:"end, YYYY-MM-DD HH:MM in server time; empty: none"`
@@ -67,6 +71,7 @@ func (t announcementText) apply(a *announce.Announcement) error {
 		from *string
 		to   *string
 	}{{t.Title, &a.Title}, {t.Text, &a.Body}, {t.Image, &a.Image}, {t.Link, &a.Link}, {t.PushTitle, &a.PushTitle},
+		{t.TitleFR, &a.TitleFR}, {t.TextFR, &a.BodyFR}, {t.PushTitleFR, &a.PushTitleFR}, {t.PushTextFR, &a.PushTextFR},
 		{t.PushText, &a.PushText}, {t.PushCategory, &a.PushCategory}} {
 		if f.from != nil {
 			*f.to = strings.TrimSpace(*f.from)
@@ -104,9 +109,20 @@ func announcementView(a *announce.Announcement) map[string]any {
 	if a.PostID != 0 {
 		out["news_id"] = a.PostID
 	}
+	// The French as written: announcement_review says when it is not enough to be shown.
+	if a.TitleFR != "" || a.BodyFR != "" {
+		out["title_fr"], out["text_fr"] = a.TitleFR, a.BodyFR
+		if text := a.TextFR(); text != "" {
+			out["text_fr"] = text // with the link, as text
+		}
+	}
 	if a.Push {
-		out["notification"] = map[string]any{"category": n.Category, "title": n.Title, "text": n.Body, "state": a.PushState,
+		sent := map[string]any{"category": n.Category, "title": n.Title, "text": n.Body, "state": a.PushState,
 			"at": instantOr(a.PushAt, ""), "report": a.PushReport, "error": a.PushError}
+		if fr, ok := n.Texts["fr"]; ok {
+			sent["title_fr"], sent["text_fr"] = fr.Title, fr.Body
+		}
+		out["notification"] = sent
 	}
 	return out
 }
@@ -140,7 +156,7 @@ func (h *Handler) announceTools() []tool {
 				return map[string]any{"announcements": rows}, nil
 			}),
 		add(h, spec{Name: "announcement_save", Title: "Write a draft announcement", Scope: mcpkeys.ScopeOverlayWrite,
-			Desc: "Creates or changes a draft: title, text, places (news, notification), dates. Players see nothing before announcement_publish. " +
+			Desc: "Creates or changes a draft: title, text, their optional French version, places (news, notification), dates. Players see nothing before announcement_publish. " +
 				"Without news nor push, a new draft goes to the news."},
 			func(ctx context.Context, c *call, in announcementSaveInput) (any, error) {
 				a := &announce.Announcement{News: true}
@@ -234,7 +250,7 @@ func (h *Handler) announceTools() []tool {
 			}),
 		add(h, spec{Name: "announcement_review", Title: "What an announcement runs into", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
 			Desc: "What an announcement would run into if it were published now, without writing anything: missing title, end already over, same title at the same dates, " +
-				"missing picture, news page full, notification at night or that reaches nobody. Give the id of a draft, fields, or both (the fields replace those of the draft)."},
+				"missing picture, news page full, notification at night or that reaches nobody, French missing or not complete while players have the game in French (a remark only). Give the id of a draft, fields, or both (the fields replace those of the draft)."},
 			func(ctx context.Context, _ *call, in announcementSaveInput) (any, error) {
 				a := &announce.Announcement{News: true}
 				if in.ID != 0 {

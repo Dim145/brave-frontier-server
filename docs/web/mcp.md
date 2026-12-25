@@ -86,7 +86,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `player_session_end`, `player_account_rename` | players.write | `EndSession`, `RenameAccount` |
 | `player_delete` ² | players.delete | `DeletePlayer` (exact id; an export less than one hour old is required, made by a human) |
 | `campaigns_list`, `campaign_view` | game.read | `ListCampaigns`, `Campaign`, `CampaignProgress`, `CampaignStats`, `PreviewCampaign` |
-| `campaign_save` | game.write | `SaveCampaign` (draft); `repeat` is `daily`, `weekly` or `monthly`, with an end as `weekly until 2027-01-17`; the target takes `inactive_days` and `new_days` |
+| `campaign_save` | game.write | `SaveCampaign` (draft); optional French `title_fr` and `description_fr` (left out on an existing draft: unchanged; empty: removed); `repeat` is `daily`, `weekly` or `monthly`, with an end as `weekly until 2027-01-17`; the target takes `inactive_days` and `new_days` |
 | `campaign_launch` ², `campaign_schedule` ², `campaign_cancel` ² | game.write | `LaunchCampaign`, `ScheduleCampaign`, `CancelCampaign` |
 | `challenges_state` | game.read | `RaidRooms`, `FrontierGateStats`, `ColosseumStats`, `DailyOverview` |
 | `shop_offers`, `shop_purchases` | game.read | `shop.Offers`, `Categories`, `Purchases` |
@@ -164,7 +164,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `guild_raids_season_remove` ² | game.write | removes a season not played yet |
 | `guild_raids_data_reload` | game.write | reads the guild raid data again |
 | `announcements` | game.read | the announcements and their drafts, with the state of their notification |
-| `announcement_save` | overlay.write | writes a draft: title, text, link, picture, places, dates; nothing is online |
+| `announcement_save` | overlay.write | writes a draft: title, text, link, picture, places, dates, and the optional French `title_fr`, `text_fr`, `push_title_fr`, `push_text_fr` ([news.md](news.md#french-version)); nothing is online |
 | `announcement_publish` ² | overlay.write, and players.write with a notification | publishes a draft: news now or at its start, notification sent or planned |
 | `announcement_delete` | overlay.write | deletes a draft |
 | `announcement_review` | game.read | what an announcement runs into: dates, duplicate, picture, room, audience (`diag.AnnouncementReview`) |
@@ -209,7 +209,7 @@ The alias tables are in `internal/mcpadmin/legacy_names.go` (generated from the 
 - **Transport**: the admin's rule. HTTPS, or loopback (SSH tunnel), or `BF_WEB_ADMIN_ALLOW_HTTP=true`; otherwise 403. The key never travels in clear text over a network.
 - **Origin** (DNS rebinding, required by the specification): an MCP client outside a browser does not send `Origin`. If it is present, it must be `BF_WEB_ADMIN_ORIGIN`, or, without it, the request's own origin on loopback; otherwise 403 with a JSON-RPC error without an id. The SDK's protection (local address against `Host`) is replaced by this one, which knows the trusted proxies.
 - **Headers**: those of the admin (`Cache-Control: no-store`, CSP, `X-Frame-Options`…), plus the request id and the server log line of each request.
-- **Body**: 4 MiB at most (413).
+- **Body**: 4 MiB at most (413); 40 MiB for a key with `overlay.read` or `overlay.write`, used only by `overlay_validate`, `overlay_write` and `overlay_import` with client texts (extension X13): `server/client_texts.json`, 32 MiB at most, or the files of `server/client_texts/`, alone or in one bundle, 16 MiB at most.
 - **Rate**: 240 requests per minute per address before authentication, 120 per minute per key after (429 with `Retry-After`); 10 wrong keys in 15 minutes block the address for 15 minutes. In memory, per instance.
 - **Authentication rejection**: 401 with `WWW-Authenticate: Bearer`, the same message for any invalid key (unknown, expired, revoked, creator disabled); the exact reason goes to the server log and, at most five times per address per quarter of an hour, to the audit log (`mcp.request.reject`).
 - **Audit**: each tool call writes `mcp.tool.call` (actor `mcp`, key id, name `mcp:<name>`, address; tool, step "preview" or "apply", arguments without the confirmation, texts over 512 bytes reduced to their size, result). Writes also write their usual line (`players.currencies.update`, `overlay.write`…) in the key's name. Overlay versions keep the key's creator account.

@@ -155,7 +155,7 @@ func TestGenerationUnit(t *testing.T) {
 	art, alt := "unit/img/unit_ills_full_"+d.Ident+".png", "unit/img/unit_ills_full_"+d.Ident+"_2.png"
 	g, err := f.s.GenerationDraft(ctx, d.ID)
 	if err != nil || g.Kind != "unit" || g.Unit != d.Ident || g.Template != "10011" || g.Element.ID != "Fire" || !g.AltOff ||
-		g.AltPath != alt || len(g.Targets) != 1 || g.Targets[0].Slot.Name != "ills-full" || g.Targets[0].W != 256 ||
+		g.AltPath != alt || len(g.Targets) != 4 || g.Targets[0].Slot.Name != "ills-full" || g.Targets[0].W != 256 ||
 		g.Targets[0].RefPath != "unit/img/unit_ills_full_10011.png" {
 		t.Fatalf("draft: %+v %v", g, err)
 	}

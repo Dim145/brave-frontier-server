@@ -500,7 +500,7 @@ func serve() error {
 	startBackups(ctx, a.db, log)
 	// Languages of the patched client (X12): a language with no text column in the client is
 	// greyed out by the patch, whatever the server says; we report it. French (X13) is
-	// offered only if its column is served (server/client_texts.json taken).
+	// offered only if its column is served (client texts taken).
 	for _, c := range cfg.Languages {
 		for _, n := range server.NoColumnLanguages {
 			if c == n {
@@ -511,7 +511,7 @@ func serve() error {
 		// its warning "forge: client_texts.json REJECTED").
 		for _, n := range server.ColumnLanguages {
 			if c == n && !forge.ClientTextsServed(c) {
-				log.Info("BF_LANGUAGES: language listed, column not served (server/client_texts.json missing or rejected): it stays at 0 in languageCheck.php", "lang", c)
+				log.Info("BF_LANGUAGES: language listed, column not served (server/client_texts.json and server/client_texts/ missing or rejected): it stays at 0 in languageCheck.php", "lang", c)
 			}
 		}
 	}

@@ -45,12 +45,13 @@ type Post struct {
 	Title string
 	Date  string        // YYYY-MM-DD (UTC), the start of the announcement
 	Body  template.HTML // HTML of the announcement (posts.json), or escaped text
+	Lang  string        // its language when it is not the page's ("": the page's)
 }
 
-// NewsFunc returns the page of the announcements visible at an instant: title, "nothing new"
-// text, announcements in the game's order (internal/gme/boot.NewsBoard, adapted by
-// cmd/bfserver).
-type NewsFunc func(nowUnix uint64) (title, empty string, posts []Post)
+// NewsFunc returns the page of the announcements visible at an instant, in the language of the
+// page: title, "nothing new" text, announcements in the game's order (internal/gme/boot.NewsBoard,
+// adapted by cmd/bfserver).
+type NewsFunc func(nowUnix uint64, lang string) (title, empty string, posts []Post)
 
 // Config is what the pages read from the server. Apart from Engine, everything is optional:
 // a missing source gives a page that says so, never an error.
@@ -234,13 +235,14 @@ type view struct {
 
 // render writes a page (also for the admin preview).
 func (p *Pages) render(w http.ResponseWriter, r *http.Request, pg page) {
-	p.renderWith(w, r, pg, p.cfg.News)
+	p.renderWith(w, r, pg, p.cfg.News, p.lang(r))
 }
 
-// RenderNews writes the news page with these announcements (preview of a draft in the
-// admin, batch W9): same template, same code as the served page.
-func (p *Pages) RenderNews(w http.ResponseWriter, r *http.Request, news NewsFunc) {
-	p.renderWith(w, r, notice, news)
+// RenderNews writes the news page with these announcements, as a player whose game is in lang
+// reads it (preview of a draft in the admin, batch W9): same template, same code as the served
+// page.
+func (p *Pages) RenderNews(w http.ResponseWriter, r *http.Request, lang string, news NewsFunc) {
+	p.renderWith(w, r, notice, news, web.PickLang(lang, "en"))
 }
 
 // lang returns the language of the page. The original game is in English (plan, Q7); since
@@ -253,8 +255,7 @@ func (p *Pages) lang(r *http.Request) string {
 	return web.PickLang(p.cfg.Language(r), "en")
 }
 
-func (p *Pages) renderWith(w http.ResponseWriter, r *http.Request, pg page, news NewsFunc) {
-	lang := p.lang(r)
+func (p *Pages) renderWith(w http.ResponseWriter, r *http.Request, pg page, news NewsFunc, lang string) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	now := p.cfg.Now()
@@ -270,9 +271,10 @@ func (p *Pages) renderWith(w http.ResponseWriter, r *http.Request, pg page, news
 	case notice.key:
 		v.Empty = web.T(lang, "game.news.empty")
 		if news != nil {
-			t, empty, posts := news(uint64(now.Unix()))
-			// posts.json has only one language, English: its title and its "nothing new" text
-			// replace those of the catalog only in English (batch B4).
+			t, empty, posts := news(uint64(now.Unix()), lang)
+			// The page of posts.json has only one language, English: its title and its "nothing
+			// new" text replace those of the catalog only in English (batch B4). Its
+			// announcements may have a French version (X40).
 			if t != "" && lang == "en" {
 				title = t
 			}

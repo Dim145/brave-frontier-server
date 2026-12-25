@@ -32,7 +32,9 @@
 <div class="grid-2 section">
   <section class="panel" aria-labelledby="title-gifts"><h2 id="title-gifts">{{tr "For each player"}}</h2>
     <ul class="gc-given">{{range .Gifts}}<li>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<span>{{.Words}}</span></li>{{end}}</ul>
-    <p class="subtle">{{tr "Message:"}} <span lang="en">{{.C.Description}}</span></p></section>
+    <p class="subtle">{{tr "Message:"}} <span lang="en">{{.C.Description}}</span></p>
+    {{- with .C.DescriptionFR}}<p class="subtle">{{tr "Message in French:"}} <span lang="fr">{{.}}</span></p>{{end}}
+    {{- with .C.TitleFR}}<p class="subtle">{{tr "Title in French:"}} <span lang="fr">{{.}}</span></p>{{end}}</section>
   <section class="panel" aria-labelledby="title-target"><h2 id="title-target">{{tr "For whom"}}</h2>
     <ul>{{range .Target}}<li>{{.}}</li>{{end}}</ul>
     {{- if .C.Target.IDs}}<details><summary>{{tr "The list (%d)" (len .C.Target.IDs)}}</summary><p class="mono">{{range $i, $id := .C.Target.IDs}}{{if $i}}, {{end}}{{$id}}{{end}}</p></details>{{end}}

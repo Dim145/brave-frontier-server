@@ -65,7 +65,7 @@ func TestNewsLikeBoot(t *testing.T) {
 		if !reflect.DeepEqual(page, myPage) || !reflect.DeepEqual(posts, myPosts) && (len(posts) > 0 || len(myPosts) > 0) {
 			t.Fatalf("%s: game page\nboot %+v %+v\nhere %+v %+v", at, page, posts, myPage, myPosts)
 		}
-		notice, ok := gmeboot.GetNewsNotice(uint64(now))
+		notice, ok := gmeboot.GetNewsNotice(uint64(now), "en")
 		id, _ := NewsBadgeAt(f.Posts, now)
 		if !ok || notice.ID != id || notice.URL != gmeboot.NewsPageURL(myPage, myPosts) {
 			t.Fatalf("%s: NoticeInfo boot %d, here %d (same url: %v)", at, notice.ID, id, notice.URL == gmeboot.NewsPageURL(myPage, myPosts))

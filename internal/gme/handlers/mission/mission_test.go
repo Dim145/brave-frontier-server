@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -347,6 +349,46 @@ func TestSettlesOpenBattle(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: %v, expected %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Go extension X39: a lost battle does not give the capture that the mission guarantees until
+// the first clear; a normal capture is kept, as in the C++.
+func TestLostBattleKeepsNoGuaranteedCapture(t *testing.T) {
+	newCache(t)
+	d := newTestDB(t)
+	insertPlayer(t, d, "alice")
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "server"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "server", "capture.json"),
+		[]byte(`{"missions": {"970001": {"750014": {"rate": 0, "first_clear": true}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prev := forge.BalanceRoot()
+	forge.SetBalanceRoot(dir)
+	t.Cleanup(func() { forge.SetBalanceRoot(prev) })
+	alice := gme.UserIdentity{UserID: "alice", GumiUserID: "g-alice"}
+	left := func(mission uint32) (ids []uint32) {
+		units, err := withoutFirstClearCaptures(ctx, d, alice, mission, []packets.UserUnitInfo{{UnitID: 750014}, {UnitID: 10011}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range units {
+			ids = append(ids, uint32(u.UnitID))
+		}
+		return ids
+	}
+	if got := left(970001); !slices.Equal(got, []uint32{10011}) {
+		t.Errorf("never cleared: %v", got)
+	}
+	if got := left(970000); !slices.Equal(got, []uint32{750014, 10011}) {
+		t.Errorf("another mission: %v", got)
+	}
+	exec(t, d, "INSERT INTO user_campaign_missions (user_id, mission_id, state, clear_count) VALUES ('alice', '970001', 2, 1);")
+	if got := left(970001); !slices.Equal(got, []uint32{750014, 10011}) {
+		t.Errorf("already cleared: %v", got)
 	}
 }
 

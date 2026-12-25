@@ -150,6 +150,14 @@ func TestFalRequest(t *testing.T) {
 			if _, ok := b["aspect_ratio"]; ok {
 				t.Error("gpt: aspect_ratio sent")
 			}
+			if _, ok := b["reasoning_effort"]; ok {
+				t.Error("gpt: reasoning_effort sent without one")
+			}
+		}},
+		{"gpt-image", Params{Width: 2304, Height: 1280, Reasoning: "high"}, func(t *testing.T, b map[string]any) {
+			if b["reasoning_effort"] != "high" { // a pose sheet (batch IG7)
+				t.Errorf("gpt reasoning_effort: %v", b["reasoning_effort"])
+			}
 		}},
 		{"gpt-image", Params{Width: 1024, Height: 1024}, func(t *testing.T, b map[string]any) {
 			if b["background"] != "opaque" {

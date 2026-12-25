@@ -4,7 +4,7 @@
 {{template "c-wizard" .Steps}}
 {{- if not .Path}}
 <section class="section" aria-labelledby="nw-models"><h2 id="nw-models">{{tr "Start from a text"}}</h2>
-  <p class="hint">{{tr "These texts are in the language of your admin. Players read them exactly as you leave them: translate them if your players speak another language."}}</p>
+  <p class="hint">{{tr "Each text comes in English and in French. Players read them exactly as you leave them."}}</p>
   <ul class="tasks">{{range .Models}}<li>{{template "c-task" (dict "href" (print "/news/announce?model=" .Key) "icon" .Icon "title" (trs .Label) "text" (trs .Note))}}</li>{{end}}</ul></section>
 {{- end}}
 <form method="post" action="{{if .Path}}{{url (print .Path "/what")}}{{else}}{{url "/news/announce"}}{{end}}" data-focus-first-error aria-label="{{tr "What to say"}}">
@@ -12,6 +12,7 @@
   {{- if not .Path}}
   <input type="hidden" name="news" value="{{if .A.News}}1{{end}}"><input type="hidden" name="push" value="{{if .A.Push}}1{{end}}"><input type="hidden" name="category" value="{{.A.PushCategory}}">
   <input type="hidden" name="push_title" value="{{.A.PushTitle}}"><input type="hidden" name="push_text" value="{{.A.PushText}}">
+  <input type="hidden" name="push_title_fr" value="{{.A.PushTitleFR}}"><input type="hidden" name="push_text_fr" value="{{.A.PushTextFR}}">
   <input type="hidden" name="start" value="{{.Start}}"><input type="hidden" name="end" value="{{.End}}">
   {{- end}}
   <div class="nw-two">
@@ -19,21 +20,27 @@
       {{template "an-errors" .Errors}}
       <div class="field"><label for="title">{{tr "Title"}}</label>
         <input class="input" id="title" name="title" value="{{.A.Title}}" maxlength="200" required autocomplete="off" aria-describedby="title-help"{{if .ErrFor "title"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-        <p class="hint" id="title-help">{{tr "Players read it word for word: write it in their language."}}</p>{{template "c-field-error" (dict "id" "title-err" "text" (.ErrFor "title"))}}</div>
+        <p class="hint" id="title-help">{{tr "In English: everyone whose game is not in French reads it word for word."}}</p>{{template "c-field-error" (dict "id" "title-err" "text" (.ErrFor "title"))}}</div>
       <div class="field"><label for="body">{{tr "Text"}}</label>
         <textarea class="textarea" id="body" name="body" rows="9" aria-describedby="body-help"{{if .ErrFor "body"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.A.Body}}</textarea>
         <details id="body-help" class="hint"><summary>{{tr "Bold, lists, links"}}</summary>
           <p>{{tr "<code>**bold**</code>, <code>*italic*</code>, <code>[text](https://…)</code>, a line that starts with <code>- </code> for a list, <code>&#35;&#35; </code> for a heading; an empty line starts a new paragraph."}}</p></details>
         {{template "c-field-error" (dict "id" "body-err" "text" (.ErrFor "body"))}}</div>
+      <details class="nw-fr"{{if .FROpen}} open{{end}}><summary>{{tr "French version (optional)"}}</summary>
+        <p class="hint" id="fr-help">{{tr "For the players whose game is in French, and for the French pages of the site. Give both the title and the text: as long as one is missing, they read the English."}}</p>
+        <div class="field"><label for="title_fr">{{tr "Title in French"}}</label>
+          <input class="input" id="title_fr" name="title_fr" value="{{.A.TitleFR}}" maxlength="200" autocomplete="off" lang="fr" aria-describedby="fr-help"{{if .ErrFor "title_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{template "c-field-error" (dict "id" "title_fr-err" "text" (.ErrFor "title_fr"))}}</div>
+        <div class="field"><label for="body_fr">{{tr "Text in French"}}</label>
+          <textarea class="textarea" id="body_fr" name="body_fr" rows="9" lang="fr" aria-describedby="fr-help"{{if .ErrFor "body_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.A.BodyFR}}</textarea>{{template "c-field-error" (dict "id" "body_fr-err" "text" (.ErrFor "body_fr"))}}</div></details>
       <div class="field"><label for="link">{{tr "Link (optional)"}}</label>
         <input class="input" id="link" name="link" value="{{.A.Link}}" maxlength="500" inputmode="url" placeholder="https://" autocomplete="off" aria-describedby="link-help"{{if .ErrFor "link"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-        <p class="hint" id="link-help">{{tr "It appears as \"Read more\" at the end of the text."}}</p>{{template "c-field-error" (dict "id" "link-err" "text" (.ErrFor "link"))}}</div>
+        <p class="hint" id="link-help">{{tr "It appears as \"Read more\" at the end of the text, \"En savoir plus\" in French."}}</p>{{template "c-field-error" (dict "id" "link-err" "text" (.ErrFor "link"))}}</div>
       <div class="field"><label for="image">{{tr "Picture (optional)"}}</label>
         <div class="nw-pic">{{if .Src}}<img src="{{url .Src}}" alt="">{{end}}<input class="input mono" id="image" name="image" value="{{.A.Image}}" data-pick="images:banner" data-pick-path="banner" maxlength="200" autocomplete="off" aria-describedby="image-help"{{if .ErrFor "image"}} aria-invalid="true" data-server-invalid="1"{{end}}></div>
         <p class="hint" id="image-help">{{tr "To recognise it in this admin. The game and the public site only show the text."}}</p>{{template "c-field-error" (dict "id" "image-err" "text" (.ErrFor "image"))}}</div>
     </div>
     <aside class="nw-side stack-sm" aria-label="{{tr "Preview"}}">
-      {{- if and .Path .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/draft-" .A.ID "/game") "title" (trs "In the game, among the other news"))}}
+      {{- if and .Path .HasGame}}{{template "nw-phones" .}}
       {{- else}}<div class="nw-blank">{{icon "smartphone"}}<p>{{tr "The page of the game appears here, with your text."}}</p></div>{{end}}
       <button type="submit" class="btn btn-blue" name="op" value="stay">{{icon "eye"}}{{if .Path}}{{tr "Refresh the preview"}}{{else}}{{tr "See the preview"}}{{end}}</button>
       <p class="hint">{{tr "Your draft is saved at the same time."}}</p>

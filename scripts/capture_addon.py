@@ -61,7 +61,7 @@ def aes_cbc_decrypt(b64: str) -> bytes:
 
 def try_json(raw: bytes):
     try:
-        return json.loads(raw)
+        return json.loads(raw.removesuffix(b'\0'))  # E61: final zero byte of the game answers
     except (ValueError, UnicodeDecodeError):
         return {'_raw': raw.decode('utf-8', 'replace')[:4000]}
 

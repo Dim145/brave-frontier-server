@@ -134,6 +134,7 @@ func (c *pageCtx) calendar(gate int32) built {
 
 type postView struct {
 	Anchor string
+	Lang   string // the language of its text, when it is not the list's ("": the list's)
 	Title  string
 	ISO    string
 	Day    string
@@ -243,7 +244,11 @@ func (c *pageCtx) news(month string) built {
 		if pm := postMonth(p); pm != show && !(pm == "" && month == "") {
 			continue
 		}
-		post := postView{Anchor: "post-" + itoa(int(p.ID)), Title: c.frText(p.Title), Body: p.Body}
+		title, body, in := p.in(c.lang)
+		post := postView{Anchor: "post-" + itoa(int(p.ID)), Title: c.frText(title), Body: body}
+		if in != "en" {
+			post.Lang = in
+		}
 		if p.Start > 0 {
 			t := web.InZone(p.Start)
 			post.ISO, post.Day, post.Month, post.When = t.Format("2006-01-02"), t.Format("02"), c.monthShort(t.Month()), c.when(p.Start)

@@ -10,7 +10,7 @@
   <div class="field">
     <label for="title">{{tr "Title"}} <span class="req" aria-hidden="true">*</span></label>
     <input class="input" id="title" name="title" value="{{.Form.Title}}" maxlength="200" required autocomplete="off" aria-describedby="title-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "title"}} aria-invalid="true" data-server-invalid="1"{{end}}>
-    <p class="hint" id="title-help">{{tr "Players read it word for word: write it in their language."}}</p>
+    <p class="hint" id="title-help">{{tr "In English: everyone whose game is not in French reads it word for word."}}</p>
     {{template "an-field-error" (dict "id" "title-err" "text" ($v.ErrFor "title"))}}
   </div>
   <div class="field">
@@ -22,6 +22,20 @@
     </details>
     {{template "an-field-error" (dict "id" "body-err" "text" ($v.ErrFor "body"))}}
   </div>
+  <details class="nw-fr"{{if or .HasFrench ($v.ErrFor "title_fr") ($v.ErrFor "body_fr")}} open{{end}}><summary>{{tr "French version (optional)"}}</summary>
+    <p class="hint" id="fr-help">{{tr "For the players whose game is in French, and for the French pages of the site. Give both the title and the text: as long as one is missing, they read the English."}}</p>
+    {{- if .HalfFrench}}<div class="alert alert-info" role="status">{{icon "info"}}<p>{{tr "The French is not complete: everyone reads the English for now."}}</p></div>{{end}}
+    <div class="field">
+      <label for="title_fr">{{tr "Title in French"}}</label>
+      <input class="input" id="title_fr" name="title_fr" value="{{.Form.TitleFR}}" maxlength="200" autocomplete="off" lang="fr" aria-describedby="fr-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "title_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>
+      {{template "an-field-error" (dict "id" "title_fr-err" "text" ($v.ErrFor "title_fr"))}}
+    </div>
+    <div class="field">
+      <label for="body_fr">{{tr "Text in French"}}</label>
+      <textarea class="textarea" id="body_fr" name="body_fr" rows="10" lang="fr" aria-describedby="fr-help"{{if $ro}} readonly{{end}}{{if $v.ErrFor "body_fr"}} aria-invalid="true" data-server-invalid="1"{{end}}>{{.Form.BodyFR}}</textarea>
+      {{template "an-field-error" (dict "id" "body_fr-err" "text" ($v.ErrFor "body_fr"))}}
+    </div>
+  </details>
   <div class="grid-2">
     <div>
       {{template "c-datetime" (dict "id" "start" "name" "start" "value" .Form.Start "label" (trs "Start"))}}
@@ -55,6 +69,10 @@
   <div class="cluster">
     {{- if .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/" .Preview "/game") "title" (trs "The News page of the game"))}}{{end}}
     {{template "c-phone" (dict "id" "preview-data" "src" (print "/news/preview/" .Preview "/data") "title" (trs "The same news, on the raid screen"))}}
+    {{- if and .HasFrench (not .HalfFrench)}}
+    {{- if .HasGame}}{{template "c-phone" (dict "id" "preview-game-fr" "src" (print "/news/preview/" .Preview "/game?lang=fr") "title" (trs "The same, for a game in French"))}}{{end}}
+    {{template "c-phone" (dict "id" "preview-data-fr" "src" (print "/news/preview/" .Preview "/data?lang=fr") "title" (trs "On the raid screen, for a game in French"))}}
+    {{- end}}
   </div>
 </section>
 {{- end}}

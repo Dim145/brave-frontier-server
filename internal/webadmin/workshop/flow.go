@@ -303,6 +303,7 @@ func stepState(v *contentView, sv stepView) (string, string) {
 	if sv.Files != nil {
 		errs += v.Frames.Errs() // batch UN4: the frame-by-frame import
 		errs += v.Sprite.Errs() // batch UN5: from a sprite
+		errs += v.Poses.Errs()  // batch IG7: from pose sheets
 		// Batch UN6: repainting the model.
 		errs += v.Repaint.Errs()
 	}
@@ -454,6 +455,9 @@ func sentOf(r *http.Request, k core.Kind) (core.Sent, error) {
 		if sent.Repaint, err = repaintSent(r); err != nil { // batch UN6
 			return core.Sent{}, err
 		}
+		if sent.Poses, err = posesSent(r); err != nil { // batch IG7
+			return core.Sent{}, err
+		}
 	}
 	if r.MultipartForm == nil {
 		return sent, nil
@@ -508,7 +512,8 @@ var errRoles = errors.New("roles of the files")
 
 // sentAny reports whether files are attached.
 func sentAny(s core.Sent) bool {
-	return len(s.Fields) > 0 || len(s.Files) > 0 || s.CopyModel || (s.Sprite != nil && len(s.Sprite.Data) > 0) || s.Repaint != nil
+	return len(s.Fields) > 0 || len(s.Files) > 0 || s.CopyModel || (s.Sprite != nil && len(s.Sprite.Data) > 0) || s.Repaint != nil ||
+		(s.Poses != nil && len(s.Poses.Sheets) > 0)
 }
 
 // sentCount counts the files attached for slots.

@@ -464,7 +464,7 @@ A JSON document, `{"format": "bf-content-admin", "version": 1, …}`, indented, 
 | `exported_at`, `server_commit` | date of the export (UTC), commit of the server that made it; for information |
 | `web_content` | `{key, lang, title, body, updated_at}`: the saved texts (the default texts are not there) |
 | `web_bounties` | the bounties, in the bounty import format (`code`, `category`, `state`, `priority`, `en`, `fr`, `list`, `links`: [web/public-site.md](web/public-site.md)), in page order |
-| `gift_campaigns` | `{title, description, rewards, target, scheduled_at, created_at}`; all start again as drafts |
+| `gift_campaigns` | `{title, description, title_fr, description_fr, rewards, target, scheduled_at, created_at}`; all start again as drafts. `title_fr` and `description_fr` are written only when there is a French text; a server older than 2026-12-25 refuses a file that has them |
 | `shop_categories` | `{ref, title_en, title_fr, image, sort_order, state, created_at, updated_at}`; `ref`: its number in the file |
 | `shop_offers` | `{category (ref, 0: none), state, channels, title_en, title_fr, text_en, text_fr, image, icon, rewards, cost, player_limit, limit_reset, max_per_purchase, global_stock, min_level, sandbox, always_open, sort_order, periods, created_at, updated_at}`; `player_limit` and `global_stock` at 0: no limit, no stock |
 

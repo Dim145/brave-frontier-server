@@ -34,6 +34,7 @@ for (const out of document.querySelectorAll("[data-local-of]")) {
 
 for (const field of document.querySelectorAll("[data-mirror]")) {
   const out = document.getElementById(field.dataset.mirror);
+  if (!out) continue; // no notification in this language yet
   const copy = () => {
     out.textContent = field.value.trim() || field.placeholder;
   };

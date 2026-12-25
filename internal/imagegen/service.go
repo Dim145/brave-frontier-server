@@ -360,6 +360,8 @@ type Upload struct {
 type Given struct {
 	Source string
 	Data   []byte
+	// Whole: reduced to WholeSide only, not to RefSide.
+	Whole bool
 }
 
 // Input is a submitted generation form.
@@ -422,8 +424,8 @@ type reference struct {
 }
 
 // readRef prepares a reference and records where it came from.
-func readRef(source string, data []byte) (reference, error) {
-	png, err := PrepareReference(data)
+func readRef(source string, data []byte, side int) (reference, error) {
+	png, err := prepare(data, side)
 	if err != nil {
 		return reference{}, err
 	}
@@ -439,7 +441,11 @@ func (s *Service) references(in Input, ve *ValidationError) []reference {
 		ve.add("refs", tr.M("At most %d proposed references.", MaxGiven))
 	} else {
 		for _, g := range in.Given {
-			r, err := readRef(g.Source, g.Data)
+			side := RefSide
+			if g.Whole {
+				side = WholeSide
+			}
+			r, err := readRef(g.Source, g.Data, side)
 			if err != nil {
 				ve.add("refs", tr.M("%s: %s", g.Source, localized(err)))
 				continue
@@ -474,7 +480,7 @@ func (s *Service) references(in Input, ve *ValidationError) []reference {
 					ve.add("units", tr.M("The illustration of unit %s cannot be read.", id))
 					continue
 				}
-				r, err := readRef(n.source, data)
+				r, err := readRef(n.source, data, RefSide)
 				if err != nil {
 					ve.add("units", tr.M("The illustration of unit %s: %s", id, localized(err)))
 					continue
@@ -493,7 +499,7 @@ func (s *Service) references(in Input, ve *ValidationError) []reference {
 			ve.add("uploads", tr.M("%s: larger than %d MiB.", name, MaxUploadBytes>>20))
 			continue
 		}
-		r, err := readRef("upload:"+name, u.Data)
+		r, err := readRef("upload:"+name, u.Data, RefSide)
 		if err != nil {
 			ve.add("uploads", tr.M("%s: %s", name, localized(err)))
 			continue

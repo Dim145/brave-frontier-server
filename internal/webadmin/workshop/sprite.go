@@ -62,15 +62,21 @@ func (s *spriteView) Errs() int {
 }
 
 // spriteTune returns a sprite's settings sent by the page (sprite_<key>, in values), formatted
-// for the hidden "sprite_settings" field; false: the page sends none. An unchecked "flip"
-// box is not sent: no.
+// for the hidden "sprite_settings" field; false: the page sends none.
 func spriteTune(values url.Values) (string, bool) {
+	return tuneOf(values, core.SpriteParamPrefix, unitsprite.Keys)
+}
+
+// tuneOf returns the settings sent by the page (prefix and each of keys, in values), formatted for
+// their hidden field ("key:value|…"); false: the page sends none. An unchecked "flip" box is not
+// sent: no.
+func tuneOf(values url.Values, prefix string, keys []string) (string, bool) {
 	found := false
 	clean := strings.NewReplacer("|", "", ":", "")
-	parts := make([]string, 0, len(unitsprite.Keys))
+	parts := make([]string, 0, len(keys))
 	flip := "0"
-	for _, key := range unitsprite.Keys {
-		v, ok := values[core.SpriteParamPrefix+key]
+	for _, key := range keys {
+		v, ok := values[prefix+key]
 		if !ok {
 			continue // missing: the default value (an unchecked box: no)
 		}
@@ -91,28 +97,34 @@ func spriteTune(values url.Values) (string, bool) {
 	return strings.Join(append(parts, "flip:"+flip), "|"), found
 }
 
+// attachedImage returns the first file attached to field field of a form (nil: none).
+func attachedImage(r *http.Request, field string) (string, []byte, error) {
+	if r.MultipartForm == nil {
+		return "", nil, nil
+	}
+	for _, h := range r.MultipartForm.File[field] {
+		if h.Filename == "" && h.Size == 0 {
+			continue
+		}
+		file, err := h.Open()
+		if err != nil {
+			return "", nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(file, core.MaxFileBytes+1))
+		file.Close()
+		return h.Filename, data, err
+	}
+	return "", nil, nil
+}
+
 // spriteSent returns the sprite attached to a unit's form (sprite_image), and "Generate"
 // (sprite_generate); nil: neither.
 func spriteSent(r *http.Request) (*core.SpriteSent, error) {
-	sp := &core.SpriteSent{Generate: r.PostFormValue("sprite_generate") != ""}
-	if r.MultipartForm != nil {
-		for _, h := range r.MultipartForm.File[core.SpriteImageField] {
-			if h.Filename == "" && h.Size == 0 {
-				continue
-			}
-			file, err := h.Open()
-			if err != nil {
-				return nil, err
-			}
-			data, err := io.ReadAll(io.LimitReader(file, core.MaxFileBytes+1))
-			file.Close()
-			if err != nil {
-				return nil, err
-			}
-			sp.Name, sp.Data = h.Filename, data
-			break
-		}
+	name, data, err := attachedImage(r, core.SpriteImageField)
+	if err != nil {
+		return nil, err
 	}
+	sp := &core.SpriteSent{Name: name, Data: data, Generate: r.PostFormValue("sprite_generate") != ""}
 	if !sp.Generate && len(sp.Data) == 0 {
 		return nil, nil
 	}
@@ -169,37 +181,48 @@ func (m *module) spriteOf(r *http.Request, v *contentView, d *core.Draft, form c
 			sv.Seqs = append(sv.Seqs, spriteSeqView{Name: seq, Title: v.tx(core.SeqTitle(seq)), Src: base + "-" + seq})
 		}
 	}
-	// The attack ruler: from 0 to its end (the template's, otherwise the last hit plus 40), one
-	// mark per hit.
-	hits := st.Hits
+	hits, end, marks := rulerOf(st.Hits, st.End)
+	sv.Ruler = &rulerView{Title: v.tx(tr.M("The attack, from 0 to %d sixtieths: the bolt strikes at %s", end, listText(v, hits))), Marks: marks}
+	return sv
+}
+
+// rulerOf returns the attack ruler of a template that hits at hits and lasts end (none, 0: the
+// default ones): the hits, its end (the last hit plus 40 without one), one mark per hit.
+func rulerOf(hits []int, end int) ([]int, int, []float64) {
 	if len(hits) == 0 {
 		hits = []int{unitsprite.DefaultHit}
 	}
-	end := st.End
 	if end <= hits[len(hits)-1] {
 		end = hits[len(hits)-1] + 40
 	}
-	ru := &rulerView{Title: v.tx(tr.M("The attack, from 0 to %d sixtieths: the bolt strikes at %s", end, listText(v, hits)))}
+	var marks []float64
 	for _, h := range hits {
-		ru.Marks = append(ru.Marks, 12+576*float64(h)/float64(end))
+		marks = append(marks, 12+576*float64(h)/float64(end))
 	}
-	sv.Ruler = ru
-	return sv
+	return hits, end, marks
+}
+
+// madeBy reports whether after has a file of source source that before (nil: none) had not.
+func madeBy(before, after *core.Draft, source string) bool {
+	for _, f := range after.Files {
+		if f.Source != source {
+			continue
+		}
+		if before == nil {
+			return true
+		}
+		if was, had := before.File(f.Slot); !had || was.SHA != f.SHA {
+			return true
+		}
+	}
+	return false
 }
 
 // spriteDone returns the page code after a save that generates the sprite's animation
 // ("sprite": one of its files is new); "" otherwise.
 func spriteDone(before, after *core.Draft) string {
-	for _, f := range after.Files {
-		if f.Source != core.SourceSprite {
-			continue
-		}
-		if before == nil {
-			return "sprite"
-		}
-		if was, had := before.File(f.Slot); !had || was.SHA != f.SHA {
-			return "sprite"
-		}
+	if madeBy(before, after, core.SourceSprite) {
+		return "sprite"
 	}
 	return ""
 }

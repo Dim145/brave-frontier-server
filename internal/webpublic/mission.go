@@ -6,6 +6,7 @@ package webpublic
 // the game hides has no page (404).
 
 import (
+	"html/template"
 	"net/http"
 	"strconv"
 
@@ -65,7 +66,11 @@ func (c *pageCtx) mission(id int32) built {
 	}
 	for _, u := range info.Captures {
 		form, _ := c.w.snap.Unit(u.Unit)
-		v.Captures = append(v.Captures, c.unitRow(u.Unit, form.Name, form.Element, percent(c.lang, float64(u.Percent), 0)))
+		row := c.unitRow(u.Unit, form.Name, form.Element, percent(c.lang, float64(u.Percent), 0))
+		if u.First {
+			row.Sub += template.HTML(esc(dot + c.firstCapture(float64(u.After))))
+		}
+		v.Captures = append(v.Captures, row)
 	}
 	for _, u := range info.Rewards {
 		form, _ := c.w.snap.Unit(u.Unit)

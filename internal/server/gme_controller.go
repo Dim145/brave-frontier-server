@@ -45,7 +45,9 @@ func (s *Server) handleGame(rc *reqCtx) {
 		ip, _ := web.ClientAddr(rc.r, s.d.TrustedProxies)
 		ctx = account.WithClientAddr(ctx, web.RateKey(ip))
 		out := handlers.Handle(ctx, rc.session, &req)
-		resp.body = packets.Marshal(&out)
+		// Intended deviation (E61): the client reads this body as a C string and never ends it
+		// itself; without the zero, strlen runs past a large answer and the game crashes.
+		resp.body = append(packets.Marshal(&out), 0)
 	}
 	rc.send(resp)
 }

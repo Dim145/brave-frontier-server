@@ -411,6 +411,8 @@
   "unit.src.vortex.today": "Vortex, open today",
   "unit.src.vortex.off": "Vortex, not open today",
   "unit.src.vortex.key": "Vortex, opened by a key",
+  "unit.src.first": "certain until your first clear, then no longer possible",
+  "unit.src.first.then": "certain until your first clear, then %s",
   "unit.src.clear": "first-clear reward",
   "unit.src.login": "day %s of the campaign",
   "unit.src.points": "Brave Points reward",

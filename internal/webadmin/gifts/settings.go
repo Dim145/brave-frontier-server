@@ -783,7 +783,10 @@ const newCaptureRows = 3
 // maxCaptureRows is the number of rules a form carries.
 const maxCaptureRows = 200
 
-type captureLine struct{ mission, unit, enabled, rate string }
+type captureLine struct {
+	mission, unit, enabled, rate string
+	first                        bool // certain until the player's first clear (X39)
+}
 
 type captureForm struct {
 	lines []captureLine
@@ -805,6 +808,7 @@ func captureOf(f *overlay.CaptureFile) *captureForm {
 		if r.Rate != nil {
 			line.rate = strconv.FormatUint(uint64(*r.Rate), 10)
 		}
+		line.first = r.FirstClear
 		c.lines = append(c.lines, line)
 	}
 	for i := 0; i < newCaptureRows; i++ {
@@ -821,7 +825,8 @@ func parseCapture(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, err
 	seen := map[[2]int64]bool{}
 	for i := 0; i < n; i++ {
 		p := "rule" + strconv.Itoa(i)
-		line := captureLine{mission: picked(r, p+"_mission"), unit: picked(r, p+"_unit"), enabled: field(r, p+"_enabled"), rate: field(r, p+"_rate")}
+		line := captureLine{mission: picked(r, p+"_mission"), unit: picked(r, p+"_unit"), enabled: field(r, p+"_enabled"), rate: field(r, p+"_rate"),
+			first: r.PostFormValue(p+"_first") == "1"}
 		if r.PostFormValue(p+"_remove") == "1" {
 			line = captureLine{} // rule removed
 		}
@@ -848,7 +853,10 @@ func parseCapture(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, err
 				errs.add(p+"_rate", c.T("%s: the rate is a whole number from 0 to 100, or empty.", label))
 			}
 		}
-		if line.enabled == "" && line.rate == "" {
+		if line.first && line.mission == "" {
+			errs.add(p+"_mission_text", c.T("%s: a guaranteed first capture needs a mission.", label))
+		}
+		if line.enabled == "" && line.rate == "" && !line.first {
 			errs.add(p+"_enabled", c.T("%s: say whether capture is allowed, or give a rate.", label))
 		}
 		if key := [2]int64{mission, unit}; unit > 0 && seen[key] {
@@ -863,7 +871,8 @@ func parseCapture(m *module, r *http.Request, c *webadmin.Ctx) (settingForm, err
 func (cf *captureForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup {
 	g := sGroup{ID: "rules", Title: c.T("Capture rules"), Icon: "star",
 		Help: []string{c.T("A rule without a mission applies to the unit everywhere; with a mission, it wins in that mission. A unit without a rule keeps the archive's chance (%d%% at least, the floor of the Settings tab).", 40),
-			c.T("\"Forbidden\" removes the capture; a rate sets the chance from 0 to %d%%. To remove a rule, tick \"Remove\"; empty rows are ignored.", 100)},
+			c.T("\"Forbidden\" removes the capture; a rate sets the chance from 0 to %d%%. To remove a rule, tick \"Remove\"; empty rows are ignored.", 100),
+			c.T("\"Guaranteed until the first clear\" makes the capture certain as long as the player has not won the mission, even after a defeat. The rest of the rule applies afterwards: with a rate of 0, the unit is captured only once.")},
 		Hidden: map[string]string{"rules": strconv.Itoa(len(cf.lines))}}
 	var rows []sRow
 	rowErr := false
@@ -882,7 +891,11 @@ func (cf *captureForm) groups(m *module, c *webadmin.Ctx, errs errList) []sGroup
 		for _, f := range []*sField{&unit, &mission, &enabled, &rate} {
 			errOf(errs, f)
 		}
-		row := sRow{Legend: c.T("Rule %d", i+1), Fields: []sField{unit, mission, enabled, rate}}
+		first := sField{ID: p + "_first", Label: c.T("Guaranteed until the first clear"), Kind: "check"}
+		if line.first {
+			first.Value = "1"
+		}
+		row := sRow{Legend: c.T("Rule %d", i+1), Fields: []sField{unit, mission, enabled, rate, first}}
 		if line != (captureLine{}) {
 			row.Fields = append(row.Fields, sField{ID: p + "_remove", Label: c.T("Remove this rule"), Kind: "check"})
 		} else {
@@ -907,7 +920,7 @@ func (c *captureForm) change(s *overlay.Service, base string) (overlay.Change, e
 		}
 		unit, _ := wholeNumber(line.unit)
 		mission, _ := wholeNumber(line.mission)
-		rule := overlay.CaptureRule{Mission: uint32(mission), Unit: uint32(unit)}
+		rule := overlay.CaptureRule{Mission: uint32(mission), Unit: uint32(unit), FirstClear: line.first}
 		if line.enabled != "" {
 			on := line.enabled == "1"
 			rule.Enabled = &on

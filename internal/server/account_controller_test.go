@@ -248,6 +248,123 @@ func TestFacebookLogin(t *testing.T) {
 	}
 }
 
+// Fix (accounts, X5): a Transfer reserves both ids it received, and the login that follows may
+// bring a different advertising id (the client falls back to android_id when Google Play
+// services do not answer). The reservation is found by any id the login sends, android_id
+// included, and serves once: the ids of the same transfer go with it.
+func TestTransferClaimAfterAdvertisingIDChange(t *testing.T) {
+	const (
+		zero    = "00000000-0000-0000-0000-000000000000"
+		adid    = "22222222-3333-4444-8555-666666666666"
+		altvid  = "77777777-6666-4555-8444-333333333333"
+		android = "cccc2222dddd3333"
+	)
+	fresh := map[string]string{"vid": adid, "altvid": altvid, "identifiers": `{"android_id":"` + android + `"}`}
+	cases := []struct {
+		name   string
+		claims []string // the ids the Transfer reserved
+		login  map[string]string
+	}{
+		{"android_id at the transfer, advertising id at the login", []string{android, altvid}, fresh},
+		{"the same, original client (android_id sent twice)", []string{android}, fresh},
+		{"advertising id at the transfer, android_id at the login", []string{adid, altvid},
+			map[string]string{"vid": android, "altvid": altvid, "identifiers": fresh["identifiers"]}},
+		{"advertising id not read yet at the login", []string{adid, altvid},
+			map[string]string{"vid": "", "altvid": altvid, "identifiers": fresh["identifiers"]}},
+		{"advertising id deleted in between", []string{adid, altvid},
+			map[string]string{"vid": zero, "altvid": altvid, "identifiers": fresh["identifiers"]}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := testServer(t, nil)
+			d := testDB(t)
+			s.d.DB = d
+			ctx := context.Background()
+			player := func(android, userID string) string {
+				t.Helper()
+				got, _ := login(t, s, map[string]string{"identifiers": `{"android_id":"` + android + `"}`})
+				if _, err := d.Exec(ctx, "INSERT INTO user_info (id, gumi_user_id, device_id) VALUES ($1, $2, $3);", userID, got.ID, "d"); err != nil {
+					t.Fatal(err)
+				}
+				return got.ID
+			}
+			claim := func(id, target string, at int64) {
+				t.Helper()
+				if _, err := d.Exec(ctx, "INSERT INTO transfer_device_claims (vid_hash, to_gumi_user_id, created_at, expires_at) VALUES ($1, $2, $3, $4);",
+					account.Sha256Hex("vid:"+id), target, at, at+86400); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target, other := player("aaaa0000bbbb1111", "U1"), player("eeee4444ffff5555", "U2")
+			now := time.Now().Unix()
+			for _, id := range c.claims {
+				claim(id, target, now-60)
+			}
+			// Another phone's reservation, for another account: never touched.
+			claim("99999999-8888-4777-8666-555555555555", other, now-60)
+
+			moved, _ := login(t, s, c.login)
+			if moved.ID != target {
+				t.Fatalf("login: %s, want the target %s", moved.ID, target)
+			}
+			if n := exec(t, d, "SELECT COUNT(*) AS n FROM transfer_device_claims WHERE to_gumi_user_id = $1;", target).Front().Int64("n"); n != 0 {
+				t.Errorf("%d reservation(s) of the transfer left", n)
+			}
+			if n := exec(t, d, "SELECT COUNT(*) AS n FROM transfer_device_claims;").Front().Int64("n"); n != 1 {
+				t.Errorf("%d reservation(s), want the other phone's one", n)
+			}
+
+			// A device that plays another account keeps it, and the whole reservation is dropped.
+			for _, id := range c.claims {
+				claim(id, other, now-30)
+			}
+			if kept, _ := login(t, s, c.login); kept.ID != target {
+				t.Errorf("the device lost its account: %s, want %s", kept.ID, target)
+			}
+			if n := exec(t, d, "SELECT COUNT(*) AS n FROM transfer_device_claims;").Front().Int64("n"); n != 1 {
+				t.Errorf("%d reservation(s) after the refusal, want the other phone's one", n)
+			}
+		})
+	}
+}
+
+// Two transfers in a row from the same fresh install, to two accounts, under two advertising
+// ids: the later one wins, whatever id finds the earlier one.
+func TestTransferClaimLatestWins(t *testing.T) {
+	s, _ := testServer(t, nil)
+	d := testDB(t)
+	s.d.DB = d
+	ctx := context.Background()
+	const adid, altvid, android = "22222222-3333-4444-8555-666666666666", "77777777-6666-4555-8444-333333333333", "cccc2222dddd3333"
+	targets := map[string]string{}
+	for user, device := range map[string]string{"U1": "aaaa0000bbbb1111", "U2": "eeee4444ffff5555"} {
+		got, _ := login(t, s, map[string]string{"identifiers": `{"android_id":"` + device + `"}`})
+		if _, err := d.Exec(ctx, "INSERT INTO user_info (id, gumi_user_id, device_id) VALUES ($1, $2, $3);", user, got.ID, "d"); err != nil {
+			t.Fatal(err)
+		}
+		targets[user] = got.ID
+	}
+	now := time.Now().Unix()
+	for _, c := range []struct {
+		id, user string
+		at       int64
+	}{{adid, "U1", now - 120}, {android, "U2", now - 60}, {altvid, "U2", now - 60}} {
+		if _, err := d.Exec(ctx, "INSERT INTO transfer_device_claims (vid_hash, to_gumi_user_id, created_at, expires_at) VALUES ($1, $2, $3, $4);",
+			account.Sha256Hex("vid:"+c.id), targets[c.user], c.at, now+3600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	params := map[string]string{"vid": adid, "altvid": altvid, "identifiers": `{"android_id":"` + android + `"}`}
+	for i := 0; i < 2; i++ { // the second login meets the earlier reservation, and drops it
+		if got, _ := login(t, s, params); got.ID != targets["U2"] {
+			t.Fatalf("login %d: %s, want the later transfer's account %s", i+1, got.ID, targets["U2"])
+		}
+	}
+	if n := exec(t, d, "SELECT COUNT(*) AS n FROM transfer_device_claims;").Front().Int64("n"); n != 0 {
+		t.Errorf("%d reservation(s) left", n)
+	}
+}
+
 func exec(t *testing.T, d *db.DB, sql string, args ...any) db.Result {
 	t.Helper()
 	rows, err := d.Exec(context.Background(), sql, args...)

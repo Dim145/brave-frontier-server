@@ -49,8 +49,8 @@ func init() {
 // served page (webgame, gamePosts), with the draft's announcements (shared rendering test:
 // web_news_test.go).
 func newsGameRenderer(game *webgame.Pages) news.GameRenderer {
-	return func(w http.ResponseWriter, r *http.Request, page gmeboot.NewsPage, posts []gmeboot.NewsPost) {
-		game.RenderNews(w, r, func(uint64) (string, string, []webgame.Post) { return gamePosts(page, posts) })
+	return func(w http.ResponseWriter, r *http.Request, lang string, page gmeboot.NewsPage, posts []gmeboot.NewsPost) {
+		game.RenderNews(w, r, lang, func(_ uint64, lang string) (string, string, []webgame.Post) { return gamePosts(page, posts, lang) })
 	}
 }
 

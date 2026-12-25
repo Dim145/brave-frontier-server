@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -299,6 +300,65 @@ func mustZip(t *testing.T, file string) []byte {
 	return b
 }
 
+// TestClientTextsCaps (extension X13, caps of 2026-12-24): a file of more than 50,000 texts is
+// taken at startup, a file at each cap passes the form check, and one byte or one text more is
+// refused.
+func TestClientTextsCaps(t *testing.T) {
+	const n = 60000 // over the cap of before
+	texts := func(n int) string {
+		var b strings.Builder
+		b.WriteString(`{"format": 1, "language": "fr", "texts": {"sgtext_en": {`)
+		for i := range n {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(`"K` + strconv.Itoa(i) + `":"t` + strconv.Itoa(i) + `"`)
+		}
+		b.WriteString(`}}}`)
+		return b.String()
+	}
+	l := ctMakeLayout(t)
+	var csv strings.Builder
+	for i := range n {
+		k := strconv.Itoa(i)
+		csv.WriteString("K" + k + "^e" + k + "^a^b^c^d^e\r\n")
+	}
+	writeFile(t, filepath.Join(l.assets, "content", "sgtext", "sgtext_en_338.zip"), string(ctZip(t, "sgtext_en_338.csv", csv.String())))
+	if st := ctBoot(t, l, texts(n), "fr"); !st.Applied || st.Error != "" || st.Texts != n || st.Lines != n {
+		t.Fatalf("%d texts: %+v", n, st)
+	}
+	if got := ClientTextsFor("fr")["K59999"]; got != "t59999" {
+		t.Errorf("last text: %q", got)
+	}
+	if got, ok := ClientTextForEnglish("fr", "e59999"); !ok || got != "t59999" {
+		t.Errorf("by its English: %q %v", got, ok)
+	}
+
+	full := []byte(texts(kMaxClientTexts))
+	if f, err := parseClientTextsForm(full); err != nil || f.count != kMaxClientTexts {
+		t.Fatalf("file at the cap of texts: %v", err)
+	}
+	small := []byte(texts(1))
+	padded := append(bytes.Repeat([]byte(" "), MaxClientTextsBytes-len(small)), small...)
+	if _, err := parseClientTextsForm(padded); err != nil {
+		t.Fatalf("file of exactly %d bytes: %v", len(padded), err)
+	}
+	for _, c := range []struct {
+		name string
+		b    []byte
+		want string
+	}{
+		{"one byte too many", append(padded, ' '), "client_texts.json is 33554433 bytes; at most 32 MiB is read."},
+		{"one text too many", []byte(texts(kMaxClientTexts + 1)), "texts holds 200001 texts; at most 200000 are taken."},
+	} {
+		_, err := parseClientTextsForm(c.b)
+		var r *overlayRefusal
+		if !errors.As(err, &r) || r.msg != c.want {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
 func TestClientTextsRefused(t *testing.T) {
 	batch := func(texts string) string {
 		return `{"format": 1, "language": "fr", "texts": ` + texts + `}`
@@ -341,8 +401,8 @@ func TestClientTextsRefused(t *testing.T) {
 		{name: "one %d too many", file: batch(`{"sgtext_en": {"BACK": "Retour %d"}}`), want: "has the placeholders %d, but the English has none"},
 		{name: "a missing <br>", file: batch(`{"sgtext_en": {"HELLO": "Bonjour %d amis !"}}`), want: "has the placeholders %d, but the English has %d <br>"},
 		{name: "placeholders in another order", file: batch(`{"sgtext_en": {"HELLO": "<br>Bonjour %d amis"}}`), want: "has the placeholders <br> %d"},
-		{name: "too big", file: batch(`{"sgtext_en": {"BACK": "` + strings.Repeat("a", kMaxClientTextsBytes) + `"}}`), want: "at most 4 MiB"},
-		{name: "too many texts", file: batch(`{"sgtext_en": {` + strings.Join(many, ",") + `}}`), want: "at most 50000"},
+		{name: "too big", file: batch(`{"sgtext_en": {"BACK": "` + strings.Repeat("a", MaxClientTextsBytes) + `"}}`), want: "at most 32 MiB"},
+		{name: "too many texts", file: batch(`{"sgtext_en": {` + strings.Join(many, ",") + `}}`), want: "at most 200000"},
 		{name: "fr not listed", file: ctBatch, langs: []string{"es", "pt"}, want: "BF_LANGUAGES does not offer fr"},
 		{name: "no language", file: ctBatch, langs: []string{}, want: "BF_LANGUAGES does not offer fr"},
 		{name: "F_RESOURCE_MST published by hand (overlay)", file: ctBatch, layout: func(l ctLayout) {

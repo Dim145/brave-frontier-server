@@ -60,7 +60,7 @@ func TestNewsPreviewLikeServed(t *testing.T) {
 
 	preview := httptest.NewRecorder()
 	page, posts := overlay.NewsBoardAt(f, time.Now().Unix())
-	newsGameRenderer(pages)(preview, httptest.NewRequest("GET", "/news/preview/x/game", nil), page, posts)
+	newsGameRenderer(pages)(preview, httptest.NewRequest("GET", "/news/preview/x/game", nil), "en", page, posts)
 
 	if served.Code != 200 || preview.Code != 200 || served.Body.String() != preview.Body.String() {
 		t.Fatalf("served page (%d) and preview (%d) differ:\n%s\n----\n%s", served.Code, preview.Code, served.Body, preview.Body)

@@ -41,9 +41,6 @@ func UserInfo(ctx context.Context, session *handlers.Session, json string) (hand
 	// The cached response, copied, then completed.
 	resp := util.DeepCopy(*theCache().UserInfoResp())
 
-	// The operator's announcements (NewsPosts.hpp).
-	gmeboot.ApplyNewsNotice(&resp.NoticeInfo)
-
 	d := handlers.TheDb()
 	res, err := gme.GetUserIdentity(ctx, d, req.LoginInfo, true, false)
 	if err != nil {
@@ -53,6 +50,13 @@ func UserInfo(ctx context.Context, session *handlers.Session, json string) (hand
 	if err != nil {
 		return handlers.HandleResult{}, err
 	}
+
+	// The operator's announcements (NewsPosts.hpp), in the player's language (X40).
+	lang, err := gme.PlayerLanguage(ctx, d, identity.UserID)
+	if err != nil {
+		return handlers.HandleResult{}, err
+	}
+	gmeboot.ApplyNewsNotice(&resp.NoticeInfo, lang)
 
 	// The player must exist at this point.
 	if resp.EnteredFeatures, err = gmeboot.LoadFeatureVisits(ctx, d, identity); err != nil {

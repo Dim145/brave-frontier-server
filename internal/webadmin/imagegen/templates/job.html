@@ -23,8 +23,8 @@
       {{- end}}
       {{- if $j.CanUse}}
       <form class="stack-sm" method="post" action="{{url $j.Href}}/use">{{template "c-csrf" $csrf}}<input type="hidden" name="sha" value="{{$c.SHA}}">
-        {{- if not $c.Transparent}}<label class="check" for="keep-{{$i}}"><input type="checkbox" id="keep-{{$i}}" name="keep_background" value="1"> {{tr "Use it with its background"}}</label>{{end}}
-        <button type="submit" class="btn btn-gold btn-sm">{{icon "image"}}{{if $j.Alt}}{{tr "Use as alternate artwork"}}{{else}}{{tr "Use as artwork"}}{{end}}<span class="visually-hidden">{{tr ": candidate %d" (add $i 1)}}</span></button>
+        {{- if and (not $c.Transparent) (not $j.Sheet)}}<label class="check" for="keep-{{$i}}"><input type="checkbox" id="keep-{{$i}}" name="keep_background" value="1"> {{tr "Use it with its background"}}</label>{{end}}
+        <button type="submit" class="btn btn-gold btn-sm">{{icon "image"}}{{$j.UseLabel}}<span class="visually-hidden">{{tr ": candidate %d" (add $i 1)}}</span></button>
       </form>
       {{- end}}
     </li>
@@ -54,7 +54,7 @@
       <dt>{{tr "Created"}}</dt><dd>{{dt lang .CreatedAt}}{{with .By}} · {{.}}{{end}}</dd>
       {{- if .FinishedAt}}<dt>{{tr "Ended"}}</dt><dd>{{dt lang .FinishedAt}}{{with .Duration}} · {{.}}{{end}}</dd>{{end}}
       <dt>{{tr "Operation"}}</dt><dd>{{.Op}}{{if .Cutout}}{{with .SourceImage}} · <a href="{{url .}}">{{tr "image %s" (slice $j.SourceSHA 0 16)}}</a>{{end}}{{with .SourceJob}} · <a href="{{url .}}">{{tr "the job that drew it"}}</a>{{end}}{{end}}</dd>
-      {{- if .DraftID}}<dt>{{tr "Workshop draft"}}</dt><dd><a href="{{url .DraftHref}}">#{{.DraftID}}</a> · {{if .Alt}}{{tr "alternate artwork"}}{{else}}{{tr "artwork"}}{{end}} · <span class="mono">content/{{.Slot}}</span></dd>{{end}}
+      {{- if .DraftID}}<dt>{{tr "Workshop draft"}}</dt><dd><a href="{{url .DraftHref}}">#{{.DraftID}}</a> · {{.SlotKind}}{{if not .Sheet}} · <span class="mono">content/{{.Slot}}</span>{{end}}</dd>{{end}}
       <dt>{{tr "Model"}}</dt><dd>{{.Model}}</dd>
       <dt>{{tr "Endpoint"}}</dt><dd class="mono">{{.Endpoint}}</dd>
       <dt>{{tr "Parameters"}}</dt><dd>{{tr "%d image(s)" .Images}}{{with .Params}}, {{.}}{{end}}</dd>

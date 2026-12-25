@@ -130,7 +130,7 @@
 {{/* A field of a setting. Argument: sField. */}}
 {{define "cd-field"}}{{$f := .}}
 {{- if eq .Kind "check"}}
-<div class="field"><label class="check"><input type="checkbox" name="{{.ID}}" value="1"{{if .Off}} disabled{{end}}> {{.Label}}</label></div>
+<div class="field"><label class="check"><input type="checkbox" name="{{.ID}}" value="1"{{if .Value}} checked{{end}}{{if .Off}} disabled{{end}}> {{.Label}}</label></div>
 {{- else if eq .Kind "picker"}}
 <div class="field picker" data-picker="{{url .Picker}}">
   <label for="{{.ID}}_text">{{.Label}}</label>

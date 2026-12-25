@@ -1,6 +1,6 @@
 # "Image generation" module
 
-Page `/imagegen` of the web admin (group System): AI image generation for the creation workshop (batches IG1, IG2, IG3, IG5 and IG6). An admin sends a text and reference images (illustrations of game units, uploaded images) to a paid provider, or to an image server of their own (ComfyUI, a server of the OpenAI images API such as vLLM-Omni); the images it draws come back as **candidates**, kept under the overlay. Code: `internal/imagegen` (provider, settings, jobs, worker, candidates, metrics) and `internal/webadmin/imagegen` (the pages); registered by `cmd/bfserver/web_imagegen.go`.
+Page `/imagegen` of the web admin (group System): AI image generation for the creation workshop (batches IG1, IG2, IG3, IG5, IG6 and IG7). An admin sends a text and reference images (illustrations of game units, uploaded images) to a paid provider, or to an image server of their own (ComfyUI, a server of the OpenAI images API such as vLLM-Omni); the images it draws come back as **candidates**, kept under the overlay. Code: `internal/imagegen` (provider, settings, jobs, worker, candidates, metrics) and `internal/webadmin/imagegen` (the pages); registered by `cmd/bfserver/web_imagegen.go`.
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@ Page `/imagegen` of the web admin (group System): AI image generation for the cr
 | Providers | [fal.ai](https://fal.ai) (paid), and the operator's own image servers (§ "Local servers"): ComfyUI and the OpenAI-compatible images API, all behind the `imagegen.Provider` interface |
 | Game | untouched: nothing the game reads changes, and the candidates are never served to it |
 
-From a workshop draft, a job is bound to one of its slots (the artwork of a unit, its alternate artwork, the alternate artwork of a game unit): the form proposes the references, a chosen candidate can have its background removed, then goes into the draft fitted to the slot (§ "From a workshop draft", batches IG3 and IG6).
+From a workshop draft, a job is bound to one of its slots (the artwork of a unit, its alternate artwork, the alternate artwork of a game unit): the form proposes the references, a chosen candidate can have its background removed, then goes into the draft fitted to the slot (§ "From a workshop draft", batches IG3 and IG6). The battle animation of a unit is drawn the same way, as pose sheets the workshop cuts out and plays (§ "Pose sheets", batch IG7).
 
 The pages follow the common frame of the admin (title, sentence and guide in the header band). A unit's step "Pictures"
 ([workshop.md](workshop.md) § "The journey of a unit") offers "Generate with AI" on each artwork slot.
@@ -45,7 +45,7 @@ A rejected form answers 422 with the fields marked; a key or a token typed in it
 | Family | Default endpoint | Request (besides `prompt`, `image_urls`, `num_images`) | References | Images | Price per image |
 |---|---|---|---|---|---|
 | `nano-banana-pro` | `fal-ai/nano-banana-pro/edit` | `aspect_ratio` (10 ratios, default 5:4), `resolution` `1K`/`2K`/`4K` (default 2K) | 14 | 1–4 | $0.15, listed by fal; 4K counts twice |
-| `gpt-image` | `openai/gpt-image-2.6/flare/edit` | `image_size` `{width, height}` (6 sizes, default 2048 × 1664), `quality: high`, `background` `opaque`/`transparent` | 16 | 1–4 | $0.25, an **estimate**: fal bills it per token-based unit, not per image |
+| `gpt-image` | `openai/gpt-image-2.6/flare/edit` | `image_size` `{width, height}` (9 sizes, default 2048 × 1664), `quality: high`, `background` `opaque`/`transparent`, `reasoning_effort: high` for a pose sheet only | 16 | 1–4 | $0.10, an **estimate**: fal bills it per token-based unit, not per image ($0.05 to $0.09 measured on 2026-12-25) |
 | `flux-klein` | `blackforestlabs/flux-3/klein/edit-image` | `image_size` `{width, height}` (6 sizes, default 1600 × 1280) | 10 | 1–4 | $0.02, an estimate (fal bills it per megapixel) |
 | `bria-rmbg` (background removal, model `cutout`) | `fal-ai/bria/background/remove` | only `image_url` (one image) and `sync_mode: true`; no `prompt` (fal bills it apart, $0.03), the answer is one `image` | 1 | 1 | $0.018, listed by fal |
 
@@ -148,6 +148,25 @@ The job keeps `draft_id`, `slot` (the target path) and its references' sources (
 
 A job not bound to a draft has no "Use" button: its page says to start from the draft's page. A candidate of another job, a deleted one, a draft deleted since, a slot frozen since: refused (422).
 
+## Pose sheets (batch IG7)
+
+The battle animation of a unit draft is made from two or three sheets ([workshop.md](workshop.md) § "IG7"); "Draw with AI" next to each one opens the generation form bound to the slot `poses/idle`, `poses/attack` or `poses/effects` (paths of their own, no game file has them). What changes from an artwork (`internal/webadmin/imagegen/poses.go`):
+
+- **the references** (`workshop.Service.GenerationReferences`):
+
+  | Sheet | Image 1 | Then |
+  |---|---|---|
+  | idle | the unit's artwork (the draft's, else the template's) | the style sheet |
+  | attack | the unit's own sprite: its resting pose and a run pose, cut from the kept idle sheet (**required**: the form is refused without it) | the style sheet |
+  | effects | the unit's artwork | |
+
+  The **style sheet** is made by the server from the game files (nothing in git): three game units, each at rest, running and attacking, without their effects, enlarged without blur; slender ones or massive ones after the **build** saved in the draft (on foot, or mounted and massive), never the template's own evolution line; those the game files lack are skipped. References made by the server are sent up to 2,048 pixels instead of 1,024 (`Given.Whole`): their pixels must stay sharp;
+- **the text** is complete, ready to send: the grid, one pose per cell in the order the workshop plays them (they follow the **kind of attack** saved in the draft: weapon strike, shot, spell), one scale and one ground line, the style of a small battle sprite of the unit's build, at its height; for the effects, the matter of the unit's element on flat black. **Describe the weapon** at the end of the "Weapon" line when the artwork does not show it well: a small one, or one lost among chains and ornaments, is otherwise replaced by something else of the artwork (seen on 860758: a chain with spikes instead of her wand; right at once with ten words about it);
+- **defaults**: the default model when it draws a transparent background itself or runs on a local server, otherwise the first enabled model that does (`gpt-image`); 2048 × 1360 (idle), 2304 × 1280 (attack), 2048 × 1024 (effects), or the closest the model offers; a transparent background when the model draws one, except for the effects; `reasoning_effort: high` with `gpt-image`. The pilots were drawn with `gpt-image`; the other models are allowed, a plain background to remove then being asked for;
+- **"Use as idle sheet"** (`attack`, `effects`): the candidate is checked and kept in the draft as an uploaded sheet would be, not fitted to anything; a sheet whose poses cannot be told apart is refused with their number. "Remove background" is offered on the idle and attack sheets, never on the effects. Back to the draft, which says whether the animation was made.
+
+Order: idle, check it in the draft, then attack and effects. A full set costs $0.15 to $0.30 with `gpt-image`, one image per sheet.
+
 ## Jobs
 
 - A background worker runs two jobs at a time; the others wait in a queue of 16. A call to fal is bounded by 10 minutes; a job on a local server by that server's time limit.
@@ -235,6 +254,7 @@ The extension migration `20122026_ImageGenLocal` adds the two columns (each only
 - `internal/imagegen` (`cutout_test.go`): the `bria-rmbg` body and answer on the fake fal; `SubmitCutout` (draft and slot inherited, full-size source, record, cap, refusals).
 - `internal/workshop` (`generation_test.go`): the fit (trim, scale down only, bottom-centre, opaque refusal, empty image); the targets and proposed references of a unit draft (artwork, AA4 alternate artwork) and of kind `altart`; "use" into the artwork slot (UN2 files redone) and into the `_2` slot (AA4 and AA5: square, portrait, thumbnail and frames redone); refusals (alternate artwork off, frozen, other kinds).
 - `internal/webadmin/workshop` (`generation_test.go`): the links of the draft page only with the hook (editor and owner: generate; reader: the jobs), the AI source of a file, French.
+- Pose sheets (batch IG7): `internal/workshop` `TestGenerationPoses` (targets, references of each sheet, refusal without an idle sheet, "use"), `internal/webadmin/imagegen` `TestPoseSheetForms` (texts, sizes, background, reasoning effort, whole references, buttons, redirects) and `TestSheetPrompts` (every sheet for every kind of attack).
 - `internal/imagegen` (`local_test.go`, batch IG5): a fake ComfyUI (`httptest`) checks the uploads, the filled workflow of each run (seed, size, text, image names), the polling (5 failed reads waited out, the sixth fatal), the `output` images, the token, a refused workflow, a failed run, a run without image, a redirect, the cancel at a timeout (queue deletion, then `/interrupt` only for our own running run), the client without proxy, and the check (version, missing node types, workflows not stored); a fake OpenAI-compatible server checks the generations body, the edits multipart (two references), error bodies, the token, an address-only answer and the models check; the workflows (placeholders, editor format, rules, size limit, filling, an error instead of a panic when the references are missing, store, 20 at most, deletion refused while used, one image per job without `{{seed}}`, a stored workflow that no longer parses left out); the servers in the settings (address rules, `/v1`, kinds, 6 at most, token write-only and cleared, a token refused on another scheme, host or port, audit value, model and server of the same kind, endpoint per family, existing workflow); local jobs end to end without a fal key under a cap of 0, references by model, a server disabled while the job waits (not sent, not counted), a restart, the providers check.
 - `internal/webadmin/imagegen` (`local_test.go`): the servers fieldset and the server column (save, token never shown nor audited, a model on a server of another kind refused), the workflows pages (upload, editor format, replace, download, deletion refused while used, audit without the JSON, rights), the providers check lines, the form and job of a local model, the warning of a disabled server.
 - `cmd/bfserver`: the admin crawl runs with `BF_IMAGEGEN=true`; with the switch off the factory returns no module.

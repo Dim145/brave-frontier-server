@@ -130,7 +130,7 @@ func (h *Handler) diagTools() []tool {
 			}),
 		add(h, spec{Name: "campaign_review", Title: "Review a gift campaign", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
 			Desc: "What a gift campaign or draft will do: the players it targets now, the total given of each currency, unit and item, compared with the campaigns already sent " +
-				"(factor), whether it is really scheduled, the next dates of a series, and what is wrong with it. Call it before campaign_schedule or campaign_launch."},
+				"(factor), whether it is really scheduled, the next dates of a series, what is wrong with it, and the players who will read the English although their game is in French. Call it before campaign_schedule or campaign_launch."},
 			func(ctx context.Context, _ *call, in idInput) (any, error) {
 				r, err := d.CampaignReview(ctx, in.ID, h.now())
 				return r, diagErr(err)

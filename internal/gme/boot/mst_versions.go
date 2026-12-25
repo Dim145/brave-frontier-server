@@ -228,10 +228,10 @@ func MstVersions() []packets.VersionInfo {
 	}
 
 	// Go extension (X13, docs/intended-deviations.md): F_RESOURCE_MST that
-	// server/client_texts.json has published (the client dictionaries with the column of a
+	// server/client_texts.json, or server/client_texts/, has published (the client dictionaries with the column of a
 	// language). Without an accepted file: nothing, the list is the one from before.
 	if t, ok := forge.ClientTextsTable(); ok {
-		table := StagedMstTable{Root: forge.PathClientTexts, Row: packets.VersionInfo{
+		table := StagedMstTable{Root: forge.ClientTextsOrigin(), Row: packets.VersionInfo{
 			ID:        t.ID,
 			Version:   packets.I32Str(t.Version),
 			FileCount: packets.I32Str(t.FileCount),

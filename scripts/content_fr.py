@@ -11,7 +11,9 @@ In the tools container (nothing on the host), from the root of the repository:
   scripts/tools.sh python3 -I scripts/content_fr.py check --base <batch> --work /data/translation/fr <translations.tsv>...
   scripts/tools.sh python3 -I scripts/content_fr.py build --base <batch> --work /data/translation/fr \\
       --out /data/game/layers/language-fr-YYYY-MM-DD [--typography] <translations.tsv>...
-<batch>: a directory that holds client_texts.json (data/game/layers/language-fr-...), or the file itself.
+<batch>: a directory that holds client_texts.json (data/game/layers/language-fr-...), or the file itself; or one
+that holds client_texts/, one file per dictionary, or that folder itself (with both, a dictionary's own file
+replaces what client_texts.json says of it, as on the server).
 
 Subcommands:
   segments    every content text still in English in the batch, one line per key, with its
@@ -22,8 +24,11 @@ Subcommands:
               (glossary), counted, with an official French example from the EU forum when one exists
   check       the checks below on translation files; check.tsv, exit status 1 on an error
   build       the checks, then a new batch: the base plus the translated texts (states chosen with
-              --states), optionally the typography; client_texts.json, content_fr.tsv,
-              changes.tsv, typography.tsv, check.tsv, REPORT.md, MANIFEST
+              --states), optionally the typography; the client texts in the layout of --layout,
+              content_fr.tsv, changes.tsv, typography.tsv, check.tsv, REPORT.md, MANIFEST.
+              --layout split (default): client_texts/<dictionary>.json and client_texts/server.json, plus
+              overlay-import.json, the whole folder in one file for Admin > Overlay > Import;
+              --layout single: client_texts.json
 
 The working directory (--work, under data/, never in git):
   segments.tsv, units.tsv, SEGMENTS.md      written by segments
@@ -36,10 +41,16 @@ Translation files (input of check and build), TSV with a header:
   wiki (the EU's French as the French fan wiki copied it, scripts/frwiki.py);
   doubt: alternatives or a question (the text stays out of a batch while it is not empty, unless
   its state is reviewed or approved)
+Packets (packets, expand): the translators work on <work>/packets/<name>/in/NNN.tsv, one line per
+  distinct English text (id, file, key, kind, form, group, context, english, spanish, japanese,
+  seed, seed_doubt, hints, keys; view/NNN.tsv is the same without the keys), and write <name>/out/NNN.tsv
+  (id, french, note); merge joins that to the packet, checks it and writes <name>/merged/NNN.tsv, a
+  translation file; expand then gives each translation to all the keys with the same English and form.
 Added keys (check and build --added, repeatable), TSV with a header: file, key, english
   keys no dictionary has (the client shows its own table's text, the Japanese of a JP-only unit
   say): build adds them to the section "added" of the batch, and their translations are checked
-  against that English
+  against that English. Their packets: packets --segments (a file with the columns of segments.tsv) --units
+  --added; the set then holds its added.tsv, merge reads it, expand takes the same --segments
 rules/glossary.tsv: english, french, kind, status, forbidden, source, note
   english: the term, variants separated by " | "; french: the accepted forms, " | ", the first one
   preferred; kind: term | name | keep (stays as in English); status: proposed | approved | rejected;
@@ -58,6 +69,8 @@ Checks (an error stops build; a warning is listed):
             two ways; English words left over; typography (straight quotes, no space before
             ! ? ; :); width over the threshold of its form (name 1.15, description 1.30 times the
             English, measured with the game's font, without kerning)
+  --fit     (check, merge) an error on a unit name wider than its sheet's line, or a sphere's short
+            description of more than five lines
 
 Typography (build --typography, every French text of the batch, the base included): a
 non-breaking space (U+00A0, the font has no U+202F) instead of the space before : ; ! ? %
@@ -66,6 +79,7 @@ again after it.
 """
 import argparse
 import collections
+import copy
 import csv
 import hashlib
 import json
@@ -84,6 +98,13 @@ DEFAULT_WORK = Path('/data/translation/fr')
 DATAMINE = Path('/data/sources/bravefrontier_data')
 GLOBAL_APK = Path('/repo/Brave+Frontier_2.19.6.0_APKPure.apk')
 FONT_ENTRY = 'assets/TT_RodinNTLG-EB.ttf'
+# The frames that cut a text (--fit), measured on the emulator on 2026-12-24 (data/translation/fr/packets,
+# NAMES-WIDTH and SPHERES-HEIGHT): a unit's name on its sheet, in em; the short description of a sphere, in
+# lines of 25.92 em of the font that screen uses.
+UNIT_NAME_EM = 11.15
+SPHERE_FONT_ENTRY = 'assets/Arial Bold.ttf'
+SPHERE_LINE_EM = 25.92
+SPHERE_LINES = 5
 STATES = ('to_review', 'reviewed', 'approved')
 ORIGINS = ('translated', 'revised', 'wiki')
 NBSP = ' '
@@ -242,9 +263,41 @@ class Font:
         return sum(self.advances[min(self.cmap.get(ord(c), 0), last)] for c in text) / self.em
 
 
-def load_font(apk: Path) -> Font:
+def load_font(apk: Path, entry: str = FONT_ENTRY) -> Font:
     with zipfile.ZipFile(apk) as z:
-        return Font(z.read(FONT_ENTRY))
+        return Font(z.read(entry))
+
+
+def wrapped_lines(font: Font, text: str, width: float) -> int:
+    """Lines of a text in a frame, cut at its spaces (a no-break space does not cut)."""
+    n = 0
+    for para in re.sub(r'<br\s*/?>', '\n', text, flags=re.I).split('\n'):
+        current = ''
+        for word in para.split(' '):
+            longer = f'{current} {word}' if current else word
+            if current and font.width(longer) > width:
+                n += 1
+                longer = word
+            current = longer
+        n += 1
+    return n
+
+
+def fit_problems(rows: dict, font: Font, sphere_font: Font) -> list[tuple]:
+    """--fit: the texts that leave their frame, measured with the typography the build writes."""
+    out = []
+    for (file, key), r in sorted(rows.items()):
+        fr = typography(r['french'], 'straight')
+        detail = ''
+        if file == 'sgtext_units' and font.width(fr) > UNIT_NAME_EM:
+            detail = f'{font.width(fr):.2f} em, at most {UNIT_NAME_EM}'
+        elif file in ('sgtext_spheresShortDescription', 'sgtext_LS_SPHERE') and key.endswith('_SHORTDESCRIPTION'):
+            n = wrapped_lines(sphere_font, fr, SPHERE_LINE_EM)
+            if n > SPHERE_LINES:
+                detail = f'{n} lines, at most {SPHERE_LINES}'
+        if detail:
+            out.append(('error', 'fit', file, key, r['english'], r['french'], detail))
+    return out
 
 
 PRINTF = re.compile(r'%(?:[0-9]+\$)?[-+#0]*[0-9]*(?:\.[0-9]+)?(?:hh|h|ll|l|z)?[diouxXfFeEgGcsp@]|\{[0-9]+\}')
@@ -265,18 +318,58 @@ def text_width(font: Font, text: str) -> float:
 
 # ---------------------------------------------------------------- the batch in service
 
+SECTIONS = ('texts', 'added', 'english')  # of a dictionary, in client_texts.json and in its own file
+
 class Base:
-    """A batch (client_texts.json): its French texts, its added keys and replaced English."""
+    """A batch: its French texts, its added keys and replaced English. One client_texts.json, or one
+    file per dictionary in client_texts/; with both, a dictionary's own file replaces everything the
+    single file says of it, and server.json its server texts (internal/forge/client_texts_files.go)."""
 
     def __init__(self, path: Path):
-        self.path = path / 'client_texts.json' if path.is_dir() else path
-        self.raw = self.path.read_bytes()
-        self.doc = json.loads(self.raw)
-        if self.doc.get('format') != 1 or self.doc.get('language') != 'fr':
-            raise SystemExit(f'{self.path}: not a French client_texts.json of format 1')
+        self.path = path
+        single, folder = path, None
+        if path.is_dir():
+            single, folder = path / 'client_texts.json', path / 'client_texts'
+            if not single.exists() and not folder.is_dir():
+                folder = path  # the folder itself
+        self.files: list[Path] = []  # every file read
+        self.doc = {'format': 1, 'language': 'fr'}
+        if single.exists() or folder is None:
+            self.files.append(single)
+            self.doc = json.loads(single.read_bytes())
+            if self.doc.get('format') != 1 or self.doc.get('language') != 'fr':
+                raise SystemExit(f'{single}: not a French client_texts.json of format 1')
+        own = sorted(p for p in folder.glob('*.json') if not p.name.startswith('.')) if folder is not None and folder.is_dir() else []
+        for p in own:
+            self.files.append(p)
+            self._own_file(p)
+        if not self.files:
+            raise SystemExit(f'{path}: neither client_texts.json nor client_texts/')
+        if not own:
+            self.path = single
+        # One file: its sha256; several: that of the list of theirs.
+        self.sha256 = lf.sha256(single.read_bytes() if not own else
+                                ''.join(f'{lf.sha256(p.read_bytes())}  {p.name}\n' for p in self.files).encode('utf-8'))
         self.texts: dict[str, dict[str, str]] = self.doc.get('texts', {})
         self.added: dict[str, dict[str, str]] = self.doc.get('added', {})
         self.english: dict[str, dict[str, str]] = self.doc.get('english', {})
+
+    def _own_file(self, p: Path) -> None:
+        d = json.loads(p.read_bytes())
+        if d.get('format') != 2 or d.get('language') != 'fr':
+            raise SystemExit(f'{p}: not a French file of format 2')
+        if p.name == 'server.json':
+            if set(d) - {'format', 'language', 'server'}:
+                raise SystemExit(f'{p}: only the section "server" goes there')
+            self.doc['server'] = d.get('server', {})
+            return
+        if not re.fullmatch(r'sgtext_[A-Za-z0-9_]+', p.stem) or d.get('dictionary') != p.stem \
+                or set(d) - {'format', 'language', 'dictionary', *SECTIONS}:
+            raise SystemExit(f'{p}: not the file of a dictionary (sgtext_<name>.json, "dictionary" the same name)')
+        for section in SECTIONS:
+            self.doc.setdefault(section, {}).pop(p.stem, None)
+            if d.get(section):
+                self.doc[section][p.stem] = d[section]
 
     def french(self, file: str, key: str):
         return self.texts.get(file, {}).get(key)
@@ -321,7 +414,10 @@ class Game:
 
 
 ADDED_KEY = re.compile(r'^[A-Za-z0-9_]+$')
-MAX_ADDED = 1000  # kMaxClientAdded of internal/forge/client_texts.go
+MAX_ADDED = 20000  # kMaxClientAdded of internal/forge/client_texts.go
+# The upload cap of the admin without client_texts.json (MaxImport of internal/overlay), and the kind of
+# document it imports (Envelope of internal/overlay/transfer.go).
+MAX_IMPORT = 16 << 20
 
 
 def read_added(paths: list[Path], game: Game) -> dict[tuple[str, str], str]:
@@ -453,6 +549,11 @@ class Datamine:
 # ---------------------------------------------------------------- numbers, words, pieces
 
 def values(text: str, fr: bool) -> list[float]:
+    if not fr:
+        # a few English texts group thousands with a space ("10 000"), as French does
+        text = re.sub(r'(?<=\d) (?=\d{3}(?!\d))', '', text)
+    # the point of an abbreviation is not a decimal point: "Lv.1" is level 1, not 0.1
+    text = re.sub(r'(?<=[^\W\d_])\.(?=\d)', '. ', text)
     return sorted(n[0] for n in lf.numbers(text, fr))
 
 
@@ -517,6 +618,9 @@ def french_number(raw: str) -> str:
 
 # ---------------------------------------------------------------- rules (glossary, phrasebook)
 
+CASED_TERMS = {'Weak', 'Sick', 'Light', 'Dark', 'Fire', 'Water', 'Earth', 'Thunder'}
+
+
 class Term:
     def __init__(self, r: dict):
         self.english = split_bar(r.get('english', ''))
@@ -526,8 +630,11 @@ class Term:
         self.status = (r.get('status') or 'proposed').strip()
         if self.kind == 'keep' and not self.french:
             self.french = list(self.english)
-        self.en_re = re.compile('|'.join(r'(?<!\w)' + re.escape(v) + r'(?!\w)' for v in self.english), re.I) \
-            if self.english else None
+        # an ailment or an element whose name is also an everyday word is looked for with its capital:
+        # "Injury, Weak, Sick" is the ailment, "weak elements" is not
+        cased = any(v in CASED_TERMS for v in self.english)
+        self.en_re = re.compile('|'.join(r'(?<!\w)' + re.escape(v) + r'(?!\w)' for v in self.english),
+                                0 if cased else re.I) if self.english else None
         self.fr_res = [re.compile(r'(?<!\w)' + re.escape(fr_norm(v)) + r'(?!\w)') for v in self.french]
         # a forbidden form that differs from the right one only by case ("de la Veda" for "de La
         # Veda") is looked for with its case
@@ -633,7 +740,13 @@ class Checker:
                     out.append(('error', 'glossary', f'forbidden form "{v}"'))
             if t.status == 'approved' and t.en_re is not None and t.en_re.search(en) and t.fr_res \
                     and not any(rx.search(nfr) for rx in t.fr_res):
-                out.append((level, 'glossary', f'"{t.english[0]}" calls for "{" | ".join(t.french)}"'))
+                # an official text (the EU's, by way of the fan wiki) may name things its own way; a
+                # common word of the game ("Thunder", "Sick") is imposed in the formulas only: a name
+                # ("Foudroyant Eze") or a sentence ("you start feeling sick") says it as French does
+                formula = kind_of(file, key) in FORMULA_KINDS and form == 'description'
+                soft = r.get('origin') == 'wiki' or (t.kind not in ('name', 'keep') and not formula)
+                out.append(('warning' if soft else level, 'glossary',
+                            f'"{t.english[0]}" calls for "{" | ".join(t.french)}"'))
         if kind_of(file, key) in FORMULA_KINDS and self.rules.phrases:
             for p in sorted(set(pieces(en))):
                 want = self.rules.phrases.get(p)
@@ -698,7 +811,7 @@ def typography(text: str, apostrophe: str) -> str:
 # ---------------------------------------------------------------- subcommands
 
 def common(ap):
-    ap.add_argument('--base', type=Path, required=True, help='the batch in service (directory or client_texts.json)')
+    ap.add_argument('--base', type=Path, required=True, help='the batch in service (a directory with client_texts.json or client_texts/, or the file)')
     ap.add_argument('--work', type=Path, default=DEFAULT_WORK, help='working directory (under data/)')
     ap.add_argument('--sgtext', type=Path, default=Path('/data/game/assets/content/sgtext'))
     ap.add_argument('--global-apk', type=Path, default=GLOBAL_APK)
@@ -751,7 +864,7 @@ def cmd_segments(args) -> int:
                                         'ubb', 'leader_skill', 'extra_skill'], unit_rows)
     total_texts = len({en for _, _, en in rows})
     L = ['# Content still in English', '',
-         f'Written by `scripts/content_fr.py segments` from `{base.path}` (sha256 {lf.sha256(base.raw)[:12]}…).', '',
+         f'Written by `scripts/content_fr.py segments` from `{base.path}` (sha256 {base.sha256[:12]}…).', '',
          '| Kind | Keys | Distinct texts | Words | Characters | With Spanish | With Japanese |',
          '|---|---|---|---|---|---|---|']
     for kind in KIND_ORDER:
@@ -907,12 +1020,51 @@ def cmd_check(args) -> int:
     checker = Checker(game, base, Rules(args.work), load_font(args.global_apk))
     rows = read_translations(args.translations)
     found = run_checks(checker, rows)
+    if args.fit:
+        found += fit_problems(rows, checker.font, load_font(args.global_apk, SPHERE_FONT_ENTRY))
     out = args.report or (args.work / 'check.tsv')
     write_tsv(out, ['level', 'check', 'file', 'key', 'english', 'french', 'detail'], found)
     count = collections.Counter((f[0], f[1]) for f in found)
     print(f'{len(rows)} translations; ' + (', '.join(f'{l} {c}: {n}' for (l, c), n in sorted(count.items())) or 'nothing found')
           + f'; {out}')
     return 1 if any(f[0] == 'error' for f in found) else 0
+
+
+def encoded(doc) -> bytes:
+    return (json.dumps(doc, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+
+
+def write_layout(out: Path, doc: dict, layout: str) -> tuple[str, str]:
+    """Writes the client texts; returns what was written and how to put it in service."""
+    if layout == 'single':
+        data = encoded(doc)
+        (out / 'client_texts.json').write_bytes(data)
+        return (f'`client_texts.json` (sha256 {lf.sha256(data)})',
+                'Import: Admin › Overlay › Import (`server/client_texts.json`), then restart. The server checks every text '
+                'again (placeholders, form) and refuses the whole file on an error.')
+    head = {'format': 2, 'language': doc['language']}
+    files = {}
+    for name in sorted({f for s in SECTIONS for f, keys in doc.get(s, {}).items() if keys}):
+        files[name] = {**head, 'dictionary': name, **{s: doc[s][name] for s in SECTIONS if doc.get(s, {}).get(name)}}
+    if doc.get('server'):
+        files['server'] = {**head, 'server': doc['server']}
+    folder = out / 'client_texts'
+    folder.mkdir()
+    for name, d in files.items():
+        (folder / f'{name}.json').write_bytes(encoded(d))
+    envelope = {'format': 'bf-web-export', 'version': 1, 'exported_at': '', 'server_commit': '', 'domain': 'balance',
+                'files': {f'server/client_texts/{name}.json': d for name, d in files.items()}, 'records': {}}
+    data = (json.dumps(envelope, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+    written = f'`client_texts/`, {len(files)} files'
+    after = ('then restart the server. It checks every text again (placeholders, form); a file with an error is refused '
+             'alone. Once every dictionary has its file, `server/client_texts.json` can be deleted.')
+    by_hand = 'copy `client_texts/` to `server/client_texts/` of the overlay (disk or bucket), or import its files one by one'
+    if len(data) > MAX_IMPORT:
+        return written, (f'Import: `overlay-import.json` is not written, it would be {len(data)} bytes and the admin takes '
+                         f'{MAX_IMPORT >> 20} MiB at most: {by_hand}, {after}')
+    (out / 'overlay-import.json').write_bytes(data)
+    return (f'{written}, and `overlay-import.json`, the same files in one ({len(data)} bytes, sha256 {lf.sha256(data)})',
+            f'Import: Admin › Overlay › Import, `overlay-import.json` (at most {MAX_IMPORT >> 20} MiB), or {by_hand}; {after}')
 
 
 def cmd_build(args) -> int:
@@ -938,7 +1090,7 @@ def cmd_build(args) -> int:
     if errors:
         print(f'{len(errors)} error(s), nothing written but check.tsv; first: {errors[0]}')
         return 1
-    doc = json.loads(base.raw)
+    doc = copy.deepcopy(base.doc)
     texts = doc.setdefault('texts', {})
     if added:
         sec = doc.setdefault('added', {})
@@ -964,8 +1116,7 @@ def cmd_build(args) -> int:
                 doc['server'][en] = new
                 typo_rows.append(('server', en, fr, new, en))
     doc['texts'] = {f: dict(sorted(k.items())) for f, k in sorted(texts.items())}
-    data = (json.dumps(doc, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
-    (args.out / 'client_texts.json').write_bytes(data)
+    written, how = write_layout(args.out, doc, args.layout)
     content_rows = [(f, k, kind_of(f, k), r['state'], r.get('origin', 'translated'), r['english'],
                      doc['texts'][f][k]) for (f, k), r in sorted(taken.items())]
     write_tsv(args.out / 'content_fr.tsv', ['file', 'key', 'kind', 'state', 'origin', 'english', 'french'], content_rows)
@@ -981,10 +1132,10 @@ def cmd_build(args) -> int:
     warn = collections.Counter(f[1] for f in found if f[0] == 'warning')
     n_texts = sum(len(k) for k in doc['texts'].values())
     L = [f'# Batch {args.out.name}: content translated into French', '',
-         f'Built by `scripts/content_fr.py build` on top of `{base.path}` (sha256 {lf.sha256(base.raw)[:12]}…). '
+         f'Built by `scripts/content_fr.py build` on top of `{base.path}` (sha256 {base.sha256[:12]}…). '
          'The base\'s texts are kept as they are (no French replaced); its sections `added`, `english` and `server` are '
          'carried over' + (' (the typography applied to `server` too).' if args.typography else '.'), '',
-         f'- `client_texts.json`: {n_texts} French texts in {len(doc["texts"])} dictionaries '
+         f'- {written}: {n_texts} French texts in {len(doc["texts"])} dictionaries '
          f'({n_texts - sum(len(k) for k in base.texts.values())} more than the base).',
          f'- Translations taken: {len(taken)} of {len(rows)} (states {args.states}; a text "to_review" with a doubt '
          'stays out).',
@@ -1000,8 +1151,7 @@ def cmd_build(args) -> int:
     if args.typography:
         L += [f'Typography ({len(typo_rows)} texts changed): non-breaking space before : ; ! ? % and inside « »; '
               f'apostrophe: {args.apostrophe}.', '']
-    L += ['Import: Admin › Overlay › Import (`server/client_texts.json`), then restart. The server checks every text '
-          'again (placeholders, form) and refuses the whole file on an error.', '']
+    L += [how, '']
     (args.out / 'REPORT.md').write_text('\n'.join(L), encoding='utf-8')
     lines = ['# file\tbytes\tsha256']
     for p in sorted(args.out.rglob('*')):
@@ -1009,13 +1159,267 @@ def cmd_build(args) -> int:
             b = p.read_bytes()
             lines.append(f'{p.relative_to(args.out).as_posix()}\t{len(b)}\t{lf.sha256(b)}')
     lines.append('# sources')
-    for p in [base.path, Path(__file__), Path(lf.__file__)] + list(args.added) + list(args.translations) + \
+    for p in base.files + [Path(__file__), Path(lf.__file__)] + list(args.added) + list(args.translations) + \
             [args.work / 'rules' / n for n in ('glossary.tsv', 'phrasebook.tsv') if (args.work / 'rules' / n).exists()]:
         b = p.read_bytes()
         lines.append(f'{p}\t{len(b)}\t{lf.sha256(b)}')
     (args.out / 'MANIFEST').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     print(f'batch {args.out}: {n_texts} texts ({len(taken)} translated taken), {len(typo_rows)} typography changes, '
-          f'warnings {dict(warn)}; sha256 {lf.sha256(data)}')
+          f'warnings {dict(warn)}; {written}')
+    print(how)
+    return 0
+
+
+PACKET_HEADER = ['id', 'file', 'key', 'kind', 'form', 'group', 'context', 'english', 'spanish', 'japanese', 'seed', 'seed_doubt',
+                 'hints', 'keys']
+VIEW_HEADER = ['id', 'kind', 'context', 'english', 'japanese', 'seed', 'seed_doubt', 'hints']
+OUT_HEADER = ['id', 'french', 'note']
+
+
+NAME_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)?")
+
+
+def name_index(paths: list[Path]) -> dict[str, list[tuple[str, str]]]:
+    """The names already translated (the rows of translation files whose key is a name), by first word."""
+    index: dict[str, list[tuple[str, str]]] = collections.defaultdict(list)
+    seen = set()
+    for path in paths:
+        for r in read_tsv(path):
+            en, fr = r['english'].strip(), r['french'].strip()
+            first = NAME_WORD.search(en)
+            # a row without a key is a term a translator reported (terms.tsv: english, french)
+            if ('key' in r and form_of(r['file'], r['key']) != 'name') or not fr or en == fr or not first or len(en) < 4 or en in seen:
+                continue
+            seen.add(en)
+            index[first.group(0).casefold()].append((en, fr))
+    for v in index.values():
+        v.sort(key=lambda x: -len(x[0]))
+    return index
+
+
+def hints_of(rules: 'Rules', kind: str, form: str, english: str, names: dict | None = None) -> str:
+    """What the rules say about a text: the phrasebook's French for its pieces, the glossary's for its
+    names, and the French of the translated names it quotes (a text never hints at itself)."""
+    out = []
+    if kind in FORMULA_KINDS and form == 'description':
+        out += [f'{p} = {rules.phrases[p][0]}' for p in pieces(english) if p in rules.phrases]
+    low = english.casefold()
+    for t in rules.terms:
+        if t.kind in ('name', 'keep') and t.french and not (t.french[0] == t.english[0] and len(t.english[0]) < 5) and any(v.casefold() in low for v in t.english) and t.en_re.search(english):
+            out.append(f'{t.english[0]} = {t.french[0]}')
+    end = 0
+    for m in NAME_WORD.finditer(english) if names else ():
+        if m.start() < end:
+            continue
+        for en, fr in names.get(m.group(0).casefold(), ()):
+            if english.startswith(en, m.start()) and en != english.strip() and not english[m.start() + len(en):][:1].isalnum():
+                out.append(f'{en} = {fr}')
+                end = m.start() + len(en)
+                break
+    return ' ¦ '.join(dict.fromkeys(out))
+
+
+def cmd_terms(args) -> int:
+    """The terms the translators reported (merged/NNN.terms.tsv of the named sets), one French per English:
+    the most frequent, the first on a tie. Writes rules/terms.tsv and lists the terms given two ways."""
+    seen: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    order: dict[tuple[str, str], int] = {}
+    out = args.work / 'rules' / 'terms.tsv'
+    for r in (read_tsv(out) if out.exists() else []):   # what was settled before stays first
+        seen[r['english']][r['french']] += 1000
+        order.setdefault((r['english'], r['french']), len(order))
+    for name in args.names:
+        for path in sorted((args.work / 'packets' / name / 'merged').glob('*.terms.tsv')):
+            for r in read_tsv(path):
+                seen[r['english']][r['french']] += 1
+                order.setdefault((r['english'], r['french']), len(order))
+    rows, clashes = [], []
+    for en in sorted(seen, key=str.casefold):
+        best = min(seen[en], key=lambda fr: (-seen[en][fr], order[(en, fr)]))
+        rows.append([en, best, seen[en][best] % 1000 or 1, ' | '.join(fr for fr in seen[en] if fr != best)])
+        if len(seen[en]) > 1:
+            clashes.append(f'  {en} = {best} (also: ' + ', '.join(fr for fr in seen[en] if fr != best) + ')')
+    write_tsv(out, ['english', 'french', 'count', 'other'], rows)
+    print(f'{out}: {len(rows)} terms; {len(clashes)} given two ways')
+    print('\n'.join(clashes[:args.show]))
+    return 0
+TRANSLATION_HEADER = ['file', 'key', 'english', 'french', 'state', 'origin', 'doubt', 'note']
+
+
+def cmd_packets(args) -> int:
+    """Work packets for the translators: the distinct English texts of a selection of segments.tsv,
+    one key standing for all the keys with the same English and form, the texts of a unit line
+    kept together, each with its context (the line's units, their gender and element) and a seed
+    (a French text to start from: the fan wiki's)."""
+    segs = [r for path in args.segments or [args.work / 'segments.tsv'] for r in read_tsv(path)]
+    done = {(r['file'], r['key']) for path in args.done for r in read_tsv(path)}
+    seeds = {(r['file'], r['key']): (r['french'], r.get('doubt', '')) for path in args.seed for r in read_tsv(path)}
+    rules = Rules(args.work)
+    names = name_index(args.names)
+    wanted = {name: set(v.split(',')) for name, v in (('kind', args.kinds), ('form', args.forms), ('file', args.files),
+                                                      ('group', args.groups)) if v}
+    only = {(r['file'], r['key']) for path in args.keys for r in read_tsv(path)} if args.keys else None
+    lines: dict[str, list[dict]] = collections.defaultdict(list)
+    for units in args.units or [args.work / 'units.tsv']:
+        for u in (read_tsv(units) if units.exists() else []):
+            lines['unit:' + u['family']].append(u)
+    by: dict[tuple[str, str], list[dict]] = {}
+    for r in segs:
+        if (r['file'], r['key']) in done or any(r[col] not in v for col, v in wanted.items()):
+            continue
+        if args.seeded and (r['file'], r['key']) not in seeds:
+            continue
+        if only is not None and (r['file'], r['key']) not in only:
+            continue
+        by.setdefault((r['form'], r['english']), []).append(r)
+    # a unit line reads name, story, quotes, then each skill's name and description together; the other
+    # texts go by kind and by the number in their key, so a sphere's name sits by its descriptions
+    rank = {'unit_names': 0, 'unit_lore': 1, 'unit_quotes': 2, 'skill_names': 3, 'skill_descriptions': 3,
+            'leader_skills': 4, 'extra_skills': 5, 'sp_enhancements': 6}
+    forms = {'name': 0, 'description': 1, 'prose': 2}
+
+    def number(r):
+        return next((int(x) for x in r['key'].split('_') if x.isdigit()), 0)
+
+    def block(r):
+        return r['group'] if r['group'].startswith('unit:') else f"{r['kind']}:{number(r)}"
+
+    def order(v):
+        r = v[0]
+        unit = r['group'].startswith('unit:')
+        return (not unit, r['group'] if unit else r['kind'], rank.get(r['kind'], 9) if unit else 0, number(r),
+                forms.get(r['form'], 3), r['file'], r['key'])
+
+    reps = sorted(by.values(), key=order)
+    out = args.work / 'packets' / args.name
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit(f'{out}: not empty (a set of packets is written into a new directory)')
+    for d in ('in', 'view', 'out'):
+        (out / d).mkdir(parents=True)
+    if args.added:  # kept with the set: merge checks its translations against them
+        keys = {(r['file'], r['key']): r['english'] for path in args.added for r in read_tsv(path)}
+        write_tsv(out / 'added.tsv', ['file', 'key', 'english'],
+                  [(r['file'], r['key'], keys[(r['file'], r['key'])]) for v in reps for r in v if (r['file'], r['key']) in keys])
+    packets, current, last = [], [], None
+    for v in reps:
+        r = v[0]
+        # a packet closes at a change of group once it is full, so a unit line is never split
+        if len(current) >= args.size and block(r) != last:
+            packets.append(current)
+            current = []
+        last = block(r)
+        team = lines.get(r['group'], [])
+        context = '; '.join(f"{u['name']} ({u['gender']}, {u['element']}, {u['rarity']}★)" for u in team[:8])
+        seed = next((seeds[(x['file'], x['key'])] for x in v if (x['file'], x['key']) in seeds), ('', ''))
+        current.append([r['file'], r['key'], r['kind'], r['form'], r['group'], context, r['english'], r['spanish'],
+                        r['japanese'], seed[0], seed[1], hints_of(rules, r['kind'], r['form'], r['english'], names), len(v)])
+    if current:
+        packets.append(current)
+    n = 0
+    for i, rows in enumerate(packets, 1):
+        full = [dict(zip(PACKET_HEADER, [f'{i:03d}-{j:04d}'] + row)) for j, row in enumerate(rows, 1)]
+        write_tsv(out / 'in' / f'{i:03d}.tsv', PACKET_HEADER, [[r[c] for c in PACKET_HEADER] for r in full])
+        # what a translator reads: no key, the context once per group
+        view, last_group = [], None
+        for r in full:
+            view.append([r[c] if c != 'context' or r['group'] != last_group else '' for c in VIEW_HEADER])
+            last_group = r['group']
+        write_tsv(out / 'view' / f'{i:03d}.tsv', VIEW_HEADER, view)
+        n += len(rows)
+    words = sum(len(re.findall(r'\w+', v[0]['english'])) for v in reps)
+    print(f'{out}: {len(packets)} packets, {n} texts ({words} English words) standing for '
+          f'{sum(len(v) for v in reps)} keys; {sum(1 for v in reps if any((x["file"], x["key"]) in seeds for x in v))} with a seed')
+    return 0
+
+
+def cmd_merge(args) -> int:
+    """A translator's output joined to its packet and checked: <name>/out/NNN.tsv (id, french, note)
+    against <name>/in/NNN.tsv. A row without output keeps its seed (an official text read again
+    and kept) or is reported missing. Writes <name>/merged/NNN.tsv, a translation file, and
+    prints the errors by id; the code is 0 when nothing is missing and no error is left."""
+    root = args.work / 'packets' / args.name
+    packet = read_tsv(root / 'in' / f'{args.packet}.tsv')
+    ids = {p['id'] for p in packet}
+    given: dict[str, dict] = {}
+    out = root / 'out' / f'{args.packet}.tsv'
+    if out.exists():
+        for n, r in enumerate(read_tsv(out), 2):
+            if r.get('id') not in ids:
+                raise SystemExit(f'{out}:{n}: unknown id "{r.get("id")}"')
+            if r['id'] in given:
+                raise SystemExit(f'{out}:{n}: id {r["id"]} given twice')
+            if 'french' not in r or r['french'] is None:
+                raise SystemExit(f'{out}:{n}: no "french" column (header: id, french, note)')
+            given[r['id']] = r
+    rows, missing = [], []
+    for p in packet:
+        g = given.get(p['id'])
+        if g is None and not p['seed']:
+            missing.append(p['id'])
+            continue
+        rows.append([p['file'], p['key'], p['english'], g['french'] if g else p['seed'], args.state,
+                     'wiki' if p['seed'] else 'translated', '', (g.get('note') or '') if g else ''])
+    (root / 'merged').mkdir(exist_ok=True)
+    merged = root / 'merged' / f'{args.packet}.tsv'
+    write_tsv(merged, TRANSLATION_HEADER, rows)
+    # the names the translator had to settle (column terms: "English = Français ¦ …")
+    terms = []
+    for g in given.values():
+        for pair in (g.get('terms') or '').split('¦'):
+            en, sep, fr = pair.partition(' = ')
+            if sep and en.strip() and fr.strip():
+                terms.append([en.strip(), fr.strip(), g['id']])
+    write_tsv(root / 'merged' / f'{args.packet}.terms.tsv', ['english', 'french', 'id'], terms)
+    base = Base(args.base)
+    game = Game(args.sgtext, base)
+    if (root / 'added.tsv').exists():  # a set built with packets --added
+        read_added([root / 'added.tsv'], game)
+    checker = Checker(game, base, Rules(args.work), load_font(args.global_apk))
+    translations = read_translations([merged])
+    found = run_checks(checker, translations)
+    if args.fit:
+        found += fit_problems(translations, checker.font, load_font(args.global_apk, SPHERE_FONT_ENTRY))
+    write_tsv(root / 'merged' / f'{args.packet}.check.tsv', ['level', 'check', 'file', 'key', 'english', 'french', 'detail'], found)
+    id_of = {(p['file'], p['key']): p['id'] for p in packet}
+    errors = [f for f in found if f[0] == 'error']
+    shown = errors + ([f for f in found if f[0] == 'warning' and f[1] in args.warnings.split(',')] if args.warnings else [])
+    print(f'{len(packet)} rows, {len(given)} given, {len(missing)} missing, {len(errors)} error(s)')
+    if missing:
+        print('  missing: ' + ' '.join(missing[:40]) + (' …' if len(missing) > 40 else ''))
+    for level, check, file, key, _, _, detail in shown:
+        print(f'  {id_of[(file, key)]} {level} {check}: {detail[:220]}')
+    return 1 if errors or missing else 0
+
+
+def cmd_expand(args) -> int:
+    """A translation goes to every key of segments.tsv with the same English and the same form
+    (the packets hold one key for all of them); the given translations pass through."""
+    rows = read_translations(args.translations)
+    # a key that an earlier file already translates keeps that French (the official text comes first)
+    kept = {(r['file'], r['key']) for path in args.keep for r in read_tsv(path)}
+    dropped = [k for k in rows if k in kept]
+    rows = {k: r for k, r in rows.items() if k not in kept}
+    by: dict[tuple[str, str], dict] = {}
+    clash = 0
+    for (file, key), r in rows.items():
+        k = (form_of(file, key), r['english'])
+        if k in by and by[k]['french'] != r['french']:
+            clash += 1
+            continue
+        by.setdefault(k, r)
+    out = {k: [r.get(c, '') for c in TRANSLATION_HEADER] for k, r in rows.items()}
+    spread = 0
+    for s_ in (r for path in args.segments or [args.work / 'segments.tsv'] for r in read_tsv(path)):
+        k = (s_['file'], s_['key'])
+        r = by.get((s_['form'], s_['english']))
+        if k in out or k in kept or r is None:
+            continue
+        out[k] = [s_['file'], s_['key'], r['english'], r['french'], r['state'], r.get('origin', 'translated'),
+                  r.get('doubt', ''), f'same English as {r["key"]}']
+        spread += 1
+    write_tsv(args.out, TRANSLATION_HEADER, [out[k] for k in sorted(out)])
+    print(f'{args.out}: {len(out)} translations ({len(rows)} given, {spread} spread to keys with the same English; '
+          f'{clash} texts translated two ways, the first kept; {len(dropped)} left to the files kept)')
     return 0
 
 
@@ -1030,18 +1434,57 @@ def main() -> int:
     p = sub.add_parser('check', help='check translation files')
     common(p)
     p.add_argument('--report', type=Path, default=None, help='where to write check.tsv (default: <work>/check.tsv)')
+    p.add_argument('--fit', action='store_true', help='also refuse a unit name or a sphere short description that leaves its frame')
     p.add_argument('--added', type=Path, action='append', default=[], help='keys to add (file, key, english); repeatable')
     p.add_argument('translations', type=Path, nargs='+')
     p = sub.add_parser('build', help='a new batch: the base plus the translations')
     common(p)
     p.add_argument('--out', type=Path, required=True, help='new directory')
+    p.add_argument('--layout', choices=('split', 'single'), default='split',
+                   help='split: one file per dictionary and the import file (default); single: one client_texts.json')
     p.add_argument('--states', default='approved,reviewed', help='states taken, comma-separated (default approved,reviewed)')
     p.add_argument('--typography', action='store_true', help='non-breaking spaces before : ; ! ? and inside « »')
     p.add_argument('--apostrophe', choices=('typographic', 'straight', 'keep'), default='keep')
     p.add_argument('--added', type=Path, action='append', default=[], help='keys to add (file, key, english); repeatable')
     p.add_argument('translations', type=Path, nargs='+')
+    p = sub.add_parser('packets', help='work packets for the translators, from segments.tsv')
+    p.add_argument('--work', type=Path, default=DEFAULT_WORK)
+    p.add_argument('--name', required=True, help='the packets go to <work>/packets/<name>/in')
+    p.add_argument('--kinds', default='', help='kinds taken, comma-separated (default all)')
+    p.add_argument('--forms', default='', help='forms taken: name, description, prose (default all)')
+    p.add_argument('--files', default='', help='dictionaries taken (default all)')
+    p.add_argument('--groups', default='', help='groups taken, such as unit:10011 (default all)')
+    p.add_argument('--keys', type=Path, action='append', default=[], help='TSV (file, key): only these keys')
+    p.add_argument('--size', type=int, default=300, help='texts per packet (a unit line is never split)')
+    p.add_argument('--done', type=Path, action='append', default=[], help='translation files whose keys are left out')
+    p.add_argument('--seed', type=Path, action='append', default=[], help='translation files given as a starting point')
+    p.add_argument('--seeded', action='store_true', help='only the texts that have a seed')
+    p.add_argument('--segments', type=Path, action='append', default=[], help='instead of <work>/segments.tsv, same columns (texts of added keys)')
+    p.add_argument('--units', type=Path, action='append', default=[], help='instead of <work>/units.tsv, same columns')
+    p.add_argument('--added', type=Path, action='append', default=[],
+                   help='keys to add (file, key, english) that --segments holds: copied to <name>/added.tsv, which merge reads')
+    p.add_argument('--names', type=Path, action='append', default=[],
+                   help='translation files whose names (units, spheres, items) are hinted where a text quotes them')
+    p = sub.add_parser('merge', help="join a translator's output to its packet and check it")
+    common(p)
+    p.add_argument('--name', required=True)
+    p.add_argument('--packet', required=True, help='NNN')
+    p.add_argument('--state', choices=STATES, default='to_review')
+    p.add_argument('--fit', action='store_true', help='also refuse a unit name or a sphere short description that leaves its frame')
+    p.add_argument('--warnings', default='', help='warnings printed with the errors, comma-separated (phrasebook, width…)')
+    p = sub.add_parser('terms', help='collect the terms the translators reported into rules/terms.tsv')
+    p.add_argument('--work', type=Path, default=DEFAULT_WORK)
+    p.add_argument('--show', type=int, default=40)
+    p.add_argument('names', nargs='+', help='packet sets')
+    p = sub.add_parser('expand', help='spread translations to the keys with the same English')
+    p.add_argument('--work', type=Path, default=DEFAULT_WORK)
+    p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--keep', type=Path, action='append', default=[], help='translation files whose keys keep their French')
+    p.add_argument('--segments', type=Path, action='append', default=[], help='instead of <work>/segments.tsv, same columns (texts of added keys)')
+    p.add_argument('translations', type=Path, nargs='+')
     args = ap.parse_args()
-    return {'segments': cmd_segments, 'candidates': cmd_candidates, 'check': cmd_check, 'build': cmd_build}[args.cmd](args)
+    return {'segments': cmd_segments, 'candidates': cmd_candidates, 'check': cmd_check, 'build': cmd_build,
+            'packets': cmd_packets, 'merge': cmd_merge, 'terms': cmd_terms, 'expand': cmd_expand}[args.cmd](args)
 
 
 if __name__ == '__main__':

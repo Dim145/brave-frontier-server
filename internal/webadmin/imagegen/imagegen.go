@@ -52,6 +52,7 @@ import (
 	"bfserver/internal/audit"
 	"bfserver/internal/i18n"
 	ig "bfserver/internal/imagegen"
+	"bfserver/internal/unitsprite"
 	"bfserver/internal/web"
 	"bfserver/internal/webadmin"
 	"bfserver/internal/workshop"
@@ -210,6 +211,10 @@ type jobView struct {
 	DraftHref string
 	Slot      string
 	Alt       bool
+	// SlotKind: what the slot holds; Sheet: a pose sheet (batch IG7); UseLabel: the button that
+	// puts an image into it.
+	SlotKind, UseLabel string
+	Sheet              string
 	// CanUse: "Use in the draft" is offered; CanCutout: "Remove background", at CutoutCost.
 	CanUse     bool
 	CanCutout  bool
@@ -286,6 +291,7 @@ func (m *module) jobView(c *webadmin.Ctx, st ig.Settings, j ig.Job, detail bool)
 	}
 	if j.DraftID > 0 {
 		v.DraftID, v.DraftHref, v.Slot, v.Alt = j.DraftID, draftHref(j.DraftID), j.Slot, isAlt(j.Slot)
+		v.SlotKind, v.Sheet, v.UseLabel = slotKind(c, j.Slot), sheetOf(j.Slot), c.Text(useLabel(j.Slot))
 	}
 	if !detail || len(v.Candidates) == 0 {
 		return v
@@ -296,7 +302,7 @@ func (m *module) jobView(c *webadmin.Ctx, st ig.Settings, j ig.Job, detail bool)
 		}
 	}
 	v.CanUse = j.DraftID > 0 && canUse(c) && m.drafts() != nil
-	if cm, ok := st.Cutout(); ok && c.Account.Can(adminauth.PermWorkshopGenerate) {
+	if cm, ok := st.Cutout(); ok && c.Account.Can(adminauth.PermWorkshopGenerate) && v.Sheet != unitsprite.SheetEffects { // an effects sheet stays on black
 		v.CanCutout, v.CutoutCost = true, costText(c, cm.PriceMicros)
 	}
 	return v
@@ -1005,7 +1011,9 @@ func (m *module) renderGenerate(w http.ResponseWriter, r *http.Request, c *webad
 	first := status == http.StatusOK && in.Prompt == ""
 	md, ok := st.Model(in.Model)
 	if !ok || !md.Enabled {
-		md, ok = st.Default()
+		if md, ok = st.Default(); ok && v.Draft != nil && v.Draft.Sheet != "" {
+			md = m.sheetModel(st, md)
+		}
 	}
 	if ok {
 		if fam, famOK := m.s.Family(md); famOK {
@@ -1037,6 +1045,9 @@ func (m *module) renderGenerate(w http.ResponseWriter, r *http.Request, c *webad
 		v.Images = in.Images
 		if v.Images < 1 || v.Images > caps.MaxImages {
 			v.Images = min(2, caps.MaxImages)
+			if v.Draft != nil && v.Draft.Sheet == unitsprite.SheetEffects {
+				v.Images = 1
+			}
 		}
 		for i := 1; i <= caps.MaxImages; i++ {
 			v.ImageCounts = append(v.ImageCounts, option{Value: strconv.Itoa(i), Label: strconv.Itoa(i), Selected: i == v.Images})
@@ -1078,7 +1089,8 @@ func (m *module) renderGenerate(w http.ResponseWriter, r *http.Request, c *webad
 			v.Sizes = append(v.Sizes, option{Value: s.String(), Label: s.Label(), Selected: s.W == p.Width && s.H == p.Height})
 		}
 		v.CanAlpha = caps.Transparency
-		v.Transparent = caps.Transparency && (p.Transparent || first)
+		black := v.Draft != nil && v.Draft.Sheet == unitsprite.SheetEffects // effects are drawn on black
+		v.Transparent = caps.Transparency && (p.Transparent || first && !black)
 		if v.Draft != nil && first {
 			v.Prompt = promptSkeleton(v.Draft, v.Transparent)
 		}
@@ -1101,6 +1113,10 @@ func (m *module) renderGenerate(w http.ResponseWriter, r *http.Request, c *webad
 		web.Crumb{Label: c.T("Generate")})
 	p.Path = path
 	switch {
+	case v.Draft != nil && v.Draft.Sheet != "" && v.Local:
+		p.Lead = c.T("Your image server %s draws one sheet of the unit's battle animation from the text and the references proposed below; on the job's page, the chosen one goes into the draft, which cuts it out.", v.ServerLabel)
+	case v.Draft != nil && v.Draft.Sheet != "":
+		p.Lead = c.T("The provider draws one sheet of the unit's battle animation from the text and the references proposed below. Each image costs money; on the job's page, the chosen one goes into the draft, which cuts it out.")
 	case v.Local && v.Draft != nil:
 		p.Lead = c.T("Your image server %s draws from the text and the references proposed below; on the job's page, \"Use as artwork\" or \"Use as alternate artwork\" puts the chosen one into the draft.", v.ServerLabel)
 	case v.Local:
@@ -1110,7 +1126,11 @@ func (m *module) renderGenerate(w http.ResponseWriter, r *http.Request, c *webad
 	default:
 		p.Lead = c.T("The provider draws from the text and the reference images: the illustrations of game units, your own images, or both. Each image costs money; the images come back on the job's page.")
 	}
-	webadmin.Guide(p, c.T("Say who the character is, then the pose, then the light. Two images are enough for a first try."), web.MoodNeutral)
+	if v.Draft != nil && v.Draft.Sheet != "" {
+		webadmin.Guide(p, c.T("The text is ready: only add what the artwork does not show well, such as the weapon. Keep the grid and the poses as they are, the animation counts on them."), web.MoodNeutral)
+	} else {
+		webadmin.Guide(p, c.T("Say who the character is, then the pose, then the light. Two images are enough for a first try."), web.MoodNeutral)
+	}
 	p.Problem = problem
 	p.Data = v
 	m.mux.Render(w, r, status, "imagegen/generate", p)
@@ -1133,6 +1153,9 @@ func readGenerate(r *http.Request) (ig.Input, formInput, error) {
 	fi := formInput{Model: in.Model, Prompt: in.Prompt, Units: in.Units, Images: in.Images, Params: in.Params, WithAlt: in.WithAlt}
 	if d, err := strconv.ParseInt(r.PostFormValue("draft"), 10, 64); err == nil && d > 0 {
 		in.DraftID, in.Slot = d, r.PostFormValue("slot")
+		if sheetOf(in.Slot) != "" {
+			in.Params.Reasoning = sheetReasoning
+		}
 		fi.Draft, fi.Slot, fi.Refs = d, in.Slot, append([]string{}, r.PostForm["ref"]...)
 	}
 	if r.MultipartForm != nil {

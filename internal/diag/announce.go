@@ -136,9 +136,49 @@ func (s *Service) AnnouncementReview(ctx context.Context, a *announce.Announceme
 			add("announce.night", Soon, "The notification goes out at "+gme.GameTime(start).Format("15:04")+", server time: it may wake people up.", "/when", Facts{At: Time(start)})
 		}
 	}
+	if a.News || a.Push {
+		if err := s.reviewFrench(ctx, a, add); err != nil {
+			return nil, err
+		}
+	}
 	sortFindings(out.Findings)
 	out.Ready = len(out.Findings) == 0 || out.Findings[0].Severity != Urgent
 	return out, nil
+}
+
+// reviewFrench tells how many of the players it is for would read the English although their game
+// is in French, and what a French version already begun still lacks. Never more than a remark.
+func (s *Service) reviewFrench(ctx context.Context, a *announce.Announcement, add func(string, Severity, string, string, Facts)) (err error) {
+	defer db.Recover(&err)
+	missing, started := a.FrenchMissing()
+	if len(missing) == 0 {
+		return nil
+	}
+	// The news are for everyone; a notification alone, for those who registered a phone.
+	q := "SELECT COUNT(*) AS n FROM player_languages l JOIN user_info u ON u.id = l.user_id WHERE l.lang = 'fr';"
+	if !a.News {
+		q = "SELECT COUNT(DISTINCT l.user_id) AS n FROM player_languages l JOIN push_endpoints e ON e.user_id = l.user_id WHERE l.lang = 'fr';"
+	}
+	rows, err := s.cfg.DB.Exec(ctx, q)
+	if err != nil {
+		return err
+	}
+	n := rows.At(0).Int64("n")
+	if n == 0 {
+		return nil
+	}
+	f := Facts{Count: n, Items: refsOf(missing)}
+	who := count(n, "player") + " with the game in French"
+	if !started {
+		add("announce.french_missing", Info, "There is no French version: "+who+" will read the English.", "/what", f)
+		return nil
+	}
+	step := "/what"
+	if strings.HasPrefix(missing[0], "push_") {
+		step = "/where"
+	}
+	add("announce.french_partial", Info, "The French version is not complete ("+strings.Join(missing, ", ")+"): "+who+" will read the English where it is missing.", step, f)
+	return nil
 }
 
 func (s *Service) reviewPosts(a *announce.Announcement, posts []overlay.NewsPost, skip int32, start int64, add func(string, Severity, string, string, Facts)) {

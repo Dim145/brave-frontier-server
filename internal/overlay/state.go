@@ -328,15 +328,8 @@ func (s *Service) bootState(f *FileState) {
 			}
 			return
 		}
-	case KindClientTexts:
-		if st := forge.GetClientTextsStatus(); st.Present {
-			if st.Applied {
-				f.State = StateApplied
-				f.Detail = tr.M("Applied at startup: %d \"%s\" text(s) in %d dictionary(ies); %d dictionary(ies) published with this column, %s v%d. languageCheck.php offers \"%s\".",
-					st.Texts, st.Language, st.Touched, st.Published, st.Resource.ID, st.Resource.Version, st.Language)
-			} else {
-				f.State, f.Detail = StateRefused, tr.M("Rejected at startup: %s The client's dictionaries stay those of the game; the language is not offered.", st.Error)
-			}
+	case KindClientTexts, KindClientTextsDict:
+		if clientTextsBootState(f) {
 			return
 		}
 	}

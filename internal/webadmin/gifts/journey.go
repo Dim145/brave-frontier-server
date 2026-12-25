@@ -105,6 +105,7 @@ func instantOf(unix int64) instant { return instant{unix, localTime(unix)} }
 type phoneView struct {
 	Background string
 	Text       string
+	TextFR     string // what a game in French shows instead; "": the same
 	Gifts      []phoneGift
 }
 
@@ -151,7 +152,8 @@ func (m *module) journey(c *webadmin.Ctx, id int64, in admincore.CampaignInput, 
 }
 
 func (m *module) phone(c *webadmin.Ctx, in admincore.CampaignInput) phoneView {
-	p := phoneView{Background: m.picture("common/base2.jpg"), Text: strings.TrimSpace(in.Description)}
+	p := phoneView{Background: m.picture("common/base2.jpg"), Text: strings.TrimSpace(in.Description),
+		TextFR: strings.TrimSpace(in.DescriptionFR)}
 	if p.Text == "" {
 		p.Text = admincore.DefaultGiftText
 	}
@@ -294,6 +296,8 @@ type whatView struct {
 	MoreFamilies []family
 	Title        string
 	Description  string
+	TitleFR      string
+	TextFR       string
 	DefaultText  string
 	Who          string // "for 340 players"
 	Player       string // the player another page chose, carried to the first saving
@@ -411,9 +415,10 @@ func (m *module) lots(c *webadmin.Ctx, rewards []admincore.CampaignReward, count
 // startOf returns the campaign a new one starts from: a template ("outage"), a model kept or a
 // former campaign ("42"), or nothing.
 func (m *module) startOf(r *http.Request, c *webadmin.Ctx, from string) (in admincore.CampaignInput, key string) {
-	in = admincore.CampaignInput{Title: c.T("Gift of %s", i18n.Date(gme.GameTime(m.now().Unix()))), Target: admincore.CampaignTarget{Undecided: true}}
+	name := tr.M("Gift of %s", i18n.Date(gme.GameTime(m.now().Unix())))
+	in = admincore.CampaignInput{Title: name.In(i18n.Source), TitleFR: name.In("fr"), Target: admincore.CampaignTarget{Undecided: true}}
 	if mod, ok := findModel(from); ok {
-		return mod.input(c.Lang), mod.ID
+		return mod.input(), mod.ID
 	}
 	if id, err := strconv.ParseInt(from, 10, 64); err == nil && id > 0 {
 		if camp, err := m.core.Campaign(r.Context(), id); err == nil {
@@ -465,7 +470,7 @@ func (m *module) renderWhat(w http.ResponseWriter, r *http.Request, c *webadmin.
 	}
 	v := whatView{journeyView: m.journey(c, id, in, a, stepWhat), Template: template, Lots: m.lots(c, in.Rewards, counts, a),
 		Families: m.families(c, families), MoreFamilies: m.families(c, moreFamilies), Title: in.Title, Description: in.Description,
-		DefaultText: admincore.DefaultGiftText, Player: player}
+		TitleFR: in.TitleFR, TextFR: in.DescriptionFR, DefaultText: admincore.DefaultGiftText, Player: player}
 	v.Errors = errs
 	if a.Known {
 		v.Who = c.T("for %s", a.words(c))
@@ -511,6 +516,7 @@ func (m *module) what(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		start, k := m.startOf(r, c, from)
 		if k != "" {
 			key, in.Title, in.Description, in.Rewards = k, start.Title, start.Description, start.Rewards
+			in.TitleFR, in.DescriptionFR = start.TitleFR, start.DescriptionFR
 			if in.Target.Undecided {
 				in.Target = start.Target
 			}
@@ -524,7 +530,8 @@ var giftAliases = map[string]string{"ticket": "summon_ticket_v2", "selector": "s
 
 // prefill puts in the first step what another page gives in the address (docs/web/gifts.md
 // § "Opening the journey filled in"): a gift (kind, id or ticket, count), title, message (or
-// text), player. The gift replaces those of the model, the rest its words and its players;
+// text), their French (title_fr, message_fr), player. The gift replaces those of the model, the
+// rest its words and its players;
 // nothing is written. What does not hold shows as an error next to its field.
 func (m *module) prefill(r *http.Request, c *webadmin.Ctx, in *admincore.CampaignInput) (counts []string, errs errList) {
 	q := r.URL.Query()
@@ -546,11 +553,19 @@ func (m *module) prefill(r *http.Request, c *webadmin.Ctx, in *admincore.Campaig
 			counts[0] = "1"
 		}
 	}
+	// A title or a message given in English alone also sets aside the French of the model, which
+	// says something else.
 	if v := get("title"); v != "" {
-		in.Title = web.Shorten(79, v)
+		in.Title, in.TitleFR = web.Shorten(79, v), ""
 	}
 	if v := get("message", "text"); v != "" {
-		in.Description = web.Shorten(199, v)
+		in.Description, in.DescriptionFR = web.Shorten(199, v), ""
+	}
+	if v := get("title_fr"); v != "" {
+		in.TitleFR = web.Shorten(79, v)
+	}
+	if v := get("message_fr", "text_fr"); v != "" {
+		in.DescriptionFR = web.Shorten(199, v)
 	}
 	if t, ok := m.onePlayer(r, get("player")); ok {
 		in.Target = t
@@ -596,6 +611,7 @@ func (m *module) saveWhat(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	}
 	var errs errList
 	in.Title, in.Description = strings.TrimSpace(r.PostFormValue("title")), strings.TrimSpace(r.PostFormValue("description"))
+	in.TitleFR, in.DescriptionFR = strings.TrimSpace(r.PostFormValue("title_fr")), strings.TrimSpace(r.PostFormValue("description_fr"))
 	var counts []string
 	in.Rewards, counts = m.parseLots(r.PostForm, c, drop, &errs)
 	if reading(op) {
@@ -1067,6 +1083,7 @@ func (m *module) parseWhen(r *http.Request, c *webadmin.Ctx, rhythm string) (at 
 // warning is a finding of the review, in plain words, with its choices.
 type warning struct {
 	Urgent      bool
+	Info        bool // good to know, nothing to fix
 	Title, Text string
 	Fix, FixTo  string
 	Keep        string // address of "It is intended"; "": no such choice
@@ -1110,7 +1127,7 @@ func (m *module) review(r *http.Request, in admincore.CampaignInput) (diag.Campa
 
 func (m *module) warnings(c *webadmin.Ctx, base string, rv diag.CampaignReview, ok []string) (out []warning) {
 	for _, f := range rv.Findings {
-		w := warning{Urgent: f.Severity == diag.Urgent}
+		w := warning{Urgent: f.Severity == diag.Urgent, Info: f.Severity == diag.Info}
 		switch f.Code {
 		case "campaign.no_audience":
 			w.Title, w.Text = c.T("Nobody would receive it"), c.T("No player matches your choice right now.")
@@ -1146,6 +1163,17 @@ func (m *module) warnings(c *webadmin.Ctx, base string, rv diag.CampaignReview, 
 		case "campaign.invalid":
 			w.Title = c.T("The server would refuse it") // the reasons are added by renderCheck
 			w.Fix, w.FixTo = c.T("Fix the gifts"), base+"/edit"
+		case "campaign.french_missing", "campaign.french_partial":
+			w.Title = tr.Plural(c.Lang, int(f.Facts.Count), "1 of these players has the game in French", "%d of these players have the game in French", f.Facts.Count)
+			switch {
+			case f.Code == "campaign.french_missing":
+				w.Text = c.T("They will read the message and the title in English.")
+			case len(f.Facts.Items) > 0 && f.Facts.Items[0].ID == "title_fr":
+				w.Text = c.T("They will read the message in French, and the title of the notification in English.")
+			default:
+				w.Text = c.T("They will read the title of the notification in French, and the message in English.")
+			}
+			w.Fix, w.FixTo = c.T("Write the French"), base+"/edit"
 		default:
 			continue
 		}
@@ -1218,7 +1246,7 @@ func (m *module) renderCheck(w http.ResponseWriter, r *http.Request, c *webadmin
 		v.EffectNote = c.T("The gift goes out on time, without a restart. A player already in the game sees it at their next login.")
 	}
 	line, mood := c.T("Read the sentence word for word: it is exactly what will happen."), web.MoodNeutral
-	if len(v.Warnings) > 0 {
+	if slices.ContainsFunc(v.Warnings, func(w warning) bool { return !w.Info }) {
 		line, mood = c.T("One point deserves a look before it goes out."), web.MoodWorried
 	}
 	p := m.page(r, c, c.T("Give a gift"), web.Crumb{Label: c.T("Give a gift")})

@@ -47,8 +47,8 @@ type pendingOp struct {
 	payload any
 }
 
-// maxPayloads: the previews that keep what they prepared (imports: up to 4 MiB each);
-// maxPayloadsPerKey, those of one key.
+// maxPayloads: the previews that keep what they prepared (imports: up to 4 MiB each, 32
+// with client texts); maxPayloadsPerKey, those of one key.
 const (
 	maxPayloads       = 8
 	maxPayloadsPerKey = 2

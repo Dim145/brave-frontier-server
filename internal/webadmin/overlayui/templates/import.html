@@ -9,7 +9,7 @@
   <div class="field">
     <label for="file">{{tr "JSON file"}}</label>
     <input class="input" type="file" id="file" name="file" accept=".json,application/json" aria-describedby="file-help">
-    <p class="hint" id="file-help">{{tr "%d MiB at most, strict JSON (UTF-8)." .MaxMiB}}</p>
+    <p class="hint" id="file-help">{{tr "%d MiB at most (%d with server/client_texts.json), strict JSON (UTF-8)." .MaxMiB .TextsMiB}}</p>
   </div>
   <div class="field">
     <label for="text">{{tr "Or the content, pasted"}}</label>

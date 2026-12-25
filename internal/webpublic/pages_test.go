@@ -294,6 +294,28 @@ func TestGate(t *testing.T) {
 
 // Where to get it, outside gates and Bazaar: the missions where the unit is captured and the
 // rewards, read from the catalog index; what the game hides is not there.
+// X39: a capture certain until the player's first clear, on the unit's page and the mission's.
+func TestFirstClearCaptureText(t *testing.T) {
+	f := newFixture(t, "en", nil)
+	catalog.SetObtainTables(func() catalog.ObtainTables {
+		return catalog.ObtainTables{Live: catalog.MissionLive{Archived: func(int32) bool { return true }},
+			Captures: func() func(int32) []catalog.Capture {
+				return func(mission int32) []catalog.Capture {
+					if mission != 1001 {
+						return nil
+					}
+					return []catalog.Capture{{Unit: 60017, Percent: 100, First: true}, {Unit: 10017, Percent: 100, First: true, After: 15}}
+				}
+			}}
+	})
+	t.Cleanup(func() { catalog.SetObtainTables(nil) })
+	never, then := "certain until your first clear, then no longer possible", "certain until your first clear, then 15%"
+	wants(t, "unit", f.body("/units/60017", 200), `<span class="source-form">`+never+"\u00a0· Mistral", `<span class="source-chance">100%</span>`)
+	wants(t, "unit, then a chance", f.body("/units/10017", 200), then)
+	wants(t, "mission", f.body("/missions/1001", 200), "\u00a0· "+never, "\u00a0· "+then, `<span class="unit-row-chance">100%</span>`)
+	wants(t, "mission (fr)", f.body("/missions/1001?lang=fr", 200), "puis impossible", "puis 15\u202f%")
+}
+
 func TestUnitCapturesAndRewards(t *testing.T) {
 	f := newFixture(t, "en", nil)
 	// Magress: a gate, and two missions; the best chance first (the Vortex, open on Wednesday).

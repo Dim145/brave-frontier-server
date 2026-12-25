@@ -17,6 +17,7 @@ import (
 	"bfserver/internal/adminauth"
 	"bfserver/internal/i18n"
 	ig "bfserver/internal/imagegen"
+	"bfserver/internal/unitsprite"
 	"bfserver/internal/workshop"
 )
 
@@ -99,7 +100,8 @@ func (f *fakeDrafts) UseGenerated(ctx context.Context, actor workshop.Actor, id 
 	f.mu.Lock()
 	f.used = append(f.used, fakeUse{id: id, slot: slot, sha: sha, keep: keep, candidate: candidate, actorLogin: actor.Login})
 	f.mu.Unlock()
-	return workshop.UseResult{SHA: strings.Repeat("c", 64), Fit: workshop.Fit{W: t.W, H: t.H, ImageW: 40, ImageH: 32, Scale: 1, Opaque: keep}}, nil
+	return workshop.UseResult{SHA: strings.Repeat("c", 64), Fit: workshop.Fit{W: t.W, H: t.H, ImageW: 40, ImageH: 32, Scale: 1, Opaque: keep},
+		Sheet: t.Sheet, Animated: t.Sheet == "attack"}, nil
 }
 
 // unitDraft is draft 7, unit 910031 (template 10031), artwork and alternate artwork open.
@@ -351,6 +353,155 @@ func TestDraftCutoutAndUse(t *testing.T) {
 	}
 	if r := b.post("/imagegen/jobs/1", "/imagegen/jobs/1/cutout", url.Values{"sha": {sha}}); r.code != http.StatusUnprocessableEntity {
 		t.Errorf("cutout while off: %d", r.code)
+	}
+}
+
+// posesDraft is unitDraft with its three pose sheets open (batch IG7), for an attack of kind attack.
+func posesDraft(attack string) *fakeDrafts {
+	f := unitDraft()
+	for _, s := range []struct {
+		kind string
+		w, h int
+	}{{"idle", 2048, 1360}, {"attack", 2304, 1280}, {"effects", 2048, 1024}} {
+		f.d.Targets = append(f.d.Targets, workshop.GenTarget{Slot: workshop.Slot{Name: "poses-" + s.kind, Label: workshop.SheetTitle(s.kind),
+			Path: "poses/" + s.kind}, Sheet: s.kind, Attack: attack, Tall: 88, W: s.w, H: s.h})
+	}
+	f.refs = []workshop.GenReference{
+		{Key: "draft:ills-full", Source: "draft:7:ills-full", Label: i18n.Msg{ID: "Artwork of the draft"}, Preview: "/workshop/7/file/ills-full"},
+		{Key: "poses:style", Source: "sprites:820808", Label: i18n.Msg{ID: "Style"}, Preview: "/workshop/7/preview/poses-style", Whole: true},
+	}
+	f.data = map[string][]byte{"draft:ills-full": pngOf(1300, 1100), "poses:style": pngOf(1520, 960)}
+	return f
+}
+
+// TestPoseSheetForms (batch IG7): the form of each pose sheet: its text (the references by their
+// number, the grid, the poses of the kind of attack, the matter of the element), its size, the
+// transparent background or the black one; the job: the reasoning effort, the style sheet sent
+// whole; "Use as … sheet" leads to the mode of the draft that made something of it.
+func TestPoseSheetForms(t *testing.T) {
+	e := newEnv(t, true)
+	e.drafts = posesDraft("spell")
+	b := e.owner()
+	e.saveKey(b, falKey, "20")
+	gpt := func(sheet string) string { return b.get(GenerateURL(7, "poses/"+sheet) + "&model=gpt-image").body }
+	idle, attack, effects := gpt("idle"), gpt("attack"), gpt("effects")
+	for name, c := range map[string]struct {
+		body string
+		want []string
+	}{
+		"idle": {idle, []string{"Battle animation of a workshop draft", "Idle and run sheet", "Style, from image 2", "about 88 pixels tall", "BIG head",
+			"grid of 3 columns and 2 rows", "Cells 5 and 6 are two frames of a fast dash", "Background fully transparent", `<option value="2048x1360" selected>`,
+			"the unit is about 88 pixels tall in the game"}},
+		"attack": {attack, []string{"Attack sheet", "Image 1 is the approved battle sprite", "Image 2 shows OTHER characters", "(3) gathering power",
+			"(8) back to the battle stance", `<option value="2304x1280" selected>`, "Spell"}},
+		"effects": {effects, []string{"Effects sheet", "(1) a magic circle of bright orange and red flames", "flat pure black (#000000)", `<option value="2048x1024" selected>`}},
+	} {
+		for _, w := range c.want {
+			if !strings.Contains(c.body, w) {
+				t.Errorf("%s: %q missing", name, w)
+			}
+		}
+		if strings.Contains(c.body, "%!") || strings.Contains(c.body, "%s") || strings.Contains(c.body, "content/poses/") {
+			t.Errorf("%s: a hole in the text, or a content path", name)
+		}
+		checkPage(t, name, c.body)
+	}
+	if !strings.Contains(idle, `name="transparent" value="1" checked`) || strings.Contains(effects, `name="transparent" value="1" checked`) {
+		t.Error("the transparent background: on for the poses, off for the effects")
+	}
+	// Without a model chosen: the one that draws a transparent background, not the default one.
+	for _, sheet := range unitsprite.SheetKinds {
+		if p := b.get(GenerateURL(7, "poses/"+sheet)).body; !strings.Contains(p, `<option value="gpt-image" selected>`) {
+			t.Errorf("%s: the form does not open on gpt-image", sheet)
+		}
+	}
+	if p := b.get("/imagegen/generate").body; !strings.Contains(p, `<option value="nano-banana-pro" selected>`) {
+		t.Error("an artwork's form does not open on the default model")
+	}
+	if !strings.Contains(idle, `id="weapon-hint"`) || strings.Contains(attack, `id="weapon-hint"`) {
+		t.Error("the hint about the weapon: on the idle sheet only")
+	}
+	// A model without transparency: a plain background to cut out.
+	if p := b.get(GenerateURL(7, "poses/idle") + "&model=nano-banana-pro").body; !strings.Contains(p, "plain solid light grey (#E6E6E6)") {
+		t.Error("no plain background for an opaque model")
+	}
+
+	send := func(sheet, model string) ig.Job {
+		t.Helper()
+		form := url.Values{"model": {model}, "prompt": {"a sheet"}, "images": {"1"}, "draft": {"7"}, "slot": {"poses/" + sheet}, "ref": {"draft:ills-full", "poses:style"}}
+		if model == "gpt-image" {
+			form.Set("size", "2048x1360")
+			form.Set("transparent", "1")
+		} else {
+			form.Set("aspect", "3:2")
+			form.Set("resolution", "2K")
+		}
+		r := b.upload(GenerateURL(7, "poses/"+sheet), "/imagegen/generate", form)
+		if r.code != http.StatusSeeOther {
+			t.Fatalf("generate: %d\n%s", r.code, r.body)
+		}
+		id, _ := strconv.ParseInt(r.loc[strings.LastIndex(r.loc, "/")+1:], 10, 64)
+		return e.waitJob(id)
+	}
+	j := send("idle", "gpt-image")
+	e.prov.mu.Lock()
+	req := e.prov.reqs[len(e.prov.reqs)-1]
+	e.prov.mu.Unlock()
+	if j.Params.Reasoning != "high" || req.Params.Reasoning != "high" || !req.Params.Transparent || req.Params.Width != 2048 || len(req.References) != 2 {
+		t.Errorf("request: %+v, %d references", req.Params, len(req.References))
+	}
+	for i, side := range []int{1024, 1520} { // the artwork reduced, the style sheet whole
+		if cfg, err := png.DecodeConfig(bytes.NewReader(req.References[i])); err != nil || cfg.Width != side {
+			t.Errorf("reference %d: %d pixels wide (%v), want %d", i+1, cfg.Width, err, side)
+		}
+	}
+	page := b.get("/imagegen/jobs/1").body
+	if !strings.Contains(page, "Use as idle sheet") || strings.Contains(page, `name="keep_background"`) || !strings.Contains(b.get("/imagegen").body, "Idle and run sheet") {
+		t.Errorf("job page:\n%s", page)
+	}
+	checkPage(t, "sheet job", page)
+	// "Use": the sheet kept, then the animation made.
+	use := func(j ig.Job) string {
+		t.Helper()
+		p := "/imagegen/jobs/" + strconv.FormatInt(j.ID, 10)
+		r := b.post(p, p+"/use", url.Values{"sha": {j.Results[0]}})
+		if r.code != http.StatusSeeOther {
+			t.Fatalf("use: %d\n%s", r.code, r.body)
+		}
+		return r.loc
+	}
+	if to := use(j); to != "/workshop/7?done=poses-sheet#from-poses" {
+		t.Errorf("after the idle sheet: %s", to)
+	}
+	if to := use(send("attack", "gpt-image")); to != "/workshop/7?done=poses#from-poses" {
+		t.Errorf("after the attack sheet: %s", to)
+	}
+	// An effects sheet stays on black: no background removal. A model without that setting gets no
+	// reasoning effort.
+	j = send("effects", "gpt-image")
+	if p := b.get("/imagegen/jobs/" + strconv.FormatInt(j.ID, 10)).body; strings.Contains(p, "/cutout") || !strings.Contains(p, "Use as effects sheet") {
+		t.Errorf("effects job page:\n%s", p)
+	}
+	if j = send("idle", "nano-banana-pro"); j.Params.Reasoning != "" {
+		t.Errorf("reasoning effort of nano-banana-pro: %q", j.Params.Reasoning)
+	}
+}
+
+// TestSheetPrompts: every kind of attack has eight poses and eight effects, and no text has a hole.
+func TestSheetPrompts(t *testing.T) {
+	for _, attack := range unitsprite.AttackKinds {
+		for _, sheet := range unitsprite.SheetKinds {
+			for _, tall := range []int{65, 140} {
+				dv := &draftView{Sheet: sheet, Attack: attack, Large: tall == 140, Tall: tall, element: "Dark", Refs: []refOption{{Key: "poses:model"}, {Key: "poses:style"}}}
+				p := sheetPrompt(dv, true)
+				if strings.Contains(p, "%") || len(p) < 600 || len(p) > ig.MaxPromptRunes || (sheet != "idle" && !strings.Contains(p, "(8) ")) || strings.Contains(p, "(9)") {
+					t.Errorf("%s, %s, %d: %d characters\n%s", attack, sheet, tall, len(p), p)
+				}
+				if sheet == "idle" && strings.Contains(p, "BIG head") == dv.Large {
+					t.Errorf("%d pixels: not the style of its build\n%s", tall, p)
+				}
+			}
+		}
 	}
 }
 

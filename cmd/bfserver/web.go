@@ -149,24 +149,32 @@ func (i *webInfo) sessionCount() int {
 }
 
 // gameNews returns the visible announcements (internal/gme/boot.NewsBoard) for the game
-// page: the HTML of the announcement (posts.json) as is, or its escaped text.
-func gameNews(nowUnix uint64) (string, string, []webgame.Post) {
-	return gamePosts(gmeboot.NewsBoard(nowUnix))
+// page, in the language of the page: the HTML of the announcement (posts.json) as is, or its
+// escaped text.
+func gameNews(nowUnix uint64, lang string) (string, string, []webgame.Post) {
+	page, posts := gmeboot.NewsBoard(nowUnix)
+	return gamePosts(page, posts, lang)
 }
 
 // gamePosts returns the page and the announcements for the game page (served, or batch W9
 // preview). The <article> fragment written by the admin (newsArticleBody, web_news.go) only
-// gives its body there: the template already shows the title and the date.
-func gamePosts(page gmeboot.NewsPage, posts []gmeboot.NewsPost) (string, string, []webgame.Post) {
+// gives its body there: the template already shows the title and the date. An announcement
+// without a version in lang stays in English, and says so.
+func gamePosts(page gmeboot.NewsPage, posts []gmeboot.NewsPost, lang string) (string, string, []webgame.Post) {
 	out := make([]webgame.Post, 0, len(posts))
 	for _, p := range posts {
+		in := ""
+		if lang != "en" && (lang != "fr" || !p.French()) {
+			in = "en"
+		}
+		p = p.In(lang)
 		body := template.HTML(p.HTML)
 		if p.HTML == "" {
 			body = template.HTML(strings.ReplaceAll(template.HTMLEscapeString(strings.ReplaceAll(p.Body, "\r", "")), "\n", "<br>"))
 		} else if b, ok := newsArticleBody(p); ok {
 			body = b
 		}
-		out = append(out, webgame.Post{ID: p.ID, Title: p.Title, Date: p.Start[:min(10, len(p.Start))], Body: body})
+		out = append(out, webgame.Post{ID: p.ID, Title: p.Title, Date: p.Start[:min(10, len(p.Start))], Body: body, Lang: in})
 	}
 	return page.Title, page.Empty, out
 }
@@ -303,7 +311,7 @@ func webSettingsView(cfg settings) []webadmin.Setting {
 		{Group: tr.N("/dls and pages"), Name: "BF_PUBLIC_HOST", Value: cfg.Dls.PublicHost, Help: tr.N("host announced by /dls (empty: the requested host)")},
 		{Group: tr.N("/dls and pages"), Name: "BF_WEB_BASE_URL", Value: cfg.WebBaseURL, Help: tr.N("public address of the web pages")},
 		{Group: tr.N("/dls and pages"), Name: "BF_ACCOUNT_REMINDER", Value: strconv.FormatBool(cfg.AccountReminder), Help: tr.N("\"Secure your account?\" reminder")},
-		{Group: tr.N("/dls and pages"), Name: "BF_LANGUAGES", Value: strings.Join(cfg.Languages, ","), Help: tr.N("languages of the language screen of the patched client (none: English only); fr only if server/client_texts.json is taken (X13)")},
+		{Group: tr.N("/dls and pages"), Name: "BF_LANGUAGES", Value: strings.Join(cfg.Languages, ","), Help: tr.N("languages of the language screen of the patched client (none: English only); fr only if the client texts are taken (X13)")},
 		{Group: tr.N("/dls and pages"), Name: "BF_SHOP", Value: strconv.FormatBool(cfg.Shop), Help: tr.N("shop page (/bf/web/shop) and its link on the Account page (batch B3, X15)")},
 		{Group: tr.N("Game rules"), Name: "BF_REQUIRE_SESSION_TOKEN", Value: val("BF_REQUIRE_SESSION_TOKEN", "true"), Help: tr.N("login token required")},
 		{Group: tr.N("Game rules"), Name: "BF_TRANSFER_PBKDF2_ITERATIONS", Value: val("BF_TRANSFER_PBKDF2_ITERATIONS", "600000"), Help: tr.N("PBKDF2 iterations (player and admin accounts)")},

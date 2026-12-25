@@ -25,7 +25,12 @@ After a sending, the receipt says in words what became of it, per result, and "S
 
 Every send and every unsubscription goes into the audit log (`push.send`, `push.registration.delete`), with the text and the report (queued, filtered…).
 
-The text goes out as is to the phones, without translation. The automatic notifications (gifts, campaigns, friends, raids, new week, restart) have their own texts, in English and in French according to the player's language.
+The text written on this page goes out as is to the phones, in one language. Two others follow the language of each player's game, English by default:
+
+- the notification of an **announcement** and the one of a **gift campaign**, when their optional French has been written ([news.md](news.md#french-version), [gifts.md](gifts.md#french-version));
+- the automatic notifications (gifts, friends, raids, new week, restart), whose texts exist in English and in French.
+
+A phone never gets half a translation: the French title and the French text go together, or the whole notification stays in English.
 
 ## MCP tools
 

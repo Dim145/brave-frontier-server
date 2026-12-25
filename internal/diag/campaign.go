@@ -117,6 +117,20 @@ func (s *Service) review(ctx context.Context, c admincore.Campaign, now int64) (
 			add("campaign.unknown_players", Soon, Facts{Count: n, Items: refsOf(preview.Unknown)},
 				count(n, "player id")+" of the list match nobody: "+listed(preview.Unknown)+".", "edit_campaign", "Fix the list")
 		}
+		if n := int64(preview.French); n > 0 {
+			who := count(n, "targeted player") + " with the game in French will read "
+			switch {
+			case c.TitleFR == "" && c.DescriptionFR == "":
+				add("campaign.french_missing", Info, Facts{Count: n, Items: refsOf([]string{"title_fr", "description_fr"})},
+					"There is no French version: "+who+"the title and the description in English.", "edit_campaign", "Write the French")
+			case c.TitleFR == "":
+				add("campaign.french_partial", Info, Facts{Count: n, Items: refsOf([]string{"title_fr"})},
+					"The French title is missing: "+who+"the title of the notification in English.", "edit_campaign", "Write the French")
+			case c.DescriptionFR == "":
+				add("campaign.french_partial", Info, Facts{Count: n, Items: refsOf([]string{"description_fr"})},
+					"The French description is missing: "+who+"the text of the Presents box in English.", "edit_campaign", "Write the French")
+			}
+		}
 		for _, t := range out.Totals {
 			if t.Factor >= unusualFactor {
 				add("campaign.above_usual", Soon, Facts{Reason: t.Type, Count: t.Total, Total: t.Usual, Factor: t.Factor, Items: refsOf(nonEmpty(t.ID))},

@@ -21,24 +21,37 @@
 
 <section class="section stack-sm" aria-labelledby="title-by-file">
   <h2 id="title-by-file">{{tr "By file"}}</h2>
-  {{- if .Files}}
+  {{- if or .Files .Texts.Rows}}
   <div class="table-wrap" role="region" aria-labelledby="title-by-file" tabindex="0">
     <table class="table table-stack">
       <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Domain"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Download"}}</span></th></tr></thead>
       <tbody>
-        {{- range .Files}}
+        {{- range .Files}}{{template "ex-row" .}}{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{- if .Texts.Rows}}
+  <details><summary id="title-texts">{{tr "Client texts, one file per dictionary: %d files" (len .Texts.Rows)}}</summary>
+  <p class="hint">{{tr "They are in the full bundle and in the bundle of their domain."}}</p>
+  <div class="table-wrap" role="region" aria-labelledby="title-texts" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Domain"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Download"}}</span></th></tr></thead>
+      <tbody>
+        {{- range .Texts.Rows}}{{template "ex-row" .}}{{end}}
+      </tbody>
+    </table>
+  </div></details>
+  {{- end}}
+  {{- else}}
+  {{template "c-empty" (dict "icon" "layers" "title" (trs "Empty overlay") "text" (trs "No file to export: the game serves the image."))}}
+  {{- end}}
+</section>
+{{end}}{{end}}
+{{define "ex-row"}}
         <tr>
           <td data-label="{{tr "File"}}"><a class="mono" href="{{url .URL}}">{{.Spec.Path}}</a>{{if .Spec.Unread}} <span class="subtle">{{tr "(not read by the server)"}}</span>{{end}}</td>
           <td data-label="{{tr "Domain"}}">{{.Spec.Domain}}</td>
           <td data-label="{{tr "Size"}}" class="num">{{tr "%s B" (num lang .Size)}}</td>
           <td data-label="{{tr "Download"}}" class="actions"><a class="btn btn-ghost btn-sm" href="{{url "/export/download"}}?path={{.Spec.Path}}" download>{{icon "download"}}{{tr "Export"}}</a></td>
         </tr>
-        {{- end}}
-      </tbody>
-    </table>
-  </div>
-  {{- else}}
-  {{template "c-empty" (dict "icon" "layers" "title" (trs "Empty overlay") "text" (trs "No file to export: the game serves the image."))}}
-  {{- end}}
-</section>
-{{end}}{{end}}
+{{end}}

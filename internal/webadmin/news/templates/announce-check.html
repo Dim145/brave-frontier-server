@@ -13,8 +13,8 @@
         {{- with .ReachSum}}<p class="nw-reach">{{icon "users"}}<span>{{.}}</span></p>{{end}}</section>
     </div>
     <div class="nw-side stack">
-      {{- if .A.Push}}{{template "c-notification" (dict "title" .N.Title "text" .N.Body)}}{{end}}
-      {{- if and .A.News .HasGame}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/draft-" .A.ID "/game") "title" (trs "In the game, among the other news"))}}{{end}}
+      {{- if .A.Push}}{{template "nw-notifications" .}}{{end}}
+      {{- if and .A.News .HasGame}}{{template "nw-phones" .}}{{end}}
     </div>
   </div>
   <div class="savebar"><p class="effect-mini">{{if .Ready}}{{tr "You can correct or withdraw the news later. A notification cannot be taken back."}}{{else}}{{tr "Settle the marked points first."}}{{end}}</p>

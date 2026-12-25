@@ -11,6 +11,7 @@
   {{- with .Background}}<img class="gc-phone-bg" src="{{url .}}" alt="" loading="lazy" decoding="async">{{end}}
   <figcaption>{{tr "Presents box##preview"}}</figcaption>
   {{- if .Gifts}}<ul>{{range .Gifts}}<li>{{template "c-art" (dict "src" .Src "size" 40 "icon" .Icon)}}<span>{{.Words}}<small lang="en">{{$.Text}}</small></span></li>{{end}}</ul>
+  {{- with $.TextFR}}<p class="gc-phone-fr"><small>{{tr "For a game in French:"}}</small> <span lang="fr">{{.}}</span></p>{{end}}
   {{- else}}<p>{{tr "The gifts you add show here."}}</p>{{end}}
 </figure>{{end}}
 

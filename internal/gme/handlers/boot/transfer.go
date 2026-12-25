@@ -26,8 +26,8 @@ package boot
 //     otherwise, the original rejection (invalid password);
 //   - TransferCodeCheck and Transfer accept a username in place of the Transfer ID
 //     (verifyAccount). An all-digit Transfer ID follows the original path.
-//   - Transfer without a session reserves the device through Ma5GnU0H when the advertising
-//     id is zero (claimIDOf): the patched client puts altvid there, which the next login
+//   - Transfer without a session reserves the device through Ma5GnU0H as well as through the
+//     advertising id (claimKeyOf): the patched client puts altvid there, which the next login
 //     also sends (internal/server, applyTransferClaim).
 
 import (
@@ -667,9 +667,10 @@ func checkCode(ctx context.Context, json string) (handlers.HandleResult, error) 
 
 // ---------------------------------------------------------------- Transfer
 
-// claimKey is ClaimKey, the advertising id of a Transfer and its digest when it identifies a
-// device (neither empty, nor the all-zero id).
-type claimKey struct{ vidHash string }
+// claimKey is ClaimKey, the digest of the advertising id of a Transfer when it identifies a
+// device (neither empty, nor the all-zero id). altHash (Go extension, accounts) is the digest
+// of the other id of the request, when it is usable and different; empty otherwise.
+type claimKey struct{ vidHash, altHash string }
 
 func (c claimKey) usable() bool { return c.vidHash != "" }
 
@@ -690,12 +691,20 @@ func claimIDOf(li *packets.TransferLoginInfoReq) string {
 	return li.DeviceID
 }
 
+// claimKeyOf returns the digests a sessionless Transfer reserves the device by. Two, with the
+// patched client: the advertising id alone is not enough, since the next login may bring
+// another one (without an answer from Google Play services, the client sends android_id in
+// its place, docs/accounts.md § 2.6). altvid does not change until the data is cleared.
 func claimKeyOf(li *packets.TransferLoginInfoReq) claimKey {
-	adid := claimIDOf(li)
-	if !usableClientID(adid) {
+	id := claimIDOf(li)
+	if !usableClientID(id) {
 		return claimKey{}
 	}
-	return claimKey{vidHash: account.Sha256Hex("vid:" + adid)}
+	claim := claimKey{vidHash: account.Sha256Hex("vid:" + id)}
+	if li.DeviceID != id && usableClientID(li.DeviceID) {
+		claim.altHash = account.Sha256Hex("vid:" + li.DeviceID)
+	}
+	return claim
 }
 
 // alreadyTransferred reports whether this exact Transfer has already succeeded (the client
@@ -739,15 +748,20 @@ func moveDeviceKey(ctx context.Context, tx *db.Tx, session *transferSession, tar
 }
 
 // leaveDeviceClaim: path B, no linked session (new install): a reservation that the device's
-// next guest login honours through its advertising id, and the target's current session
-// ends.
+// next login honours through one of its ids, and the target's current session ends. The rows
+// of one transfer share their target and their date: the login deletes them together.
 func leaveDeviceClaim(ctx context.Context, tx *db.Tx, session *transferSession, claim claimKey,
 	targetGumiID, targetUserID string, now int64) error {
 	ttl := int64(theCache().ServerConfig().TransferClaimTtlSeconds)
-	if _, err := tx.Exec(ctx,
-		"INSERT OR REPLACE INTO transfer_device_claims(vid_hash, to_gumi_user_id, created_at, expires_at)"+
-			" VALUES($1,$2,$3,$4);", claim.vidHash, targetGumiID, now, now+ttl); err != nil {
-		return err
+	for _, hash := range [...]string{claim.vidHash, claim.altHash} {
+		if hash == "" {
+			continue
+		}
+		if _, err := tx.Exec(ctx,
+			"INSERT OR REPLACE INTO transfer_device_claims(vid_hash, to_gumi_user_id, created_at, expires_at)"+
+				" VALUES($1,$2,$3,$4);", hash, targetGumiID, now, now+ttl); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, "UPDATE gumi_live_users SET token_hash=NULL WHERE id=$1;", targetGumiID); err != nil {
 		return err

@@ -45,7 +45,7 @@
   "guild raids (\"Guild Events\") for the fixed client, real-time hub compatible with Pusher on the game port (false: the E26 rejection)": "raids de guilde (« Guild Events ») pour le client corrigé, hub temps réel compatible Pusher sur le port du jeu (false : le refus E26)",
   "host announced by /dls (empty: the requested host)": "hôte annoncé par /dls (vide : l'hôte demandé)",
   "initial password (ignored once an account is created)": "mot de passe initial (ignoré une fois un compte créé)",
-  "languages of the language screen of the patched client (none: English only); fr only if server/client_texts.json is taken (X13)": "langues de l'écran de langue du client patché (none : l'anglais seul) ; fr seulement si server/client_texts.json est pris (X13)",
+  "languages of the language screen of the patched client (none: English only); fr only if the client texts are taken (X13)": "langues de l'écran de langue du client patché (none : l'anglais seul) ; fr seulement si les textes du client sont pris (X13)",
   "link of the source of the rating": "lien de la source de la cote",
   "listener of this admin": "écoute de cette administration",
   "listens on /metrics, /healthz, /admin/ (JSON API)": "écoute /metrics, /healthz, /admin/ (API JSON)",

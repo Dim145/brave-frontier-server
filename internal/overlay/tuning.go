@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 
 	"bfserver/internal/archive"
 	"bfserver/internal/forge"
@@ -171,6 +172,9 @@ type CaptureRule struct {
 	Unit    uint32
 	Enabled *bool   // nil: not stated
 	Rate    *uint32 // nil: the archive's chance
+	// FirstClear: certain until the player's first clear, then the rest of the rule (X39);
+	// only with a Mission.
+	FirstClear bool
 }
 
 // CaptureFile is capture.json, its rules in the order of the written file (units, then
@@ -182,6 +186,8 @@ type CaptureFile struct {
 type captureRuleJSON struct {
 	Enabled *bool    `json:"enabled,omitempty"`
 	Rate    *float64 `json:"rate,omitempty"`
+
+	FirstClear bool `json:"first_clear,omitempty"`
 }
 
 // ParseCaptureFile reloads capture.json for the form. An *ErrForm error: the file cannot be
@@ -200,7 +206,10 @@ func ParseCaptureFile(b []byte) (*CaptureFile, error) {
 		if err != nil || unit == 0 {
 			return &ErrForm{PathCapture, tr.M("the unit id \"%s\" is not a number", key)}
 		}
-		rule := CaptureRule{Mission: mission, Unit: uint32(unit), Enabled: r.Enabled}
+		if r.FirstClear && mission == 0 {
+			return &ErrForm{PathCapture, tr.M("the rule of unit %s guarantees a first capture (\"first_clear\"), which only a rule with a mission can do", key)}
+		}
+		rule := CaptureRule{Mission: mission, Unit: uint32(unit), Enabled: r.Enabled, FirstClear: r.FirstClear}
 		if r.Rate != nil {
 			if *r.Rate < 0 || *r.Rate > 100 || *r.Rate != float64(uint32(*r.Rate)) {
 				return &ErrForm{PathCapture, tr.M("the rate of unit %s is not an integer from 0 to 100", key)}
@@ -242,17 +251,17 @@ func (f *CaptureFile) sort() {
 func (f *CaptureFile) Marshal() ([]byte, error) {
 	f.sort()
 	rule := func(r CaptureRule) string {
-		out := "{"
+		var parts []string
 		if r.Enabled != nil {
-			out += `"enabled": ` + strconv.FormatBool(*r.Enabled)
+			parts = append(parts, `"enabled": `+strconv.FormatBool(*r.Enabled))
 		}
 		if r.Rate != nil {
-			if r.Enabled != nil {
-				out += ", "
-			}
-			out += `"rate": ` + strconv.FormatUint(uint64(*r.Rate), 10)
+			parts = append(parts, `"rate": `+strconv.FormatUint(uint64(*r.Rate), 10))
 		}
-		return out + "}"
+		if r.FirstClear {
+			parts = append(parts, `"first_clear": true`)
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
 	}
 	last := map[[2]uint32]int{}
 	for i, r := range f.Rules {

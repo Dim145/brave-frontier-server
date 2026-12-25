@@ -209,6 +209,11 @@ var done = map[string]i18n.Msg{
 	// Batch UN5: the battle animation generated from a sprite.
 	"created-sprite": tr.N("Draft created, its battle animation generated from the sprite: the sprite sheet, the frame layout and the sequences are stored in their slots, the bolt strikes at the template's hits. Nothing goes into the game before \"Publish\"."),
 	"sprite":         tr.N("Animation generated from the sprite: the sprite sheet, the frame layout and the sequences are remade, and the preview composes them. Nothing goes into the game before \"Publish\"."),
+	// Batch IG7: the battle animation made from pose sheets.
+	"created-poses":       tr.N("Draft created, its battle animation made from the pose sheets, the attack timed on the template's hits: the sprite sheet, the frame layout and the sequences are stored in their slots. Nothing goes into the game before \"Publish\"."),
+	"poses":               tr.N("Animation made from the pose sheets: the sprite sheet, the frame layout and the sequences are remade, and the preview composes them. Nothing goes into the game before \"Publish\"."),
+	"created-poses-sheet": tr.N("Draft created with its pose sheet. The battle animation is made once the idle sheet and the attack sheet are both there."),
+	"poses-sheet":         tr.N("Pose sheet kept in the draft. The battle animation is made once the idle sheet and the attack sheet are both there."),
 	// Batch UN6: the model's sheet repainted.
 	"created-repaint": tr.N("Draft created with the template's sprite sheet repainted, checked: it is stored with the template's frame layout and animations. Nothing goes into the game before \"Publish\"."),
 	"repaint":         tr.N("Repainted sprite sheet checked and stored, with the template's frame layout and animations; the preview composes it. Nothing goes into the game before \"Publish\"."),
@@ -388,6 +393,8 @@ type contentView struct {
 	Frames *framesView
 	// Sprite: the battle animation generated from a sprite (batch UN5); nil for the other kinds.
 	Sprite *spriteView
+	// Poses: the battle animation made from pose sheets (batch IG7); nil for the other kinds.
+	Poses *posesView
 	// Repaint is the model's sheet to repaint (batch UN6); nil for the other kinds.
 	Repaint *repaintView
 	// Art is the address of its picture ("": none).
@@ -606,6 +613,9 @@ func (m *module) viewOf(r *http.Request, c *webadmin.Ctx, k core.Kind, d *core.D
 	if v.Sprite = m.spriteOf(r, &v, d, form); v.Sprite != nil && v.CanWrite {
 		v.Multipart = true // batch UN5: the sprite goes with the form
 	}
+	if v.Poses = m.posesOf(r, &v, d, form); v.Poses != nil && v.CanWrite {
+		v.Multipart = true // batch IG7: the sheets go with the form
+	}
 	if v.Repaint = m.repaintOf(r, &v, d, form); v.Repaint != nil && v.CanWrite {
 		v.Multipart = true // batch UN6: the repainted sheet goes with the form
 	}
@@ -670,6 +680,9 @@ func formOf(r *http.Request, info core.KindInfo) core.Form {
 	if info.ID == "unit" {
 		if tune, ok := spriteTune(r.PostForm); ok {
 			f[core.SpriteTuneField] = tune // batch UN5: the sprite settings
+		}
+		if tune, ok := posesTune(r.PostForm); ok {
+			f[core.PosesTuneField] = tune // batch IG7: the settings of the pose sheets
 		}
 	}
 	return f
@@ -799,6 +812,9 @@ func (m *module) create(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 	if spriteDone(nil, d) != "" {
 		code = "created-sprite"
 	}
+	if pc := posesDone(nil, d); pc != "" {
+		code = "created-" + pc
+	}
 	if rc := repaintDone(sent.Repaint); rc != "" {
 		code = "created-" + rc
 	}
@@ -916,6 +932,8 @@ func (m *module) save(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		code = repaintDone(sent.Repaint)
 	case spriteDone(d, nd) != "":
 		code = "sprite"
+	case posesDone(d, nd) != "":
+		code = posesDone(d, nd)
 	case framesDone(sent.Frames, !sameFiles(d, nd) && sentCount(sent) == 0 && !sent.CopyModel) != "":
 		code = framesDone(sent.Frames, !sameFiles(d, nd) && sentCount(sent) == 0 && !sent.CopyModel)
 	case (sentCount(sent) > 0 || sent.CopyModel) && (nd.Revision != before || !sameFiles(d, nd)):
@@ -1041,6 +1059,12 @@ func (m *module) unitPreview(w http.ResponseWriter, r *http.Request, c *webadmin
 		tune, _ := spriteTune(r.URL.Query())
 		data, err = m.svc().UnitSpritePreview(r.Context(), id, strings.TrimPrefix(strings.TrimPrefix(name, core.PreviewSprite), "-"), tune)
 	default:
+		if what, ok := strings.CutPrefix(name, core.PreviewPoses+"-"); ok {
+			// Batch IG7: a sheet, an animation made with the tried settings, a reference image.
+			tune, _ := posesTune(r.URL.Query())
+			data, err = m.svc().UnitPosesPreview(r.Context(), id, what, tune)
+			break
+		}
 		data, err = m.svc().UnitPreview(r.Context(), id, name)
 	}
 	if err != nil {

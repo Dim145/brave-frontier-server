@@ -317,6 +317,13 @@
 .at-sprite-walk { min-width: 0; margin: 0; padding: 0; border: 0; }
 .at-sprite-walk legend { padding: 0; margin-bottom: var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--color-text-muted); }
 .at-sprite-color { padding: var(--space-1); cursor: pointer; }
+.at-sprite-stage img.is-loading { opacity: .45; }
+/* Batch IG7: the pose sheets, side by side. */
+.at-poses-sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.at-poses-sheet { min-width: 0; align-content: start; }
+.at-poses-title { margin: 0; font-size: var(--text-md); }
+.at-poses-thumb { display: block; border-radius: var(--radius-field); background: var(--color-bg-deep); }
+.at-poses-thumb img { display: block; width: 100%; height: auto; }
 
 /* Batch UN6: repainting the model. The numbered guide next to the steps (three numbered steps,
    the repainted sheet sent back at the last one). */

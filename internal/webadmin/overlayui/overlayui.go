@@ -7,11 +7,11 @@
 //	GET  /overlay                          files and state
 //	GET  /overlay/file/{path...}      one file: state, verdict, content, versions
 //	GET  /overlay/edit[/{chemin...}]   JSON editor (editor)
-//	POST /overlay/edit                 check or save (16 MiB)
+//	POST /overlay/edit                 check or save (16 MiB; server/client_texts.json: 32)
 //	POST /overlay/delete                delete a file
 //	GET  /overlay/versions[/{id}]          versions; one version and its preview
 //	POST /overlay/versions/{id}/restore  revert to a version (re-authentication, single-use token)
-//	GET  /import, POST /import               import: upload (16 MiB), then preview
+//	GET  /import, POST /import               import: upload (16 MiB; with server/client_texts.json: 32), then preview
 //	GET  /import/{token}                     preview of an import
 //	POST /import/{token}/apply           import, all or nothing (re-authentication, single-use token)
 //	GET  /export, GET /export/download    export by file, by domain, full (audited)
@@ -94,9 +94,10 @@ func Module(cfg Config) webadmin.Module {
 		Upcoming: m.upcoming} // the scheduled changes in the dashboard's "Coming up" block (schedule.go)
 }
 
-// maxUpload is the limit of the editor and the import (16 MiB of JSON, plus the form
-// envelope).
-const maxUpload = overlay.MaxImport + 1<<20
+// maxUpload is the limit of the editor and the import: 32 MiB of JSON, for
+// server/client_texts.json (the other files stay at 16: overlay.MaxFileSize), plus the form
+// envelope.
+const maxUpload = overlay.MaxUpload + 1<<20
 
 func (m *module) mount(mux *webadmin.Mux) {
 	m.mux = mux

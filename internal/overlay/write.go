@@ -412,7 +412,7 @@ func (v *Version) Change(baseSHA string) (Change, error) {
 		return Change{Path: v.Path, Delete: true, BaseSHA: baseSHA}, nil
 	}
 	if !v.Kept {
-		return Change{}, tr.Errorf("the content of this version is not kept (more than 16 MiB, or not UTF-8)")
+		return Change{}, tr.Errorf("the content of this version is not kept (more than %d MiB, or not UTF-8)", MaxFileSize(v.Path)>>20)
 	}
 	return Change{Path: v.Path, Content: v.Content, BaseSHA: baseSHA}, nil
 }

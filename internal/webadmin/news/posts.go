@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"bfserver/internal/announce"
 	"bfserver/internal/audit"
 	"bfserver/internal/gme"
 	gmeboot "bfserver/internal/gme/boot"
@@ -100,6 +101,7 @@ func sortLines(v []postLine, less func(a, b postLine) bool) {
 
 type postForm struct {
 	Title, Body, Start, End, Priority string
+	TitleFR, BodyFR                   string
 	Republish                         bool
 }
 
@@ -120,6 +122,15 @@ type postView struct {
 	State     string
 	Src       string // picture
 	PushLine  string // where its notification stands
+}
+
+// HasFrench and HalfFrench say whether the French fields hold something, and whether it is not
+// enough to be shown.
+func (v postView) HasFrench() bool { return v.Form.TitleFR != "" || v.Form.BodyFR != "" }
+
+func (v postView) HalfFrench() bool {
+	a := announce.Announcement{Title: v.Form.Title, Body: v.Form.Body, TitleFR: v.Form.TitleFR, BodyFR: v.Form.BodyFR}
+	return v.HasFrench() && !a.French()
 }
 
 // ErrFor returns the error of the field field ("": none).
@@ -166,10 +177,13 @@ func (m *module) editPost(w http.ResponseWriter, r *http.Request, c *webadmin.Ct
 	}
 	v := postView{Tabs: m.tabs(c, "/news"), CanWrite: canWrite(c), ID: id, Base: sha, HasGame: m.cfg.Game != nil,
 		Files: m.fileStates(r, overlay.PathNews), Line: m.lineOf(post),
-		Form: postForm{Title: post.Title, Body: post.Body, Start: inputTime(post.Start), End: inputTime(post.End),
+		Form: postForm{Title: post.Title, Body: post.Body, TitleFR: post.TitleFR, BodyFR: post.BodyFR, Start: inputTime(post.Start), End: inputTime(post.End),
 			Priority: strconv.Itoa(int(post.Priority))}}
 	if post.HTML != "" && post.HTML != ArticleHTML(post.Title, post.Start, post.Body) {
 		v.Errors = append(v.Errors, fieldErr{"body", c.T("This announcement carries HTML written outside the admin: saving it replaces it with the rendering of the body (restricted Markdown).")})
+	}
+	if post.HTMLFR != "" && post.HTMLFR != ArticleHTML(post.TitleFR, post.Start, post.BodyFR) {
+		v.Errors = append(v.Errors, fieldErr{"body_fr", c.T("The French version carries HTML written outside the admin: saving it replaces it with the rendering of the French text (restricted Markdown).")})
 	}
 	m.renderPost(w, r, c, http.StatusOK, v, "")
 }
@@ -236,10 +250,11 @@ func parseInputTime(s string) (string, bool) {
 func (m *module) readPost(r *http.Request, c *webadmin.Ctx, old overlay.NewsPost, isNew bool) (overlay.NewsPost, postForm, []fieldErr) {
 	form := postForm{Title: strings.TrimSpace(r.PostFormValue("title")), Body: strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n"),
 		Start: strings.TrimSpace(r.PostFormValue("start")), End: strings.TrimSpace(r.PostFormValue("end")),
+		TitleFR: strings.TrimSpace(r.PostFormValue("title_fr")), BodyFR: strings.ReplaceAll(r.PostFormValue("body_fr"), "\r\n", "\n"),
 		Priority: strings.TrimSpace(r.PostFormValue("priority")), Republish: r.PostFormValue("republish") == "1"}
 	var errs []fieldErr
 	p := old
-	p.Title, p.Body = form.Title, form.Body
+	p.Title, p.Body, p.TitleFR, p.BodyFR = form.Title, form.Body, form.TitleFR, form.BodyFR
 	switch {
 	case form.Title == "":
 		errs = append(errs, fieldErr{"title", c.T("The title is required: it is what the game page shows at the top of the announcement.")})
@@ -248,6 +263,12 @@ func (m *module) readPost(r *http.Request, c *webadmin.Ctx, old overlay.NewsPost
 	}
 	if len(form.Body) > maxBody {
 		errs = append(errs, fieldErr{"body", c.T("The body exceeds 64 KiB: the news page is sent whole at each login.")})
+	}
+	if utf8.RuneCountInString(form.TitleFR) > maxTitle {
+		errs = append(errs, fieldErr{"title_fr", c.T("The title exceeds %d characters.", maxTitle)})
+	}
+	if len(form.BodyFR) > maxBody {
+		errs = append(errs, fieldErr{"body_fr", c.T("The body exceeds 64 KiB: the news page is sent whole at each login.")})
 	}
 	now := m.now()
 	if form.Start == "" {
@@ -278,7 +299,7 @@ func (m *module) readPost(r *http.Request, c *webadmin.Ctx, old overlay.NewsPost
 		// the start, whichever is later; a simple edit does not move it.
 		p.Published = overlay.FormatNewsTime(now)
 	}
-	p.HTML = ArticleHTML(p.Title, p.Start, p.Body)
+	announce.Render(&p)
 	return p, form, errs
 }
 
@@ -612,7 +633,7 @@ func (m *module) export(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx)
 
 // preview serves the in-game page or the data: page, for the announcement in service (key
 // "current"; "actuel", its name before 2026-12-06, for one release) or a draft (token), in the
-// phone frame (same origin, no script).
+// phone frame (same origin, no script). ?lang=fr: as a player whose game is in French reads it.
 func (m *module) preview(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	var f *overlay.NewsFile
 	when := m.now().Unix()
@@ -634,11 +655,15 @@ func (m *module) preview(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 	}
 	page, posts := overlay.NewsBoardAt(f, when)
 	web.SetSecurityHeaders(w.Header(), web.SpaceAdmin, web.HeaderOptions{HTTPS: c.HTTPS, Preview: true})
+	lang := "en"
+	if r.URL.Query().Get("lang") == "fr" {
+		lang = "fr"
+	}
 	if view == "game" {
-		m.cfg.Game(w, r, page, posts)
+		m.cfg.Game(w, r, lang, page, posts)
 		return
 	}
-	html, err := dataPageHTML(gmeboot.NewsPageURL(page, posts))
+	html, err := dataPageHTML(gmeboot.NewsPageURL(page, gmeboot.NewsIn(posts, lang)))
 	if err != nil {
 		m.fail(w, r, c, err)
 		return

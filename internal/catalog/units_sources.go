@@ -70,7 +70,11 @@ type UnitSource struct {
 	Title string
 	// Percent is the chance per summon (gate), or per encounter (capture).
 	Percent float64
-	State   GateState
+	// First: a capture that is certain until the player's first clear; After is its chance
+	// from then on, 0: never again.
+	First bool
+	After float64
+	State GateState
 
 	// Bazaar. Price also holds the cost of a Brave Points bundle.
 	Token    int32

@@ -90,6 +90,8 @@ type Capabilities struct {
 	// OwnSize: the model sets the size of its images itself (a ComfyUI workflow without
 	// {{width}} and {{height}}): no size is asked nor sent.
 	OwnSize bool
+	// Reasoning: the model takes a reasoning effort (Params.Reasoning).
+	Reasoning bool
 }
 
 // PixelSized reports whether the family is sized in pixels.
@@ -130,6 +132,9 @@ type Params struct {
 	Width       int    `json:"width,omitempty"`
 	Height      int    `json:"height,omitempty"`
 	Transparent bool   `json:"transparent,omitempty"`
+	// Reasoning is the effort a reasoning model puts before drawing ("high"; "": its default),
+	// set by the server for the pose sheets (batch IG7).
+	Reasoning string `json:"reasoning_effort,omitempty"`
 }
 
 // Summary returns the parameters on one line ("5:4, 2K", "2048 × 1664, transparent").
@@ -220,6 +225,9 @@ func (f Family) checkParams(p Params, ve *ValidationError) Params {
 		if !contains(c.Resolutions, p.Resolution) {
 			ve.add("resolution", tr.N("Choose one of the resolutions of the list."))
 		}
+	}
+	if !c.Reasoning {
+		p.Reasoning = ""
 	}
 	if p.Transparent && !c.Transparency {
 		ve.add("transparent", tr.N("This model cannot draw a transparent background."))

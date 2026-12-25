@@ -8,6 +8,7 @@ package mcpadmin
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"bfserver/internal/adminauth"
 	"bfserver/internal/mcpkeys"
@@ -96,6 +97,9 @@ func (h *Handler) overlayMoreTools() []tool {
 					imp, err := s.ParseImport([]byte(in.Document), in.Path)
 					if err != nil {
 						return nil, importRefusal(err)
+					}
+					if len(in.Document) > MaxBody && !slices.ContainsFunc(imp.Files, func(f overlay.ImportFile) bool { return overlay.IsClientTexts(f.Path) }) {
+						return nil, refusal{sprintf("the document exceeds %d MiB; only an import with client texts (%s, %s/) may be larger", MaxBody>>20, overlay.PathClientTexts, overlay.ClientTextsDir)}
 					}
 					changes, err := s.Changes(imp)
 					if err != nil {

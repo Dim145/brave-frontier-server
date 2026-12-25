@@ -16,6 +16,8 @@ import (
 type MissionUnit struct {
 	Unit    int32
 	Percent int32
+	First   bool  // captured for certain until the player's first clear
+	After   int32 // First: the chance from then on, 0: never again
 	Count   int32
 }
 
@@ -46,7 +48,7 @@ func (s *Snapshot) MissionInfo(id int32, t time.Time) (MissionInfo, bool) {
 	for unit, list := range e.x.captures {
 		for _, c := range list {
 			if c.mission == id {
-				info.Captures = append(info.Captures, MissionUnit{Unit: unit, Percent: c.percent})
+				info.Captures = append(info.Captures, MissionUnit{Unit: unit, Percent: c.percent, First: c.first, After: c.after})
 				break
 			}
 		}

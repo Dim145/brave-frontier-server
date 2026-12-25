@@ -48,6 +48,72 @@ func ctUnzipText(t *testing.T, b []byte) (entry, text string) {
 	return zr.File[0].Name, string(plain)
 }
 
+// heapCost runs fn and returns what it adds to the heap: kept once collected, at its peak
+// (sampled every 5 ms, garbage not yet collected included), and allocated in all.
+func heapCost(fn func()) (kept, peak, total int64) {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.GC() // what a sync.Pool holds goes at the second
+	runtime.ReadMemStats(&before)
+	stop, done := make(chan struct{}), make(chan uint64)
+	go func() {
+		var top uint64
+		tick := time.NewTicker(5 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			top = max(top, m.HeapAlloc)
+			select {
+			case <-stop:
+				done <- top
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	fn()
+	close(stop)
+	top := <-done
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	return int64(after.HeapAlloc) - int64(before.HeapAlloc), int64(top) - int64(before.HeapAlloc),
+		int64(after.TotalAlloc - before.TotalAlloc)
+}
+
+// bootClientTexts runs a real startup on the oracle's data with these overlay files.
+func bootClientTexts(t *testing.T, overlay map[string]string) (*Service, forge.ClientTextsStatus) {
+	t.Helper()
+	dir, f := oracleLayout(t, overlay)
+	forge.ResetClientUnitsForTest()
+	forge.ResetClientTextsForTest()
+	forge.SetClientAssetRoots([]string{filepath.Join(dir, "game_content")})
+	forge.SetClientLanguages([]string{"es", "pt", "th", "id", "vi", "fr"})
+	t.Cleanup(func() {
+		forge.SetBalanceRoot("")
+		forge.FinishMstLoads()
+		forge.ResetClientUnitsForTest()
+		forge.ResetClientTextsForTest()
+		forge.SetClientAssetRoots(nil)
+		forge.SetClientLanguages(nil)
+	})
+	c := cache.New()
+	if err := c.Setup(f.Server(), cache.Options{BaseDir: dir, Log: quiet, Forge: forge.CacheHooks(),
+		Now: func() time.Time { return cachetest.OracleBoot }}); err != nil {
+		t.Fatal(err)
+	}
+	forge.FinishMstLoads()
+	// The forge::loadClientTextsAtBoot step of cmd/bfserver: mst_root as the table loading
+	// gave it.
+	if got, want := forge.ClientMstRoot(), filepath.Join(dir, "mst"); got != want {
+		t.Fatalf("recorded mst_root: %q, want %q", got, want)
+	}
+	forge.LoadClientTextsAtBoot(forge.ClientMstRoot())
+	return New(Config{Root: filepath.Join(dir, "balance"), MstRoot: filepath.Join(dir, "mst"),
+		ArchiveRoot: filepath.Join(dir, "archive"), DB: testDB(t), Log: quiet}), forge.GetClientTextsStatus()
+}
+
 // TestClientTextsLikeBoot (extension X13) runs a real startup on the oracle's data, without
 // a file (nothing moves), then with a small fabricated file (three real keys of sgtext_en,
 // test texts), then with the batch of 2026-11-13 if it is there; the dry-run verdict agrees
@@ -74,35 +140,7 @@ func TestClientTextsLikeBoot(t *testing.T) {
 	texts := map[string]string{keys[0]: "Test X13 one", keys[1]: "Test X13 two", keys[2]: "Test X13 three"}
 	small, _ := json.Marshal(map[string]any{"format": 1, "language": "fr", "texts": map[string]any{"sgtext_en": texts}})
 
-	boot := func(t *testing.T, overlay map[string]string) (*Service, forge.ClientTextsStatus) {
-		dir, f := oracleLayout(t, overlay)
-		forge.ResetClientUnitsForTest()
-		forge.ResetClientTextsForTest()
-		forge.SetClientAssetRoots([]string{filepath.Join(dir, "game_content")})
-		forge.SetClientLanguages([]string{"es", "pt", "th", "id", "vi", "fr"})
-		t.Cleanup(func() {
-			forge.SetBalanceRoot("")
-			forge.FinishMstLoads()
-			forge.ResetClientUnitsForTest()
-			forge.ResetClientTextsForTest()
-			forge.SetClientAssetRoots(nil)
-			forge.SetClientLanguages(nil)
-		})
-		c := cache.New()
-		if err := c.Setup(f.Server(), cache.Options{BaseDir: dir, Log: quiet, Forge: forge.CacheHooks(),
-			Now: func() time.Time { return cachetest.OracleBoot }}); err != nil {
-			t.Fatal(err)
-		}
-		forge.FinishMstLoads()
-		// The forge::loadClientTextsAtBoot step of cmd/bfserver: mst_root as the table loading
-		// gave it.
-		if got, want := forge.ClientMstRoot(), filepath.Join(dir, "mst"); got != want {
-			t.Fatalf("recorded mst_root: %q, want %q", got, want)
-		}
-		forge.LoadClientTextsAtBoot(forge.ClientMstRoot())
-		return New(Config{Root: filepath.Join(dir, "balance"), MstRoot: filepath.Join(dir, "mst"),
-			ArchiveRoot: filepath.Join(dir, "archive"), DB: testDB(t), Log: quiet}), forge.GetClientTextsStatus()
-	}
+	boot := bootClientTexts
 
 	// Without a file: nothing.
 	s, st := boot(t, map[string]string{"server/rules.json": `{"format": 1}`})
@@ -368,11 +406,11 @@ func TestClientTextsLikeBoot(t *testing.T) {
 		}
 	}
 
-	// A new batch named by BF_CLIENT_TEXTS_BATCH (its client_texts.json, absolute or from the root
+	// A new batch named by BF_CLIENT_TEXTS_BATCH (one file per dictionary: TestClientTextsFilesLikeBoot; here its client_texts.json, absolute or from the root
 	// of the repository), checked before it is imported (scripts/content_fr.py build):
 	//   BF_GO_COPY=1 GO_DOCKER_ARGS="-e BF_CLIENT_TEXTS_BATCH=data/game/layers/<batch>/client_texts.json" \
 	//       scripts/go.sh test ./internal/overlay -run TestClientTextsLikeBoot -v
-	if p := os.Getenv("BF_CLIENT_TEXTS_BATCH"); p != "" {
+	if p := os.Getenv("BF_CLIENT_TEXTS_BATCH"); strings.HasSuffix(p, ".json") {
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(root, p)
 		}
@@ -387,6 +425,24 @@ func TestClientTextsLikeBoot(t *testing.T) {
 		if got := s.VerdictNow(PathClientTexts); got.Status != VerdictOK {
 			t.Fatalf("batch %s: verdict %+v", p, got)
 		}
+		// The admin takes it too: imported (indented), judged the same, kept in the history.
+		imp, err := s.ParseImport(batch, "")
+		if err != nil || len(imp.Files) != 1 || imp.Files[0].Path != PathClientTexts || !storable(PathClientTexts, imp.Files[0].Content) {
+			t.Fatalf("batch %s: import: %v", p, err)
+		}
+		src := forge.ClientTextsSource{MstRoot: forge.ClientMstRoot(), AssetRoots: forge.ClientAssetRoots(),
+			BalanceRoot: forge.BalanceRoot(), Languages: forge.ClientLanguages()}
+		if v := forge.ValidateClientTexts(imp.Files[0].Content, src); v.Error != "" {
+			t.Fatalf("batch %s: import: %s", p, v.Error)
+		}
+		t.Logf("batch %s: %d bytes once imported", p, len(imp.Files[0].Content))
+		// The cost of the file alone: the same startup step again, from a heap without it.
+		forge.ResetClientTextsForTest()
+		kept, peak, total := heapCost(func() { forge.LoadClientTextsAtBoot(forge.ClientMstRoot()) })
+		t.Logf("batch %s: heap kept after GC %+d MiB, peak %+d MiB, %d MiB allocated in all, built in %d ms", p, kept>>20, peak>>20,
+			total>>20, forge.GetClientTextsStatus().BuildMs)
+		_, peak, total = heapCost(func() { forge.ValidateClientTexts(batch, src) })
+		t.Logf("batch %s: dry run: peak %+d MiB, %d MiB allocated in all", p, peak>>20, total>>20)
 		t.Logf("batch %s: %d texts in %d dictionaries, %d keys added, %d English replaced, %d server texts, "+
 			"F_RESOURCE_MST v%d, %d ms", p, st.Texts, st.Touched, st.Added, st.English, st.Server, st.Resource.Version, st.BuildMs)
 	}
@@ -430,5 +486,37 @@ func TestClientTextsRegistry(t *testing.T) {
 		if p, ok := deducePath(c.v); (ok && p == PathClientTexts) != c.ours {
 			t.Errorf("deducePath(%v) = %q, %v", c.v, p, ok)
 		}
+	}
+}
+
+// TestClientTextsImportSize (extension X13, 2026-12-24): server/client_texts.json is imported and
+// kept in the history up to 32 MiB; the other files, and the rest of an envelope, up to 16.
+func TestClientTextsImportSize(t *testing.T) {
+	f := newFixture(t, nil)
+	pad := strings.Repeat(" ", MaxImport)
+	texts := `{"format": 1, "language": "fr", "texts": {}` + pad + `}`
+	envelope := func(files string) string {
+		return `{"format": "bf-web-export", "version": 1, "domain": "all", "files": {` + files + `}, "records": {}}`
+	}
+	for _, c := range []struct {
+		name, data, path, want string
+	}{
+		{"texts, path deduced", texts, "", ""},
+		{"texts, path given", texts, PathClientTexts, ""},
+		{"texts in an envelope", envelope(`"server/client_texts.json": ` + texts), "", ""},
+		{"another file", `{"fusion_sp_chance_pct": 30` + pad + `}`, "", "16 MiB at most"},
+		{"the texts at another path", texts, "server/tuning.json", "16 MiB at most"},
+		{"an envelope heavy without the texts", envelope(`"server/client_texts.json": {}, "server/tuning.json": {` + pad + `}`), "",
+			"without server/client_texts.json; 16 MiB at most"},
+		{"texts over 32 MiB", texts + pad, "", "32 MiB at most"},
+	} {
+		_, err := f.s.ParseImport([]byte(c.data), c.path)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+	big := []byte(texts)
+	if !storable(PathClientTexts, big) || storable("server/tuning.json", big) || storable(PathClientTexts, []byte(texts+pad)) {
+		t.Error("history: 32 MiB for server/client_texts.json, 16 for the others expected")
 	}
 }

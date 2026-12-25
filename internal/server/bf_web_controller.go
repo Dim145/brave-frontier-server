@@ -173,11 +173,11 @@ func (s *Server) handleWebPage(rc *reqCtx) {
 	}
 
 	// Go extension (X13): F_RESOURCE_MST and the client dictionaries that
-	// server/client_texts.json has published (one language's column), from memory, or a
+	// server/client_texts.json, or server/client_texts/, has published (one language's column), from memory, or a
 	// part of the dump unchanged under its new name. Without the file taken: nothing
 	// answers here.
 	if data, file, ok := forge.ClientTextsPart(mstPartName(rc.path)); ok {
-		s.log.Info("MST download: " + rc.path + " served from " + forge.PathClientTexts)
+		s.log.Info("MST download: " + rc.path + " served from " + forge.ClientTextsOrigin())
 		if file != "" {
 			s.serveFile(rc, file, ctOctet)
 			return
@@ -193,7 +193,7 @@ func (s *Server) handleWebPage(rc *reqCtx) {
 		return
 	}
 	if data, ok := forge.ClientTextsZip(rc.path); ok {
-		s.log.Info("dictionary download: " + rc.path + " served from " + forge.PathClientTexts)
+		s.log.Info("dictionary download: " + rc.path + " served from " + forge.ClientTextsOrigin())
 		s.serveBytes(rc, data, fileMime(rc.path))
 		return
 	}

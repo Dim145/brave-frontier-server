@@ -33,8 +33,10 @@ func Initialize(ctx context.Context, session *handlers.Session, json string) (ha
 	// Extension X30: with a Frontier Hunter rotation, the week's event opens in this copy.
 	theCache().OpenChallenge(resp.Challenge, theCache().ChallengeForWeek(gme.GameWeekAt(int64(gme.GameClock.NowSeconds()))))
 
-	// The operator's announcements (NewsPosts.hpp).
-	gmeboot.ApplyNewsNotice(&resp.NoticeInfo)
+	// The operator's announcements (NewsPosts.hpp), in the language this request announces
+	// (X40): it may come before the player exists.
+	lang := gme.AnnouncedLanguage(req.LoginInfo.CurrentLanguage, handlers.RequestLanguage(ctx))
+	gmeboot.ApplyNewsNotice(&resp.NoticeInfo, lang)
 
 	// Transfer id and password: only TransferCodeIssue sets them.
 	resp.LoginInfo.AccountID = ""
@@ -72,7 +74,7 @@ func Initialize(ctx context.Context, session *handlers.Session, json string) (ha
 		applyGuildRaidKey(req.LoginInfo, &resp.LoginInfo)
 		// Go extension (multilingual, batch B4, X14): the game language, kept for the in-game
 		// pages. Nothing changes in the response.
-		if lang := gme.AnnouncedLanguage(req.LoginInfo.CurrentLanguage, handlers.RequestLanguage(ctx)); lang != "" {
+		if lang != "" {
 			changed, err := gme.RecordPlayerLanguage(ctx, d, identity.UserID, lang)
 			if err != nil {
 				return handlers.HandleResult{}, err

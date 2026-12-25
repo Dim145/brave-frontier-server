@@ -57,14 +57,28 @@ func (m *module) drafts() Drafts {
 // isAlt reports whether a slot path is an alternate artwork ("…_2.png").
 func isAlt(slot string) bool { return strings.HasSuffix(slot, "_2.png") }
 
+// targetID names the file of a slot path in the audit: a content path, or a pose sheet's own.
+func targetID(slot string) string {
+	if sheetOf(slot) != "" {
+		return slot
+	}
+	return "content/" + slot
+}
+
 // draftView is the header of the form of a draft-bound job.
 type draftView struct {
-	ID                   int64
-	Href                 string
-	Kind, Name, Unit     string
-	Element, Template    string
-	Slot, SlotLabel      string
-	Alt                  bool
+	ID                int64
+	Href              string
+	Kind, Name, Unit  string
+	Element, Template string
+	Slot, SlotLabel   string
+	Alt               bool
+	// Sheet: a pose sheet ("idle"…, batch IG7; "": an artwork); Attack: its kind of attack; Large:
+	// a mounted or massive unit; Tall: the unit's height in the game; element: the English name of its element.
+	Sheet, Attack        string
+	Large                bool
+	Tall                 int
+	element              string
 	W, H                 int
 	Refs                 []refOption
 	JobsHref             string
@@ -115,7 +129,7 @@ func (m *module) draftOf(ctx context.Context, c *webadmin.Ctx, id int64, slot st
 	}
 	v := &draftView{ID: g.ID, Href: draftHref(g.ID), Kind: c.Text(g.KindLabel), Name: g.Name, Unit: g.Unit,
 		Element: c.Text(g.Element), Template: g.Template, Slot: slot, SlotLabel: c.Text(t.Slot.Label), Alt: t.Alt, W: t.W, H: t.H,
-		JobsHref: DraftJobsURL(g.ID), MaxGiven: ig.MaxGiven}
+		JobsHref: DraftJobsURL(g.ID), MaxGiven: ig.MaxGiven, Sheet: t.Sheet, Attack: t.Attack, Large: t.Large, Tall: t.Tall, element: g.Element.ID}
 	picked := map[string]bool{}
 	for _, k := range chosen {
 		picked[k] = true
@@ -149,7 +163,7 @@ func (m *module) given(ctx context.Context, id int64, slot string, keys []string
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, ig.Given{Source: r.Source, Data: data})
+		out = append(out, ig.Given{Source: r.Source, Data: data, Whole: r.Whole})
 	}
 	return out, nil
 }
@@ -158,6 +172,9 @@ func (m *module) given(ctx context.Context, id int64, slot string, keys []string
 // identity from the references, never re-described; only what they do not show; full body;
 // the game's style; no text; a background easy to cut out, or transparent).
 func promptSkeleton(dv *draftView, transparent bool) string {
+	if dv.Sheet != "" {
+		return sheetPrompt(dv, transparent)
+	}
 	n := len(dv.Refs)
 	images := "the reference images"
 	switch {
@@ -314,12 +331,19 @@ func (m *module) use(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		return
 	}
 	m.mux.Auth().WriteAudit(ctx, c.Account, c.IP, audit.Entry{Action: "workshop.imagegen.use",
-		TargetKind: "file", TargetID: "content/" + j.Slot,
+		TargetKind: "file", TargetID: targetID(j.Slot),
 		Summary: i18n.Encode(tr.M("image of generation job %d put into workshop draft %d", j.ID, j.DraftID)),
 		After: map[string]any{"job": j.ID, "candidate": sha, "draft": j.DraftID, "slot": j.Slot, "sha256": res.SHA,
 			"canvas": strconv.Itoa(res.Fit.W) + "x" + strconv.Itoa(res.Fit.H),
 			"image":  strconv.Itoa(res.Fit.ImageW) + "x" + strconv.Itoa(res.Fit.ImageH), "with_background": res.Fit.Opaque}})
-	http.Redirect(w, r, "/workshop/"+strconv.FormatInt(j.DraftID, 10)+"?done=imagegen#files", http.StatusSeeOther)
+	to := "?done=imagegen#files"
+	switch {
+	case res.Animated:
+		to = "?done=poses#from-poses"
+	case res.Sheet != "":
+		to = "?done=poses-sheet#from-poses"
+	}
+	http.Redirect(w, r, "/workshop/"+strconv.FormatInt(j.DraftID, 10)+to, http.StatusSeeOther)
 }
 
 // renderJob renders the page of job j (status, problem: a refusal of an action on it).

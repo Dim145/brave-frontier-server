@@ -84,6 +84,9 @@ func newsUnsafe(file *newsFile) string {
 		if why := unsafeHTML(post.HTML); why != "" {
 			return "unsafe: the html of post " + strconv.Itoa(int(post.ID)) + " " + why
 		}
+		if why := unsafeHTML(post.HTMLFR); why != "" {
+			return "unsafe: the html_fr of post " + strconv.Itoa(int(post.ID)) + " " + why
+		}
 	}
 	return ""
 }

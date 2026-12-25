@@ -357,6 +357,25 @@ type Timing struct {
 	End  int
 }
 
+// score returns the hits in order, without repeats (none: DefaultHit), and the end of the attack
+// (unknown: the last hit plus 40).
+func (t Timing) score() (hits []int, end int) {
+	for _, h := range t.Hits {
+		if h >= 0 && h <= 6000 {
+			hits = append(hits, h)
+		}
+	}
+	slices.Sort(hits)
+	hits = slices.Compact(hits)
+	if len(hits) == 0 {
+		hits = []int{DefaultHit}
+	}
+	if end = t.End; end <= 0 {
+		end = hits[len(hits)-1] + 40
+	}
+	return hits, end
+}
+
 // Result : les fichiers faits.
 type Result struct {
 	Sheet []byte // la planche (PNG)
@@ -390,8 +409,8 @@ func MakeFrom(fig *image.NRGBA, p Params, t Timing, seqs []string) (*Result, err
 
 // part is a piece placed in a frame of the frame layout.
 type part struct {
-	piece                        int
-	x, y, blend, opacity, rotate int
+	piece                              int
+	x, y, flip, blend, opacity, rotate int
 }
 
 // step is a step of a sequence.
@@ -516,16 +535,27 @@ func Build(fig *image.NRGBA, p Params, t Timing, seqs []string) (*Result, error)
 	frame("recover", at(body, -rush/3, 0, 0, 0, 100), shade(-rush/3, 45))
 	atk, impacts := attack(t, idx)
 
-	// La planche.
+	res, err := assemble(pieces, frames, map[string][]step{"idle": idle, "move": move, "atk": atk}, seqs)
+	if err != nil {
+		return nil, err
+	}
+	res.Fig, res.Params, res.Impacts = image.Pt(W, H), p, impacts
+	return res, nil
+}
+
+// assemble packs the pieces into a sprite sheet and writes the frame layout of frames (the first
+// part of a frame is drawn on top) and the sequences seqs from their steps (a sequence without
+// steps of its own reuses "idle"); the output is composed by unitanim before being returned.
+func assemble(pieces []*image.NRGBA, frames [][]part, steps map[string][]step, seqs []string) (*Result, error) {
 	sizes := make([]image.Point, len(pieces))
 	for i, pc := range pieces {
 		sizes[i] = pc.Rect.Size()
 	}
-	rects, sw2, sh2, err := pack(sizes)
+	rects, w, h, err := pack(sizes)
 	if err != nil {
 		return nil, err
 	}
-	sheet := image.NewNRGBA(image.Rect(0, 0, sw2, sh2))
+	sheet := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for i, pc := range pieces {
 		r := rects[i]
 		for y := 0; y < r.Dy(); y++ {
@@ -536,27 +566,24 @@ func Build(fig *image.NRGBA, p Params, t Timing, seqs []string) (*Result, error)
 	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, sheet); err != nil {
 		return nil, err
 	}
-	res := &Result{Sheet: buf.Bytes(), W: sw2, H: sh2, CGS: map[string][]byte{}, Fig: image.Pt(W, H), Params: p, Impacts: impacts}
+	res := &Result{Sheet: buf.Bytes(), W: w, H: h, CGS: map[string][]byte{}}
 	var cgg bytes.Buffer
 	for _, parts := range frames {
 		fmt.Fprintf(&cgg, "0,%d,", len(parts))
 		for _, pt := range parts {
 			r := rects[pt.piece]
-			fmt.Fprintf(&cgg, "%d,%d,0,%d,%d,%d,%d,%d,%d,%d,0,", pt.x, pt.y, pt.blend, pt.opacity, pt.rotate, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+			fmt.Fprintf(&cgg, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,0,", pt.x, pt.y, pt.flip, pt.blend, pt.opacity, pt.rotate, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 		}
 		cgg.WriteString("\r\n")
 	}
 	res.CGG = cgg.Bytes()
 	for _, seq := range seqs {
-		steps := idle
-		switch seq {
-		case "move":
-			steps = move
-		case "atk":
-			steps = atk
+		list, ok := steps[seq]
+		if !ok {
+			list = steps["idle"]
 		}
 		var b bytes.Buffer
-		for _, s := range steps {
+		for _, s := range list {
 			fmt.Fprintf(&b, "%d,0,0,%d,\r\n", s.frame, s.ticks)
 		}
 		res.CGS[seq] = b.Bytes()
@@ -580,17 +607,7 @@ func Build(fig *image.NRGBA, p Params, t Timing, seqs []string) (*Result, error)
 // lightning bolt still strikes at the instant of the hit. Then the return, and rest until the
 // end of the template's attack. It also returns the instants when the lightning bolt strikes.
 func attack(t Timing, idx map[string]int) ([]step, []int) {
-	var hits []int
-	for _, h := range t.Hits {
-		if h >= 0 && h <= 6000 {
-			hits = append(hits, h)
-		}
-	}
-	slices.Sort(hits)
-	hits = slices.Compact(hits)
-	if len(hits) == 0 {
-		hits = []int{DefaultHit}
-	}
+	hits, end := t.score()
 	var out []step
 	var impacts []int
 	now := 0
@@ -619,10 +636,6 @@ func attack(t Timing, idx map[string]int) ([]step, []int) {
 		emit("hit3", min(4, span-d2))
 	}
 	emit("recover", 8)
-	end := t.End
-	if end <= 0 {
-		end = hits[len(hits)-1] + 40
-	}
 	emit("idle0", max(16, end-now))
 	return out, impacts
 }

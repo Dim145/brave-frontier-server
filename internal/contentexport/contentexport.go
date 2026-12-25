@@ -8,7 +8,8 @@
 //	{"format": "bf-content-admin", "version": 1, "exported_at": "…Z", "server_commit": "…",
 //	 "web_content": [{"key", "lang", "title", "body", "updated_at"}],
 //	 "web_bounties": [the bounties, in the format of internal/bounty],
-//	 "gift_campaigns": [{"title", "description", "rewards", "target", "scheduled_at", "created_at"}],
+//	 "gift_campaigns": [{"title", "description", "rewards", "target", "scheduled_at", "created_at",
+//	                     "repeat", "title_fr", "description_fr" (these three only when set)}],
 //	 "shop_categories": [{"ref", "title_en", "title_fr", "image", "sort_order", "state", "created_at", "updated_at"}],
 //	 "shop_offers": [{"category" (ref or 0), "state", "channels", "title_en", …, "periods", "created_at", "updated_at"}]}
 //
@@ -102,6 +103,8 @@ type Campaign struct {
 	Target      admincore.CampaignTarget   `json:"target"`
 	ScheduledAt int64                      `json:"scheduled_at"`
 	Repeat      string                     `json:"repeat,omitempty"` // extension X28; absent: sent once
+	TitleFR     string                     `json:"title_fr,omitempty"`
+	TextFR      string                     `json:"description_fr,omitempty"`
 	CreatedAt   int64                      `json:"created_at"`
 }
 
@@ -247,7 +250,8 @@ func checkCampaign(c Campaign) (Campaign, error) {
 		return c, errors.New("its target names players")
 	}
 	in, problems := admincore.CheckCampaign(admincore.CampaignInput{Title: c.Title, Description: c.Description,
-		Rewards: c.Rewards, Target: c.Target, ScheduledAt: c.ScheduledAt, Repeat: c.Repeat})
+		Rewards: c.Rewards, Target: c.Target, ScheduledAt: c.ScheduledAt, Repeat: c.Repeat,
+		TitleFR: c.TitleFR, DescriptionFR: c.TextFR})
 	if len(problems) > 0 {
 		return c, &i18n.Error{Msg: problems[0].Msg}
 	}
@@ -255,7 +259,7 @@ func checkCampaign(c Campaign) (Campaign, error) {
 		return c, errors.New("negative date")
 	}
 	out := Campaign{Title: in.Title, Description: in.Description, Rewards: in.Rewards, Target: in.Target,
-		ScheduledAt: in.ScheduledAt, Repeat: in.Repeat, CreatedAt: c.CreatedAt}
+		ScheduledAt: in.ScheduledAt, Repeat: in.Repeat, TitleFR: in.TitleFR, TextFR: in.DescriptionFR, CreatedAt: c.CreatedAt}
 	if out.Rewards == nil {
 		out.Rewards = []admincore.CampaignReward{}
 	}
@@ -396,7 +400,7 @@ func Export(ctx context.Context, d db.Database, o Options) (doc *Document, rep *
 // exportCampaigns exports the campaigns, as drafts, without any named player.
 func exportCampaigns(ctx context.Context, d db.Database, doc *Document, rep *Report) error {
 	res, err := d.Exec(ctx, "SELECT id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_at,"+
-		" repeat_every FROM admin_gift_campaigns ORDER BY id;")
+		" repeat_every, title_fr, description_fr FROM admin_gift_campaigns ORDER BY id;")
 	if err != nil {
 		return err
 	}
@@ -404,7 +408,7 @@ func exportCampaigns(ctx context.Context, d db.Database, doc *Document, rep *Rep
 	for _, row := range res.Rows() {
 		id, state, title := row.Int64("id"), row.String("state"), row.String("title")
 		c := Campaign{Title: title, Description: row.String("description"), ScheduledAt: row.Int64("scheduled_at"),
-			Repeat: row.String("repeat_every"), CreatedAt: row.Int64("created_at")}
+			Repeat: row.String("repeat_every"), TitleFR: row.String("title_fr"), TextFR: row.String("description_fr"), CreatedAt: row.Int64("created_at")}
 		if err := json.Unmarshal([]byte(row.String("rewards_json")), &c.Rewards); err != nil {
 			return refuse("campaign %d %q: unreadable gifts (%v)", id, title, err)
 		}
@@ -762,8 +766,9 @@ func Import(ctx context.Context, d *db.DB, data []byte, o Options) (rep *Report,
 			rewards, _ := json.Marshal(c.Rewards)
 			target, _ := json.Marshal(c.Target)
 			if _, err := tx.Exec(ctx, "INSERT INTO admin_gift_campaigns (title, description, rewards_json, target_json, scheduled_at,"+
-				" state, delivered, created_by, created_at, repeat_every) VALUES ($1, $2, $3, $4, $5, 'draft', 0, 0, $6, $7);",
-				c.Title, c.Description, string(rewards), string(target), c.ScheduledAt, c.CreatedAt, c.Repeat); err != nil {
+				" state, delivered, created_by, created_at, repeat_every, title_fr, description_fr)"+
+				" VALUES ($1, $2, $3, $4, $5, 'draft', 0, 0, $6, $7, $8, $9);",
+				c.Title, c.Description, string(rewards), string(target), c.ScheduledAt, c.CreatedAt, c.Repeat, c.TitleFR, c.TextFR); err != nil {
 				return err
 			}
 		}

@@ -65,7 +65,7 @@ func TestMatch(t *testing.T) {
 }
 
 func TestPages(t *testing.T) {
-	news := func(uint64) (string, string, []Post) {
+	news := func(uint64, string) (string, string, []Post) {
 		return "What's new", "Nothing", []Post{
 			{ID: 2, Title: "Maintenance <b>", Date: "2027-01-14", Body: template.HTML("<article><p>Down <em>30 min</em></p></article>")},
 			{ID: 1, Title: "Welcome", Date: "2027-01-10", Body: template.HTML("Line 1<br>Line 2")},
@@ -102,7 +102,7 @@ func TestPages(t *testing.T) {
 		strings.Index(body, "Maintenance") > strings.Index(body, "Welcome") {
 		t.Fatalf("news: %d\n%s", w.Code, body)
 	}
-	empty := newPages(t, func(uint64) (string, string, []Post) { return "", "", nil })
+	empty := newPages(t, func(uint64, string) (string, string, []Post) { return "", "", nil })
 	if body := get(empty, http.MethodGet, "/bf/web/notice/indexCtrl.php").Body.String(); !strings.Contains(body, "No news right now.") {
 		t.Fatal("no news")
 	}

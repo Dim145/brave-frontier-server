@@ -241,7 +241,7 @@ var dynamicSamples = map[string][]string{
 		"SELECT " + imagegenJobColumns + " FROM imagegen_jobs WHERE draft_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3;",
 	},
 	// Campaigns by state (admincore.OpenCampaigns, SentCampaigns).
-	"SELECT id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_by, created_at, started_at, finished_at, error, repeat_every FROM admin_gift_campaigns WHERE ⟪where⟫": {
+	"SELECT id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_by, created_at, started_at, finished_at, error, repeat_every, title_fr, description_fr FROM admin_gift_campaigns WHERE ⟪where⟫": {
 		"SELECT " + giftCampaignColumns + " FROM admin_gift_campaigns WHERE state IN ('draft', 'scheduled', 'running', 'failed') ORDER BY id DESC LIMIT 200;",
 		"SELECT " + giftCampaignColumns + " FROM admin_gift_campaigns WHERE state = 'done' ORDER BY finished_at DESC, id DESC LIMIT 5;",
 	},
@@ -259,6 +259,18 @@ var dynamicSamples = map[string][]string{
 		"UPDATE admin_restart_requests SET state = $1, decided_at = $2, decided_login = $3, reason = $4 WHERE state = 'pending' AND id = $5;",
 		"UPDATE admin_restart_requests SET state = $1, decided_at = $2, decided_login = $3, reason = $4 WHERE state = 'pending' AND id = $5 AND created_by = $6;",
 	},
+	// Migration 25122026_FrenchTexts (addFrenchTexts): one probe and one column at a time.
+	"SELECT ⟪c.column⟫ FROM ⟪c.table⟫ WHERE 0;": {
+		"SELECT title_fr FROM admin_announcements WHERE 0;",
+		"SELECT body_fr FROM admin_announcements WHERE 0;",
+		"SELECT push_title_fr FROM admin_announcements WHERE 0;",
+		"SELECT push_text_fr FROM admin_announcements WHERE 0;",
+		"SELECT title_fr FROM admin_gift_campaigns WHERE 0;",
+		"SELECT description_fr FROM admin_gift_campaigns WHERE 0;",
+	},
+	"ALTER TABLE ⟪c.table⟫ ADD COLUMN ⟪c.column⟫ TEXT NOT NULL DEFAULT '';": {
+		"ALTER TABLE admin_announcements ADD COLUMN title_fr TEXT NOT NULL DEFAULT '';",
+	},
 	// Order of the shop (shop.MoveOffer, shop.MoveCategory).
 	"UPDATE ⟪table⟫ SET sort_order = $1, updated_at = $2 WHERE id = $3;": {
 		"UPDATE shop_offers SET sort_order = $1, updated_at = $2 WHERE id = $3;",
@@ -268,7 +280,7 @@ var dynamicSamples = map[string][]string{
 
 // Columns of campaignColumns (internal/admincore) and of requestColumns (internal/overlay).
 const (
-	giftCampaignColumns   = "id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_by, created_at, started_at, finished_at, error, repeat_every"
+	giftCampaignColumns   = "id, title, description, rewards_json, target_json, scheduled_at, state, delivered, created_by, created_at, started_at, finished_at, error, repeat_every, title_fr, description_fr"
 	restartRequestColumns = "id, created_at, created_by, created_login, note, state, decided_at, decided_login, reason"
 )
 

@@ -80,7 +80,7 @@
         <tr>
           <th scope="row" data-label="{{tr "Job"}}"><a href="{{url .Href}}">#{{.ID}}</a></th>
           <td data-label="{{tr "Created"}}">{{dt lang .CreatedAt}}{{with .By}} · {{.}}{{end}}</td>
-          <td data-label="{{tr "Model"}}">{{.Model}}{{if .Cutout}} <span class="subtle">({{.Op}})</span>{{end}}{{if .DraftID}}<br><a href="{{url .DraftHref}}">{{tr "draft #%d" .DraftID}}</a> <span class="subtle">{{if .Alt}}{{tr "alternate artwork"}}{{else}}{{tr "artwork"}}{{end}}</span>{{end}}</td>
+          <td data-label="{{tr "Model"}}">{{.Model}}{{if .Cutout}} <span class="subtle">({{.Op}})</span>{{end}}{{if .DraftID}}<br><a href="{{url .DraftHref}}">{{tr "draft #%d" .DraftID}}</a> <span class="subtle">{{.SlotKind}}</span>{{end}}</td>
           <td data-label="{{tr "Text"}}">{{.Short}}</td>
           <td data-label="{{tr "Estimated cost"}}">{{.Cost}}{{if and (not .Counted) (not .Free)}} <span class="subtle">{{tr "(not counted)"}}</span>{{end}}</td>
           <td data-label="{{tr "State"}}">{{template "c-pill" (dict "kind" .Pill "text" .State)}}</td>

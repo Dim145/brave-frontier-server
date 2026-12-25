@@ -169,5 +169,5 @@
 
 {{/* A notification as a phone shows it; a script may rewrite its two lines. dict "title" "text". */}}
 {{define "c-notification"}}<figure class="notif"><div class="notif-card"><p class="notif-app">{{icon "swords"}}<span>Brave Frontier</span><span>{{tr "now##notification"}}</span></p>
-  <p class="notif-title" id="notif-title">{{.title}}</p><p class="notif-text" id="notif-text">{{or .text "…"}}</p></div>
-  <figcaption class="phone-caption">{{tr "The notification, on a phone"}}</figcaption></figure>{{end}}
+  <p class="notif-title" id="{{or .id "notif"}}-title">{{.title}}</p><p class="notif-text" id="{{or .id "notif"}}-text">{{or .text "…"}}</p></div>
+  <figcaption class="phone-caption">{{or .caption (tr "The notification, on a phone")}}</figcaption></figure>{{end}}

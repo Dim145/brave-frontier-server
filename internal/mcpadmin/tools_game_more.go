@@ -30,6 +30,7 @@ type calendarInput struct {
 type modelInput struct {
 	Template string `json:"template" jsonschema:"id of the template (tool campaign_templates)"`
 	Title    string `json:"title,omitempty" jsonschema:"title of the campaign (default: the template's)"`
+	TitleFR  string `json:"title_fr,omitempty" jsonschema:"French title of the campaign (default: the template's, or none when title is given)"`
 }
 
 type settingInput struct {
@@ -186,7 +187,10 @@ func (h *Handler) gameMoreTools() []tool {
 						}
 						input := m.Input
 						if in.Title != "" {
-							input.Title = in.Title
+							input.Title, input.TitleFR = in.Title, ""
+						}
+						if in.TitleFR != "" {
+							input.TitleFR = in.TitleFR
 						}
 						camp, err := core.SaveCampaign(ctx, c.coreActor(), 0, input)
 						if err != nil {
@@ -222,6 +226,7 @@ func (h *Handler) gameMoreTools() []tool {
 				}),
 			add(h, spec{Name: "gifts_setting_write", Title: "Write a gift setting", Scope: mcpkeys.ScopeGameWrite, Destructive: true,
 				Desc: "Writes a gift setting (tuning, capture, starter, boss_drops) through the admin form's builder: a version of the overlay. " +
+					"In capture.json, a mission's rule may carry \"first_clear\": true: the capture is certain until the player's first clear, then the rest of the rule applies. " +
 					"Two steps: without \"confirmation\", the dry-run validation and a token; with the token and the same arguments, the write."},
 				func(ctx context.Context, c *call, in settingInput) (any, error) {
 					s, err := h.overlay()

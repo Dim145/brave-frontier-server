@@ -64,15 +64,20 @@ type restartView struct {
 	CanRestart bool
 	CanAsk     bool
 	Changes    []change
-	Sessions   int
-	Requests   []request
+	// Shown are the changes named one by one, Texts the files of server/client_texts/ that wait,
+	// folded when there are many.
+	Shown, Texts []change
+	Sessions     int
+	Requests     []request
 	// Mine is the request of this account that waits, Answer the last one answered.
 	Mine, Answer *overlay.RestartRequest
 	NoteMax      int
 	Note         string // a refused request keeps its text
 	// Blocked: the server would not start with a waiting file. Rejected: it would ignore one.
 	Blocked, Rejected []change
-	Done              bool
+	// MoreRejected counts the refused files of server/client_texts/ past the first ones.
+	MoreRejected int
+	Done         bool
 }
 
 func (m *module) restartData(r *http.Request, c *webadmin.Ctx) (restartView, error) {
@@ -86,6 +91,7 @@ func (m *module) restartData(r *http.Request, c *webadmin.Ctx) (restartView, err
 	if err != nil {
 		return v, err
 	}
+	texts := 0 // refused files of server/client_texts/
 	for _, l := range live.Changes {
 		p := l.Pending
 		x := change{LiveChange: l, Label: p.State.Spec.Label, URL: fileURL(l.Path), Verdict: p.State.Verdict, Outside: p.State.External, At: p.At,
@@ -110,9 +116,25 @@ func (m *module) restartData(r *http.Request, c *webadmin.Ctx) (restartView, err
 		case x.Verdict.BootError != "":
 			v.Blocked = append(v.Blocked, x)
 		case x.Verdict.Refused():
+			if overlay.IsClientTextsDict(l.Path) {
+				if texts++; texts > overlay.FoldClientTexts {
+					v.MoreRejected++
+					break
+				}
+			}
 			v.Rejected = append(v.Rejected, x)
 		}
 		v.Changes = append(v.Changes, x)
+	}
+	for _, x := range v.Changes {
+		if overlay.IsClientTextsDict(x.Path) {
+			v.Texts = append(v.Texts, x)
+		} else {
+			v.Shown = append(v.Shown, x)
+		}
+	}
+	if len(v.Texts) <= overlay.FoldClientTexts {
+		v.Shown, v.Texts = v.Changes, nil
 	}
 	list, err := m.s.RestartRequests(ctx)
 	if err != nil {

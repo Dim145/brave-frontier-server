@@ -84,6 +84,8 @@
   "Summoner's Road, squad %s": "Route de l'invocateur, escouade %s",
   "TEST of campaign \"%s\"": "ESSAI de la campagne « %s »",
   "TEST of campaign \"%s\": %d gift(s) to %s only": "ESSAI de la campagne « %s » : %d cadeau(x) à %s seulement",
+  "The French gift text is 200 characters at most.": "Le texte français du cadeau fait 200 caractères au plus.",
+  "The French title is 80 characters at most.": "Le titre français fait 80 caractères au plus.",
   "The gift text is 200 characters at most.": "Le texte du cadeau fait 200 caractères au plus.",
   "The list carries %d ids at most.": "La liste porte %d identifiants au plus.",
   "The maximum level is below the minimum level.": "Le niveau maximum est sous le niveau minimum.",

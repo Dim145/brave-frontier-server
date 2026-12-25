@@ -125,6 +125,8 @@ The summary lists the differing fields, sorted by number of steps affected.
 - each generated id that the client sends back (`-ids`) with a variable, captured at its first appearance in a response: `{{unit_1001}}`, `{{present_6}}`, `{{mission_run_1000000002}}`, `{{user_NEW00860687}}`. The corpus value serves as the default in `vars`.
 
 ## Normalisation
+Before any rule, one zero byte at the end of an `action.php` answer is dropped, for `game` and `http` steps alike: the Go server adds it to every game answer, the C++ server does not ([E61](../../docs/intended-deviations.md#e61-every-game-answer-ends-with-a-zero-byte-2026-12-25)). It has no switch, unlike the deviations above.
+
 A rule designates fields by a pattern and says what to do with them.
 
 ```json

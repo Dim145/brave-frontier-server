@@ -1,10 +1,14 @@
 package main
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func mustParse(t *testing.T, s string) *Value {
@@ -214,5 +218,31 @@ func TestExtract(t *testing.T) {
 	}
 	if sc.Vars["unit_1001"] != "1001" || sc.Steps[2].Seq != "12" {
 		t.Errorf("vars %v, seq %q", sc.Vars, sc.Steps[2].Seq)
+	}
+}
+
+// Intended deviation E61: the Go server ends its game answers with a zero byte, the C++ server
+// does not. bfdiff drops one zero byte, at the end of a game answer only, whatever the step kind.
+func TestGameAnswerFinalZero(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.URL.Query().Get("answer"))
+	}))
+	defer srv.Close()
+	s := newSide("B", srv.URL, 5*time.Second, nil)
+	for _, c := range []struct{ path, answer, want string }{
+		{gamePath, "{}%00", "{}"},
+		{gamePath, "{}", "{}"},
+		{gamePath, "{}%00%00", "{}\x00"},
+		{gamePath, "%00{}", "\x00{}"},
+		{gamePath, "", ""},
+		{"/bf/gme/action/getServerTime.php", "{}%00", "{}\x00"},
+	} {
+		_, got, err := s.do(t.Context(), http.MethodPost, srv.URL+c.path+"?answer="+c.answer, nil, http.Header{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != c.want {
+			t.Errorf("%s answering %q: read %q, want %q", c.path, c.answer, got, c.want)
+		}
 	}
 }

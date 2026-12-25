@@ -7,7 +7,9 @@ package gme
 // RaidUpScenarioInfo fills: the gate stayed empty for every player. Added here are the
 // scenarios of won missions and of their dungeons: the scripts (.txt files) of
 // N4XVE1uA in mission_mst and dungeon_mst, matched to scenario_mst by file name.
-// BF_SCENARIO_REPLAY=false: the C++ response (bfdiff against the oracle).
+// The handler sends them all in a single row: the client keeps only the last row
+// (internal/gme/handlers/boot/scenario.go). BF_SCENARIO_REPLAY=false: the C++ response
+// (bfdiff against the oracle).
 
 import (
 	"strings"

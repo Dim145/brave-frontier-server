@@ -225,12 +225,24 @@ func sameTarget(a, b CampaignTarget) bool {
 
 // CampaignInput is what a draft carries.
 type CampaignInput struct {
-	Title       string
+	Title       string // also the title of the notification
 	Description string // text shown in the Presents box; empty: DefaultGiftText
-	Rewards     []CampaignReward
-	Target      CampaignTarget
-	ScheduledAt int64  // Unix seconds; 0: no time (sent by hand)
-	Repeat      string // CampaignOnce, CampaignDaily, CampaignWeekly, CampaignMonthly, with or without an end (extension X28)
+	// TitleFR and DescriptionFR are for the players whose game is in French; each is optional on
+	// its own, since each shows in a place of its own. Empty: the text above.
+	TitleFR       string
+	DescriptionFR string
+	Rewards       []CampaignReward
+	Target        CampaignTarget
+	ScheduledAt   int64  // Unix seconds; 0: no time (sent by hand)
+	Repeat        string // CampaignOnce, CampaignDaily, CampaignWeekly, CampaignMonthly, with or without an end (extension X28)
+}
+
+// TextFor returns the text of the Presents box for a player whose game is in lang.
+func (in CampaignInput) TextFor(lang string) string {
+	if in.DescriptionFR != "" && gme.NormalizeLanguage(lang) == "fr" {
+		return in.DescriptionFR
+	}
+	return in.Description
 }
 
 // Campaign is a campaign as read.
@@ -293,7 +305,7 @@ func CampaignStateLabel(state string) i18n.Msg {
 
 // FieldProblem is an input error, tied to its field.
 type FieldProblem struct {
-	Field string // title, description, reward-<n>, target, ids, min_level, max_level, active_days, registered, scheduled_at
+	Field string // title, title_fr, description, description_fr, reward-<n>, target, ids, min_level, max_level, active_days, registered, scheduled_at
 	Msg   i18n.Msg
 }
 
@@ -329,6 +341,13 @@ func CheckCampaign(in CampaignInput) (CampaignInput, []FieldProblem) {
 	}
 	if out.Description == "" {
 		out.Description = DefaultGiftText
+	}
+	out.TitleFR, out.DescriptionFR = strings.TrimSpace(in.TitleFR), strings.TrimSpace(in.DescriptionFR)
+	if len([]rune(out.TitleFR)) > 80 {
+		bad("title_fr", tr.N("The French title is 80 characters at most."))
+	}
+	if len([]rune(out.DescriptionFR)) > 200 {
+		bad("description_fr", tr.N("The French gift text is 200 characters at most."))
 	}
 	out.Rewards = nil
 	for i, r := range in.Rewards {
@@ -430,7 +449,7 @@ func CheckCampaign(in CampaignInput) (CampaignInput, []FieldProblem) {
 // ---- Reading -------------------------------------------------------------------------------
 
 const campaignColumns = "id, title, description, rewards_json, target_json, scheduled_at, state, delivered," +
-	" created_by, created_at, started_at, finished_at, error, repeat_every"
+	" created_by, created_at, started_at, finished_at, error, repeat_every, title_fr, description_fr"
 
 func readCampaign(row db.Row) Campaign {
 	c := Campaign{ID: row.Int64("id"), State: row.String("state"), Delivered: row.Int64("delivered"),
@@ -438,6 +457,7 @@ func readCampaign(row db.Row) Campaign {
 		FinishedAt: row.Int64("finished_at"), Error: row.String("error")}
 	c.Title, c.Description, c.ScheduledAt = row.String("title"), row.String("description"), row.Int64("scheduled_at")
 	c.Repeat = row.String("repeat_every")
+	c.TitleFR, c.DescriptionFR = row.String("title_fr"), row.String("description_fr")
 	_ = json.Unmarshal([]byte(row.String("rewards_json")), &c.Rewards)
 	_ = json.Unmarshal([]byte(row.String("target_json")), &c.Target)
 	return c
@@ -481,8 +501,9 @@ type CampaignPlayer struct {
 	AccountName string
 	Level       int64
 	SandboxAt   int64
-	Last        int64 // last known activity (recorded login or request seen)
-	CreatedAt   int64 // creation of the device account; 0: unknown (old account)
+	Last        int64  // last known activity (recorded login or request seen)
+	CreatedAt   int64  // creation of the device account; 0: unknown (old account)
+	Lang        string // language of the game, as announced; "": unknown
 }
 
 // CampaignPreview is the preview of the targeted players.
@@ -490,6 +511,7 @@ type CampaignPreview struct {
 	Total   int
 	Sample  []CampaignPlayer // the first ones, in id order
 	Unknown []string         // ids from the list that nobody has
+	French  int              // those of Total whose game is in French
 }
 
 // campaignPlayers returns the players targeted by t, in id order. ref: the reference time
@@ -499,8 +521,8 @@ func (s *Service) campaignPlayers(ctx context.Context, t CampaignTarget, ref, st
 	rows, err := s.db.Exec(ctx,
 		"SELECT u.id AS id, u.gumi_user_id AS gumi_user_id, u.username AS username, u.level AS level,"+
 			" COALESCE(u.friend_id, '') AS friend_id, u.sandbox_at AS sandbox_at, COALESCE(a.username, '') AS account_name,"+
-			" COALESCE(g.last_login_at, 0) AS last_login, COALESCE(g.created_at, 0) AS created_at"+
-			" FROM user_info u LEFT JOIN player_accounts a ON a.user_id = u.id"+
+			" COALESCE(g.last_login_at, 0) AS last_login, COALESCE(g.created_at, 0) AS created_at, COALESCE(l.lang, '') AS lang"+
+			" FROM user_info u LEFT JOIN player_accounts a ON a.user_id = u.id LEFT JOIN player_languages l ON l.user_id = u.id"+
 			" LEFT JOIN gumi_live_users g ON g.id = u.gumi_user_id ORDER BY u.id;")
 	if err != nil {
 		return nil, nil, err
@@ -510,7 +532,8 @@ func (s *Service) campaignPlayers(ctx context.Context, t CampaignTarget, ref, st
 	for _, r := range rows.Rows() {
 		p := CampaignPlayer{ID: r.String("id"), GumiID: r.String("gumi_user_id"), Username: r.String("username"),
 			FriendID: r.String("friend_id"), AccountName: r.String("account_name"), Level: r.Int64("level"),
-			SandboxAt: r.Int64("sandbox_at"), Last: r.Int64("last_login"), CreatedAt: r.Int64("created_at")}
+			SandboxAt: r.Int64("sandbox_at"), Last: r.Int64("last_login"), CreatedAt: r.Int64("created_at"),
+			Lang: r.String("lang")}
 		if seen, ok := gme.LastActivity(p.ID); ok {
 			p.Last = max(p.Last, seen.Last)
 		}
@@ -574,7 +597,13 @@ func (s *Service) PreviewCampaign(ctx context.Context, t CampaignTarget, sample 
 	if err != nil {
 		return CampaignPreview{}, err
 	}
-	return CampaignPreview{Total: len(players), Sample: players[:min(len(players), sample)], Unknown: unknown}, nil
+	out := CampaignPreview{Total: len(players), Sample: players[:min(len(players), sample)], Unknown: unknown}
+	for _, p := range players {
+		if gme.NormalizeLanguage(p.Lang) == "fr" {
+			out.French++
+		}
+	}
+	return out, nil
 }
 
 // pendingPlayers returns the players targeted by a started campaign and not yet served.
@@ -627,6 +656,12 @@ func campaignAfter(in CampaignInput) map[string]any {
 	if in.Repeat != CampaignOnce {
 		m["repeat"] = in.Repeat
 	}
+	if in.TitleFR != "" {
+		m["title_fr"] = in.TitleFR
+	}
+	if in.DescriptionFR != "" {
+		m["description_fr"] = in.DescriptionFR
+	}
 	return m
 }
 
@@ -656,9 +691,10 @@ func (s *Service) SaveCampaign(ctx context.Context, actor Actor, id int64, in Ca
 		if id == 0 {
 			if _, err := tx.Exec(ctx,
 				"INSERT INTO admin_gift_campaigns (title, description, rewards_json, target_json, scheduled_at,"+
-					" state, delivered, created_by, created_at, repeat_every) VALUES ($1, $2, $3, $4, $5, 'draft', 0, $6, $7, $8);",
+					" state, delivered, created_by, created_at, repeat_every, title_fr, description_fr)"+
+					" VALUES ($1, $2, $3, $4, $5, 'draft', 0, $6, $7, $8, $9, $10);",
 				in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, createdBy, s.now().Unix(),
-				in.Repeat); err != nil {
+				in.Repeat, in.TitleFR, in.DescriptionFR); err != nil {
 				return err
 			}
 			last, err := tx.Exec(ctx, "SELECT MAX(id) AS id FROM admin_gift_campaigns;")
@@ -683,8 +719,8 @@ func (s *Service) SaveCampaign(ctx context.Context, actor Actor, id int64, in Ca
 		c.before = campaignAfter(old.CampaignInput)
 		_, err = tx.Exec(ctx,
 			"UPDATE admin_gift_campaigns SET title = $1, description = $2, rewards_json = $3, target_json = $4,"+
-				" scheduled_at = $5, repeat_every = $6 WHERE id = $7 AND state = 'draft';",
-			in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, in.Repeat, id)
+				" scheduled_at = $5, repeat_every = $6, title_fr = $7, description_fr = $8 WHERE id = $9 AND state = 'draft';",
+			in.Title, in.Description, string(rewards), string(target), in.ScheduledAt, in.Repeat, in.TitleFR, in.DescriptionFR, id)
 		return err
 	})
 	if err != nil {
@@ -920,7 +956,8 @@ func (s *Service) SendCampaignTest(ctx context.Context, actor Actor, id int64, p
 		name = p.ID
 	}
 	c.summary = tr.M("TEST of campaign \"%s\": %d gift(s) to %s only", camp.Title, len(gifts), name)
-	c.after = map[string]any{"test": true, "player": p.ID, "rewards": camp.Rewards, "description": camp.Description}
+	text := camp.TextFor(p.Lang)
+	c.after = map[string]any{"test": true, "player": p.ID, "rewards": camp.Rewards, "description": text}
 	err = s.write(ctx, c, func(tx *db.Tx) error {
 		row, err := tx.Exec(ctx, "SELECT gumi_user_id FROM user_info WHERE id = $1;", p.ID)
 		if err != nil {
@@ -931,7 +968,7 @@ func (s *Service) SendCampaignTest(ctx context.Context, actor Actor, id int64, p
 		}
 		identity := gme.UserIdentity{GumiUserID: row.At(0).String("gumi_user_id"), UserID: p.ID}
 		for _, g := range gifts {
-			if err := gme.AddUserPresent(ctx, tx, identity, g.Kind.Code, g.ID, int32(g.Count), 0, g.Description, 0); err != nil {
+			if err := gme.AddUserPresent(ctx, tx, identity, g.Kind.Code, g.ID, int32(g.Count), 0, text, 0); err != nil {
 				return err
 			}
 		}
@@ -940,7 +977,7 @@ func (s *Service) SendCampaignTest(ctx context.Context, actor Actor, id int64, p
 	if err != nil {
 		return CampaignTest{}, err
 	}
-	push.NotifyGift(p.ID, gifts[0].Description)
+	push.NotifyGift(p.ID, text)
 	return CampaignTest{PlayerID: p.ID, Username: p.Username, Gifts: len(gifts)}, nil
 }
 
@@ -1054,7 +1091,7 @@ func (s *Service) deliverNext(ctx context.Context, id int64, queue []CampaignPla
 			}
 			identity := gme.UserIdentity{GumiUserID: row.At(0).String("gumi_user_id"), UserID: p.ID}
 			for _, g := range gifts {
-				if err := gme.AddUserPresent(ctx, tx, identity, g.Kind.Code, g.ID, int32(g.Count), 0, g.Description, 0); err != nil {
+				if err := gme.AddUserPresent(ctx, tx, identity, g.Kind.Code, g.ID, int32(g.Count), 0, camp.TextFor(p.Lang), 0); err != nil {
 					return err
 				}
 			}
@@ -1117,8 +1154,10 @@ func (s *Service) finishCampaign(ctx context.Context, camp Campaign) error {
 		target, _ := json.Marshal(camp.Target)
 		if _, err := tx.Exec(ctx,
 			"INSERT INTO admin_gift_campaigns (title, description, rewards_json, target_json, scheduled_at,"+
-				" state, delivered, created_by, created_at, repeat_every) VALUES ($1, $2, $3, $4, $5, 'scheduled', 0, $6, $7, $8);",
-			camp.Title, camp.Description, string(rewards), string(target), at, camp.CreatedBy, now, camp.Repeat); err != nil {
+				" state, delivered, created_by, created_at, repeat_every, title_fr, description_fr)"+
+				" VALUES ($1, $2, $3, $4, $5, 'scheduled', 0, $6, $7, $8, $9, $10);",
+			camp.Title, camp.Description, string(rewards), string(target), at, camp.CreatedBy, now, camp.Repeat,
+			camp.TitleFR, camp.DescriptionFR); err != nil {
 			return err
 		}
 		last, err := tx.Exec(ctx, "SELECT MAX(id) AS id FROM admin_gift_campaigns;")
@@ -1133,7 +1172,7 @@ func (s *Service) finishCampaign(ctx context.Context, camp Campaign) error {
 	})
 	if err == nil {
 		// Go extension (push notifications, BF_PUSH): the players served are notified.
-		push.NotifyCampaign(camp.ID, camp.Title)
+		push.NotifyCampaign(camp.ID, camp.Title, camp.TitleFR)
 	}
 	return err
 }

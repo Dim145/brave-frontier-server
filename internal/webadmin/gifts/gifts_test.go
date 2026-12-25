@@ -577,6 +577,19 @@ func TestBossAndCaptureEditors(t *testing.T) {
 		"rule2_mission_text": {"1001"}, "rule2_rate": {"120"}}
 	checkPage(t, "capture rejected", b.post(path, path, bad), 422, "Rule 1: say whether capture is allowed, or give a rate.",
 		"Rule 2: this unit already has a rule for this mission.", "Rule 3: pick the unit", "Rule 3: the rate is a whole number from 0 to 100, or empty.")
+	// X39: a first capture guaranteed; only with a mission; the box reads back ticked.
+	first := url.Values{"op": {"save"}, "rules": {"2"}, "rule0_unit_text": {"10011"}, "rule0_enabled": {"0"},
+		"rule1_unit_text": {"10012"}, "rule1_first": {"1"}, "rule1_rate": {"0"}}
+	checkPage(t, "first capture without a mission", b.post(path, path, first), 422, "Rule 2: a guaranteed first capture needs a mission.",
+		`name="rule1_first" value="1" checked`)
+	first.Set("rule1_mission_text", "1001")
+	if r = b.post(path, path, first); r.code != http.StatusSeeOther {
+		t.Fatalf("first capture: %d\n%s", r.code, r.body)
+	}
+	if got := e.read("server/capture.json"); !strings.Contains(got, `"10012": {"rate": 0, "first_clear": true}`) {
+		t.Errorf("first capture written: %s", got)
+	}
+	checkPage(t, "first capture reread", b.get(path), 200, `name="rule1_first" value="1" checked`, `name="rule0_first" value="1">`)
 	// Remove the mission rule; removing the last rule deletes the file.
 	rules.Del("base")
 	rules.Set("rule1_remove", "1")

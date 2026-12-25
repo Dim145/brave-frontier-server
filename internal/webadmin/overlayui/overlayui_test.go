@@ -496,8 +496,13 @@ func TestImportFlow(t *testing.T) {
 	if r := b.upload("/import", "/import", "x.json", []byte(`{nope`), nil); r.code != http.StatusUnprocessableEntity || !strings.Contains(r.body, "Invalid JSON") {
 		t.Fatalf("invalid JSON: %d", r.code)
 	}
+	// Over 16 MiB without server/client_texts.json: the form says so.
+	if r := b.upload("/import", "/import", "x.json", append(bytes.Repeat([]byte(" "), overlay.MaxImport), "{}"...),
+		map[string]string{"path": "server/tuning.json"}); r.code != http.StatusUnprocessableEntity || !strings.Contains(r.body, "16 MiB at most.") {
+		t.Fatalf("over 16 MiB: %d", r.code)
+	}
 	// Too big: rejected before reading.
-	big := bytes.Repeat([]byte(" "), overlay.MaxImport+2<<20)
+	big := bytes.Repeat([]byte(" "), overlay.MaxUpload+2<<20)
 	if r := b.upload("/import", "/import", "big.json", big, nil); r.code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("too big: %d", r.code)
 	}

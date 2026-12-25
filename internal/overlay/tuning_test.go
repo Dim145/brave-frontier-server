@@ -83,6 +83,21 @@ func TestTuningFiles(t *testing.T) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
+	// X39: a first capture guaranteed, in a mission's rule only.
+	text := `{"missions": {"970001": {"750014": {"rate": 0, "first_clear": true}, "750015": {"first_clear": true}}}}`
+	if f, err := ParseCaptureFile([]byte(text)); err != nil || len(f.Rules) != 2 || !f.Rules[0].FirstClear || f.Rules[0].Rate == nil {
+		t.Errorf("first capture: %+v %v", f, err)
+	} else {
+		b, _ := f.Marshal()
+		want := "{\n  \"units\": {},\n  \"missions\": {\n    \"970001\": {\n      \"750014\": {\"rate\": 0, \"first_clear\": true},\n" +
+			"      \"750015\": {\"first_clear\": true}\n    }\n  }\n}\n"
+		if rules, why := forge.ValidateCapture(b); string(b) != want || why != "" || !rules.FirstClear(970001, 750014) {
+			t.Errorf("first capture written: %q\n%s", why, b)
+		}
+	}
+	if _, err := ParseCaptureFile([]byte(`{"units": {"750014": {"first_clear": true}}}`)); !isForm(err) {
+		t.Errorf("first capture without a mission: %v", err)
+	}
 	if c, _ := s.CaptureChange(&CaptureFile{}, ""); !c.Delete {
 		t.Errorf("empty capture: %+v", c)
 	}

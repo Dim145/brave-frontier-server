@@ -42,8 +42,9 @@ func TestGenerationLinks(t *testing.T) {
 	if strings.Contains(page.body, alt) {
 		t.Error("alternate artwork offered while it is off")
 	}
-	if strings.Count(page.body, "/imagegen/generate?") != 1 {
-		t.Errorf("%d generation links, want 1", strings.Count(page.body, "/imagegen/generate?"))
+	// The artwork, the idle sheet and the effects sheet (the attack sheet waits for the idle one).
+	if strings.Count(page.body, "/imagegen/generate?") != 3 {
+		t.Errorf("%d generation links, want 3", strings.Count(page.body, "/imagegen/generate?"))
 	}
 	// The alternate artwork on: its slot gets the link too.
 	form = pageForm(page.body)

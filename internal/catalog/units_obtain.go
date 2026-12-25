@@ -50,6 +50,10 @@ type Capture struct {
 	Unit int32
 	// Percent is the chance per encounter, the best among the enemies that give it.
 	Percent int32
+	// First: certain (Percent is 100) until the player's first clear of the mission (X39);
+	// After is the chance per encounter from then on, 0: never again.
+	First bool
+	After int32
 }
 
 // UnitReward is a unit given as a reward.
@@ -132,10 +136,18 @@ func serverCaptures() func(mission int32) []Capture {
 			forge.ApplyCaptureRules(r, rules, capturable, hand)
 		}
 		best := map[int32]int32{}
-		note := func(m *packets.BattleMonster) {
+		first := map[int32]bool{}
+		// note keeps the capture of the enemy at (stage, slot) of a served battle.
+		note := func(r *packets.MissionRecord, stage, slot int) {
+			m := &r.Stages[stage].BattleMonsters[slot]
 			if m.UnitDropID != 0 && m.UnitDropChance != 0 {
 				unit := int32(m.UnitDropID)
 				best[unit] = max(best[unit], int32(m.UnitDropChance))
+			}
+			// Then the same enemy for a player who has not cleared the mission (X39).
+			alone := packets.MissionRecord{ID: r.ID, Stages: []packets.MissionStage{{BattleMonsters: []packets.BattleMonster{*m}}}}
+			if forge.ApplyFirstClearCaptures(&alone, rules, capturable) > 0 {
+				first[int32(alone.Stages[0].BattleMonsters[0].UnitDropID)] = true
 			}
 		}
 		// The slots that draw their enemy at random: the archive's enemy is never served
@@ -164,20 +176,25 @@ func serverCaptures() func(mission int32) []Capture {
 				one.Stages[0].BattleMonsters = []packets.BattleMonster{v.Monster}
 			}
 			serve(&one)
-			note(&one.Stages[0].BattleMonsters[at])
+			note(&one, 0, at)
 		}
 		// Then the battle itself: its fixed slots.
 		serve(&rec)
 		for s := range rec.Stages {
 			for m := range rec.Stages[s].BattleMonsters {
 				if !drawn[[2]uint32{uint32(s), uint32(m)}] {
-					note(&rec.Stages[s].BattleMonsters[m])
+					note(&rec, s, m)
 				}
 			}
 		}
-		out := make([]Capture, 0, len(best))
+		out := make([]Capture, 0, len(best)+len(first))
+		for unit := range first {
+			out = append(out, Capture{Unit: unit, Percent: 100, First: true, After: best[unit]})
+		}
 		for unit, pct := range best {
-			out = append(out, Capture{Unit: unit, Percent: pct})
+			if !first[unit] {
+				out = append(out, Capture{Unit: unit, Percent: pct})
+			}
 		}
 		return out
 	}
@@ -255,6 +272,8 @@ type missionFacts struct {
 type captureRef struct {
 	mission int32
 	percent int32
+	first   bool  // certain until the first clear, then after (Capture.First)
+	after   int32 // the chance after the first clear
 }
 
 // ObtainStats is the size and cost of the index.
@@ -362,7 +381,8 @@ func buildObtainIndex(s *Snapshot, t ObtainTables, stamp any, now time.Time) *ob
 		}
 		for _, c := range replay(m.ID) {
 			if _, known := s.unitIdx[c.Unit]; known && c.Percent > 0 {
-				x.captures[c.Unit] = append(x.captures[c.Unit], captureRef{mission: m.ID, percent: min(c.Percent, 100)})
+				x.captures[c.Unit] = append(x.captures[c.Unit], captureRef{mission: m.ID, percent: min(c.Percent, 100),
+					first: c.First, after: min(c.After, 100)})
 				x.stats.Captures++
 			}
 		}
@@ -514,7 +534,7 @@ func (s *Snapshot) obtainSources(e *obtainEval, form int32) []UnitSource {
 		}
 		m, _ := s.Mission(c.mission)
 		out = append(out, UnitSource{Kind: SourceKindCapture, Unit: form, Mission: c.mission, Title: m.Name, Place: s.place(m),
-			Percent: float64(c.percent), Energy: m.Energy, Vortex: f.vortex, Keyed: f.keyed, OffDay: e.offDay(f)})
+			Percent: float64(c.percent), First: c.first, After: float64(c.after), Energy: m.Energy, Vortex: f.vortex, Keyed: f.keyed, OffDay: e.offDay(f)})
 	}
 	for _, r := range e.x.rewards[form] {
 		if !e.rewardShown(r) {

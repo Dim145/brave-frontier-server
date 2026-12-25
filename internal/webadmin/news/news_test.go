@@ -113,10 +113,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	game := func(w http.ResponseWriter, r *http.Request, page gmeboot.NewsPage, posts []gmeboot.NewsPost) {
-		pages.RenderNews(w, r, func(uint64) (string, string, []webgame.Post) {
+	game := func(w http.ResponseWriter, r *http.Request, lang string, page gmeboot.NewsPage, posts []gmeboot.NewsPost) {
+		pages.RenderNews(w, r, lang, func(uint64, string) (string, string, []webgame.Post) {
 			var out []webgame.Post
-			for _, p := range posts {
+			for _, p := range gmeboot.NewsIn(posts, lang) {
 				out = append(out, webgame.Post{ID: p.ID, Title: p.Title, Date: p.Start[:10], Body: template.HTML(p.HTML)})
 			}
 			return page.Title, page.Empty, out

@@ -47,8 +47,8 @@ func (m *module) announceScript(w http.ResponseWriter, _ *http.Request, _ *webad
 	_, _ = w.Write(announceJS)
 }
 
-// model is a text to start from, inserted in the language of the admin. Players read it as it
-// is once published: the page says so.
+// model is a text to start from, in English and in French: each player reads the one of their
+// game, and the operator corrects both.
 type model struct {
 	Key         string
 	Label, Note i18n.Msg
@@ -118,6 +118,10 @@ type announceView struct {
 	PushLine string
 	Live     bool
 	Next     []nextTask
+	PushFR   push.Text  // the French words of the notification, given or taken from the news
+	NotifFR  *push.Text // what the phones show to a player whose game is in French; nil: the English
+	InFrench bool       // the news have a French version
+	FROpen   bool       // the French fields are unfolded
 }
 
 // nextTask is a link of "And now?" (template c-task).
@@ -132,11 +136,18 @@ func (m *module) nextTasks(c *webadmin.Ctx, a *announce.Announcement) []nextTask
 	case a.Start > m.now().Unix():
 		q := url.Values{"again": {strconv.FormatInt(a.ID, 10)}, "news": {"0"}, "push": {"1"}, "start": {inputOf(a.Start)}}
 		out = append(out, nextTask{announcePath + "?" + q.Encode(), "smartphone", c.T("Plan a notification"), c.T("Same text, at the time it appears")})
+	case n.Texts != nil: // the page of the notifications writes only one language
+		q := url.Values{"again": {strconv.FormatInt(a.ID, 10)}, "news": {"0"}, "push": {"1"}}
+		out = append(out, nextTask{announcePath + "?" + q.Encode(), "smartphone", c.T("Notify the phones"), c.T("The title and the text are carried over")})
 	default:
 		q := url.Values{"title": {n.Title}, "text": {n.Body}, "category": {a.PushCategory}, "to": {"all"}}
 		out = append(out, nextTask{"/notifications?" + q.Encode(), "smartphone", c.T("Notify the phones"), c.T("The title and the text are carried over")})
 	}
 	gift := url.Values{"title": {a.Title}, "message": {a.Title}}
+	if a.TitleFR != "" {
+		gift.Set("title_fr", a.TitleFR)
+		gift.Set("message_fr", a.TitleFR)
+	}
 	return append(out, nextTask{"/gifts/new?" + gift.Encode(), "gift", c.T("Add a gift"), c.T("Something in every Presents box, with the title as its message")},
 		nextTask{"/calendar", "calendar-days", c.T("See the calendar"), c.T("Everything that is planned")},
 		nextTask{announcePath + "?again=" + strconv.FormatInt(a.ID, 10), "copy", c.T("Write one like it"), c.T("Same text, new dates")})
@@ -188,12 +199,18 @@ func (m *module) readWhat(q url.Values, a *announce.Announcement) {
 	if a.Body == "" {
 		a.Body = strings.ReplaceAll(q.Get("text"), "\r\n", "\n")
 	}
+	a.TitleFR = strings.TrimSpace(q.Get("title_fr"))
+	a.BodyFR = strings.ReplaceAll(q.Get("body_fr"), "\r\n", "\n")
+	if a.BodyFR == "" {
+		a.BodyFR = strings.ReplaceAll(q.Get("text_fr"), "\r\n", "\n")
+	}
 	a.Link, a.Image = strings.TrimSpace(q.Get("link")), strings.TrimPrefix(strings.TrimSpace(q.Get("image")), "content/")
 }
 
 func (m *module) readWhere(q url.Values, a *announce.Announcement) {
 	a.News, a.Push = q.Get("news") == "1", q.Get("push") == "1"
 	a.PushTitle, a.PushText = strings.TrimSpace(q.Get("push_title")), strings.TrimSpace(q.Get("push_text"))
+	a.PushTitleFR, a.PushTextFR = strings.TrimSpace(q.Get("push_title_fr")), strings.TrimSpace(q.Get("push_text_fr"))
 	a.PushCategory = q.Get("category")
 }
 
@@ -225,17 +242,19 @@ func (m *module) announceNew(w http.ResponseWriter, r *http.Request, c *webadmin
 	a := &announce.Announcement{News: true, PushCategory: string(push.Event)}
 	for _, x := range models {
 		if x.Key == q.Get("model") {
-			a.Title, a.Body, a.PushCategory, a.Push = c.Text(x.Title), c.Text(x.Body), string(x.Category), x.Push
+			a.Title, a.Body, a.PushCategory, a.Push = x.Title.In(i18n.Source), x.Body.In(i18n.Source), string(x.Category), x.Push
+			a.TitleFR, a.BodyFR = x.Title.In("fr"), x.Body.In("fr")
 		}
 	}
 	if id, ok := parseID(q.Get("copy")); ok {
 		if f, _, err := m.s.News(); err == nil {
 			if p, ok := f.Post(id); ok {
-				a.Title, a.Body = p.Title, p.Body
+				a.Title, a.Body, a.TitleFR, a.BodyFR = p.Title, p.Body, p.TitleFR, p.BodyFR
 			}
 		}
 		if old := m.byPost(r)[id]; old != nil {
 			a.Image, a.Push, a.PushTitle, a.PushText, a.PushCategory = old.Image, old.Push, old.PushTitle, old.PushText, old.PushCategory
+			a.PushTitleFR, a.PushTextFR = old.PushTitleFR, old.PushTextFR
 		}
 	} else if id, _ := strconv.ParseInt(q.Get("again"), 10, 64); id > 0 {
 		if old, err := m.ann.Get(r.Context(), id); err == nil {
@@ -243,10 +262,17 @@ func (m *module) announceNew(w http.ResponseWriter, r *http.Request, c *webadmin
 			a.ID, a.PostID, a.State, a.PushState, a.Start, a.End = 0, 0, "", "", 0, 0
 		}
 	}
-	// What another page gives wins over the model.
+	// What another page gives wins over the model, whose French says something else.
 	given := *a
 	m.readWhat(q, &given)
-	for _, f := range []struct{ to, from *string }{{&a.Title, &given.Title}, {&a.Body, &given.Body}, {&a.Link, &given.Link}, {&a.Image, &given.Image}} {
+	if given.Title != "" {
+		a.TitleFR = ""
+	}
+	if given.Body != "" {
+		a.BodyFR = ""
+	}
+	for _, f := range []struct{ to, from *string }{{&a.Title, &given.Title}, {&a.Body, &given.Body}, {&a.TitleFR, &given.TitleFR},
+		{&a.BodyFR, &given.BodyFR}, {&a.Link, &given.Link}, {&a.Image, &given.Image}} {
 		if *f.from != "" {
 			*f.to = *f.from
 		}
@@ -441,7 +467,8 @@ func (m *module) announcePublish(w http.ResponseWriter, r *http.Request, c *weba
 // fingerprint identifies what the check page reads back: an announcement changed since then (another
 // tab, another account) is read again before it is published.
 func fingerprint(a *announce.Announcement) string {
-	b, _ := json.Marshal([]any{a.Title, a.Body, a.Image, a.Link, a.News, a.Push, a.PushTitle, a.PushText, a.PushCategory, a.Start, a.End})
+	b, _ := json.Marshal([]any{a.Title, a.Body, a.Image, a.Link, a.News, a.Push, a.PushTitle, a.PushText, a.PushCategory, a.Start, a.End,
+		a.TitleFR, a.BodyFR, a.PushTitleFR, a.PushTextFR})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
@@ -481,6 +508,11 @@ func (m *module) announcePage(w http.ResponseWriter, r *http.Request, c *webadmi
 	if a.ID != 0 {
 		v.Path = draftPath(a.ID)
 	}
+	if fr, ok := v.N.Texts["fr"]; ok {
+		v.NotifFR = &fr
+	}
+	v.PushFR, v.InFrench = a.FrenchPush(), a.News && a.French()
+	v.FROpen = a.TitleFR+a.BodyFR+a.PushTitleFR+a.PushTextFR != ""
 	if a.Image != "" && (m.cfg.HasContent == nil || m.cfg.HasContent(a.Image)) {
 		v.Src = "/content/" + a.Image
 	}
@@ -664,6 +696,8 @@ func (m *module) checks(c *webadmin.Ctx, a *announce.Announcement, found []diag.
 		{tr.N("A place where players see it"), true, []string{"announce.nowhere", "announce.news_off"}},
 		{tr.N("Dates that hold"), true, []string{"announce.end_past", "announce.end_before_start", "announce.no_end", "announce.night"}},
 		{tr.N("Room in the news, and said only once"), a.News, []string{"announce.duplicate", "announce.page_full"}},
+		{tr.N("The language of each player"), a.TitleFR+a.BodyFR+a.PushTitleFR+a.PushTextFR != "" || hasCode(found, "announce.french_missing"),
+			[]string{"announce.french_missing", "announce.french_partial"}},
 		{tr.N("The picture is among the game's files"), a.Image != "", []string{"announce.image_missing"}},
 		{tr.N("Phones that can be reached"), a.Push, []string{"push.off", "push.unreachable", "push.nobody_registered", "push.nobody_reached", "push.some_missed"}},
 	}
@@ -694,6 +728,14 @@ func (m *module) checks(c *webadmin.Ctx, a *announce.Announcement, found []diag.
 	return out
 }
 
+func hasCode(found []diag.Finding, code string) bool {
+	return slices.ContainsFunc(found, func(f diag.Finding) bool { return f.Code == code })
+}
+
+// frenchFields are the French fields of an announcement, as the reader finds them.
+var frenchFields = map[string]i18n.Msg{"title_fr": tr.N("the title##french field"), "body_fr": tr.N("the text##french field"),
+	"push_title_fr": tr.N("the title of the notification##french field"), "push_text_fr": tr.N("the text of the notification##french field")}
+
 // findingText says a finding in the reader's language.
 func (m *module) findingText(c *webadmin.Ctx, f diag.Finding) string {
 	x := f.Facts
@@ -720,6 +762,14 @@ func (m *module) findingText(c *webadmin.Ctx, f diag.Finding) string {
 		return c.T("The game shows %d announcements at most, and %d will be online: the oldest ones disappear.", x.Total, x.Count)
 	case "announce.image_missing":
 		return c.T("The file %s does not exist.", strings.Join(x.Paths, ", "))
+	case "announce.french_missing":
+		return tr.Plural(c.Lang, int(x.Count), "%d player has the game in French and will read this one in English.", "%d players have the game in French and will read this one in English.", x.Count)
+	case "announce.french_partial":
+		names := make([]string, 0, len(x.Items))
+		for _, i := range x.Items {
+			names = append(names, c.Text(frenchFields[i.ID]))
+		}
+		return c.T("The French is not complete: a game in French shows the English where it is missing. Still to write: %s.", strings.Join(names, ", "))
 	case "push.off":
 		return c.T("The notifications are off on this server.")
 	case "push.unreachable":

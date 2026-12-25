@@ -10,6 +10,7 @@ package mission
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 
@@ -181,6 +182,28 @@ func getlineFields(s string, sep byte, n int) ([]string, bool) {
 		}
 	}
 	return fields, true
+}
+
+// withoutFirstClearCaptures returns units without those that the mission guarantees until the
+// player's first clear (X39), as long as the player has not cleared it.
+func withoutFirstClearCaptures(ctx context.Context, database db.Database, identity gme.UserIdentity,
+	missionID uint32, units []packets.UserUnitInfo) ([]packets.UserUnitInfo, error) {
+	rules := forge.GetCaptureRules()
+	sure := func(u packets.UserUnitInfo) bool { return rules.FirstClear(missionID, uint32(u.UnitID)) }
+	if !slices.ContainsFunc(units, sure) {
+		return units, nil
+	}
+	won, err := database.Exec(ctx,
+		"SELECT 1 FROM user_campaign_missions"+
+			" WHERE user_id = $1 AND mission_id = $2 AND state = 2;",
+		identity.UserID, itoa(missionID))
+	if err != nil {
+		return nil, err
+	}
+	if !won.Empty() {
+		return units, nil
+	}
+	return slices.DeleteFunc(units, sure), nil
 }
 
 // parseUnitDrops is parseUnitDrops(unitDrops), the dropped units the client announces
@@ -1287,6 +1310,13 @@ func MissionEnd(ctx context.Context, session *handlers.Session, json string) (ha
 		if err != nil {
 			return err
 		}
+		// Go extension X39: a guaranteed capture is earned by the clear. A lost battle does
+		// not give it, since the next try guarantees it again.
+		if missionLost && len(droppedUnits) > 0 {
+			if droppedUnits, err = withoutFirstClearCaptures(ctx, transaction, identity, missionID, droppedUnits); err != nil {
+				return err
+			}
+		}
 
 		// The units already seen by the player.
 		newFlags := make([]bool, 0, len(droppedUnits))
@@ -1687,6 +1717,9 @@ func MissionStart(ctx context.Context, session *handlers.Session, json string) (
 	}
 
 	missionIDReq := int32(req.StartInfo.MissionID)
+	// X39: the player has never cleared this mission (what MissionEnd calls a first clear,
+	// Sandbox or not).
+	neverCleared := false
 
 	// The same prerequisites as the map, before spending anything.
 	{
@@ -1702,6 +1735,7 @@ func MissionStart(ctx context.Context, session *handlers.Session, json string) (
 		for _, d := range done {
 			cleared.Insert(int32(d.MissionID))
 		}
+		neverCleared = !cleared.Contains(missionIDReq)
 		// A Sandbox account: all gates open.
 		sandboxed, err := gme.Sandbox.IsOn(ctx, theDb(), identity.UserID)
 		if err != nil {
@@ -1853,9 +1887,14 @@ func MissionStart(ctx context.Context, session *handlers.Session, json string) (
 		}
 	}
 	// Last, the overlay's capture rules (ticket #155).
-	forge.ApplyCaptureRules(&missionRecord, forge.GetCaptureRules(),
-		func(unit uint32) bool { return archive.UnitArchiverInstance().Contains(archive.UnitID(unit)) },
+	captureRules := forge.GetCaptureRules()
+	capturable := func(unit uint32) bool { return archive.UnitArchiverInstance().Contains(archive.UnitID(unit)) }
+	forge.ApplyCaptureRules(&missionRecord, captureRules, capturable,
 		archiver.HandBuilt(archive.MissionID(uint32(missionIDReq))))
+	// Go extension X39: the captures the mission guarantees until the first clear.
+	if neverCleared {
+		forge.ApplyFirstClearCaptures(&missionRecord, captureRules, capturable)
+	}
 
 	var resp packets.MissionStartResp
 	resp.SignalKey = req.SignalKey

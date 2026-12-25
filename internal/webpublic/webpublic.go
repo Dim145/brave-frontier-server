@@ -67,6 +67,18 @@ type Post struct {
 	Title string
 	Start int64         // Unix seconds; 0: unknown
 	Body  template.HTML // safe body: rendered restricted Markdown, or escaped text
+
+	// The French version, for the French pages; without a title there is none.
+	TitleFR string
+	BodyFR  template.HTML
+}
+
+// in returns the title and the body for a page in lang, and their language.
+func (p Post) in(lang string) (string, template.HTML, string) {
+	if lang == "fr" && p.TitleFR != "" {
+		return p.TitleFR, p.BodyFR, "fr"
+	}
+	return p.Title, p.Body, "en"
 }
 
 // Config is what the site reads from the server.

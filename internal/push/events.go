@@ -38,13 +38,17 @@ func GiftNotification(description string) Notification {
 	return bilingual(Gift, TagGift, en, fr)
 }
 
-// CampaignNotification is the notification for a gift campaign delivered to the player.
-func CampaignNotification(id int64, title string) Notification {
-	t := cut(title, 80)
+// CampaignNotification is the notification for a gift campaign delivered to the player; titleFR
+// is the title for the players whose game is in French ("": title).
+func CampaignNotification(id int64, title, titleFR string) Notification {
+	t, tFR := cut(title, 80), cut(titleFR, 80)
 	en, fr := Text{Title: "Gifts for everyone", Body: "New gifts are waiting in your gift box."},
 		Text{Title: "Des cadeaux pour tous", Body: "De nouveaux cadeaux vous attendent dans votre boîte."}
 	if t != "" {
 		en.Title, fr.Title = t, t
+	}
+	if tFR != "" {
+		fr.Title = tFR
 	}
 	return bilingual(Gift, TagCampaignPrefix+strconv.FormatInt(id, 10), en, fr)
 }
@@ -150,8 +154,9 @@ func NotifyGift(userID, description string) {
 	Notify(context.Background(), []string{userID}, GiftNotification(description))
 }
 
-// NotifyCampaign notifies that campaign id is finished; all the players served are told.
-func NotifyCampaign(id int64, title string) {
+// NotifyCampaign notifies that campaign id is finished; all the players served are told, each in
+// the language of their game (CampaignNotification).
+func NotifyCampaign(id int64, title, titleFR string) {
 	Async(func(ctx context.Context, s *Service) {
 		res, err := s.db.Exec(ctx, "SELECT user_id FROM admin_gift_deliveries WHERE campaign_id=$1;", id)
 		if err != nil {
@@ -162,7 +167,7 @@ func NotifyCampaign(id int64, title string) {
 		for _, row := range res.Rows() {
 			ids = append(ids, row.String("user_id"))
 		}
-		s.Notify(ctx, ids, CampaignNotification(id, title))
+		s.Notify(ctx, ids, CampaignNotification(id, title, titleFR))
 	})
 }
 

@@ -10,7 +10,7 @@ package overlay
 //   - the digest, the size and the verdict of a file are kept with its stamp and that of
 //     each overlay file its verdict read (absent ones included); they are reused as long
 //     as none of these stamps changes. The verdicts that read the overlay outside env
-//     (client_units.json, client_texts.json) depend on all its files;
+//     (client_units.json, client_texts.json and client_texts/) depend on all its files;
 //   - each write of the service (save, import, rollback to a version, deletion) clears the
 //     cache.
 //
@@ -266,6 +266,7 @@ func (s *Service) listFacts(ls *listing, paths []string) map[string]fileFacts {
 	out := make(map[string]fileFacts, len(paths))
 	fresh := map[string]listEntry{}
 	shared := map[string]fileRead{}
+	sharedMemo := map[string]any{}
 	var reads int64
 	for _, p := range paths {
 		if e, ok := cached[p]; ok && e.valid(ls, now) {
@@ -273,7 +274,7 @@ func (s *Service) listFacts(ls *listing, paths []string) map[string]fileFacts {
 			continue
 		}
 		e := s.newEnv(nil)
-		e.shared, e.sharedReads = shared, &reads
+		e.shared, e.sharedReads, e.sharedMemo = shared, &reads, sharedMemo
 		ff := s.factsOf(e, p, ls)
 		out[p] = ff
 		if ff.readErr != nil {

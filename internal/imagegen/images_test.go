@@ -62,6 +62,16 @@ func TestPrepareReference(t *testing.T) {
 		t.Errorf("transparent part: %d %d %d %d", r>>8, g>>8, b>>8, a>>8)
 	}
 	// A small image keeps its size.
+	// A reference the server made (Given.Whole) keeps its pixels, up to WholeSide.
+	for _, c := range [][2]int{{1520, 1520}, {4096, WholeSide}} {
+		r, err := readRef("sprites:1", testPNG(t, c[0], 960, true), WholeSide)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg, err := png.DecodeConfig(bytes.NewReader(r.png)); err != nil || cfg.Width != c[1] {
+			t.Errorf("whole reference of %d: %d wide (%v)", c[0], cfg.Width, err)
+		}
+	}
 	small, _ := PrepareReference(testJPEG(t, 100, 60))
 	if img, _ := png.Decode(bytes.NewReader(small)); img.Bounds().Dx() != 100 || img.Bounds().Dy() != 60 {
 		t.Errorf("small image resized to %v", img.Bounds())

@@ -152,38 +152,54 @@ func (s *Server) rebindByDeviceHint(ctx context.Context, deviceKey, hint string)
 // kTakeWriteLock is gme::kTakeWriteLock (gme/common/Transactions.hpp).
 const takeWriteLock = "UPDATE migration_status SET hash = hash WHERE 0;"
 
-// claimParams are the login parameters that can carry the id of a transfer reservation, in
-// the order they are tried. "vid" (advertising id) is the C++ one. Go extension (accounts,
-// docs/accounts.md): "altvid", the installation id that the --accounts patched client sends
-// in Transfer (Ma5GnU0H); it is used when the advertising id is zero (id deleted, limited
-// tracking).
-var claimParams = [...]string{"vid", "altvid"}
+// claimHashes returns the digests under which a sessionless transfer may have reserved this
+// device, in the order they are tried. "vid" (advertising id) is the C++ one. Go extension
+// (accounts, docs/accounts.md § 2.6): "altvid", the installation id that the --accounts
+// patched client sends in Transfer (Ma5GnU0H), then the Android id, which the client sends in
+// Transfer in place of the advertising id when Google Play services did not answer.
+func claimHashes(params map[string]string) ([]string, error) {
+	androidID, err := jsonAndroidID(params["identifiers"])
+	if err != nil {
+		return nil, err
+	}
+	var hashes []string
+	for _, id := range [...]string{params["vid"], params["altvid"], androidID} {
+		if usableDeviceID(id) {
+			hashes = append(hashes, account.Sha256Hex("vid:"+id))
+		}
+	}
+	return hashes, nil
+}
 
 // applyTransferClaim binds the device to the account that a sessionless transfer reserved
-// for it (by "vid", or "altvid" as a Go extension), if the device has nothing to lose.
+// for it (by one of claimHashes), if the device has nothing to lose. The latest transfer
+// wins, and its rows, which share their target and their date, go together: a reservation
+// serves once, whatever ids it was made on.
 func (s *Server) applyTransferClaim(ctx context.Context, params map[string]string, deviceKey string) error {
+	hashes, err := claimHashes(params)
+	if err != nil {
+		return err
+	}
 	now := time.Now().Unix()
-	vidHash, target := "", ""
-	for _, name := range claimParams {
-		id, ok := params[name]
-		if !ok || !usableDeviceID(id) {
-			continue
-		}
-		hash := account.Sha256Hex("vid:" + id)
+	target, claimedAt := "", int64(0)
+	for _, hash := range hashes {
 		claim, err := s.d.DB.Exec(ctx,
-			"SELECT to_gumi_user_id FROM transfer_device_claims WHERE vid_hash=$1 AND expires_at>$2;",
+			"SELECT to_gumi_user_id, created_at FROM transfer_device_claims WHERE vid_hash=$1 AND expires_at>$2;",
 			hash, now)
 		if err != nil {
 			return err
 		}
-		if !claim.Empty() {
-			vidHash, target = hash, claim.At(0).String("to_gumi_user_id")
-			break
+		if claim.Empty() {
+			continue
+		}
+		if at := claim.At(0).Int64("created_at"); target == "" || at > claimedAt {
+			target, claimedAt = claim.At(0).String("to_gumi_user_id"), at
 		}
 	}
-	if vidHash == "" {
+	if target == "" {
 		return nil
 	}
+	const deleteClaim = "DELETE FROM transfer_device_claims WHERE to_gumi_user_id=$1 AND created_at=$2;"
 
 	current, err := s.d.DB.Exec(ctx,
 		"SELECT g.id AS id FROM gumi_live_users g JOIN user_info u ON u.gumi_user_id=g.id"+
@@ -192,7 +208,7 @@ func (s *Server) applyTransferClaim(ctx context.Context, params map[string]strin
 		return err
 	}
 	if !current.Empty() {
-		if _, err := s.d.DB.Exec(ctx, "DELETE FROM transfer_device_claims WHERE vid_hash=$1;", vidHash); err != nil {
+		if _, err := s.d.DB.Exec(ctx, deleteClaim, target, claimedAt); err != nil {
 			return err
 		}
 		s.log.Warn("AccountController: transfer claim for gumi user " + target +
@@ -223,7 +239,7 @@ func (s *Server) applyTransferClaim(ctx context.Context, params map[string]strin
 			"UPDATE gumi_live_users SET device_key=$1, unbound_at=0 WHERE id=$2;", deviceKey, target); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "DELETE FROM transfer_device_claims WHERE vid_hash=$1;", vidHash)
+		_, err := tx.Exec(ctx, deleteClaim, target, claimedAt)
 		return err
 	}()
 	if err != nil {

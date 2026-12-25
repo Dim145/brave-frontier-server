@@ -17,3 +17,9 @@
 
 {{/* Delete the draft. Argument: the page. */}}
 {{define "nw-delete"}}{{if .Data.Path}}<form method="post" action="{{url (print .Data.Path "/delete")}}" class="nw-delete" data-confirm="{{tr "The draft \"%s\" will be lost. Players have not seen it." .Data.A.Title}}" data-confirm-title="{{tr "Delete the draft"}}" data-confirm-ok="{{tr "Delete"}}">{{template "c-csrf" .CSRF}}<button type="submit" class="btn btn-link">{{icon "trash-2"}}{{tr "Delete the draft"}}</button></form>{{end}}{{end}}
+
+{{/* What the players see, in English, then in French when there is a French version. Argument: the view. */}}
+{{define "nw-notifications"}}{{template "c-notification" (dict "title" .N.Title "text" .N.Body)}}
+  {{- with .NotifFR}}{{template "c-notification" (dict "id" "notif-fr" "title" .Title "text" .Body "caption" (trs "The same, for a game in French"))}}{{end}}{{end}}
+{{define "nw-phones"}}{{template "c-phone" (dict "id" "preview-game" "src" (print "/news/preview/draft-" .A.ID "/game") "title" (trs "In the game, among the other news"))}}
+  {{- if .InFrench}}{{template "c-phone" (dict "id" "preview-game-fr" "src" (print "/news/preview/draft-" .A.ID "/game?lang=fr") "title" (trs "The same, for a game in French"))}}{{end}}{{end}}

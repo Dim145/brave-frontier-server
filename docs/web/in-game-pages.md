@@ -8,7 +8,7 @@ Each path exists under `/bf/web/…` and under `//bf/web/…` (the client prefix
 
 | Path under `/bf/web/` | Page | Opened by | Parameters read | Editable text |
 |---|---|---|---|---|
-| `notice/indexCtrl.php` | visible announcements from `news/posts.json` | News on the title screen, INFO on the home screen, Menu | none | title and "nothing new" text of `posts.json` |
+| `notice/indexCtrl.php` | visible announcements from `news/posts.json`, in French for a player whose game is in French when they have a [French version](news.md#french-version) | News on the title screen, INFO on the home screen, Menu | `friendId` (language only) | title and "nothing new" text of `posts.json` |
 | `info/html/credit.html` | credits, licences, "Your Friend ID" | Menu › Credits | `friendId` | `page.credits` |
 | `terms.htm` | server rules, then the AGPL notice of the C++ server | Terms on the title screen; acceptance box of the first launch | none | `page.terms` |
 | `contact` | contact methods, Discord button, reminder of what the client sent | Help › Contact Us and Support on the title screen, **after overriding `contact_url`** | `friendId` or `player_id`, `handle_name`, `model` | `page.contact`, `site.discord_url` |

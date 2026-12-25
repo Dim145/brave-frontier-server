@@ -210,6 +210,32 @@ func TestObtainIndex(t *testing.T) {
 
 // What the game hides: a mission that a window closes is no longer a source, nor is its
 // first-clear reward.
+// X39: a capture guaranteed until the first clear counts as certain, and says what follows.
+func TestObtainFirstClearCapture(t *testing.T) {
+	f := newObtainFixture(t)
+	f.captures[11] = []Capture{{Unit: 30030, Percent: 100, First: true}}
+	f.captures[10] = []Capture{{Unit: 30030, Percent: 100, First: true, After: 25}}
+	got := map[int32]UnitSource{}
+	for _, src := range f.s.UnitSources(30030, obtainWednesday) {
+		if src.Kind == SourceKindCapture {
+			got[src.Mission] = src
+		}
+	}
+	if x := got[11]; !x.First || x.Percent != 100 || x.After != 0 {
+		t.Errorf("then never again: %+v", x)
+	}
+	if x := got[10]; !x.First || x.Percent != 100 || x.After != 25 {
+		t.Errorf("then 25%%: %+v", x)
+	}
+	if x := got[20]; x.First || x.Percent != 40 {
+		t.Errorf("normal capture: %+v", x)
+	}
+	info, ok := f.s.MissionInfo(11, obtainWednesday)
+	if !ok || len(info.Captures) != 1 || !info.Captures[0].First || info.Captures[0].Percent != 100 || info.Captures[0].After != 0 {
+		t.Errorf("mission page: %+v", info.Captures)
+	}
+}
+
 func TestObtainHidesClosedMissions(t *testing.T) {
 	f := newObtainFixture(t)
 	s, at := f.s, obtainWednesday

@@ -438,8 +438,8 @@ func (s *setup) loadGeography() error {
 	if c.dungeonMst, err = loadMstCache[packets.DungeonMst](s, "dungeon_mst.json", keyDungeonMst); err != nil {
 		return err
 	}
-	// Optional (intended deviation E47): without it, GetScenarioPlayingInfo returns the C++
-	// server's response.
+	// Optional (intended deviation E47): without it, GetScenarioPlayingInfo returns only the
+	// recorded scenarios (user_scenarios).
 	if scenarios, serr := loadMstCache[packets.ScenarioMst](s, "scenario_mst.json", keyScenarioMst); serr == nil {
 		c.scenarioMst = scenarios
 	} else {

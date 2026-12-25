@@ -51,6 +51,8 @@ type env struct {
 	// sharedReads counts the files read there. nil: each env reads for itself.
 	shared      map[string]fileRead
 	sharedReads *int64
+	// sharedMemo holds the verdicts drawn from several files, shared by the same envs.
+	sharedMemo map[string]any
 	// all: the verdict read the overlay outside read (client_units.json, client_texts.json):
 	// it depends on all its files. until: when non-zero, it comes from a 30 s memory that
 	// could date from another state (listcache.go).
@@ -213,8 +215,8 @@ func (e *env) verdict(spec Spec) Verdict {
 		return e.raidsVerdict(data)
 	case KindClientUnits, KindClientUnitsWorkshop:
 		return e.clientUnitsVerdict(spec.Path, data)
-	case KindClientTexts:
-		return e.clientTextsVerdict(data)
+	case KindClientTexts, KindClientTextsDict:
+		return e.clientTextsVerdict(spec.Path)
 	case KindClientPlaces:
 		return e.clientPlacesVerdict(data)
 	case KindClientRaids:
@@ -512,6 +514,10 @@ func dependents(p string) []string {
 	case "server/mst/raid_map_mst.json", "server/mst/raid_point_mst.json", "server/mst/raid_boss_route_mst.json",
 		"server/mst/raid_mission_clear_cnd_mst.json", "server/mst/raid_mission_point_mst.json", "server/mst/raid_user_route_mst.json":
 		return []string{PathClientRaids}
+	}
+	if IsClientTextsDict(p) {
+		// The single file says which of its dictionaries have their own, and the totals count both.
+		return []string{PathClientTexts}
 	}
 	return nil
 }

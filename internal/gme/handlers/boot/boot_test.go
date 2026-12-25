@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"bfserver/internal/cache/cachetest"
+	"bfserver/internal/gme"
 	gmeboot "bfserver/internal/gme/boot"
 	"bfserver/internal/gme/handlers"
 )
@@ -281,10 +282,52 @@ func TestScenario(t *testing.T) {
 	if res, err := call(t, RaidUpScenarioInfo, `{"1ry6BKoe":[{"N4XVE1uA":3}]}`); err != nil || res.SuccessJSON != "{}" {
 		t.Fatalf("unreadable: %+v %v", res, err)
 	}
+	// E47: one row with every id, the only shape the client reads whole.
 	res, _ := call(t, GetScenarioPlayingInfo, "{"+p.login()+"}")
+	if res.SuccessJSON != `{"sBbp47fi":[{"mC1JcVM9":"7,12"}]}` {
+		t.Fatalf("scenarios: %+v", res)
+	}
+
+	// BF_SCENARIO_REPLAY=false: the C++ response, one row per scenario.
+	gme.SetScenarioReplay(false)
+	t.Cleanup(func() { gme.SetScenarioReplay(true) })
+	res, _ = call(t, GetScenarioPlayingInfo, "{"+p.login()+"}")
 	if res.SuccessJSON != `{"sBbp47fi":[{"mC1JcVM9":"7"},{"mC1JcVM9":"12"}]}` &&
 		res.SuccessJSON != `{"sBbp47fi":[{"mC1JcVM9":"12"},{"mC1JcVM9":"7"}]}` {
-		t.Fatalf("scenarios: %+v", res)
+		t.Fatalf("C++ response: %+v", res)
+	}
+}
+
+// clientScenarioList reads the response as the client does: each mC1JcVM9 empties the list, then
+// adds the ids it holds, separated by commas (ReplayScenarioInfo::parseScenarioIDList).
+func clientScenarioList(t *testing.T, resp map[string]any) []string {
+	t.Helper()
+	var list []string
+	for _, row := range resp["sBbp47fi"].([]any) {
+		list = strings.Split(row.(map[string]any)["mC1JcVM9"].(string), ",")
+	}
+	return list
+}
+
+// TestScenarioReplayE47: with several won missions in an area, the client's list has the scenes
+// of all of them, once each, and those recorded in user_scenarios.
+func TestScenarioReplayE47(t *testing.T) {
+	useOracle(t)
+	d := newTestDB(t)
+	p := insertPlayer(t, d, "u1", "g1")
+	exec(t, d, "INSERT INTO user_campaign_missions (user_id, mission_id, state) VALUES"+
+		" ('u1', '10', 2), ('u1', '20', 2), ('u1', '30', 2), ('u1', '40', 2), ('u1', '50', 2), ('u1', '60', 1);")
+
+	// Mistral: mission 10 plays a tutorial ending that scenario_mst does not have, 60 is not won.
+	want := []string{"10001", "10002", "10003", "10004"}
+	if got := clientScenarioList(t, success(t, GetScenarioPlayingInfo, "{"+p.login()+"}")); !slices.Equal(got, want) {
+		t.Fatalf("won missions: %v, want %v", got, want)
+	}
+
+	exec(t, d, "INSERT INTO user_scenarios (user_id, scenario_id, viewed_at) VALUES ('u1', 10002, 1), ('u1', 90001, 1);")
+	want = append(want, "90001")
+	if got := clientScenarioList(t, success(t, GetScenarioPlayingInfo, "{"+p.login()+"}")); !slices.Equal(got, want) {
+		t.Fatalf("with recorded scenarios: %v, want %v", got, want)
 	}
 }
 

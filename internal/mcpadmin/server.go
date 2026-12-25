@@ -53,7 +53,18 @@ import (
 )
 
 // MaxBody is the size of an MCP request (a version of the overlay travels in it whole).
-const MaxBody = 4 << 20
+// MaxTextsBody is that of a request that carries client texts (extension X13): the 32 MiB of
+// server/client_texts.json, or the files of server/client_texts/, written as a JSON string (each
+// quote and line break escaped). It is offered only to the keys that can read or write the
+// overlay, and only the tools of largeTools may use it, for those files alone.
+const (
+	MaxBody      = 4 << 20
+	MaxTextsBody = overlay.MaxUpload + 8<<20
+)
+
+// largeTools are the tools whose arguments may exceed MaxBody; each one checks that the file is
+// client texts, in either layout.
+var largeTools = map[string]bool{"overlay_validate": true, "overlay_write": true, "overlay_import": true}
 
 // Config is what the MCP server reads from the server.
 type Config struct {
@@ -138,7 +149,7 @@ func New(cfg Config) *Handler {
 	h.keyLimit = newLimiter(cfg.PerKey, h.now)
 	h.fails = newFailures(h.now)
 
-	sdk := mcp.NewStreamableHTTPHandler(h.serverFor, &mcp.StreamableHTTPOptions{
+	options := mcp.StreamableHTTPOptions{
 		// Stateless: each POST is served alone (revision 2026-07-28, and 2025-11-25 without
 		// Mcp-Session-Id); nothing is kept in memory between two requests, except the
 		// confirmation tokens (confirm.go).
@@ -151,6 +162,18 @@ func New(cfg Config) *Handler {
 		DisableLocalhostProtection: true,
 		MaxRequestBodyBytes:        MaxBody,
 		Logger:                     h.log,
+	}
+	largeOptions := options
+	largeOptions.MaxRequestBodyBytes = MaxTextsBody
+	small := mcp.NewStreamableHTTPHandler(h.serverFor, &options)
+	large := mcp.NewStreamableHTTPHandler(h.serverFor, &largeOptions)
+	sdk := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ti := auth.TokenInfoFromContext(r.Context())
+		if ti != nil && (slices.Contains(ti.Scopes, mcpkeys.ScopeOverlayRead) || slices.Contains(ti.Scopes, mcpkeys.ScopeOverlayWrite)) {
+			large.ServeHTTP(w, r)
+			return
+		}
+		small.ServeHTTP(w, r)
 	})
 	bearer := auth.RequireBearerToken(h.verify, &auth.RequireBearerTokenOptions{})
 	h.http = h.limitIP(withChallenge(bearer(h.limitKey(sdk))))
@@ -277,7 +300,7 @@ func (h *Handler) serverFor(r *http.Request) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "bfserver-admin", Title: "Brave Frontier: administration", Version: h.cfg.Version},
 		&mcp.ServerOptions{Instructions: instructions, Logger: h.log})
 	// The old names, for one release (legacy.go).
-	s.AddReceivingMiddleware(h.legacyCall)
+	s.AddReceivingMiddleware(h.legacyCall, limitArguments)
 	for _, t := range h.tools() {
 		if slices.Contains(scopes, t.scope) {
 			t.register(s)
@@ -285,6 +308,18 @@ func (h *Handler) serverFor(r *http.Request) *mcp.Server {
 	}
 	h.servers[id] = s
 	return s
+}
+
+// limitArguments keeps MaxBody for the tools that never carry client texts. It runs after
+// legacyCall: the tool has its new name.
+func limitArguments(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil && len(call.Params.Arguments) > MaxBody && !largeTools[call.Params.Name] {
+			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{
+				Text: sprintf("the arguments exceed %d MiB", MaxBody>>20)}}}, nil
+		}
+		return next(ctx, method, req)
+	}
 }
 
 // instructions is what the server tells the client AI, once.
