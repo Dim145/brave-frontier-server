@@ -306,6 +306,21 @@ func clientTextsBootState(f *FileState) bool {
 	return true
 }
 
+// ClientTextsPublished says what the startup published with all the files of client texts
+// together: the texts, the dictionaries and the number of F_RESOURCE_MST, the one a phone compares
+// with its own. The single file alone says it in its own state; with one file per dictionary no
+// file can, so the pages and the tools say it once for the family (2026-12-26: after an import in
+// production, this number was in the startup log only). Zero: no file of client texts is applied.
+func ClientTextsPublished() i18n.Msg {
+	st := forge.GetClientTextsStatus()
+	if !st.Applied {
+		return i18n.Msg{}
+	}
+	return tr.M("%s in %s; %s published with this column, %s v%d",
+		pluralMsg(st.Texts, tr.M("%d \"%s\" text", st.Texts, st.Language), tr.M("%d \"%s\" texts", st.Texts, st.Language)),
+		dictCount(st.Touched), dictCount(st.Published), st.Resource.ID, st.Resource.Version)
+}
+
 // columnLabel returns the column of a language, in plain words.
 func columnLabel(language string) i18n.Msg {
 	if language == "fr" {

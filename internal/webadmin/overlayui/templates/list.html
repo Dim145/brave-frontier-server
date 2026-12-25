@@ -54,6 +54,9 @@
   {{- end}}
 </section>
 
+{{- if not .TextsPublished.IsZero}}
+<p class="hint" id="texts-published">{{tr "Client texts in service since the startup:"}} {{tr .TextsPublished}}.</p>
+{{- end}}
 {{- if .Texts.Rows}}
 <details class="section stack-sm" id="texts"{{if .Texts.Refused}} open{{end}}><summary id="title-texts">{{tr "Client texts, one file per dictionary: %d files" (len .Texts.Rows)}}
   {{- if .Texts.Pending}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d pending restart" .Texts.Pending) "icon" "clock")}}{{end}}

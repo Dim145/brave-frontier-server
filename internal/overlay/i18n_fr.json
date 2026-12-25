@@ -116,6 +116,7 @@
   "%s changed%s.": "%s modifiée%s.",
   "%s in \"%s\"": "%s en « %s »",
   "%s in %s": "%s dans %s",
+  "%s in %s; %s published with this column, %s v%d": "%s dans %s ; %s publiés avec cette colonne, %s v%d",
   "%s is not an overlay file the admin writes.": "%s n'est pas un fichier de la surcouche que l'administration écrit.",
   "%s removed (%s).": "%s retirée (%s).",
   "%s removed: its targets are no longer restricted by it.": "%s retirée : ses cibles ne sont plus restreintes par elle.",

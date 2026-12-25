@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -154,6 +155,9 @@ func TestClientTextsFilesRegistry(t *testing.T) {
 // on its own, has its history, and goes back to a version; the export gives the envelope back.
 func TestClientTextsFilesImport(t *testing.T) {
 	f := textsFixture(t, map[string]string{PathClientTexts: testSingle})
+	if m := ClientTextsPublished(); !m.IsZero() {
+		t.Errorf("published before any startup: %q", inEN(m))
+	}
 	f.restart()
 	state := func(p string) FileState {
 		t.Helper()
@@ -211,6 +215,21 @@ func TestClientTextsFilesImport(t *testing.T) {
 	}
 	if got, _ := forge.ServerTextFor("fr", "Full."); got != "Complet." {
 		t.Errorf("server text: %q", got)
+	}
+	// No file of the folder gives the number of F_RESOURCE_MST in its state (2026-12-26: after an
+	// import in production it was in the startup log only): the family says it once.
+	published := forge.GetClientTextsStatus().Resource.Version
+	number := strconv.Itoa(int(published))
+	if got, want := inEN(ClientTextsPublished()), `4 "fr" texts in 2 dictionaries; 2 dictionaries published with this column, F_RESOURCE_MST v`+number; got != want || published <= 3275 {
+		t.Errorf("published: %q, want %q", got, want)
+	}
+	if got, want := ClientTextsPublished().In("fr"), `4 textes « fr » dans 2 dictionnaires ; 2 dictionnaires publiés avec cette colonne, F_RESOURCE_MST v`+number; got != want {
+		t.Errorf("published, in French: %q, want %q", got, want)
+	}
+	for _, p := range []string{pathEn, pathMenu, pathServer} {
+		if d := inEN(state(p).Detail); strings.Contains(d, "F_RESOURCE_MST") {
+			t.Errorf("%s gives the number in its own state (%q): the family's sentence is no longer needed", p, d)
+		}
 	}
 
 	// Export, then import elsewhere: the same files.

@@ -79,6 +79,7 @@ type listView struct {
 	Root           string
 	Rows           []fileRow
 	Texts          textsFamily // the files of server/client_texts/, folded
+	TextsPublished i18n.Msg    // what the startup published with them all, number of F_RESOURCE_MST included: no file says it
 	PendingShown   []string    // the pending files named one by one
 	PendingTexts   int         // the others, files of server/client_texts/
 	Domains        []overlay.Domain
@@ -130,6 +131,9 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 			continue
 		}
 		v.Rows = append(v.Rows, fileRow{FileState: f, URL: fileURL(f.Spec.Path)})
+		if overlay.IsClientTextsDict(f.Spec.Path) && v.TextsPublished.IsZero() {
+			v.TextsPublished = overlay.ClientTextsPublished()
+		}
 	}
 	v.Rows, v.Texts = foldTexts(v.Rows)
 	v.PendingShown, v.PendingTexts = foldPaths(v.Summary.Pending)

@@ -80,6 +80,7 @@
   "Check a change in a form of the admin, then follow \"Schedule this change for later…\" from its preview.": "Vérifiez un changement dans un formulaire de l'administration, puis suivez « Programmer ce changement pour plus tard… » depuis son aperçu.",
   "Check that everything is live": "Vérifier que tout est en ligne",
   "Choose a JSON file, or paste its content.": "Choisissez un fichier JSON, ou collez son contenu.",
+  "Client texts in service since the startup:": "Textes du client en service depuis le démarrage :",
   "Client texts, one file per dictionary: %d files": "Textes du client, un fichier par dictionnaire : %d fichiers",
   "Compared with the file of today:": "Par rapport au fichier d'aujourd'hui :",
   "Conflict: %s changed since this page was opened (another tab, another account, an external tool). Nothing was written: review the differences with the current content, then try again.": "Conflit : %s a changé depuis l'ouverture de cette page (autre onglet, autre compte, outil externe). Rien n'a été écrit : relisez les différences avec le contenu actuel, puis recommencez.",

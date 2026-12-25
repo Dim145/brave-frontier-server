@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"bfserver/internal/forge"
 	"bfserver/internal/overlay"
 )
 
@@ -88,8 +89,37 @@ func TestClientTextsFolded(t *testing.T) {
 	}
 	// Few files: named one by one.
 	few := newEnv(t, true, map[string]string{overlay.ClientTextsDir + "/sgtext_a.json": `{}`})
-	if r := few.owner().get("/overlay"); !strings.Contains(outside(r.body), "sgtext_a.json") {
+	fewOwner := few.owner()
+	if r := fewOwner.get("/overlay"); !strings.Contains(outside(r.body), "sgtext_a.json") {
 		t.Error("one file: folded")
+	}
+
+	// What the startup published with all these files, the number of F_RESOURCE_MST included, is
+	// said once, outside the fold: no file gives it in its own state (2026-12-26). Not without
+	// client texts in service, nor on a page that lists none of these files.
+	const published = `id="texts-published"`
+	if body := main("/overlay"); strings.Contains(body, published) {
+		t.Error("list: a sentence about client texts with none in service")
+	}
+	restore := forge.SetClientTextsForTest("fr", forge.ClientTableInfo{ID: "F_RESOURCE_MST", Version: 7449230})
+	defer restore()
+	for lang, want := range map[string]string{
+		"en": `Client texts in service since the startup: 0 "fr" texts in 0 dictionaries; 0 dictionaries published with this column, F_RESOURCE_MST v7449230.`,
+		"fr": `Textes du client en service depuis le démarrage : 0 textes « fr » dans 0 dictionnaires ; 0 dictionnaires publiés avec cette colonne, F_RESOURCE_MST v7449230.`,
+	} {
+		b.lang(lang)
+		if body := strings.ReplaceAll(outside(main("/overlay")), "&#34;", `"`); !strings.Contains(body, published) || !strings.Contains(body, want) {
+			_, got, _ := strings.Cut(body, published)
+			got, _, _ = strings.Cut(got, "</p>")
+			t.Errorf("list, %s: %q, want %q", lang, got, want)
+		}
+	}
+	b.lang("en")
+	if body := main("/overlay?domain=missions"); strings.Contains(body, published) {
+		t.Error("list of another domain: the sentence about client texts is shown")
+	}
+	if r := fewOwner.get("/overlay"); !strings.Contains(r.body, published) || !strings.Contains(r.body, "F_RESOURCE_MST v7449230") {
+		t.Error("one file, not folded: the published number is missing")
 	}
 	// The JSON editor opens on such a file.
 	p, _ := file(0)

@@ -29,6 +29,7 @@ import (
 	"bfserver/internal/bounty"
 	"bfserver/internal/cache"
 	"bfserver/internal/db"
+	"bfserver/internal/forge"
 	"bfserver/internal/gme"
 	"bfserver/internal/mcpkeys"
 	"bfserver/internal/overlay"
@@ -428,6 +429,14 @@ func TestToolsEndToEnd(t *testing.T) {
 		if _, msg := callTool(t, cs, name, nil); msg != "" {
 			t.Errorf("%s: %s", name, msg)
 		}
+	}
+	// overlay_list says once what the startup published with all the files of client texts: with
+	// one file per dictionary, no file's state gives the number of F_RESOURCE_MST.
+	restoreTexts := forge.SetClientTextsForTest("fr", forge.ClientTableInfo{ID: "F_RESOURCE_MST", Version: 7449230})
+	out, msg = callTool(t, cs, "overlay_list", nil)
+	restoreTexts()
+	if want := `0 "fr" texts in 0 dictionaries; 0 dictionaries published with this column, F_RESOURCE_MST v7449230`; msg != "" || out["client_texts"] != want {
+		t.Errorf("overlay_list: client_texts %v (%s), want %q", out["client_texts"], msg, want)
 	}
 	if _, msg := callTool(t, cs, "player_sheet", map[string]any{"player": "unknown"}); !strings.Contains(msg, "player_not_found") {
 		t.Errorf("unknown player: %q", msg)

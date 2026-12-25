@@ -97,7 +97,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `texts_list`, `texts_read` | site.read | `news.Texts.Stored`, `Get` |
 | `texts_edit` | site.write (game.write for `page.terms`…) | `CheckText`, `Texts.Set`, `Texts.Reset` |
 | `bounties_list`, `bounty_set_state` | site.read, site.write | `bounty.Store.List`, `SetState` |
-| `overlay_list`, `overlay_read`, `overlay_history` | overlay.read | `overlay.Service.List`, `State`, `ReadFile`, `Versions` |
+| `overlay_list`, `overlay_read`, `overlay_history` | overlay.read | `overlay.Service.List` (and `overlay.ClientTextsPublished` for its `client_texts`: what the startup published with all the files of client texts, number of `F_RESOURCE_MST` included), `State`, `ReadFile`, `Versions` |
 | `overlay_validate` | overlay.read | `Validate` (nothing is written) |
 | `overlay_write` ² | overlay.write | `Validate` then `Write` (like the expert mode editor) |
 | `overlay_rollback` ² | overlay.rollback | `Validate` then `Rollback` |
