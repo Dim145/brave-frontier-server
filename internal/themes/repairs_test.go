@@ -3,6 +3,8 @@ package themes
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -215,6 +217,88 @@ func TestRepairRows(t *testing.T) {
 	}
 	if _, v, _ := publishedRows(t); v != second {
 		t.Errorf("a row without a source: version %d", v)
+	}
+}
+
+// TestRepairRowsStandIn: a file that takes the place of a stand-in is named by a repair row,
+// though it is a script no phone ever met missing (extension X42): the phones may hold the
+// stand-in.
+func TestRepairRowsStandIn(t *testing.T) {
+	f := newFixture(t)
+	const story, standIn = "/content/event/story.txt", "a scene assembled from two others"
+	put := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(f.assets, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum := sha256.Sum256([]byte(standIn))
+	put("content/event/story.txt", standIn)
+	put(content.StandInManifest, `{"files": [{"path": "content/event/story.txt", "sha256": "`+hex.EncodeToString(sum[:])+`", "kind": "assembled"}]}`)
+	cs, err := content.New([]string{f.assets}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if err := cs.SetInventory(c, f.db); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := cs.CheckRecord(ctx, f.now); err != nil || len(res.StandIns) != 1 || res.StandIns[0] != story {
+		t.Fatalf("stand-in: %+v %v", res, err)
+	}
+	svc := f.startWith(cs)
+	// A stand-in that came where nothing was asked for: no phone holds anything to delete.
+	f.now = f.now.Add(10 * time.Minute)
+	if err := svc.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ReloadTable(); ok {
+		t.Fatal("repair row for a stand-in nobody asked for")
+	}
+
+	// The original arrives.
+	put("content/event/story.txt", "the story of the mission, at last")
+	if _, err := cs.Reindex(); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := cs.CheckRecord(ctx, f.now); err != nil || len(res.Found) != 1 || res.Found[0] != story {
+		t.Fatalf("original: %+v %v", res, err)
+	}
+	f.now = f.now.Add(content.PlaceholderMaxAge*time.Second - time.Second)
+	if err := svc.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ReloadTable(); ok {
+		t.Fatal("repair row before the delay")
+	}
+	f.now = f.now.Add(time.Second)
+	if err := svc.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, repair, _ := publishedRows(t)
+	if len(rows) != 3 || rows[itoa(repair)] != "story.txt" || repair < reloadMinID {
+		t.Fatalf("table after the repair (version %d): %v", repair, rows)
+	}
+	rec, _, err := cs.Record(ctx)
+	if err != nil || len(rec) != 1 || rec[0].Announced != repair || rec[0].Replaced != content.KindAssembled || rec[0].Wanted() {
+		t.Fatalf("record: %+v %v", rec, err)
+	}
+	// The audit entry does not speak of images.
+	if n := count(t, f.db, "SELECT COUNT(*) AS n FROM admin_audit_log WHERE action = 'files.repair' AND summary LIKE '%their copy of%';"); n != 1 {
+		t.Errorf("audit entries that speak of files: %d", n)
+	}
+	// Once only.
+	f.now = f.now.Add(time.Hour)
+	if err := svc.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, v, _ := publishedRows(t); v != repair {
+		t.Errorf("second re-examination: version %d", v)
 	}
 }
 

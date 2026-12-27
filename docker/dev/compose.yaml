@@ -62,6 +62,9 @@ services:
       # First summon tile (intended deviation E60): a padded variant of its image when it lacks
       # the band the client draws under the Back bar. Empty, active; "false" for a bfdiff regression.
       BF_TILE_PAD: ${BF_TILE_PAD:-}
+      # Unit choices (intended deviation E62): a favorite or an artwork chosen from the home screen
+      # is kept. Empty, active; "false" for a bfdiff regression.
+      BF_KEEP_UNIT_CHOICES: ${BF_KEEP_UNIT_CHOICES:-}
       BF_GUILD_RAID: ${BF_GUILD_RAID:-}
       # Languages of the language screen of the client patched with --language (languageCheck.php, extension X12,
       # docs/accounts-client.md § 8): empty, es,pt,th,id,vi; "none": English only.

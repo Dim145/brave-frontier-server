@@ -136,6 +136,9 @@ type Config struct {
 	// Featured: the dungeons of the event featured at an instant, open whatever the windows of
 	// their dungeon and area (extension X35).
 	Featured func(now int64) ([]int32, int64)
+	// StandIns is the number of files the server serves with a stand-in, their original still
+	// wanted (extension X42). nil: unknown.
+	StandIns func() int
 	// HasFile reports whether content/<rel> exists; MissingFiles is the number of game files
 	// asked for and missing. nil: unknown.
 	HasFile      func(rel string) bool

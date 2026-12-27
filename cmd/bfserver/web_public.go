@@ -60,8 +60,9 @@ func publicSiteConfig(eng *web.Engine, cs *content.Store, info *webInfo, cfg set
 
 // publicGaps returns what the server itself knows of its gaps, for the automatic section of
 // the public site's bounties. Everything comes from the server's memory: the record of
-// requested and missing files (content.Store.Misses), the mission catalogue and archive, the
-// index of content file names built at startup. No read of the database or the disk.
+// requested and missing files (content.Store.Misses) and the files served by a stand-in
+// (content.Store.StandIns, extension X42), the mission catalogue and archive, the index of
+// content file names built at startup. No read of the database or the disk.
 //   - a mission without battle: a mission_mst row that neither the archive nor a hand-made
 //     battle serves (archived);
 //   - a unit with a missing image: a named unit without thumbnail, without artwork or without
@@ -70,6 +71,10 @@ func publicGaps(snap *catalog.Snapshot, cs *content.Store, archived func(id int3
 	var g webpublic.Gaps
 	if cs != nil {
 		g.Misses, g.ArtKnown = cs.Misses(), true
+		// Extension X42: a file served by a stand-in is still wanted.
+		for _, si := range cs.StandIns() {
+			g.StandIns = append(g.StandIns, webpublic.GapStandIn{Path: si.Path, Kind: si.Kind})
+		}
 	}
 	if snap == nil {
 		return g

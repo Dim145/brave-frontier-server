@@ -157,6 +157,8 @@
   "bounty.auto.files": "Fichiers demandés par le jeu",
   "bounty.auto.files.hint": "absents des fichiers de ce serveur ; %s demandes depuis son dernier démarrage",
   "bounty.auto.files.none": "aucun ne manque depuis le dernier démarrage du serveur",
+  "bounty.auto.files.both": "%s absents des fichiers de ce serveur (%s demandes depuis son dernier démarrage) ; %s servis par un remplaçant, l'original reste recherché",
+  "bounty.auto.files.standins": "servis par un remplaçant (scène vide, image de remplissage, copie d'un autre fichier) : l'original reste recherché",
   "bounty.auto.missions": "Missions sans combat",
   "bounty.auto.missions.hint": "sur %s missions de la table du jeu",
   "bounty.auto.units": "Unités à l'image manquante",

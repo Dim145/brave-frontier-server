@@ -375,6 +375,10 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	// Go extension X41: a file of quest dialogues names the scripts the game lacks. The files are
+	// read now, not at the first script a player asks for (a few hundred on a bucket take seconds).
+	forge.SetClientScriptNames(cs.HasName)
+	go forge.GetClientScriptsStatus()
 	// Go extension X24: the record of the missing files, in the database (written every 30 s,
 	// and once more at the end, before the database closes).
 	if err := cs.SetInventory(ctx, a.db); err != nil {
@@ -448,6 +452,9 @@ func serve() error {
 	// Vortex order (intended deviation E54): the areas inside a category in display order;
 	// BF_VORTEX_ORDER=false: the C++ area table.
 	gme.SetVortexOrder(cfg.VortexOrder)
+	// Unit choices (intended deviation E62): HomeInfo no longer overwrites a favorite or an
+	// artwork the client has not sent yet; BF_KEEP_UNIT_CHOICES=false: the C++ HomeInfo.
+	gme.SetKeepUnitChoices(cfg.KeepUnitChoices)
 	// Guild raids (Go extension, BF_GUILD_RAID): disabled by default, no hub and no Pusher key.
 	guildraid.SetEnabled(cfg.GuildRaid)
 	var realtimeHub server.WebPages
@@ -600,7 +607,7 @@ func serve() error {
 		_ = srv.Shutdown(shutdown)
 	}()
 	log.Info("server started", "listen", cfg.Listen, "http_idle_timeout", cfg.HTTPIdleTimeout, "database", databaseLabel(cfg), "storage", cfg.Storage,
-		"public_host", cfg.Dls.PublicHost, "web_url", cfg.WebBaseURL, "account_reminder", cfg.AccountReminder, "lock_fixes", cfg.LockFixes, "tile_pad", cfg.TilePad, "gacha_preload", cfg.GachaPreload, "scenario_replay", cfg.ScenarioReplay, "vortex_countdown", cfg.VortexCountdown, "vortex_order", cfg.VortexOrder, "files_reload", filesReloadView(cfg.FilesReload), "guild_raids", cfg.GuildRaid, "push", cfg.Push != nil, "langs", strings.Join(cfg.Languages, ","),
+		"public_host", cfg.Dls.PublicHost, "web_url", cfg.WebBaseURL, "account_reminder", cfg.AccountReminder, "lock_fixes", cfg.LockFixes, "tile_pad", cfg.TilePad, "keep_unit_choices", cfg.KeepUnitChoices, "gacha_preload", cfg.GachaPreload, "scenario_replay", cfg.ScenarioReplay, "vortex_countdown", cfg.VortexCountdown, "vortex_order", cfg.VortexOrder, "files_reload", filesReloadView(cfg.FilesReload), "guild_raids", cfg.GuildRaid, "push", cfg.Push != nil, "langs", strings.Join(cfg.Languages, ","),
 		"shop", cfg.Shop)
 	if err := srv.Serve(idleListener{Listener: ln, idle: kIdleTimeout}); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

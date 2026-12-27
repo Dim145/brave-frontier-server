@@ -355,6 +355,9 @@ func flipH(img *image.NRGBA) {
 type Timing struct {
 	Hits []int
 	End  int
+	// Stays: the unit attacks from its place (casters, archers); otherwise it first goes next to
+	// the enemy. BuildPoses places the effects on the enemy accordingly.
+	Stays bool
 }
 
 // score returns the hits in order, without repeats (none: DefaultHit), and the end of the attack

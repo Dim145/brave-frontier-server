@@ -196,8 +196,12 @@
         {{- if .Required}} required{{end}}
         {{- if not .Hint.IsZero}} aria-describedby="f-{{.Name}}-help"{{end}}
         {{- if .Error}} aria-invalid="true" data-server-invalid="1"{{end}}>
-        {{- if not .Required}}<option value="">—</option>{{end}}
-        {{- range .Options}}<option value="{{.Value}}"{{if eq .Value $f.Value}} selected{{end}}>{{trs .Label}}</option>{{end}}
+        {{- if not .Required}}<option value="">{{with trs .Empty}}{{.}}{{else}}—{{end}}</option>{{end}}
+        {{- $group := ""}}
+        {{- range .Options}}{{$title := trs (index $f.Groups .Value)}}
+        {{- if ne $title $group}}{{if $group}}</optgroup>{{end}}{{if $title}}<optgroup label="{{$title}}">{{end}}{{$group = $title}}{{end -}}
+        <option value="{{.Value}}"{{if eq .Value $f.Value}} selected{{end}}>{{trs .Label}}</option>{{end}}
+        {{- if $group}}</optgroup>{{end}}
       </select>
       {{- else if eq .Type "long"}}
       <textarea class="textarea" id="f-{{.Name}}" name="{{.Name}}" rows="3" maxlength="{{.MaxLen}}"

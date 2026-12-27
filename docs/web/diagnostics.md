@@ -437,7 +437,8 @@ see them, with `picture` (`GatePictures`: tile, banner, default image or rarest 
 the weeks that change in the coming year, before and after. A change for one week only, with the planned return,
 is made from the admin page ([gates.md](gates.md)).
 
-`tickets_review` answers each ticket with its gate, the players who hold some, and `ticket.no_gate`,
+`tickets_review` answers first the totals (`all_held`, `universal_held`, `kinds_held`, `issues`), then each ticket, a page at a
+time ([mcp.md](mcp.md) § "Short answers"), with its gate, the players who hold some, and `ticket.no_gate`,
 `ticket.no_name` or `ticket.no_icon`. It cannot know a ticket sent and not collected yet.
 
 ## `challenges_check`, `hunter_review`, `hunter_rewards_check`, `guild_raids_season_review`: the challenge modes

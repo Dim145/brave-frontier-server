@@ -903,7 +903,7 @@ func BuildPoses(set PoseSet, p PoseParams, t Timing, tall int, seqs []string) (*
 		for _, m := range b.cue.marks {
 			if piece := effects[m.effect]; piece >= 0 {
 				size := pieces[piece].Rect.Size()
-				at := m.at.point(front, T, p)
+				at := m.at.point(front, T, t.Stays, p)
 				opacity := m.opacity * p.Effects / 100
 				if opacity > 0 {
 					parts = append(parts, part{piece: piece, x: at.X - size.X/2, y: at.Y - size.Y/2, flip: m.flip, blend: unitanim.BlendAdd, opacity: opacity})

@@ -375,6 +375,8 @@ func (s *Service) hotState(f *FileState) {
 			f.Detail = tr.N("The Arena keeps the two npc_mst bots.")
 		case KindComebackGift:
 			f.Detail = tr.N("No comeback gift.")
+		case KindClientScripts:
+			f.Detail = tr.N("Its scripts are served in English.")
 		case KindRecords:
 			f.Detail = tr.N("The archive's records are served.")
 		default:
@@ -465,6 +467,9 @@ func (s *Service) hotState(f *FileState) {
 		default:
 			f.State, f.Detail = StateReload, tr.N("Written, taken at the next login.")
 		}
+	case KindClientScripts:
+		// Go extension X41: forge reads the files again when they change.
+		s.clientScriptsHotState(f)
 	case KindRecords:
 		// server/archive/ai.json (Go extension X23): archive.CheckAIs merges it again within 2 s.
 		st, ok := forge.GetArchiveStatus(spec.Archive)

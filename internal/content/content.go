@@ -11,7 +11,9 @@
 //  6. 404, logged and counted for the inventory of missing files.
 //
 // Go extensions: the index of the names is rebuilt by Reindex (X23: files added without a
-// restart); the inventory is kept in the database (X24, inventory.go).
+// restart); the inventory is kept in the database (X24, inventory.go); a served file that only
+// stands in for a game file nobody has is told from the others and stays wanted (X42,
+// standin.go).
 package content
 
 import (
@@ -45,7 +47,10 @@ type Store struct {
 	idx atomic.Pointer[index]
 	// reindexMu: one Reindex at a time.
 	reindexMu sync.Mutex
-	log       *slog.Logger
+	// hashes: the SHA-256 of the files read to tell the stand-ins (X42); used by New, then
+	// under reindexMu.
+	hashes hashCache
+	log    *slog.Logger
 
 	mu         sync.Mutex
 	misses     map[string]int
@@ -125,26 +130,53 @@ type index struct {
 	// sorted, each once (all roots; batch 135, image picker of the admin).
 	byDir map[string][]string
 	files int // paths relative to content/, each once
+	// Extension X42 (standin.go). standIns: "/content/<path>" -> the stand-in served at that
+	// path; standNames: file name (lowercase) -> its key in standIns, when the name leads to
+	// that file; standStale and standProblems: what the declarations leave to look at.
+	standIns      map[string]StandIn
+	standNames    map[string]string
+	standStale    []string
+	standProblems []string
 }
 
 // New indexes the roots. Each root must contain content/ (and usually mst/).
 func New(roots []string, log *slog.Logger) (*Store, error) {
 	s := &Store{roots: roots, misses: map[string]int{}, log: log, started: time.Now().UTC().Truncate(time.Second)}
 	start := time.Now()
-	idx, err := buildIndex(roots)
+	idx, err := buildIndex(roots, &s.hashes)
 	if err != nil {
 		return nil, err
 	}
 	s.idx.Store(idx)
 	s.pngPH, s.jpgPH = placeholders()
-	log.Info("content indexed", "roots", roots, "files", len(idx.byName), "duration", time.Since(start).Round(time.Millisecond))
+	log.Info("content indexed", "roots", roots, "files", len(idx.byName), "stand_ins", len(idx.standIns),
+		"duration", time.Since(start).Round(time.Millisecond))
+	s.logStandInIssues(nil, idx)
 	return s, nil
 }
 
-// buildIndex walks the content/ directory of each root.
-func buildIndex(roots []string) (*index, error) {
+// logStandInIssues says what the declarations of stand-ins leave to look at, when it differs
+// from what the previous index (old, nil at startup) said.
+func (s *Store) logStandInIssues(old, idx *index) {
+	if old != nil && slices.Equal(old.standStale, idx.standStale) && slices.Equal(old.standProblems, idx.standProblems) {
+		return
+	}
+	for _, p := range idx.standProblems {
+		s.log.Warn("stand-ins: declaration not used", "problem", p)
+	}
+	if len(idx.standStale) > 0 {
+		s.log.Info("stand-ins: declared files the server no longer serves as declared (the entries can go)",
+			"files", len(idx.standStale), "first", idx.standStale[0])
+	}
+}
+
+// buildIndex walks the content/ directory of each root. hashes keeps what is read to tell the
+// stand-ins (X42).
+func buildIndex(roots []string, hashes *hashCache) (*index, error) {
 	idx := &index{byName: map[string]string{}, byDir: map[string][]string{}}
 	listed := map[string]bool{} // paths relative to content/ already stored in byDir
+	scan := newStandInScan(roots)
+	hashes.begin()
 	for _, root := range roots {
 		dir := filepath.Join(root, "content")
 		err := storage.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -162,6 +194,7 @@ func buildIndex(roots []string) (*index, error) {
 					sub = ""
 				}
 				idx.byDir[sub] = append(idx.byDir[sub], d.Name())
+				scan.file(root, p, filepath.ToSlash(rel), d)
 			}
 			return nil
 		})
@@ -173,15 +206,21 @@ func buildIndex(roots []string) (*index, error) {
 		sort.Strings(names)
 	}
 	idx.files = len(listed)
+	scan.finish(idx, hashes)
+	hashes.end()
 	return idx, nil
 }
 
 // ReindexStats says what a Reindex changed.
 type ReindexStats struct {
-	Files    int // paths under content/ (each once), all roots
-	Names    int // distinct file names
-	Added    int // names new since the previous index
-	Removed  int // names gone
+	Files   int // paths under content/ (each once), all roots
+	Names   int // distinct file names
+	Added   int // names new since the previous index
+	Removed int // names gone
+	// StandIns: the served files that only stand in for a game file (X42); Problems: the
+	// declarations of stand-ins the server could not use.
+	StandIns int
+	Problems []string
 	Duration time.Duration
 }
 
@@ -193,12 +232,13 @@ func (s *Store) Reindex() (ReindexStats, error) {
 	s.reindexMu.Lock()
 	defer s.reindexMu.Unlock()
 	start := time.Now()
-	idx, err := buildIndex(s.roots)
+	idx, err := buildIndex(s.roots, &s.hashes)
 	if err != nil {
 		return ReindexStats{}, err
 	}
 	old := s.idx.Load()
-	st := ReindexStats{Files: idx.files, Names: len(idx.byName)}
+	st := ReindexStats{Files: idx.files, Names: len(idx.byName), StandIns: len(idx.standIns),
+		Problems: slices.Clone(idx.standProblems)}
 	for name := range idx.byName {
 		if _, ok := old.byName[name]; !ok {
 			st.Added++
@@ -211,6 +251,7 @@ func (s *Store) Reindex() (ReindexStats, error) {
 	}
 	s.idx.Store(idx)
 	s.generation.Add(1)
+	s.logStandInIssues(old, idx)
 	st.Duration = time.Since(start)
 	return st, nil
 }

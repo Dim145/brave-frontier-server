@@ -50,11 +50,20 @@ const (
 	atFeet                // under the unit
 )
 
+// stayDistance is how far the enemy is, in pixels, from a unit that attacks from its place. The
+// animation cannot know which enemy is aimed at, so this is a usual distance: in the fight
+// measured (first quest), 146 and 174 from the leader's place, 113 to 242 from the others. The
+// effect the game itself plays on the enemy (eyUo6a8c of unit_mst) is always in place.
+const stayDistance = 150
+
 // point returns the center of an effect placed at pl: front is the edge of the pose on the
-// enemy's side, tall the height of the unit.
-func (pl place) point(front, tall int, p PoseParams) image.Point {
+// enemy's side, tall the height of the unit; stays: Timing.Stays.
+func (pl place) point(front, tall int, stays bool, p PoseParams) image.Point {
 	T := float64(tall)
 	target := math.Min(float64(front)-0.45*T, -(0.6*T + 55))
+	if stays {
+		target = math.Min(target, -stayDistance)
+	}
 	x, y := float64(front), -0.55*T
 	ground := false
 	switch pl {

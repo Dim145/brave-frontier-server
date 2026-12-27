@@ -45,6 +45,7 @@ var figureTexts = map[string]struct{ name, what i18n.Msg }{
 	"game.errors":        {tr.N("Requests that fail"), tr.N("What a player sees as an error message")},
 	"game.speed":         {tr.N("Answer time of the game"), tr.N("Nineteen requests out of twenty are faster")},
 	"files.missing":      {tr.N("Missing files"), tr.N("Asked for by phones and not found")},
+	"files.stand_ins":    {tr.N("Stand-ins"), tr.N("Files served in place of an original still wanted")},
 	"web.requests":       {tr.N("Web requests"), tr.N("Pages, pictures and sounds, since the start")},
 	"web.errors":         {tr.N("Failures of the server"), tr.N("Requests it could not answer (codes 5xx)")},
 	"machine.memory":     {tr.N("Memory"), tr.N("Taken from the machine by the server")},

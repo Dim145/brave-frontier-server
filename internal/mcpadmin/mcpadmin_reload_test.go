@@ -17,7 +17,8 @@ func TestReloadFilesTool(t *testing.T) {
 		c.ReloadFiles = func(_ context.Context, by string) content.ReloadReport {
 			asked = append(asked, by)
 			return content.ReloadReport{At: time.Unix(1_800_000_000, 0), Duration: 1500 * time.Millisecond, By: by, Listed: true,
-				Objects: 10, Added: 2, Files: 8, Names: 7, NamesAdded: 1, Found: []string{"/content/a.png"}, Raids: true}
+				Objects: 10, Added: 2, Files: 8, Names: 7, NamesAdded: 1, Found: []string{"/content/a.png"}, Raids: true,
+				StandInFiles: 23, StandIns: []string{"/content/event/2019_Winter_M02.txt"}}
 		}
 	}, false)
 	_, readOnly := e.key(mcpkeys.ScopeOverlayRead)
@@ -45,6 +46,11 @@ func TestReloadFilesTool(t *testing.T) {
 	if out["status"] != "done" || out["found_again"] != float64(1) || out["raids_reloaded"] != true || out["ai_reloaded"] != false ||
 		out["duration_ms"] != float64(1500) || bucket["objects"] != float64(10) || out["at"] != "2027-01-15T08:00:00Z" {
 		t.Errorf("output: %+v", out)
+	}
+	// Extension X42: the files a stand-in serves are not found again; the report counts them.
+	if paths, _ := out["stand_ins_new_paths"].([]any); out["stand_in_files"] != float64(23) || out["stand_ins_new"] != float64(1) ||
+		len(paths) != 1 || paths[0] != "/content/event/2019_Winter_M02.txt" {
+		t.Errorf("stand-ins: %+v", out)
 	}
 
 	// Without a reloader: a refusal.

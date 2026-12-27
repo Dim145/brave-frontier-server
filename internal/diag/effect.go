@@ -83,7 +83,10 @@ var kindEffects = map[string]struct {
 	overlay.KindStarter:      {EffectNow, "Only for players who finish the tutorial from now on."},
 	overlay.KindNews:         {EffectLogin, ""},
 	overlay.KindComebackGift: {EffectLogin, ""},
-	overlay.KindManifest:     {EffectLaunch, ""},
+	// Extension X41: the server answers with the new texts at once, but a phone keeps a script it
+	// has; the patched client drops the changed ones when the game is launched.
+	overlay.KindClientScripts: {EffectLaunch, "The server serves the new texts within 2 s. A phone that already has the script keeps it until the game is launched again (patched client: it then drops the scripts whose texts changed)."},
+	overlay.KindManifest:      {EffectLaunch, ""},
 }
 
 // EffectOf returns when players see a change to the overlay file path; ErrNotFound when the
@@ -132,7 +135,7 @@ func EffectOfDomain(id string) (DomainEffect, error) {
 		paths = append(paths, "server/missions/1.json")
 	}
 	if id == overlay.DomainBalance {
-		paths = append(paths, overlay.ClientTextsDir+"/sgtext_en.json")
+		paths = append(paths, overlay.ClientTextsDir+"/sgtext_en.json", overlay.ClientScriptsDir+"/fr/map1.json")
 	}
 	slices.Sort(paths)
 	latest := -1
@@ -146,6 +149,9 @@ func EffectOfDomain(id string) (DomainEffect, error) {
 		}
 		if e.Kind == overlay.KindClientTextsDict {
 			e.Path = overlay.ClientTextsDir + "/sgtext_<name>.json"
+		}
+		if e.Kind == overlay.KindClientScripts {
+			e.Path = overlay.ClientScriptsDir + "/<language>/<group>.json"
 		}
 		out.Files = append(out.Files, e)
 		if r := slices.Index(effectRank, e.Effect); r > latest {

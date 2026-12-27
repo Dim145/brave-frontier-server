@@ -16,6 +16,10 @@ package main
 // found again (X24, X25). The client tables published at startup (X9, X13, X17, X20, X21) are
 // not reread: they change, with their version, at the next restart as before. MstVersions
 // reads the storage at each Initialize: after a relisting, it announces what a restart would.
+//
+// Extension X42: the names indexed again also tell the stand-ins (content.Store.StandIns), and
+// the check of the record keeps their paths among the files still wanted. The record is checked
+// once at startup too, without waiting for the first reload.
 
 import (
 	"context"
@@ -62,6 +66,7 @@ func startFilesReload(ctx context.Context, cs *content.Store, every time.Duratio
 }
 
 func (r *filesReloader) run(ctx context.Context) {
+	r.checkRecordAtStart(ctx)
 	check := time.NewTicker(kDataCheck)
 	defer check.Stop()
 	var periodic <-chan time.Time
@@ -84,6 +89,23 @@ func (r *filesReloader) run(ctx context.Context) {
 	}
 }
 
+// checkRecordAtStart compares the record of the missing files with what the index built at
+// startup serves (extension X42): a stand-in is in the record from the start, and a file that
+// came back while the server was stopped is found again.
+func (r *filesReloader) checkRecordAtStart(ctx context.Context) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	res, err := r.cs.CheckRecord(ctx, time.Now())
+	if err != nil {
+		if ctx.Err() == nil {
+			r.log.Warn("missing-files record: check at startup failed, the next reload retries", "error", err)
+		}
+		return
+	}
+	r.log.Info("missing-files record checked at startup", "found_again", len(res.Found), "stand_ins", r.cs.StandInCount(),
+		"stand_ins_new", len(res.StandIns), "stand_ins_gone", len(res.Gone))
+}
+
 // checkData reads ai.json again if it changed, then raids.json if it changed or if the AIs
 // changed (its battles are checked against them). Returns what changed.
 func (r *filesReloader) checkData() (ais, raids bool) {
@@ -98,8 +120,9 @@ func (r *filesReloader) checkData() (ais, raids bool) {
 	return ais, raids
 }
 
-// Reload relists the storage and the content names, looks for the missing files found again,
-// then checks ai.json and raids.json. by: who asked (empty: the periodic reload).
+// Reload relists the storage and the content names, looks for the missing files found again
+// and for those a stand-in serves, then checks ai.json and raids.json. by: who asked (empty: the
+// periodic reload).
 func (r *filesReloader) Reload(ctx context.Context, by string) content.ReloadReport {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -114,17 +137,20 @@ func (r *filesReloader) Reload(ctx context.Context, by string) content.ReloadRep
 		rep.Errors = append(rep.Errors, "index of the content names: "+err.Error())
 	} else {
 		rep.Files, rep.Names, rep.NamesAdded, rep.NamesRemoved = is.Files, is.Names, is.Added, is.Removed
+		rep.StandInFiles = is.StandIns
+		rep.Errors = append(rep.Errors, is.Problems...)
 	}
-	if found, err := r.cs.CheckFound(ctx, time.Now()); err != nil {
+	if res, err := r.cs.CheckRecord(ctx, time.Now()); err != nil {
 		rep.Errors = append(rep.Errors, "missing files: "+err.Error())
 	} else {
-		rep.Found = found
+		rep.Found, rep.StandIns, rep.StandInsGone = res.Found, res.StandIns, res.Gone
 	}
 	rep.AIs, rep.Raids = r.checkData()
 	rep.Duration = time.Since(rep.At)
 	r.last.Store(&rep)
 	args := []any{"duration", rep.Duration.Round(time.Millisecond), "files", rep.Files, "names_added", rep.NamesAdded,
-		"names_removed", rep.NamesRemoved, "found_again", len(rep.Found)}
+		"names_removed", rep.NamesRemoved, "found_again", len(rep.Found), "stand_ins", rep.StandInFiles,
+		"stand_ins_new", len(rep.StandIns)}
 	if rep.Listed {
 		args = append(args, "objects", rep.Objects, "added", rep.Added, "removed", rep.Removed, "changed", rep.Changed)
 	}
@@ -179,7 +205,8 @@ func reloadFilesAudited(ctx context.Context, d *db.DB, log *slog.Logger, actor a
 	e := audit.Entry{ActorKind: actor.Kind, ActorID: actor.ID, ActorName: actor.Name, IP: actor.IP, Action: "files.reload",
 		TargetKind: "storage", Summary: i18n.Encode(tr.M("Game files reloaded: %d name(s), %d file(s) found again", rep.Names, len(rep.Found))),
 		After: map[string]any{"listed": rep.Listed, "objects": rep.Objects, "added": rep.Added, "removed": rep.Removed,
-			"changed": rep.Changed, "names": rep.Names, "found": len(rep.Found), "ais": rep.AIs, "raids": rep.Raids}}
+			"changed": rep.Changed, "names": rep.Names, "found": len(rep.Found), "stand_ins": rep.StandInFiles,
+			"stand_ins_new": len(rep.StandIns), "ais": rep.AIs, "raids": rep.Raids}}
 	if len(rep.Errors) > 0 {
 		e.Result, e.Error = audit.ResultError, strings.Join(rep.Errors, "; ")
 	}

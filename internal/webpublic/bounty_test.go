@@ -443,6 +443,34 @@ func TestBountyAuto(t *testing.T) {
 	if got := b.body("/bounty/lists/auto-files.txt", 200); strings.Count(got, "\n") != maxGapFiles+1 {
 		t.Errorf("auto-files bounded: %d lines", strings.Count(got, "\n"))
 	}
+	// Extension X42: a file the server serves with a stand-in counts with the missing ones, the
+	// tile says how many, and the text list names them apart, with their kind. A path that has
+	// not the form of a game file, or a kind that is not a code, is never published.
+	gaps.Misses = map[string]int{"/content/unit/img/unit_ills_thum_710247.png": 7, "/content/event/Listed_Twice.txt": 1}
+	gaps.StandIns = []GapStandIn{{Path: "/content/event/2019_Winter_M02.txt", Kind: "empty-scene"}, {Path: "/content/dungeon/dungeon_battle_103100.jpg", Kind: "copy"},
+		{Path: "/content/event/<b>.txt", Kind: "copy"}, {Path: "/content/event/odd_kind.txt", Kind: "<i>kind</i>"}, {Path: "/content/event/Listed_Twice.txt", Kind: "copy"}}
+	b.site.Invalidate()
+	body = b.body("/bounty", 200)
+	wants(t, "stand-ins", body, `<span class="stat-value">4</span>`,
+		"2 missing from this server&#39;s files (8 requests since it last started); 2 served by a stand-in, the original still wanted")
+	refuses(t, "stand-ins", body, "2019_Winter_M02", "dungeon_battle_103100")
+	want = "# files the game asked for and this server does not have (path under the game's content root)\n" +
+		"/content/event/Listed_Twice.txt\n/content/unit/img/unit_ills_thum_710247.png\n" +
+		"# files this server serves with a stand-in, the original is still wanted: path, kind of stand-in\n" +
+		"/content/dungeon/dungeon_battle_103100.jpg\tcopy\n/content/event/2019_Winter_M02.txt\tempty-scene\n"
+	if got := b.body("/bounty/lists/auto-files.txt", 200); got != want {
+		t.Errorf("auto-files with stand-ins:\n%s", got)
+	}
+	wants(t, "stand-ins, in French", b.body("/bounty?lang=fr", 200), "2 servis par un remplaçant, l&#39;original reste recherché")
+	// Stand-ins alone: nothing is missing, their originals are wanted.
+	gaps.Misses, gaps.StandIns = map[string]int{}, gaps.StandIns[:2]
+	b.site.Invalidate()
+	wants(t, "stand-ins alone", b.body("/bounty", 200), `<span class="stat-value">2</span>`,
+		"served by a stand-in (an empty scene, a filler image, a copy of another file): the original is still wanted", `href="/bounty/lists/auto-files.txt"`)
+	if got := b.body("/bounty/lists/auto-files.txt", 200); !strings.HasPrefix(got, "# files this server serves with a stand-in") || strings.Count(got, "\n") != 3 {
+		t.Errorf("auto-files, stand-ins alone:\n%s", got)
+	}
+	gaps.StandIns = nil
 	// Nothing to list: the tile stays, without a link, and the list responds 404.
 	gaps.Misses, gaps.NoBattle = map[string]int{}, nil
 	b.site.Invalidate()

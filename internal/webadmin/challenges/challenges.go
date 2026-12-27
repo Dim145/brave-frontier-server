@@ -77,6 +77,11 @@ type Config struct {
 	// Record is the record of the missing files in the database (extension X24,
 	// content.Store.Record); nil, or known false: Misses alone.
 	Record func(ctx context.Context) ([]content.MissRecord, bool, error)
+	// StandIns are the served files that only stand in for a game file (extension X42,
+	// content.Store.StandIns), shown with Misses when there is no record; StandInIssues, what
+	// their declarations leave to look at (content.Store.StandInIssues). nil: unknown.
+	StandIns      func() []content.StandIn
+	StandInIssues func() (stale, problems []string)
 	// Reload reloads the game files (extension X23) for actor, and audits it; nil: no button.
 	// LastReload and NextReload: the last reload and the next periodic one (zero: none).
 	Reload     func(ctx context.Context, actor admincore.Actor) content.ReloadReport

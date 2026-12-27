@@ -217,6 +217,8 @@ func (e *env) verdict(spec Spec) Verdict {
 		return e.clientUnitsVerdict(spec.Path, data)
 	case KindClientTexts, KindClientTextsDict:
 		return e.clientTextsVerdict(spec.Path)
+	case KindClientScripts:
+		return e.clientScriptsVerdict(spec.Path)
 	case KindClientPlaces:
 		return e.clientPlacesVerdict(data)
 	case KindClientRaids:

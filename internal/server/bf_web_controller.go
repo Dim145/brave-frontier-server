@@ -292,6 +292,11 @@ func (s *Server) serveContent(rc *reqCtx, requestPath string) {
 		rc.send(notFound())
 		return
 	}
+	// Go extension (X41): an event script asked for in a language ("lang=" in the address) that
+	// has texts for it. Without that parameter, nothing answers here.
+	if s.serveClientScript(rc, requestPath) {
+		return
+	}
 	stripConditional(rc.r)
 	r2 := rc.r.Clone(rc.r.Context())
 	r2.URL.Path = requestPath
@@ -302,10 +307,16 @@ func (s *Server) serveContent(rc *reqCtx, requestPath string) {
 	cw := &contentWriter{rc: rc}
 	s.d.Content.ServeHTTP(cw, r2)
 	if cw.notFound {
-		// DumpLog does not end its lines: explicit "\n".
-		handlers.DlcLog().Str(rc.path).Str("\n")
-		rc.send(notFound())
+		s.contentNotFound(rc)
 	}
+}
+
+// contentNotFound is the answer to a file internal/content does not have: drogon's 404 page, and
+// the path in the DLC log.
+func (s *Server) contentNotFound(rc *reqCtx) {
+	// DumpLog does not end its lines: explicit "\n".
+	handlers.DlcLog().Str(rc.path).Str("\n")
+	rc.send(notFound())
 }
 
 // contentWriter is the response of internal/content, with drogon's headers (session cookie,

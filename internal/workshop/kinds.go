@@ -97,8 +97,12 @@ type Field struct {
 	// Max: maximum length in characters (0: 64).
 	Max      int
 	Required bool
-	// Options: the choices of a FieldChoice field.
+	// Options: the choices of a FieldChoice field. Empty: what the empty value of an optional one
+	// means (zero: a dash). Groups: by value, the title under which a long list shows the choice,
+	// next to the others of the same title.
 	Options []Option
+	Empty   i18n.Msg
+	Groups  map[string]i18n.Msg
 	// ReadOnly: shown, not entered (a value taken from the template); the kind checks it.
 	ReadOnly bool
 	// Images: the content/ directory of which the field names a file (image picker,

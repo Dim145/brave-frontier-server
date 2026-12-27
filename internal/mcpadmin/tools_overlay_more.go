@@ -98,8 +98,9 @@ func (h *Handler) overlayMoreTools() []tool {
 					if err != nil {
 						return nil, importRefusal(err)
 					}
-					if len(in.Document) > MaxBody && !slices.ContainsFunc(imp.Files, func(f overlay.ImportFile) bool { return overlay.IsClientTexts(f.Path) }) {
-						return nil, refusal{sprintf("the document exceeds %d MiB; only an import with client texts (%s, %s/) may be larger", MaxBody>>20, overlay.PathClientTexts, overlay.ClientTextsDir)}
+					if len(in.Document) > MaxBody && !slices.ContainsFunc(imp.Files, func(f overlay.ImportFile) bool { return largeFile(f.Path) }) {
+						return nil, refusal{sprintf("the document exceeds %d MiB; only an import with client texts (%s, %s/) or quest dialogues (%s/) may be larger", MaxBody>>20,
+							overlay.PathClientTexts, overlay.ClientTextsDir, overlay.ClientScriptsDir)}
 					}
 					changes, err := s.Changes(imp)
 					if err != nil {

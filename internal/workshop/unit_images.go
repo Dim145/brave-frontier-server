@@ -9,8 +9,9 @@ package workshop
 // (another import) or tuned: the anchor and the durations of an imported animation are changed
 // in its sequence, without sending the frames again. Once published, they no longer change.
 //
-// The attack hits: those of the template unit (6Aou5M9r and eyUo6a8c of unit_mst, copied as is
-// into the unit's row) are kept, not realigned on the length of the imported attack. They are
+// The attack hits: those of the template unit (6Aou5M9r of unit_mst, copied as is into the unit's
+// row, with the effect the game plays on them, unit_hit.go) are kept, not realigned on the length
+// of the imported attack. They are
 // battle data (the damage split, the sparks between units, the BC drops), and the "game's"
 // Brave Bursts have their own, in skill_mst, which the workshop does not change: realigning the
 // attack alone would put it out of step with the Brave Burst, which replays the same animation.

@@ -193,6 +193,43 @@ func TestBuildPoses(t *testing.T) {
 	}
 }
 
+// TestPosesStays: the hits of a unit that attacks from its place land where the enemy stands, not
+// next to the unit as for one that goes to the enemy; "Distance of the effects" still moves them.
+func TestPosesStays(t *testing.T) {
+	set := sheets(t)
+	// center returns the x of the center of the effect on top, on the first impact.
+	center := func(kind string, stays bool, reach int) int {
+		p := PoseDefaults()
+		p.Attack, p.Reach = kind, reach
+		res, err := BuildPoses(set, p, Timing{Hits: []int{36, 90}, End: 140, Stays: stays}, 64, []string{"idle", "move", "atk"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames, steps := parsed(t, res)
+		i := slices.Index(starts(steps["atk"]), res.Impacts[0])
+		if i < 0 {
+			t.Fatalf("%s: no step on the first impact", kind)
+		}
+		b := frames[steps["atk"][i].Frame].Parts[0]
+		if b.Blend != unitanim.BlendAdd {
+			t.Fatalf("%s: no effect on the first impact", kind)
+		}
+		return b.X + b.Src.Dx()/2
+	}
+	for _, kind := range []string{AttackShot, AttackSpell} {
+		near, far, farther := center(kind, false, 0), center(kind, true, 0), center(kind, true, 50)
+		if near < -stayDistance+30 {
+			t.Errorf("%s, next to the enemy: effect at %d", kind, near)
+		}
+		if far < -stayDistance-1 || far > -stayDistance+1 {
+			t.Errorf("%s, from its place: effect at %d, want %d", kind, far, -stayDistance)
+		}
+		if d := far - farther; d < 31 || d > 33 {
+			t.Errorf("%s: a reach of 50 %% of 64 moves the effect by %d", kind, d)
+		}
+	}
+}
+
 // TestPoseTall: the size of a unit without one: the template's when it is one of a unit of its
 // build, the usual one otherwise (a mount or scenery in the template's sprite).
 func TestPoseTall(t *testing.T) {

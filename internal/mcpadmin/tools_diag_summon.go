@@ -44,13 +44,7 @@ func (h *Handler) diagSummonTools() []tool {
 				r, err := d.RailBoard(ctx, h.now(), in.Weeks)
 				return r, diagErr(err)
 			}),
-		add(h, spec{Name: "tickets_review", Title: "Summon tickets: what they open, who holds them", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
-			Desc: "Every summon ticket with the gate it opens (any_gate: all of them), the tickets needed for one summon, how many tickets the players hold and how many players hold some, " +
-				"and what is wrong: ticket.no_gate (opens a gate the game does not have), ticket.no_name, ticket.no_icon. universal_held counts the plain tickets, which open every gate."},
-			func(ctx context.Context, _ *call, _ struct{}) (any, error) {
-				r, err := d.Tickets(ctx, h.now())
-				return r, diagErr(err)
-			}),
+		h.ticketsTool(d),
 		add(h, spec{Name: "rotation_change", Title: "Change the weekly rotation of the gates", Scope: mcpkeys.ScopeOverlayWrite, Destructive: true,
 			Desc: "Swaps two featured gates, swaps two weeks, replaces a gate by another one, or changes the image of a featured tile. The rotation turns: a change comes back at each turn, " +
 				"the preview lists every week that changes in the coming year. Two steps: without \"confirmation\", the preview and a token; with the token and the same arguments, the write " +

@@ -130,7 +130,8 @@ func (s *Service) dropOldSprites(ctx context.Context, before, after Form) {
 }
 
 // modelTiming returns the attack timing of the template unit: the instants of its hits
-// (6Aou5M9r), the duration of its attack (its "atk" sequence in the game).
+// (6Aou5M9r), the duration of its attack (its "atk" sequence in the game), and whether it attacks
+// from its place (attack move type 3; 1 and 2 go next to the enemy).
 func (s *Service) modelTiming(env *Env, model string) unitsprite.Timing {
 	var t unitsprite.Timing
 	row, _ := unitModel(env, model)
@@ -138,6 +139,7 @@ func (s *Service) modelTiming(env *Env, model string) unitsprite.Timing {
 		return t
 	}
 	t.Hits = hitFrames(row.Text("6Aou5M9r"))
+	t.Stays = strings.TrimSpace(row.Text("mv4o39Uz")) == "3"
 	if _, names, why := modelAnimations(env, model); why.IsZero() && names["atk"] != "" {
 		if p, found := s.gamePath("unit/cgs/" + names["atk"]); found {
 			if b, err := storage.ReadFile(p); err == nil {

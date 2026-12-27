@@ -211,6 +211,7 @@ func (unitKind) Info() KindInfo {
 		Field{Name: PosesSheetPrefix + unitsprite.SheetAttack, Label: SheetTitle(unitsprite.SheetAttack), Type: FieldText, Max: 64, Hidden: true},
 		Field{Name: PosesSheetPrefix + unitsprite.SheetEffects, Label: SheetTitle(unitsprite.SheetEffects), Type: FieldText, Max: 64, Hidden: true},
 		Field{Name: PosesTuneField, Label: tr.N("Pose sheet settings"), Type: FieldText, Max: 200, Hidden: true})
+	fields = append(fields, hitFields()...) // the effect of the game on the enemy
 	// Lot AA4: the alternate artwork (optional), with its Merit Shop offer.
 	fields = append(fields, altFields(tr.N("Three more images named after the id with \"_2\" (artwork, battle portrait, thumbnail) and five frames: a player who unlocks it (Merit Shop, gift, admin) switches the unit's look to it in the game (\"Switch Display\"). None: the unit no longer takes its template's."))...)
 	for _, side := range evoSides {
@@ -231,6 +232,7 @@ func (unitKind) Info() KindInfo {
 			{ID: "ubb", Title: tr.N("Ultimate Brave Burst"), Hint: tr.N("skill_mst and skill_level_mst.")},
 			{ID: "leader", Title: tr.N("Leader skill"), Hint: tr.N("leader_skill_mst.")},
 			{ID: "extra", Title: tr.N("Extra skill"), Hint: tr.N("extra_passive_skill_mst (the \"Switch\" button of the sheet).")},
+			hitSection(),
 			{ID: "frames", Title: tr.N("Artwork frames"),
 				Hint:      tr.N("Where the client places the whole artwork, screen by screen (x, y, width, height; the screen is 640 wide). The template's as long as the artwork is its own; recomputed by the rule of batch 109 when another artwork is uploaded; editable by hand. The squad crop is set with the portrait, in the framing."),
 				Collapsed: true},
@@ -244,7 +246,7 @@ func (unitKind) Info() KindInfo {
 		Steps: []Step{
 			{ID: "identity", Title: tr.N("Identity"), Icon: "pencil", Main: true, Sections: []string{"texts", "evolution"},
 				Hint: tr.N("Copy of the template unit: change what makes the unit; the columns the form does not show stay its own.")},
-			{ID: "images", Title: tr.N("Images and animations"), Icon: "image", Files: true, Sections: []string{"frames", altSectionID},
+			{ID: "images", Title: tr.N("Images and animations"), Icon: "image", Files: true, Sections: []string{hitSectionID, "frames", altSectionID},
 				Hint: tr.N("Eight files under content/unit/, named after the id: the sprite sheet, the frame layout and the battle animations, which compose together, then the three artworks.")},
 			{ID: "skills", Title: tr.N("Skills"), Icon: "sparkles", Sections: []string{"bb", "sbb", "ubb", "leader", "extra"},
 				Hint: tr.N("Each skill is the game's, as is, or a modified copy under an id derived from that of the unit.")},
@@ -468,6 +470,7 @@ func (k unitKind) PrepareForm(env *Env, f, prev Form) {
 			}
 		}
 	}
+	hitPrepare(f, prev)
 	altPrepare(f, prev, false, formFrames(f)) // lot AA4: after the squad crop, which it may take
 	for _, sp := range unitSkills {
 		src := f.Get(sp.field)
@@ -658,6 +661,7 @@ func (k unitKind) Check(env *Env, f Form) []FieldError {
 			errs = append(errs, FieldError{"square", tr.M("Square of the portrait and the thumbnail: x, y and side in pixels of the artwork, integers (the side from 1 to %d).", maxCropSide)})
 		}
 	}
+	errs = append(errs, hitCheck(env, f)...)
 	errs = append(errs, k.checkSkills(env, f)...)
 	errs = append(errs, altCheck(f)...) // lot AA4
 	if _, has := model[colExtDetail]; altIsOn(f) && model != nil && !has {
@@ -1120,7 +1124,7 @@ func archiveRecord(row map[string]string) ([]byte, error) {
 	}
 	flat := func(s string) string { return strings.NewReplacer("\r", "", "\n", "").Replace(s) }
 	rec := packets.UnitRecord{ID: u32(colUnitID), Name: row[colUnitName], Rarity: u32(colUnitRarity), Element: u32(colUnitElement),
-		BbID: skill("nj9Lw7mV"), SbbID: skill("iEFZ6H19"), EffectFrame: flat(row["eyUo6a8c"]), DamageFrame: flat(row["6Aou5M9r"]),
+		BbID: skill("nj9Lw7mV"), SbbID: skill("iEFZ6H19"), EffectFrame: flat(row[colHitEffect]), DamageFrame: flat(row[colHits]),
 		DropCheckCount: u32("n9h7p02P"), MoveSpeed: i32("J2hPXGo5"), AttackMoveType: i32("mv4o39Uz"), BackMoveType: i32("h2L1YI90"),
 		AfterImage: 1, SkillMoveType: i32("XE7Yi5c3"), CursorDispPos: "0,0",
 		Stats: []packets.UnitRecordStats{{Hp: u32("UZ1Bj7w2"), Atk: u32("i9Tn7kYr"), Def: u32("q78KoWsg"), Rec: u32("92ij6UGB")}}}
@@ -1146,6 +1150,18 @@ func (k unitKind) Contribute(env *Env, f Form, b *Build) error {
 	}
 	b.ClientUnit(id)
 	row := unitRow(mrow, f)
+	var other overlay.Row
+	if f.Get(hitField) == hitOther {
+		if other, err = unitModel(env, f.Get(hitUnitField)); err != nil {
+			return err
+		}
+		if other == nil {
+			return errNoModel(tr.N("the unit"), f.Get(hitUnitField), "unit_mst")
+		}
+	}
+	if f.Get(hitField) != "" {
+		row[colHitEffect] = hitEffect(mrow, other, f)
+	}
 	if err := add(unitTable, row); err != nil {
 		return err
 	}

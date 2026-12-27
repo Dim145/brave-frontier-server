@@ -322,3 +322,14 @@ func TestGenerationPoses(t *testing.T) {
 		t.Fatalf("frozen flags: %+v", g.Targets)
 	}
 }
+
+// TestModelTimingStays: the template's attack move type says whether the unit attacks from its place.
+func TestModelTimingStays(t *testing.T) {
+	f := unitFixture(t)
+	env := f.s.env(ctx)
+	for id, want := range map[string]bool{"10011": false, "20011": true, "": false} {
+		if got := f.s.modelTiming(env, id).Stays; got != want {
+			t.Errorf("template %q: stays %v, want %v", id, got, want)
+		}
+	}
+}

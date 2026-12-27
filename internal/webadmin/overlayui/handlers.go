@@ -25,41 +25,47 @@ type fileRow struct {
 	URL string
 }
 
-// Name is the file without its folder.
-func (f fileRow) Name() string { return path.Base(f.Spec.Path) }
+// Name is the file without its folder; a file of quest dialogues keeps its language.
+func (f fileRow) Name() string {
+	if overlay.IsClientScripts(f.Spec.Path) {
+		return strings.TrimPrefix(f.Spec.Path, overlay.ClientScriptsDir+"/")
+	}
+	return path.Base(f.Spec.Path)
+}
 
-// textsFamily is the files of server/client_texts/ (a hundred), which the pages fold.
-type textsFamily struct {
+// family is a family of files that the pages fold: those of server/client_texts/ (a hundred),
+// those of server/client_scripts/ (a few hundred).
+type family struct {
 	Rows                       []fileRow
 	Pending, Refused, External int
 }
 
-// foldTexts takes the files of server/client_texts/ out of the rows when there are many.
-func foldTexts(rows []fileRow) (others []fileRow, texts textsFamily) {
+// foldFamily takes the files of a family (is) out of the rows when there are many.
+func foldFamily(rows []fileRow, is func(path string) bool) (others []fileRow, folded family) {
 	for _, f := range rows {
-		if !overlay.IsClientTextsDict(f.Spec.Path) {
+		if !is(f.Spec.Path) {
 			others = append(others, f)
 			continue
 		}
-		texts.Rows = append(texts.Rows, f)
+		folded.Rows = append(folded.Rows, f)
 		if f.Pending {
-			texts.Pending++
+			folded.Pending++
 		}
 		if f.State == overlay.StateRefused {
-			texts.Refused++
+			folded.Refused++
 		}
 		if f.External {
-			texts.External++
+			folded.External++
 		}
 	}
-	if len(texts.Rows) <= overlay.FoldClientTexts {
-		return rows, textsFamily{}
+	if len(folded.Rows) <= overlay.FoldClientTexts {
+		return rows, family{}
 	}
-	return others, texts
+	return others, folded
 }
 
 // foldPaths splits a list of paths the same way: those shown, and how many files of
-// server/client_texts/ are left out.
+// server/client_texts/ are left out (the quest dialogues are read live: they never wait).
 func foldPaths(paths []string) (shown []string, folded int) {
 	for _, p := range paths {
 		if overlay.IsClientTextsDict(p) {
@@ -75,21 +81,23 @@ func foldPaths(paths []string) (shown []string, folded int) {
 }
 
 type listView struct {
-	Tabs           []tab
-	Root           string
-	Rows           []fileRow
-	Texts          textsFamily // the files of server/client_texts/, folded
-	TextsPublished i18n.Msg    // what the startup published with them all, number of F_RESOURCE_MST included: no file says it
-	PendingShown   []string    // the pending files named one by one
-	PendingTexts   int         // the others, files of server/client_texts/
-	Domains        []overlay.Domain
-	Domain         string
-	Summary        overlay.Summary
-	Sessions       int
-	CanWrite       bool
-	CanRestart     bool
-	RestartEnabled bool
-	Kinds          []overlay.Kind
+	Tabs             []tab
+	Root             string
+	Rows             []fileRow
+	Texts            family   // the files of server/client_texts/, folded
+	TextsPublished   i18n.Msg // what the startup published with them all, number of F_RESOURCE_MST included: no file says it
+	Scripts          family   // the files of server/client_scripts/, folded
+	ScriptsInService i18n.Msg // what the server serves of them all
+	PendingShown     []string // the pending files named one by one
+	PendingTexts     int      // the others, files of server/client_texts/
+	Domains          []overlay.Domain
+	Domain           string
+	Summary          overlay.Summary
+	Sessions         int
+	CanWrite         bool
+	CanRestart       bool
+	RestartEnabled   bool
+	Kinds            []overlay.Kind
 }
 
 func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
@@ -114,6 +122,7 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	}
 	v.Summary.Enabled = true
 	v.Summary.RestartEnabled = v.RestartEnabled
+	scripts := false // the page lists files of quest dialogues
 	for _, f := range list {
 		if f.Present {
 			v.Summary.Files++
@@ -134,8 +143,13 @@ func (m *module) list(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 		if overlay.IsClientTextsDict(f.Spec.Path) && v.TextsPublished.IsZero() {
 			v.TextsPublished = overlay.ClientTextsPublished()
 		}
+		scripts = scripts || overlay.IsClientScripts(f.Spec.Path)
 	}
-	v.Rows, v.Texts = foldTexts(v.Rows)
+	if scripts {
+		v.ScriptsInService = overlay.ClientScriptsInService()
+	}
+	v.Rows, v.Texts = foldFamily(v.Rows, overlay.IsClientTextsDict)
+	v.Rows, v.Scripts = foldFamily(v.Rows, overlay.IsClientScripts)
 	v.PendingShown, v.PendingTexts = foldPaths(v.Summary.Pending)
 	p := m.page(r, c, c.T("Overlay"))
 	p.Lead = c.T("Every file the admin wrote over the original game. You rarely need this page: each form of the admin writes its own file.")
@@ -207,6 +221,8 @@ func (m *module) renderFile(w http.ResponseWriter, r *http.Request, c *webadmin.
 		CanImport: c.Account.Can(adminauth.PermImport), EditURL: "/overlay/edit/" + strings.TrimPrefix(fileURL(p), "/overlay/file/"),
 		ExportURL: "/export/download?path=" + url.QueryEscape(p)}
 	switch {
+	case overlay.IsClientScripts(p):
+		v.DeleteText = c.T("Within 2 s, the scripts of this file are served in English again. The content stays in the versions: it can be restored.")
 	case !overlay.IsClientTextsDict(p):
 	case p == overlay.ClientTextsDir+"/server.json":
 		v.DeleteText = c.T("At the next restart, the server's own messages take back what server/client_texts.json says about them if that file is still there, otherwise they are in English. The content stays in the versions: it can be restored.")
@@ -790,7 +806,8 @@ type exportView struct {
 	Tabs    []tab
 	Domains []domainRow
 	Files   []fileRow
-	Texts   textsFamily // the files of server/client_texts/, folded
+	Texts   family // the files of server/client_texts/, folded
+	Scripts family // the files of server/client_scripts/, folded
 	Total   int
 }
 
@@ -815,7 +832,8 @@ func (m *module) exportPage(w http.ResponseWriter, r *http.Request, c *webadmin.
 			v.Total++
 		}
 	}
-	v.Files, v.Texts = foldTexts(v.Files)
+	v.Files, v.Texts = foldFamily(v.Files, overlay.IsClientTextsDict)
+	v.Files, v.Scripts = foldFamily(v.Files, overlay.IsClientScripts)
 	for _, d := range overlay.Domains() {
 		v.Domains = append(v.Domains, domainRow{ID: d.ID, Label: c.Text(d.Label), Count: count[d.ID]})
 	}

@@ -21,7 +21,7 @@
 
 <section class="section stack-sm" aria-labelledby="title-by-file">
   <h2 id="title-by-file">{{tr "By file"}}</h2>
-  {{- if or .Files .Texts.Rows}}
+  {{- if or .Files .Texts.Rows .Scripts.Rows}}
   <div class="table-wrap" role="region" aria-labelledby="title-by-file" tabindex="0">
     <table class="table table-stack">
       <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Domain"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Download"}}</span></th></tr></thead>
@@ -31,22 +31,27 @@
     </table>
   </div>
   {{- if .Texts.Rows}}
-  <details><summary id="title-texts">{{tr "Client texts, one file per dictionary: %d files" (len .Texts.Rows)}}</summary>
-  <p class="hint">{{tr "They are in the full bundle and in the bundle of their domain."}}</p>
-  <div class="table-wrap" role="region" aria-labelledby="title-texts" tabindex="0">
-    <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Domain"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Download"}}</span></th></tr></thead>
-      <tbody>
-        {{- range .Texts.Rows}}{{template "ex-row" .}}{{end}}
-      </tbody>
-    </table>
-  </div></details>
+  {{template "ex-family" (dict "id" "title-texts" "rows" .Texts.Rows "title" (trs "Client texts, one file per dictionary: %d files" (len .Texts.Rows)))}}
+  {{- end}}
+  {{- if .Scripts.Rows}}
+  {{template "ex-family" (dict "id" "title-scripts" "rows" .Scripts.Rows "title" (trs "Quest dialogues, one file per map, quest or event: %d files" (len .Scripts.Rows)))}}
   {{- end}}
   {{- else}}
   {{template "c-empty" (dict "icon" "layers" "title" (trs "Empty overlay") "text" (trs "No file to export: the game serves the image."))}}
   {{- end}}
 </section>
 {{end}}{{end}}
+{{/* A folded family of files. Arguments: id (of its title), title, rows ([]fileRow). */}}
+{{define "ex-family"}}<details><summary id="{{.id}}">{{.title}}</summary>
+  <p class="hint">{{tr "They are in the full bundle and in the bundle of their domain."}}</p>
+  <div class="table-wrap" role="region" aria-labelledby="{{.id}}" tabindex="0">
+    <table class="table table-stack">
+      <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "Domain"}}</th><th scope="col">{{tr "Size"}}</th><th scope="col"><span class="visually-hidden">{{tr "Download"}}</span></th></tr></thead>
+      <tbody>
+        {{- range .rows}}{{template "ex-row" .}}{{end}}
+      </tbody>
+    </table>
+  </div></details>{{end}}
 {{define "ex-row"}}
         <tr>
           <td data-label="{{tr "File"}}"><a class="mono" href="{{url .URL}}">{{.Spec.Path}}</a>{{if .Spec.Unread}} <span class="subtle">{{tr "(not read by the server)"}}</span>{{end}}</td>

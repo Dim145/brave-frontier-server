@@ -2,6 +2,7 @@
   "\"Restart\" in the admin (exit 3, restarted by Docker)": "« Redémarrer » dans l'administration (sortie 3, relance par Docker)",
   "\"Secure your account?\" reminder": "rappel « Secure your account? »",
   "/dls and pages": "/dls et pages",
+  "A favorite or an alternate artwork chosen on a unit opened from the home screen is kept: HomeInfo sends the list of units only when it has changed (E62; false: the C++ response)": "Un favori ou un art alternatif choisi sur une unité ouverte depuis l'accueil est gardé : HomeInfo n'envoie la liste des unités que si elle a changé (E62 ; false : la réponse du C++)",
   "AI image generation of the workshop: \"Image generation\" module, its worker and its metrics": "génération d'images par IA de l'atelier : module « Génération d'images », son exécutant et ses métriques",
   "Announcement": "Annonce",
   "BF_REQUIRE_SESSION_TOKEN=false: the game's login token is not required, which also weakens the Account page.": "BF_REQUIRE_SESSION_TOKEN=false : le jeton de connexion du jeu n'est pas exigé, ce qui affaiblit aussi la page Account.",

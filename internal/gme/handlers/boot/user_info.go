@@ -418,5 +418,10 @@ func UserInfo(ctx context.Context, session *handlers.Session, json string) (hand
 	// disabled.
 	buffer = handlers.InjectNativeBundles(ctx, identity.UserID, buffer)
 
+	// Intended deviation (E62): the list of units the phone holds from now on (HomeInfo).
+	if gme.KeepUnitChoices() {
+		sentUnitLists.record(ctx, identity.UserID, req.LoginInfo, digestUnits(resp.UnitInfo))
+	}
+
 	return handlers.Success(buffer), nil
 }

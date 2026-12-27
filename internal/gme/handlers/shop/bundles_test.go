@@ -139,6 +139,9 @@ func decode(t *testing.T, s string) map[string]any {
 // HomeInfo: the previous response, byte for byte, channel closed or with no native offer open;
 // with an offer, the same followed by the three blocks. Both requests open only with Enable.
 func TestNativeISO(t *testing.T) {
+	// The C++ HomeInfo, with its list of units each time (E62, as in the bfdiff regressions).
+	gme.SetKeepUnitChoices(false)
+	t.Cleanup(func() { gme.SetKeepUnitChoices(true) })
 	f := newFixture(t)
 	body := "{" + f.login + "}"
 	before := call(t, boot.HomeInfo, body, "1", "en").SuccessJSON

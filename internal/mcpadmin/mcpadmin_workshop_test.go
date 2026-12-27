@@ -110,7 +110,7 @@ func TestWorkshopTools(t *testing.T) {
 	}
 	defer cs.Close()
 
-	out, msg := callTool(t, cs, "workshop_kinds", nil)
+	out, msg := testWorkshopKinds(t, cs)
 	if msg != "" || !strings.Contains(toJSON(out), `"recipe_material1"`) || !strings.Contains(toJSON(out), `"section":"recipe"`) {
 		t.Fatalf("workshop_kinds: %s %s", msg, toJSON(out))
 	}

@@ -4,14 +4,18 @@ package themes
 // server answered a missing .png or .jpg with its replacement image, the phone keeps that image
 // for good. Once the file is back (content.Store.CheckFound), a row of the table names it, and
 // the phone deletes its copy at its next login, then downloads the real file at the launch after.
+// The same row names a file whose original took the place of a stand-in (extension X42), script
+// or image: the phone may hold the stand-in.
 // The rows share the ids of the switches (one growing sequence, table admin_reload_repairs) and
 // are published with them: dump rows, the last switch's row, every repair row.
 
 import (
 	"context"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"bfserver/internal/audit"
@@ -22,7 +26,8 @@ import (
 // kRepairNamesPerRow: names in one repair row at most; the largest row of the dump names 926.
 const kRepairNamesPerRow = 900
 
-// RepairSource gives the replacement images to repair (content.Store).
+// RepairSource gives the files to repair (content.Store): replacement images found again, and
+// originals that took the place of a stand-in.
 type RepairSource interface {
 	// RepairsDue returns, read in tx, the paths ("/content/…") a new repair row must name.
 	RepairsDue(ctx context.Context, tx db.Database, now time.Time) ([]string, error)
@@ -115,10 +120,13 @@ func (s *Service) announceRepairs(ctx context.Context, now time.Time) (int, erro
 		for _, r := range rows {
 			ids = append(ids, strconv.FormatInt(r.id, 10))
 		}
+		summary := tr.M("Repair row %d: the phones delete %d replacement image(s) at their next login", rows[0].id, len(names))
+		if slices.ContainsFunc(names, func(n string) bool { return !imageName(n) }) {
+			summary = tr.M("Repair row %d: the phones delete their copy of %d file(s) at their next login", rows[0].id, len(names))
+		}
 		_, err = audit.Write(ctx, tx, audit.Entry{ActorKind: audit.ActorSystem, ActorName: "themes", Action: "files.repair",
-			TargetKind: "reload", TargetID: ids[0],
-			Summary: i18n.Encode(tr.M("Repair row %d: the phones delete %d replacement image(s) at their next login", rows[0].id, len(names))),
-			After:   map[string]any{"rows": ids, "names": names}})
+			TargetKind: "reload", TargetID: ids[0], Summary: i18n.Encode(summary),
+			After: map[string]any{"rows": ids, "names": names}})
 		return err
 	})
 	if err != nil {
@@ -130,6 +138,16 @@ func (s *Service) announceRepairs(ctx context.Context, now time.Time) (int, erro
 		s.cfg.Log.Info("themes: repair row", "reload_id", r.id, "names", len(r.names))
 	}
 	return n, nil
+}
+
+// imageName reports whether a file name is one of an image the server answers with its
+// replacement image when it is missing.
+func imageName(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".png", ".jpg", ".jpeg":
+		return true
+	}
+	return false
 }
 
 // loadRepairs returns the repair rows, by id.

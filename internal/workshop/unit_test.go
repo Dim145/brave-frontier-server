@@ -43,18 +43,20 @@ const (
 
 // unitFixture is kindFixture, plus the unit tables: 10011 (Fencer Vargas, 2★ Fire, its files
 // in the game), 10012 (its evolution target, which does not evolve), 10017 (Omni Fire, its SP
-// enhancements, animated without a walk: seven files), 20011 (Water), 20000 (animated by
+// enhancements, animated without a walk: seven files), 20011 (Water, attacks from its place), 20000 (animated by
 // .sam), 910011 (already in unit_mst); a game file named after 910021 (name index); unit
 // skills, a monster one (5000), and 1910031 (the id the SBB copied from unit 910031 would
 // have).
 func unitFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := kindFixture(t)
+	selena := unitRowFix("20011", "Aqua Selena", "2", "2", "20011", "0", "0", "100", "0")
+	selena["mv4o39Uz"] = "3\r\n"
 	writeTable(t, f.dir, "unit_mst.json", "2r9cNSdt",
 		unitRowFix("10011", "Fencer Vargas", "2", "1", "10011", "0", "0", "100", "0"),
 		unitRowFix("10012", "Blaze Vargas", "3", "1", "10011", "0", "0", "100", "0"),
 		unitRowFix("10017", "Ignis Halcyon Vargas", "8", "1", "10017", "110017", "210017", "160", "110"),
-		unitRowFix("20011", "Aqua Selena", "2", "2", "20011", "0", "0", "100", "0"),
+		selena,
 		unitRowFix("20000", "Sam Unit", "2", "2", "20011", "0", "0", "100", "0"),
 		unitRowFix("910011", "Taken", "2", "1", "10011", "0", "0", "100", "0"))
 	cgs := func(id string, seqs ...string) map[string]string {

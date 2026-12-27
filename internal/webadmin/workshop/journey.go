@@ -37,7 +37,7 @@ var unitSteps = []unitStep{
 	{ID: "stats", Title: tr.N("Stats##step"), Fields: []string{"hp_min", "hp_max", "atk_min", "atk_max", "def_min", "def_max", "rec_min", "rec_max"},
 		Expert: []string{"max_level", "exp_type"}},
 	{ID: "skills", Title: tr.N("Skills##step"), Sections: []string{"leader", "bb", "sbb", "ubb", "extra"}},
-	{ID: "images", Title: tr.N("Pictures##step"), Sections: []string{"frames", "altart"}},
+	{ID: "images", Title: tr.N("Pictures##step"), Sections: []string{"hit", "frames", "altart"}},
 	{ID: "check", Title: tr.N("Check and publish##step")},
 }
 

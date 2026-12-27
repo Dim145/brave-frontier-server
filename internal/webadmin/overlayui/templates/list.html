@@ -49,7 +49,7 @@
       </tbody>
     </table>
   </div>
-  {{- else if not .Texts.Rows}}
+  {{- else if not (or .Texts.Rows .Scripts.Rows)}}
   {{template "c-empty" (dict "icon" "layers" "title" (trs "No file") "text" (trs "No file of this domain in the overlay: the game serves the image."))}}
   {{- end}}
 </section>
@@ -58,21 +58,16 @@
 <p class="hint" id="texts-published">{{tr "Client texts in service since the startup:"}} {{tr .TextsPublished}}.</p>
 {{- end}}
 {{- if .Texts.Rows}}
-<details class="section stack-sm" id="texts"{{if .Texts.Refused}} open{{end}}><summary id="title-texts">{{tr "Client texts, one file per dictionary: %d files" (len .Texts.Rows)}}
-  {{- if .Texts.Pending}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d pending restart" .Texts.Pending) "icon" "clock")}}{{end}}
-  {{- if .Texts.Refused}} {{template "c-pill" (dict "kind" "err" "text" (trs "%d rejected" .Texts.Refused) "icon" "octagon-alert")}}{{end}}
-  {{- if .Texts.External}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d outside the admin" .Texts.External) "icon" "git-compare")}}{{end}}</summary>
-  <p class="hint">{{tr "Each file replaces what server/client_texts.json says of its dictionary."}} {{tr "They are all read at startup."}}</p>
-  <div class="cluster" hidden><label class="visually-hidden" for="filter-texts">{{tr "Filter the dictionaries"}}</label><input class="input" id="filter-texts" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-texts"></div>
-  <div class="table-wrap" role="region" aria-labelledby="title-texts" tabindex="0">
-    <table class="table table-stack" id="table-texts" data-sortable>
-      <thead><tr><th scope="col" data-sort="text">{{tr "File"}}</th><th scope="col" data-sort="text">{{tr "State"}}</th><th scope="col" data-sort="num">{{tr "Size"}}</th><th scope="col">{{tr "Last version"}}</th></tr></thead>
-      <tbody>
-        {{- range .Texts.Rows}}{{template "ls-text" .}}{{end}}
-      </tbody>
-    </table>
-  </div>
-</details>
+{{template "ls-family" (dict "id" "texts" "files" .Texts "title" (trs "Client texts, one file per dictionary: %d files" (len .Texts.Rows))
+  "hint" (trs "Each file replaces what server/client_texts.json says of its dictionary.") "reading" (trs "They are all read at startup.") "filter" (trs "Filter the dictionaries"))}}
+{{- end}}
+
+{{- if not .ScriptsInService.IsZero}}
+<p class="hint" id="scripts-published">{{tr "Quest dialogues in service:"}} {{tr .ScriptsInService}}.</p>
+{{- end}}
+{{- if .Scripts.Rows}}
+{{template "ls-family" (dict "id" "scripts" "files" .Scripts "title" (trs "Quest dialogues, one file per map, quest or event: %d files" (len .Scripts.Rows))
+  "hint" (trs "A script that two files hold comes from the first in the order of their names.") "reading" (trs "They are read again when they change, within 2 s.") "filter" (trs "Filter the files"))}}
 {{- end}}
 
 <details class="section"><summary id="title-kinds">{{tr "The kinds of files"}}</summary>
@@ -99,8 +94,25 @@
         </tr>
 {{end}}
 
-{{/* A file of server/client_texts/ in the folded list: one line. */}}
-{{define "ls-text"}}
+{{/* A folded family of files. Arguments: id (of the block, and the end of the ids in it), files (family), title, hint, reading (when the server reads them), filter (label of the filter). */}}
+{{define "ls-family"}}<details class="section stack-sm" id="{{.id}}"{{if .files.Refused}} open{{end}}><summary id="title-{{.id}}">{{.title}}
+  {{- if .files.Pending}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d pending restart" .files.Pending) "icon" "clock")}}{{end}}
+  {{- if .files.Refused}} {{template "c-pill" (dict "kind" "err" "text" (trs "%d rejected" .files.Refused) "icon" "octagon-alert")}}{{end}}
+  {{- if .files.External}} {{template "c-pill" (dict "kind" "warn" "text" (trs "%d outside the admin" .files.External) "icon" "git-compare")}}{{end}}</summary>
+  <p class="hint">{{.hint}} {{.reading}}</p>
+  <div class="cluster" hidden><label class="visually-hidden" for="filter-{{.id}}">{{.filter}}</label><input class="input" id="filter-{{.id}}" type="search" placeholder="{{tr "Filter…"}}" data-filter="#table-{{.id}}"></div>
+  <div class="table-wrap" role="region" aria-labelledby="title-{{.id}}" tabindex="0">
+    <table class="table table-stack" id="table-{{.id}}" data-sortable>
+      <thead><tr><th scope="col" data-sort="text">{{tr "File"}}</th><th scope="col" data-sort="text">{{tr "State"}}</th><th scope="col" data-sort="num">{{tr "Size"}}</th><th scope="col">{{tr "Last version"}}</th></tr></thead>
+      <tbody>
+        {{- range .files.Rows}}{{template "ls-short" .}}{{end}}
+      </tbody>
+    </table>
+  </div>
+</details>{{end}}
+
+{{/* A file of a folded family: one line. */}}
+{{define "ls-short"}}
         <tr>
           <td data-label="{{tr "File"}}"><a class="mono" href="{{url .URL}}">{{.Name}}</a></td>
           <td class="nowrap" data-label="{{tr "State"}}" data-value="{{.State}}">{{template "ov-state" .}}{{if .External}} {{template "c-pill" (dict "kind" "warn" "text" (trs "outside the admin") "icon" "git-compare")}}{{end}}</td>

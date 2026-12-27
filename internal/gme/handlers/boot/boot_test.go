@@ -165,7 +165,14 @@ func TestNewAccountFlow(t *testing.T) {
 		t.Fatalf("TutorialSkip: %v", skip)
 	}
 
+	// Intended deviation (E62): UserInfo has just sent this list of units.
 	home := success(t, HomeInfo, "{"+p.login()+"}")
+	if _, ok := home["4ceMWH6k"]; ok || home["fEi17cnx"] == nil {
+		t.Fatalf("HomeInfo after UserInfo: %v", home)
+	}
+	gme.SetKeepUnitChoices(false) // the C++ response
+	t.Cleanup(func() { gme.SetKeepUnitChoices(true) })
+	home = success(t, HomeInfo, "{"+p.login()+"}")
 	if len(home["4ceMWH6k"].([]any)) != 3 {
 		t.Fatalf("HomeInfo: %v", home)
 	}

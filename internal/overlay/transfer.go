@@ -426,6 +426,12 @@ func deducePath(v any) (string, bool) {
 		case has(t, "format", "language", "server") && len(t) == 3:
 			// The server's own texts, in the same folder.
 			return forge.ClientTextsServerFile, true
+		case has(t, "format", "language", "group", "scripts") && len(t) == 4:
+			// The quest dialogues of a group in a language (extension X41): it names its file.
+			language, _ := t["language"].(string)
+			group, _ := t["group"].(string)
+			p := ClientScriptsDir + "/" + language + "/" + group + ".json"
+			return p, IsClientScripts(p)
 		case has(t, "format") && (has(t, "quests") || has(t, "drops")):
 			// The original raids (extension X8).
 			return PathRaids, true

@@ -87,7 +87,7 @@
       {{- if .RepairRows}}
       <dt>{{tr "Repair rows"}}</dt>
       <dd>{{tr "%d row(s) naming %d image(s), the last one %d on %s" .RepairRows .RepairNames .RepairLastID (dt lang .RepairLastAt)}}{{if and .Never .TableServed}} <span class="subtle">{{tr "announced to the phones (version %d)" .TableVersion}}</span>{{end}}
-        <span class="subtle">{{tr ": replacement images found again, that the phones delete at their next login (extension X25)."}}</span> <a href="{{url "/operations/missing-files"}}">{{tr "Missing files"}}</a></dd>
+        <span class="subtle">{{tr ": replacement images found again and stand-ins replaced, that the phones delete at their next login (extensions X25 and X42)."}}</span> <a href="{{url "/operations/missing-files"}}">{{tr "Missing files"}}</a></dd>
       {{- end}}
       <dt>{{tr "Wanted by the rules"}}</dt>
       <dd>{{if .DesiredID}}<a href="{{url (print "/themes/" .DesiredID)}}">{{.DesiredName}}</a>{{else}}{{tr "no theme"}}{{end}}

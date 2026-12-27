@@ -6,7 +6,8 @@ package webpublic
 // at most, the rest comes out of the render cache).
 //
 //   - the files the game requested and the server does not have (internal/content, the
-//     report the admin shows under /operations/missing-files);
+//     report the admin shows under /operations/missing-files), and those it serves with a
+//     stand-in while the original is still wanted (extension X42);
 //   - the missions of the game table that have no battle (neither archived nor handmade);
 //   - the named units missing an image (thumbnail, artwork, battle sprite).
 //
@@ -28,6 +29,9 @@ type Gaps struct {
 	// Misses: the requested and missing files: path (under /content or /mst) and number of
 	// requests (content.Store.Misses); nil: report unknown.
 	Misses map[string]int
+	// StandIns: the files the server serves with a stand-in (an empty scene, a filler image, a
+	// copy of another file; content.Store.StandIns): the original is still wanted.
+	StandIns []GapStandIn
 	// Missions: the number of missions in the game table; NoBattle: those that have no
 	// battle, in table order.
 	Missions int
@@ -37,6 +41,13 @@ type Gaps struct {
 	Units    int
 	ArtKnown bool
 	NoArt    []GapUnit
+}
+
+// GapStandIn is a file served by a stand-in: its path (under /content) and the kind of the
+// stand-in (a content.Kind… code).
+type GapStandIn struct {
+	Path string
+	Kind string
 }
 
 // GapMission is a mission without a battle.
@@ -110,6 +121,30 @@ func cleanMisses(misses map[string]int) (files []gapFile, requests int, capped b
 	return files, requests, capped
 }
 
+// kindRe matches the code of a kind of stand-in.
+var kindRe = regexp.MustCompile(`^[a-z][a-z-]{0,23}$`)
+
+// cleanStandIns returns the stand-ins the site can publish, by path: a path that has the shape
+// of a game file and is not already among files, maxGapFiles at most (capped says so).
+func cleanStandIns(standIns []GapStandIn, files []gapFile) (out []GapStandIn, capped bool) {
+	listed := make(map[string]bool, len(files))
+	for _, f := range files {
+		listed[f.path] = true
+	}
+	for _, si := range standIns {
+		if len(si.Path) > 200 || strings.Contains(si.Path, "..") || !missRe.MatchString(si.Path) || !kindRe.MatchString(si.Kind) || listed[si.Path] {
+			continue
+		}
+		listed[si.Path] = true
+		out = append(out, si)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	if len(out) > maxGapFiles {
+		out, capped = out[:maxGapFiles], true
+	}
+	return out, capped
+}
+
 // gapSet holds the gaps of a world, ready to show.
 type gapSet struct {
 	known    bool // Config.Gaps is set
@@ -117,6 +152,7 @@ type gapSet struct {
 	files    []gapFile
 	requests int
 	capped   bool
+	standIns []GapStandIn // files served by a stand-in, the original still wanted
 	noThumb  int
 	noFull   int
 	noSprite int
@@ -129,6 +165,9 @@ func (w *world) gapsNow(s *Site) *gapSet {
 		if s.cfg.Gaps != nil {
 			g.known, g.raw = true, s.cfg.Gaps()
 			g.files, g.requests, g.capped = cleanMisses(g.raw.Misses)
+			var more bool
+			g.standIns, more = cleanStandIns(g.raw.StandIns, g.files)
+			g.capped = g.capped || more
 			for _, u := range g.raw.NoArt {
 				if u.Thumb {
 					g.noThumb++
@@ -154,12 +193,23 @@ func (g *gapSet) list(name string) ([]byte, bool) {
 	var b bytes.Buffer
 	switch name {
 	case listFiles:
-		if len(g.files) == 0 {
+		if len(g.files)+len(g.standIns) == 0 {
 			return nil, false
 		}
-		b.WriteString("# files the game asked for and this server does not have (path under the game's content root)\n")
+		if len(g.files) > 0 {
+			b.WriteString("# files the game asked for and this server does not have (path under the game's content root)\n")
+		}
 		for _, f := range g.files {
 			b.WriteString(f.path)
+			b.WriteByte('\n')
+		}
+		if len(g.standIns) > 0 {
+			b.WriteString("# files this server serves with a stand-in, the original is still wanted: path, kind of stand-in\n")
+		}
+		for _, si := range g.standIns {
+			b.WriteString(si.Path)
+			b.WriteByte('\t')
+			b.WriteString(si.Kind)
 			b.WriteByte('\n')
 		}
 	case listMissions:
@@ -236,10 +286,17 @@ func (c *pageCtx) bountyAuto() *bountyAutoView {
 		return "/bounty/lists/" + name + ".txt"
 	}
 	if g.raw.Misses != nil {
-		t := bountyAutoTile{Icon: "image", Label: c.t("bounty.auto.files"), Value: c.num(len(g.files)),
-			Hint: c.t("bounty.auto.files.none"), Href: href(listFiles, len(g.files)), Link: c.t("bounty.auto.list")}
-		if len(g.files) > 0 {
+		// A file served by a stand-in counts with the missing ones: its original is wanted.
+		wanted := len(g.files) + len(g.standIns)
+		t := bountyAutoTile{Icon: "image", Label: c.t("bounty.auto.files"), Value: c.num(wanted),
+			Hint: c.t("bounty.auto.files.none"), Href: href(listFiles, wanted), Link: c.t("bounty.auto.list")}
+		switch {
+		case len(g.files) > 0 && len(g.standIns) > 0:
+			t.Hint = c.t("bounty.auto.files.both", c.num(len(g.files)), c.num(g.requests), c.num(len(g.standIns)))
+		case len(g.files) > 0:
 			t.Hint = c.t("bounty.auto.files.hint", c.num(g.requests))
+		case len(g.standIns) > 0:
+			t.Hint = c.t("bounty.auto.files.standins")
 		}
 		if g.capped {
 			t.Value = c.t("bounty.auto.over", c.num(maxGapFiles))

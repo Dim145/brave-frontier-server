@@ -325,28 +325,108 @@ type missRow struct {
 	// again; Announced: the F_RELOAD_FILE_MST row that told the phones (X25).
 	FirstSeen, LastSeen, Found time.Time
 	Announced                  int64
+	// StandIn is the kind of the stand-in the server serves at this path (extension X42; "":
+	// none): the game is served, the original is still wanted. Declared: named by a
+	// stand-ins.json, with Note; otherwise known by its content.
+	StandIn  string
+	Declared bool
+	Note     string
+	// Replaced is the kind of the stand-in the file found again took the place of ("": none).
+	Replaced string
 }
 
-// Label is what the client received instead, as a text.
-func (r missRow) Label() i18n.Msg { return missServedLabel(r.Served) }
+// Label is what the client received instead, as a text: for a file found again that nobody
+// asked for while it was missing, the stand-in it took the place of.
+func (r missRow) Label() i18n.Msg {
+	if r.Served == servedStandIn {
+		if r.StandIn == "" {
+			return standInLabel(r.Replaced)
+		}
+		return standInLabel(r.StandIn)
+	}
+	return missServedLabel(r.Served)
+}
 
-// Missing reports whether the file is still missing.
-func (r missRow) Missing() bool { return r.Found.IsZero() }
+// Missing reports whether the server serves nothing at this path.
+func (r missRow) Missing() bool { return r.StandIn == "" && r.Found.IsZero() }
+
+// Wanted reports whether the game file is still wanted: missing, or served by a stand-in.
+func (r missRow) Wanted() bool { return r.StandIn != "" || r.Found.IsZero() }
+
+// State is the state of the row: a code of the miss states.
+func (r missRow) State() string {
+	switch {
+	case r.StandIn != "":
+		return stateStandIn
+	case r.Found.IsZero():
+		return stateMissing
+	}
+	return stateFound
+}
+
+// PhoneNote reports whether the row says what the phones were told (X25): an image the server
+// serves again (a stand-in only when a phone asked for it while it was missing), and any file
+// whose original took the place of a stand-in (X42).
+func (r missRow) PhoneNote() bool {
+	if r.Found.IsZero() {
+		return false
+	}
+	return r.Replaced != "" || content.Placeholder(r.Path) && (r.StandIn == "" || r.Count > 0)
+}
+
+// States of a row, as the "state" filter of the page names them.
+const (
+	stateMissing = "missing"
+	stateStandIn = "stand-in"
+	stateFound   = "found"
+)
+
+// stateRank orders the states: missing, served by a stand-in, found again.
+func stateRank(state string) int {
+	switch state {
+	case stateMissing:
+		return 0
+	case stateStandIn:
+		return 1
+	}
+	return 2
+}
+
+// standInLabel returns the name of a kind of stand-in (content.Kind…).
+func standInLabel(kind string) i18n.Msg {
+	switch kind {
+	case content.KindEmptyScene:
+		return tr.N("empty scene")
+	case content.KindFillerImage:
+		return tr.N("filler image")
+	case content.KindCopy:
+		return tr.N("copy of another file")
+	case content.KindAssembled:
+		return tr.N("assembled scene")
+	}
+	return tr.N("stand-in")
+}
 
 type missingView struct {
 	Tabs     []tab
 	Known    bool
 	Recorded bool // the record in the database (X24): history across restarts
 	Rows     []missRow
-	Files    int // distinct files still missing
+	Files    int // distinct files still wanted: missing, or served by a stand-in
 	Requests int // requests in all
-	Images   int // files still missing that received a replacement image
-	NotFound int // files still missing that received a 404
+	Images   int // missing files that received a replacement image
+	NotFound int // missing files that received a 404
+	StandIns int // files served by a stand-in (extension X42)
 	Found    int // files found again
 	Shown    int
 	Total    int // rows, found again included
 	Filter   string
-	Pager    pager
+	// State is the state the page keeps ("": all of them); States, the choices.
+	State  string
+	States []stateChoice
+	Pager  pager
+	// Stale and Problems: what the declarations of stand-ins leave to look at (stand-ins.json).
+	Stale, Problems []string
 	// Repair: a missing image found again is announced to the phones (X25).
 	Repair bool
 	Reload reloadView
@@ -367,11 +447,21 @@ func (v reloadView) Who() string { return v.Last.By }
 // FoundCount returns the number of missing files found again by the last reload.
 func (v reloadView) FoundCount() int { return len(v.Last.Found) }
 
-// Codes of what internal/content answers for a missing file.
+// stateChoice is a choice of the "state" filter.
+type stateChoice struct {
+	Label   i18n.Msg
+	Href    string
+	Count   int
+	Current bool
+}
+
+// Codes of what internal/content answers for a missing file; servedStandIn: the file the
+// server serves is a stand-in (extension X42).
 const (
-	servedImage = "image"
-	servedEmpty = "empty"
-	served404   = "404"
+	servedImage   = "image"
+	servedEmpty   = "empty"
+	served404     = "404"
+	servedStandIn = "stand-in"
 )
 
 // missServedCode returns what internal/content answers for a missing file: a generated image
@@ -399,7 +489,8 @@ func missServedLabel(code string) i18n.Msg {
 }
 
 // missRows returns the misses: those still missing, the most requested first (then by path),
-// then those found again, the latest first. recorded: from the record in the database.
+// then those a stand-in serves, then those found again, the latest first. recorded: from the
+// record in the database; without it, the list in memory and the stand-ins of the index.
 func (m *module) missRows(ctx context.Context) (rows []missRow, known, recorded bool) {
 	if m.cfg.Record != nil {
 		rec, ok, err := m.cfg.Record(ctx)
@@ -409,8 +500,14 @@ func (m *module) missRows(ctx context.Context) (rows []missRow, known, recorded 
 		if ok && err == nil {
 			rows = make([]missRow, 0, len(rec))
 			for _, r := range rec {
-				rows = append(rows, missRow{Path: r.Path, Count: int(r.Requests), Served: missServedCode(r.Path),
-					FirstSeen: r.FirstSeen, LastSeen: r.LastSeen, Found: r.Found, Announced: r.Announced})
+				row := missRow{Path: r.Path, Count: int(r.Requests), Served: missServedCode(r.Path),
+					FirstSeen: r.FirstSeen, LastSeen: r.LastSeen, Found: r.Found, Announced: r.Announced,
+					StandIn: r.StandIn, Declared: r.Declared, Note: r.Note, Replaced: r.Replaced}
+				// Never asked for while it was missing: the phones only ever got the stand-in.
+				if row.StandIn != "" || row.Replaced != "" && row.Count == 0 {
+					row.Served = servedStandIn
+				}
+				rows = append(rows, row)
 			}
 			known, recorded = true, true
 		}
@@ -424,14 +521,19 @@ func (m *module) missRows(ctx context.Context) (rows []missRow, known, recorded 
 		for p, n := range misses {
 			rows = append(rows, missRow{Path: p, Count: n, Served: missServedCode(p)})
 		}
+		if m.cfg.StandIns != nil {
+			for _, si := range m.cfg.StandIns() {
+				rows = append(rows, missRow{Path: si.Path, Served: servedStandIn, StandIn: si.Kind, Declared: si.Declared, Note: si.Note})
+			}
+		}
 		known = true
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
-		if a.Missing() != b.Missing() {
-			return a.Missing()
+		if ra, rb := stateRank(a.State()), stateRank(b.State()); ra != rb {
+			return ra < rb
 		}
-		if !a.Missing() && !a.Found.Equal(b.Found) {
+		if a.State() == stateFound && !a.Found.Equal(b.Found) {
 			return a.Found.After(b.Found)
 		}
 		if a.Count != b.Count {
@@ -446,11 +548,20 @@ func (m *module) missing(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 	rows, known, recorded := m.missRows(r.Context())
 	v := missingView{Tabs: tabs(sectionOps, "/operations/missing-files"), Known: known, Recorded: recorded, Total: len(rows),
 		Filter: strings.TrimSpace(r.URL.Query().Get("filter")), Repair: m.cfg.Repair, Reload: m.reloadState(c)}
+	switch state := r.URL.Query().Get("state"); state {
+	case stateMissing, stateStandIn, stateFound:
+		v.State = state
+	}
+	if m.cfg.StandInIssues != nil {
+		v.Stale, v.Problems = m.cfg.StandInIssues()
+	}
 	needle := strings.ToLower(v.Filter)
 	var shown []missRow
+	matching := map[string]int{} // rows that match the path filter, by state
 	for _, row := range rows {
 		v.Requests += row.Count
-		if row.Missing() {
+		switch row.State() {
+		case stateMissing:
 			v.Files++
 			switch row.Served {
 			case servedImage:
@@ -458,23 +569,49 @@ func (m *module) missing(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx
 			case served404:
 				v.NotFound++
 			}
-		} else {
+		case stateStandIn:
+			v.Files++
+			v.StandIns++
+		default:
 			v.Found++
 		}
-		if needle == "" || strings.Contains(strings.ToLower(row.Path), needle) {
+		if needle != "" && !strings.Contains(strings.ToLower(row.Path), needle) {
+			continue
+		}
+		matching[row.State()]++
+		matching[""]++
+		if v.State == "" || v.State == row.State() {
 			shown = append(shown, row)
 		}
 	}
-	v.Shown = len(shown)
-	var from, to int
-	v.Pager, from, to = paginate(len(shown), missesPerPage, pageParam(r), func(page int) string {
+	link := func(state string, page int) string {
 		q := url.Values{}
 		if v.Filter != "" {
 			q.Set("filter", v.Filter)
 		}
-		q.Set("page", strconv.Itoa(page))
+		if state != "" {
+			q.Set("state", state)
+		}
+		if page > 0 {
+			q.Set("page", strconv.Itoa(page))
+		}
+		if len(q) == 0 {
+			return "/operations/missing-files"
+		}
 		return "/operations/missing-files?" + q.Encode()
-	})
+	}
+	for _, st := range []struct {
+		code  string
+		label i18n.Msg
+	}{{"", tr.N("All##files")}, {stateMissing, tr.N("Missing##files")}, {stateStandIn, tr.N("Stand-ins")}, {stateFound, tr.N("Found again")}} {
+		if st.code == stateStandIn && v.StandIns == 0 || st.code == stateFound && v.Found == 0 {
+			continue // a state the list never had
+		}
+		v.States = append(v.States, stateChoice{Label: st.label, Href: link(st.code, 0), Count: matching[st.code], Current: st.code == v.State})
+	}
+	v.Shown = len(shown)
+	var from, to int
+	v.Pager, from, to = paginate(len(shown), missesPerPage, pageParam(r), func(page int) string { return link(v.State, page) })
 	v.Rows = shown[from:to]
 	p := m.page(r, c, sectionOps, c.T("Missing files"), web.Crumb{Label: c.T("Missing files")})
 	p.Data = v
@@ -517,19 +654,23 @@ func (m *module) reloadFiles(w http.ResponseWriter, r *http.Request, c *webadmin
 	seeOther(w, r, "/operations/missing-files?done="+code)
 }
 
-// missingText writes the files still missing as text, one line per file
-// ("requests<TAB>path", by path): the inventory to give to whoever looks for the files.
+// missingText writes the files still wanted as text, one line per file ("requests<TAB>path", by
+// path; a file the server serves with a stand-in has a third field, "stand-in:<kind>"): the
+// inventory to give to whoever looks for the files.
 func (m *module) missingText(w http.ResponseWriter, r *http.Request, c *webadmin.Ctx) {
 	rows, _, _ := m.missRows(r.Context())
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Path < rows[j].Path })
 	var b bytes.Buffer
 	for _, row := range rows {
-		if !row.Missing() {
+		if !row.Wanted() {
 			continue
 		}
 		b.WriteString(strconv.Itoa(row.Count))
 		b.WriteByte('\t')
 		b.WriteString(strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(row.Path))
+		if row.StandIn != "" {
+			b.WriteString("\tstand-in:" + row.StandIn)
+		}
 		b.WriteByte('\n')
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

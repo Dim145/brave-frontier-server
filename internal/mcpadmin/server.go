@@ -53,9 +53,10 @@ import (
 )
 
 // MaxBody is the size of an MCP request (a version of the overlay travels in it whole).
-// MaxTextsBody is that of a request that carries client texts (extension X13): the 32 MiB of
-// server/client_texts.json, or the files of server/client_texts/, written as a JSON string (each
-// quote and line break escaped). It is offered only to the keys that can read or write the
+// MaxTextsBody is that of a request that carries client texts (extension X13) or quest
+// dialogues (extension X41): the 32 MiB of server/client_texts.json, or the files of
+// server/client_texts/ or server/client_scripts/, written as a JSON string (each quote and line
+// break escaped). It is offered only to the keys that can read or write the
 // overlay, and only the tools of largeTools may use it, for those files alone.
 const (
 	MaxBody      = 4 << 20
@@ -63,7 +64,7 @@ const (
 )
 
 // largeTools are the tools whose arguments may exceed MaxBody; each one checks that the file is
-// client texts, in either layout.
+// client texts, in either layout, or quest dialogues.
 var largeTools = map[string]bool{"overlay_validate": true, "overlay_write": true, "overlay_import": true}
 
 // Config is what the MCP server reads from the server.

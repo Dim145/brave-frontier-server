@@ -27,6 +27,7 @@ func newDiagnostics(d WebModuleDeps) *diag.Service {
 			n, _ := d.Content.MissStats()
 			return n
 		}
+		cfg.StandIns = d.Content.StandInCount
 	}
 	return diag.New(cfg)
 }

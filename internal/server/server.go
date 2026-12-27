@@ -174,6 +174,8 @@ func New(d Deps) *Server {
 	s.route(playeraccount.PagePath, http.MethodPost, s.handleAccountPagePost)
 	// Go extension (patched client languages, X12): 404 in the C++ server.
 	s.routeLanguageCheck()
+	// Go extension (quest dialogues by language, X41): 404 in the C++ server.
+	s.routeScriptDigests()
 	// Shop (Go extension, batch B3, BF_SHOP): exact routes, in the simple form and the "//"
 	// form of the in-game pages; disabled, none (C++ 404). Its thumbnails: ServeHTTP.
 	if d.Shop != nil {

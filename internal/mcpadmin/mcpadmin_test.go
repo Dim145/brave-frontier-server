@@ -672,8 +672,93 @@ func TestLimitsAndOrigin(t *testing.T) {
 	}
 }
 
-// The larger body of a key that reads the overlay is for the client texts alone, in either layout
-// (extension X13, 2026-12-24).
+// overlay_list folds the client texts and the quest dialogues when they are many, lists a family on
+// request, and says what is in service of the quest dialogues.
+func TestOverlayListFolded(t *testing.T) {
+	e := newEnv(t, nil, false)
+	langs, root := forge.ClientLanguages(), forge.BalanceRoot()
+	t.Cleanup(func() {
+		forge.SetClientLanguages(langs)
+		forge.SetBalanceRoot(root)
+		forge.ResetClientScriptsForTest()
+	})
+	forge.SetClientLanguages([]string{"fr"})
+	forge.SetBalanceRoot(e.ovRoot)
+	write := func(p, text string) {
+		t.Helper()
+		full := filepath.Join(e.ovRoot, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		forge.ResetClientScriptsForTest()
+	}
+	script := func(i int) {
+		write(sprintf("%s/fr/map%d.json", overlay.ClientScriptsDir, i), sprintf(`{"format": 1, "language": "fr", "group": "map%d", `+
+			`"scripts": {"map%d-dungeon1.txt": {"lines": [{"en": "Yes.", "text": "Oui."}]}}}`, i, i))
+	}
+	write("server/tuning.json", `{"fusion_sp_chance_pct": 30}`)
+	for i := range overlay.FoldClientTexts {
+		script(i + 1)
+	}
+	_, secret := e.key(mcpkeys.ScopeOverlayRead)
+	cs, err := e.client(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	list := func(args map[string]any) (map[string]any, []string) {
+		t.Helper()
+		out, msg := callTool(t, cs, "overlay_list", args)
+		if msg != "" {
+			t.Fatalf("overlay_list %v: %s", args, msg)
+		}
+		var paths []string
+		for _, f := range out["files"].([]any) {
+			paths = append(paths, f.(map[string]any)["path"].(string))
+		}
+		return out, paths
+	}
+	// Few files: one by one.
+	out, paths := list(nil)
+	if len(paths) != 1+overlay.FoldClientTexts || out["folded"] != nil {
+		t.Errorf("few files: %v, folded %v", paths, out["folded"])
+	}
+	if want := `3 "fr" scripts, 3 lines in 3 files`; out["client_scripts"] != want {
+		t.Errorf("client_scripts: %v, want %q", out["client_scripts"], want)
+	}
+	// Many: folded, a rejected file counted.
+	script(4)
+	write(overlay.ClientScriptsDir+"/fr/map5.json", `{"format": 1, "language": "fr", "group": "map1", "scripts": {}}`)
+	for _, n := range []string{"a", "b", "c", "d"} {
+		write(overlay.ClientTextsDir+"/sgtext_"+n+".json", `{}`)
+	}
+	out, paths = list(nil)
+	if len(paths) != 1 || paths[0] != "server/tuning.json" {
+		t.Errorf("many files: %v", paths)
+	}
+	folded, _ := out["folded"].(map[string]any)
+	scripts, _ := folded["client_scripts"].(map[string]any)
+	texts, _ := folded["client_texts"].(map[string]any)
+	if scripts["files"] != 5.0 || scripts["rejected"] != 1.0 || scripts["pending_restart"] != 0.0 || texts["files"] != 4.0 {
+		t.Errorf("folded: %v", folded)
+	}
+	// One family: its files alone.
+	for family, want := range map[string]int{"client_scripts": 5, "client_texts": 4} {
+		out, paths = list(map[string]any{"family": family})
+		if len(paths) != want || !strings.HasPrefix(paths[0], "server/"+family+"/") || out["folded"] != nil {
+			t.Errorf("family %s: %v, folded %v", family, paths, out["folded"])
+		}
+	}
+	if _, msg := callTool(t, cs, "overlay_list", map[string]any{"family": "x"}); !strings.Contains(msg, "unknown family") {
+		t.Errorf("unknown family: %q", msg)
+	}
+}
+
+// The larger body of a key that reads the overlay is for the client texts, in either layout
+// (extension X13, 2026-12-24), and the quest dialogues (extension X41), alone.
 func TestLargeBodyForClientTexts(t *testing.T) {
 	e := newEnv(t, nil, false)
 	_, secret := e.key(mcpkeys.ScopeOverlayRead, mcpkeys.ScopeOverlayWrite)
@@ -694,6 +779,8 @@ func TestLargeBodyForClientTexts(t *testing.T) {
 		{"overlay_write", map[string]any{"path": "server/tuning.json", "content": "{}" + big}, "the content exceeds 4 MiB"},
 		{"overlay_import", map[string]any{"path": "server/tuning.json", "document": "{}" + big}, "the document exceeds 4 MiB"},
 		{"overlay_import", map[string]any{"path": overlay.ClientTextsDir + "/sgtext_en.json", "document": "{}" + big}, "the dry-run validation rejects this import"},
+		{"overlay_validate", map[string]any{"path": overlay.ClientScriptsDir + "/fr/map1.json", "content": "{}" + big}, ""},
+		{"overlay_import", map[string]any{"path": overlay.ClientScriptsDir + "/fr/map1.json", "document": "{}" + big}, "the dry-run validation rejects this import"},
 		{"overlay_read", map[string]any{"path": big}, "the arguments exceed 4 MiB"},
 	} {
 		if _, msg := callTool(t, cs, c.tool, c.args); c.want == "" && msg != "" || !strings.Contains(msg, c.want) {

@@ -89,6 +89,8 @@ func (h *Handler) serverTools() []tool {
 			Desc: "Go extension X23, without a restart: lists the game folder again (the S3 bucket) and the file names under content/, " +
 				"looks for the missing files found again (a missing image found again is announced to the phones, X25), then reads " +
 				"server/archive/ai.json and server/raids.json again if they changed. The client tables published at startup are not reread. " +
+				"A served file that only stands in for a game file nobody has (an empty scene, a filler image, a file its root declares in " +
+				"stand-ins.json; X42) is not found again: stand_in_files counts them, stand_ins_new names those this reload newly knows. " +
 				"The server also does it every BF_FILES_RELOAD (10 min by default)."},
 			func(ctx context.Context, c *call, _ noInput) (any, error) {
 				if h.cfg.ReloadFiles == nil {
@@ -109,6 +111,10 @@ func reloadOutput(r content.ReloadReport) map[string]any {
 	if len(found) > kReloadFoundShown {
 		found = found[:kReloadFoundShown]
 	}
+	standIns := r.StandIns
+	if len(standIns) > kReloadFoundShown {
+		standIns = standIns[:kReloadFoundShown]
+	}
 	out := map[string]any{
 		"status":      "done",
 		"at":          r.At.UTC().Format("2006-01-02T15:04:05Z"),
@@ -117,8 +123,16 @@ func reloadOutput(r content.ReloadReport) map[string]any {
 			"removed": r.NamesRemoved},
 		"found_again":       len(r.Found),
 		"found_again_paths": found,
+		"stand_in_files":    r.StandInFiles,
+		"stand_ins_new":     len(r.StandIns),
 		"ai_reloaded":       r.AIs,
 		"raids_reloaded":    r.Raids,
+	}
+	if len(standIns) > 0 {
+		out["stand_ins_new_paths"] = standIns
+	}
+	if len(r.StandInsGone) > 0 {
+		out["stand_ins_gone"] = len(r.StandInsGone)
 	}
 	if r.Listed {
 		out["bucket"] = map[string]any{"objects": r.Objects, "added": r.Added, "removed": r.Removed, "changed": r.Changed}
@@ -134,6 +148,85 @@ func reloadOutput(r content.ReloadReport) map[string]any {
 
 type pathInput struct {
 	Path string `json:"path" jsonschema:"path relative to the overlay, for example server/rules.json"`
+}
+
+type listInput struct {
+	Family string `json:"family,omitempty" jsonschema:"client_texts or client_scripts: only the files of this family, one by one"`
+}
+
+// overlayFamilies are the families of files that overlay_list folds, like the pages: at 275 files
+// its answer was 88 KB.
+var overlayFamilies = []struct {
+	id string
+	is func(path string) bool
+}{
+	{"client_texts", overlay.IsClientTextsDict},
+	{"client_scripts", overlay.IsClientScripts},
+}
+
+// foldedView counts the files of a family that overlay_list does not list.
+type foldedView struct {
+	Files    int `json:"files"`
+	Pending  int `json:"pending_restart"`
+	Rejected int `json:"rejected"`
+	External int `json:"modified_outside_admin"`
+}
+
+// listFiles returns the files that overlay_list lists and, by family, the count of those it folds.
+// With a family: its files alone, one by one.
+func listFiles(list []overlay.FileState, family string) (files []fileView, folded map[string]foldedView, err error) {
+	known := family == ""
+	for _, f := range overlayFamilies {
+		known = known || f.id == family
+	}
+	if !known {
+		return nil, nil, refusal{"unknown family: client_texts or client_scripts"}
+	}
+	familyOf := func(path string) string {
+		for _, f := range overlayFamilies {
+			if f.is(path) {
+				return f.id
+			}
+		}
+		return ""
+	}
+	counts := map[string]foldedView{}
+	var kept []overlay.FileState
+	for _, f := range list {
+		if !f.Present && !f.Pending && f.State != overlay.StateRefused {
+			continue
+		}
+		id := familyOf(f.Spec.Path)
+		if family != "" && id != family {
+			continue
+		}
+		kept = append(kept, f)
+		if id == "" {
+			continue
+		}
+		n := counts[id]
+		n.Files++
+		if f.Pending {
+			n.Pending++
+		}
+		if f.State == overlay.StateRefused {
+			n.Rejected++
+		}
+		if f.External {
+			n.External++
+		}
+		counts[id] = n
+	}
+	files, folded = []fileView{}, map[string]foldedView{}
+	for _, f := range kept {
+		id := familyOf(f.Spec.Path)
+		if n := counts[id]; family == "" && n.Files > overlay.FoldClientTexts {
+			folded[id] = n
+			continue
+		}
+		files = append(files, viewFile(f))
+	}
+	return files, folded, nil
 }
 
 type historyInput struct {
@@ -199,7 +292,10 @@ func reportView(r *overlay.Report) map[string]any {
 	return map[string]any{"files": files, "blocked": r.Blocked, "conflict": r.Conflict}
 }
 
-// change is the requested change, checked like the expert mode editor.
+// largeFile reports whether p may be over MaxBody: the client texts and the quest dialogues.
+func largeFile(p string) bool { return overlay.IsClientTexts(p) || overlay.IsClientScripts(p) }
+
+// overlayChange is the requested change, checked like the expert mode editor.
 func overlayChange(path, content string, remove bool) (overlay.Change, error) {
 	p, err := overlay.CleanPath(path)
 	if err != nil {
@@ -212,7 +308,7 @@ func overlayChange(path, content string, remove bool) (overlay.Change, error) {
 		return overlay.Change{}, refusal{"empty content: to delete the file, set \"delete\" to true"}
 	}
 	limit := MaxBody
-	if overlay.IsClientTexts(p) {
+	if largeFile(p) {
 		limit = overlay.MaxFileSize(p)
 	}
 	if len(content) > limit {
@@ -225,8 +321,11 @@ func (h *Handler) overlayTools() []tool {
 	return []tool{
 		add(h, spec{Name: "overlay_list", Title: "Overlay files", Scope: mcpkeys.ScopeOverlayRead, Read: true, Idempotent: true,
 			Desc: "Each file of the balance overlay (BF_BALANCE_ROOT): presence, digest, state (applied, pending restart, rejected…), validators' verdict. " +
-				"client_texts, when client texts are applied: what the startup published with all their files together (texts, dictionaries, number of F_RESOURCE_MST)."},
-			func(ctx context.Context, c *call, _ noInput) (any, error) {
+				"client_texts, when client texts are applied: what the startup published with all their files together (texts, dictionaries, number of F_RESOURCE_MST). " +
+				"client_scripts, when quest dialogues are in service: what the server serves of them, per language. " +
+				"Two families of many files, client_texts (server/client_texts/) and client_scripts (server/client_scripts/), are not listed one by one beyond 3 files: " +
+				"folded gives, for each, the number of files and how many are pending restart, rejected, modified outside the admin; the argument family lists the files of one family, and only them."},
+			func(ctx context.Context, c *call, in listInput) (any, error) {
 				s, err := h.overlay()
 				if err != nil {
 					return nil, err
@@ -235,16 +334,20 @@ func (h *Handler) overlayTools() []tool {
 				if err != nil {
 					return nil, err
 				}
-				out := []fileView{}
-				for _, f := range list {
-					if f.Present || f.Pending || f.State == overlay.StateRefused {
-						out = append(out, viewFile(f))
-					}
+				out, folded, err := listFiles(list, in.Family)
+				if err != nil {
+					return nil, err
 				}
 				res := map[string]any{"files": out, "restart_available": s.RestartEnabled()}
 				// With one file per dictionary, no file's state gives the number of F_RESOURCE_MST.
 				if m := overlay.ClientTextsPublished(); !m.IsZero() {
 					res["client_texts"] = m.String()
+				}
+				if m := overlay.ClientScriptsInService(); !m.IsZero() {
+					res["client_scripts"] = m.String()
+				}
+				if len(folded) > 0 {
+					res["folded"] = folded
 				}
 				return res, nil
 			}),

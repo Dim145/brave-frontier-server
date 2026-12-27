@@ -219,20 +219,7 @@ func (h *Handler) gameTools() []tool {
 					}
 					return map[string]any{"status": "done", "campaign": camp}, nil
 				}),
-			add(h, spec{Name: "challenges_state", Title: "Challenges", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
-				Desc: "The challenges at a glance: open raid rooms, Frontier Gate, Colosseum, tasks and challenges of the day." + untrusted},
-				func(ctx context.Context, c *call, _ noInput) (any, error) {
-					res := map[string]any{}
-					rooms, truncated, err := core.RaidRooms(ctx)
-					section(res, "raids", map[string]any{"rooms": rooms, "truncated": truncated}, err)
-					gate, err := core.FrontierGateStats(ctx)
-					section(res, "frontier_gate", gate, err)
-					colo, err := core.ColosseumStats(ctx)
-					section(res, "colosseum", colo, err)
-					daily, err := core.DailyOverview(ctx)
-					section(res, "day", daily, err)
-					return res, nil
-				}),
+			h.challengesTool(core),
 		)
 	}
 	if h.cfg.Shop != nil {
@@ -276,20 +263,7 @@ func (h *Handler) gameTools() []tool {
 	}
 	if h.cfg.Overlay != nil {
 		out = append(out,
-			add(h, spec{Name: "events", Title: "Events and Bazaar", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
-				Desc: "The featured event rotation and the Bazaar, as the game serves them. To change them: overlay_write on their files."},
-				func(ctx context.Context, c *call, _ noInput) (any, error) {
-					s, err := h.overlay()
-					if err != nil {
-						return nil, err
-					}
-					res := map[string]any{}
-					rot, err := s.EventRotation()
-					section(res, "rotation", rot, err)
-					baz, err := s.Bazaar()
-					section(res, "bazaar", baz, err)
-					return res, nil
-				}),
+			h.eventsTool(),
 			add(h, spec{Name: "login_calendar", Title: "Login calendar", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
 				Desc: "The login calendar (days and rewards) and its displayed window."},
 				func(ctx context.Context, c *call, _ noInput) (any, error) {
@@ -318,20 +292,7 @@ func (h *Handler) gameTools() []tool {
 					section(res, "vortex", map[string]any{"file": vortex, "digest": vsha}, err)
 					return res, nil
 				}),
-			add(h, spec{Name: "gates", Title: "Summon gates", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
-				Desc: "The gates, their pools and rates, and the weekly rotation."},
-				func(ctx context.Context, c *call, _ noInput) (any, error) {
-					s, err := h.overlay()
-					if err != nil {
-						return nil, err
-					}
-					res := map[string]any{}
-					gates, err := s.SummonGates()
-					section(res, "gates", gates, err)
-					rot, err := s.SummonRotation()
-					section(res, "rotation", rot, err)
-					return res, nil
-				}),
+			h.gatesTool(),
 			add(h, spec{Name: "news", Title: "Game news", Scope: mcpkeys.ScopeGameRead, Read: true, Idempotent: true,
 				Desc: "The game's announcements (news/posts.json) and their digest. To change them: overlay_write on news/posts.json." + untrusted},
 				func(ctx context.Context, c *call, _ noInput) (any, error) {

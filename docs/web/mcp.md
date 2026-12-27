@@ -77,7 +77,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `server_restart` ² | server.restart | `overlay.Service.Restart` |
 | `restart_request` | overlay.write | `overlay.Service.RequestRestart`: asks an owner to put the waiting changes live |
 | `restart_request_decline` | server.restart | `overlay.Service.DeclineRestart` |
-| `server_reload_files` | overlay.write | the reload of the game files (extension X23), like the "Reload the game files now" button of Operations › Missing files: bucket listed again, names under `content/` indexed again, missing files found again, `ai.json` and `raids.json` checked; returns the report |
+| `server_reload_files` | overlay.write | the reload of the game files (extension X23), like the "Reload the game files now" button of Operations › Missing files: bucket listed again, names under `content/` indexed again, missing files found again, `ai.json` and `raids.json` checked; returns the report, with the files a stand-in serves (extension X42: `stand_in_files`, `stand_ins_new`, `stand_ins_gone`) |
 | `players_search` | players.read | `SearchPlayers` |
 | `player_sheet`, `player_units`, `player_items`, `player_gifts`, `player_account` | players.read | `GetPlayerSheet`, `PlayerUnitList`, `PlayerInventory`, `ListGifts`, `PlayerAccount` (without the password nor its digest) |
 | `player_currencies`, `player_item` | players.write | `ChangeCurrency`, `ChangeItem` |
@@ -88,16 +88,18 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `campaigns_list`, `campaign_view` | game.read | `ListCampaigns`, `Campaign`, `CampaignProgress`, `CampaignStats`, `PreviewCampaign` |
 | `campaign_save` | game.write | `SaveCampaign` (draft); optional French `title_fr` and `description_fr` (left out on an existing draft: unchanged; empty: removed); `repeat` is `daily`, `weekly` or `monthly`, with an end as `weekly until 2027-01-17`; the target takes `inactive_days` and `new_days` |
 | `campaign_launch` ², `campaign_schedule` ², `campaign_cancel` ² | game.write | `LaunchCampaign`, `ScheduleCampaign`, `CancelCampaign` |
-| `challenges_state` | game.read | `RaidRooms`, `FrontierGateStats`, `ColosseumStats`, `DailyOverview` |
+| `challenges_state` | game.read | the challenges at a glance; one raid room with `room`, the open rooms or the prizes with `list` (`RaidRooms`, `RaidRoom`, `FrontierGateStats`, `ColosseumStats`, `DailyOverview`; § "Short answers") |
 | `shop_offers`, `shop_purchases` | game.read | `shop.Offers`, `Categories`, `Purchases` |
 | `shop_offer_set_state` | game.write | `shop.SetOfferState` |
-| `events`, `login_calendar`, `missions_rules`, `gates`, `news` | game.read | `EventRotation`, `Bazaar`, `LoginCalendar`, `LoginWindow`, `Rules`, `Vortex`, `SummonGates`, `SummonRotation`, `News` |
+| `events` | game.read | the featured events and the Bazaar, in short; one event in full with `event`, the offers with `list` (`EventRotation`, `EventWeeks`, `Bazaar`; § "Short answers") |
+| `login_calendar`, `missions_rules`, `news` | game.read | `LoginCalendar`, `LoginWindow`, `Rules`, `Vortex`, `News` |
+| `gates` | game.read | the summon gates, in short; one gate in full with `id` (`SummonGates`, `SummonRotation`; § "The summon gates") |
 | `public_site_state` | site.read | `webpublic.Site.Overview` |
 | `public_site_clear_cache` | site.write | `Site.Flush` (audited `public_site.cache.clear`) |
 | `texts_list`, `texts_read` | site.read | `news.Texts.Stored`, `Get` |
 | `texts_edit` | site.write (game.write for `page.terms`…) | `CheckText`, `Texts.Set`, `Texts.Reset` |
 | `bounties_list`, `bounty_set_state` | site.read, site.write | `bounty.Store.List`, `SetState` |
-| `overlay_list`, `overlay_read`, `overlay_history` | overlay.read | `overlay.Service.List` (and `overlay.ClientTextsPublished` for its `client_texts`: what the startup published with all the files of client texts, number of `F_RESOURCE_MST` included), `State`, `ReadFile`, `Versions` |
+| `overlay_list`, `overlay_read`, `overlay_history` | overlay.read | `overlay.Service.List` (and `overlay.ClientTextsPublished` for its `client_texts`: what the startup published with all the files of client texts, number of `F_RESOURCE_MST` included; `overlay.ClientScriptsInService` for its `client_scripts`: the quest dialogues in service, extension X41), `State`, `ReadFile`, `Versions`. Beyond three files, `overlay_list` does not list one by one the files of `server/client_texts/` nor those of `server/client_scripts/`: `folded` gives, for `client_texts` and `client_scripts`, the number of files and how many are pending restart, rejected, modified outside the admin. The argument `family` (`client_texts` or `client_scripts`) lists the files of that family alone, one by one |
 | `overlay_validate` | overlay.read | `Validate` (nothing is written) |
 | `overlay_write` ² | overlay.write | `Validate` then `Write` (like the expert mode editor) |
 | `overlay_rollback` ² | overlay.rollback | `Validate` then `Rollback` |
@@ -122,7 +124,8 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `overlay_domains`, `overlay_export` | overlay.read | `overlay.Domains`, `Export` (audited; 2 MiB at most in the response) |
 | `overlay_import` ² | overlay.write and the creator's `import` right | `ParseImport`, `Changes`, `Validate`, `CheckRecords` then `ApplyImport` of what the preview checked |
 | **Batch AT4b** ([workshop.md](workshop.md)) | | |
-| `workshop_kinds`, `workshop_list`, `workshop_view` | workshop.read | `atelier.Service`: `Kinds`, `List`, `Counts`, `Publications`, `Get`, `Judge` (kinds and fields, an item's recipe included; contents and their state; one content, its files and its up-to-date dry-run validation) |
+| `workshop_kinds` | workshop.read | the kinds of the workshop; the form of one with `kind`, an item's recipe included (`Kinds`, `Kind`; § "Short answers") |
+| `workshop_list`, `workshop_view` | workshop.read | `atelier.Service`: `List`, `Counts`, `Publications`, `Get`, `Judge` (contents and their state; one content, its files and its up-to-date dry-run validation) |
 | `workshop_new_form`, `workshop_validate`, `workshop_preview` | workshop.read | `NewForm` (copy of the template, first free id); `Judge`, `JudgeForm` (a proposed form validated without being saved); `Plan` (nothing is written; `players`: what a deleted alternate artwork takes from the players, lot AA4; a table with `reverted` goes back to the game's own, lot AA5) |
 | `workshop_save` | workshop.write | `CreateWithIcon`, `SaveWithIcon` (creation: missing fields take those of the template; edit: revision required, missing fields kept; unknown field rejected; optional PNG icon in base64) |
 | `workshop_upload` | workshop.write | `Deposit` (PNG in base64, 2 MiB at most once decoded), `CopyGameFile` (a game file) |
@@ -147,7 +150,7 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 | `opening_explain` | game.read | whether a mission, a dungeon, a Vortex area or a gate is open at an instant, what decides, the next change; with `proposal`, what a new window would run into (`diag.OpeningExplain`) |
 | `gate_check` | game.read | the publication checklist of a summon gate, "5 of 6" (`diag.GateCheck`) |
 | `rail_board` | game.read | the featured summon tiles of the coming weeks, with what is wrong (`diag.RailBoard`) |
-| `tickets_review` | game.read | what each summon ticket opens, who holds some (`diag.Tickets`) |
+| `tickets_review` | game.read | how many summon tickets the players hold, what each opens; one in full with `id` (`diag.Tickets`; § "Short answers") |
 | `rotation_change` ² | overlay.write | swaps two gates or two weeks, replaces a gate, or changes the image of a tile (`diag.RotationPlan`) |
 | `workshop_check` | workshop.read | the checklist of a draft, or of every pending one, "4 of 6" (`diag.ContentCheckByID`, `diag.ContentChecks`) |
 | `unit_stats_reference` | workshop.read | the usual figures of the units of a rarity (`diag.UnitStatsReference`) |
@@ -182,6 +185,36 @@ One tool per operation. Each one calls the admin functions (`internal/admincore`
 
 The overlay files (event rotation, Bazaar, login calendar, `rules.json`, `vortex.json`, gates and rates, announcements `news/posts.json`, links, gift settings, Frontier Hunter event…) are changed through `overlay_write`, with the admin's validators: a file unknown to the overlay is rejected.
 
+### The summon gates
+
+`gates` answers in short, since the whole of it (1.8 million characters on the real tables) fits in no model. Every list is paged: `total` and `shown` count, `next_offset` is where the next page starts, `note` says how to ask for it. Everything is read as the next startup of the server will read it.
+
+| Parameters | Answer | On the real tables |
+| --- | --- | --- |
+| none | each gate: `id`, `name` (and `title`, what players read on it, when it differs), `price`, `tickets` that open it only, number of `units`, `state`; the featured gates of this week and the next three; `rows_without_pool`, the rows of `gacha_mst.json` that no gate uses | 6,400 characters, the 44 gates |
+| `id` | one gate in full: texts and images (`record`), row of `gacha_mst.json` (`row`), tiles, place and next weeks in the rotation, digests of its overlay files, and its `pool`: each unit with its weight and its rate in percent | 10,300 characters at most, with 100 units |
+| `list=rotation` | the whole rotation, in its order, with its settings and its digest | 3,800 characters |
+| `list=no_pool` | the rows of `gacha_mst.json` without a pool | 4,900 characters a page, 1,265 rows |
+
+- `query` keeps the names that hold its words (case and accents ignored), or an id: names of gates; with `id`, names of the units of the pool.
+- `limit` (50 lines by default, 100 units with `id`, 200 at most) and `offset` read the rest. The weeks of the rotation come with the first page only, without `query`.
+- `state`: `featured` (this week), `in_rotation` (its week will come), `on_rail` (a tile of its own), `off_rail` (on no tile: only a ticket or a selector opens it), `tutorial`, `rejected` (the server discards its record), `no_row` (no row in `gacha_mst.json`, so no price), `no_pool` (with `id`, a row that no gate uses), `unknown` (the tiles or the rotation cannot be read).
+
+### Short answers
+
+A model reads an answer whole, and a small one gets lost in a long one. Like `gates`, these four tools answer in short without argument, and give the rest on request, with the same `total`, `shown`, `next_offset` and `note`. `limit` is 50 lines by default (40 fields for `workshop_kinds`), 200 at most; `query` keeps the names that hold its words, or an id. Figures on the real tables, in characters:
+
+| Tool | Before | Without argument | On request |
+| --- | --- | --- | --- |
+| `events` | 36,064 | 1,100: the event of this week and of the next three, the pool of the rotation, the permanent Bazaar counted by token | `event` (its place): its next weeks, the missions that pay its token, its offers (5,300); `list=offers`: every offer, the permanent ones first, `token` keeps those of one token (7,100 a page) |
+| `workshop_kinds` | 55,534 | 3,700: the kinds, their id range, number of fields, what each becomes in the game | `kind`: `required_fields`, sections and fields of its form (900 to 9,900 a page); `section` (`main` for the fields outside every section) and `query` keep some |
+| `tickets_review` | 18,638 | 6,500: the totals, then the first 50 tickets | `list=held` (the most held first), `list=issues`, `id` for one ticket with its icon |
+| `challenges_state` | 12,956 | 1,000, and 300 for each open raid room, five at most | `room`: one raid room in full; `list=rooms`; `list=prizes`: the Brave Points prizes (5,900 a page) |
+
+- The totals of `tickets_review` (`all_held`, `universal_held`, `kinds_held`, `issues`) count every ticket, whatever the page, `list` or `query`.
+- What says nothing is left out: an offer has a `state` only when the overlay replaced, added or removed it, and an `event` only when an event sells it; a field has `required`, `read_only` and `help` only when they hold something; a prize without `max_claims` can be claimed without limit. `sources` counts where the offers that match come from.
+- An argument that goes with another one is refused without it, with the reason (`token` without `list=offers`, `section` without `kind`).
+
 ### Two steps
 
 For destructive and bulk operations (deleting a player or one of their units, launching, scheduling and cancelling a campaign, refunding a purchase, resetting the Frontier Gate, closing a raid room, deleting and importing bounties, writing, importing and rolling back the overlay, gift settings, workshop publication, manual switch, reload and deletion of a theme, restart):
@@ -209,7 +242,7 @@ The alias tables are in `internal/mcpadmin/legacy_names.go` (generated from the 
 - **Transport**: the admin's rule. HTTPS, or loopback (SSH tunnel), or `BF_WEB_ADMIN_ALLOW_HTTP=true`; otherwise 403. The key never travels in clear text over a network.
 - **Origin** (DNS rebinding, required by the specification): an MCP client outside a browser does not send `Origin`. If it is present, it must be `BF_WEB_ADMIN_ORIGIN`, or, without it, the request's own origin on loopback; otherwise 403 with a JSON-RPC error without an id. The SDK's protection (local address against `Host`) is replaced by this one, which knows the trusted proxies.
 - **Headers**: those of the admin (`Cache-Control: no-store`, CSP, `X-Frame-Options`…), plus the request id and the server log line of each request.
-- **Body**: 4 MiB at most (413); 40 MiB for a key with `overlay.read` or `overlay.write`, used only by `overlay_validate`, `overlay_write` and `overlay_import` with client texts (extension X13): `server/client_texts.json`, 32 MiB at most, or the files of `server/client_texts/`, alone or in one bundle, 16 MiB at most.
+- **Body**: 4 MiB at most (413); 40 MiB for a key with `overlay.read` or `overlay.write`, used only by `overlay_validate`, `overlay_write` and `overlay_import` with client texts (extension X13) or quest dialogues (extension X41): `server/client_texts.json`, 32 MiB at most, or the files of `server/client_texts/` or `server/client_scripts/`, alone or in one bundle, 16 MiB at most (the server takes a file of quest dialogues up to 4 MiB).
 - **Rate**: 240 requests per minute per address before authentication, 120 per minute per key after (429 with `Retry-After`); 10 wrong keys in 15 minutes block the address for 15 minutes. In memory, per instance.
 - **Authentication rejection**: 401 with `WWW-Authenticate: Bearer`, the same message for any invalid key (unknown, expired, revoked, creator disabled); the exact reason goes to the server log and, at most five times per address per quarter of an hour, to the audit log (`mcp.request.reject`).
 - **Audit**: each tool call writes `mcp.tool.call` (actor `mcp`, key id, name `mcp:<name>`, address; tool, step "preview" or "apply", arguments without the confirmation, texts over 512 bytes reduced to their size, result). Writes also write their usual line (`players.currencies.update`, `overlay.write`…) in the key's name. Overlay versions keep the key's creator account.
@@ -254,6 +287,8 @@ What is left to the operator:
   - `TestImportNeedsImportRight`: importing a batch follows the creator's `import` right.
   - `TestWorkshopTools` (batch AT4b): a `workshop.read` key does not see the write tools; kinds and fields (an item's recipe); new form and dry-run validation without saving anything; draft created (unknown field, empty field, unknown kind rejected), edited (revision required, conflict), audited in the key's name; files in base64 (unreadable, not a PNG, too large, unknown slot or content rejected) or copied from the game; preview; publication in two steps (plan changed between the two steps rejected, single-use token, nothing to publish afterwards), files and overlay written, `workshop.publish` audit in the key's name; creator demoted. `TestWorkshopToolsDisabled`: overlay disabled.
   - `TestThemesTools` (X19): a `themes.read` key does not see the write tools (12 tools); state without switch; reference; theme created (name required), audited in the key's name; file rejected (two sources, PNG for a JPEG background, unknown slot), then set: the theme active in its window is served at once (switch returned); revision required, conflict, missing fields kept; preset (unknown rejected, missing files reported); manual switch in two steps (unknown mode rejected, nothing switched at preview, single-use token); reload in two steps; history; calendar (three years at most); deletion in two steps (theme edited between the two: rejected; manual switch to it lifted), audited. `TestThemesToolsAbsent`: without the service, the tools say so.
+  - `TestGatesShort`, `TestGatesDetail`, `TestGatesLists`, `TestGatesWithoutFiles`, on 304 gates, one of them with 5,000 units, and 1,200 rows without a pool: the short answer stays under 10,000 characters and its pages give every gate once; the pages of a pool add up to 100 %; state of each kind of gate; filter, other lists, refusals.
+  - `TestEventsShort`, `TestEventsDetail`, `TestEventsOffers`, `TestEventsWithoutFiles` (60 events, one with 300 offers, a permanent Bazaar changed by the overlay), `TestTickets` (200 tickets), `TestChallengesState` (60 raid rooms, 120 prizes), and `TestWorkshopTools` for `workshop_kinds` (every kind of the server): the short answers stay short, the pages give every line once, totals, filters, refusals, a file that cannot be read.
   - `TestLegacyToolNames`, `TestLegacyArguments`, `TestLegacyValues`, `TestLegacyScopes` (the names before the English ones, from the tables of `legacy_names.go`): no old name in `tools/list`; each old tool name answers like the new one; for each tool with renamed arguments, the old names decode to the same input (the `mcp.tool.call` arguments), and an old name with its new one is refused; the old values of `scope`; a key stored with old scope ids keeps its rights.
 - `internal/db`: `TestMigrateMCPScopesEnglish` (and `TestPostgresMigrateMCPScopesEnglish` with `BF_TEST_POSTGRES_URL`): keys with old, new and mixed scope ids come out with the new ones, twice in a row the same.
 - Separate stacks: batch 131 (key created through the interface, real JSON-RPC calls, screenshots kept outside the repository); batch 131b (`bf-l131b`, fresh database and three test players, real calls of the added tools, test log kept outside the repository).

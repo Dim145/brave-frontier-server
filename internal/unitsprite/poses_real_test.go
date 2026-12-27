@@ -7,6 +7,7 @@ package unitsprite
 //	    logs the place of each pose; in BF_POSES_OUT, the sprite sheet, the frame layout and an
 //	    APNG per sequence. BF_POSES_TALL: the size of each unit ("name:65,other:128");
 //	    BF_POSES_HITS: the hits ("24,30,36,82,94"), BF_POSES_END: the end of the attack;
+//	    BF_POSES_STAYS=1: the unit attacks from its place;
 //	    BF_POSES_PARAMS: settings (PoseParams.String).
 //
 // The sheets and the images made are never in the repository (data/ is ignored).
@@ -38,6 +39,7 @@ func TestRealPoses(t *testing.T) {
 		}
 	}
 	timing.End, _ = strconv.Atoi(os.Getenv("BF_POSES_END"))
+	timing.Stays = os.Getenv("BF_POSES_STAYS") == "1"
 	params, bad := ParsePoses(os.Getenv("BF_POSES_PARAMS"))
 	if len(bad) > 0 {
 		t.Fatal(bad)

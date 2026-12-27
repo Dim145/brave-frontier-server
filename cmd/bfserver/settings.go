@@ -154,6 +154,13 @@ package main
 //	                     false: the C++ area table (bfdiff against the
 //	                     oracle)
 //
+// Unit choices (intended deviation E62, docs/intended-deviations.md)
+//	BF_KEEP_UNIT_CHOICES HomeInfo leaves the list of units out when the    true
+//	                     phone already holds it: a favorite or an
+//	                     alternate artwork chosen from the home screen
+//	                     is no longer lost; false: the C++ response
+//	                     (bfdiff against the oracle)
+//
 // Guild raids (Go extension, docs/guild-raids.md)
 //	BF_GUILD_RAID        "Guild Events" for the fixed client (_bfrt1       false
 //	                     suffix of the device name): Pusher key of the
@@ -323,6 +330,7 @@ type settings struct {
 	ScenarioReplay    bool   // BF_SCENARIO_REPLAY, true by default (gme.SetScenarioReplay; E47)
 	VortexCountdown   bool   // BF_VORTEX_COUNTDOWN, true by default (gme.SetVortexCountdown; E52)
 	VortexOrder       bool   // BF_VORTEX_ORDER, true by default (gme.SetVortexOrder; E54)
+	KeepUnitChoices   bool   // BF_KEEP_UNIT_CHOICES, true by default (gme.SetKeepUnitChoices; E62)
 	GuildRaid         bool   // BF_GUILD_RAID, false by default (guildraid.SetEnabled, real-time hub)
 	GuildRaidKey      string // BF_GUILD_RAID_KEY: secret of the hub and of the channels; empty: kept in the database
 	Shop              bool   // BF_SHOP, true by default: the shop page (batch B3, X15)
@@ -720,6 +728,12 @@ func loadSettings() (settings, error) {
 		return c, err
 	}
 	c.VortexOrder = vortexOrder == nil || *vortexOrder
+	// Intended deviation E62: BF_KEEP_UNIT_CHOICES=false, for the C++ HomeInfo (bfdiff).
+	keepUnitChoices, err := envBool("BF_KEEP_UNIT_CHOICES")
+	if err != nil {
+		return c, err
+	}
+	c.KeepUnitChoices = keepUnitChoices == nil || *keepUnitChoices
 	guildRaid, err := envBool("BF_GUILD_RAID")
 	if err != nil {
 		return c, err

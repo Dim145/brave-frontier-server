@@ -419,6 +419,7 @@ What the server itself knows about its gaps, with its own switch (`bounty.auto`,
 | missions of the game table without a battle | the catalog and the mission archive (neither archive nor hand-made battle) | `/bounty/lists/auto-missions.txt` |
 | named units with a missing image (thumbnail, artwork, battle sprite) | the catalog and the index of the content's file names, built at startup (`content.Store.HasName`) | `/bounty/lists/auto-units.txt` |
 
+- **Stand-ins** (extension X42): a file the server serves with a stand-in (an empty scene, an empty image, a copy of another file; `content.Store.StandIns`) counts in the first tile with the missing files, and the tile says how many of each. `/bounty/lists/auto-files.txt` lists them in a second part, under its own heading, one per line: `path<TAB>kind`. Same rule for the paths; a kind is a code of letters and `-`.
 - **The first report comes from requests**: anyone can request a path from the game port. The site only publishes what has the shape of a game file (under `/content` or `/mst`, letters, digits, `_`, `-` and `.`, six directories at most, one extension), 2,000 paths at most (the most requested), and only as plain text: never a link, never in the HTML of the page.
 - The file name index dates from startup: a file added since is only counted at the next restart.
 - Measured on the data of the test stack (2026-11-12): 46 missions without a battle out of 3,432; 490 units with a missing image out of 2,616 (331 without a thumbnail, 332 without artwork, 490 without a battle sprite).

@@ -157,6 +157,8 @@
   "bounty.auto.files": "Files the game asked for",
   "bounty.auto.files.hint": "missing from this server's files; %s requests since it last started",
   "bounty.auto.files.none": "none missing since the server last started",
+  "bounty.auto.files.both": "%s missing from this server's files (%s requests since it last started); %s served by a stand-in, the original still wanted",
+  "bounty.auto.files.standins": "served by a stand-in (an empty scene, a filler image, a copy of another file): the original is still wanted",
   "bounty.auto.missions": "Missions without a battle",
   "bounty.auto.missions.hint": "out of %s missions in the game's table",
   "bounty.auto.units": "Units with a missing image",

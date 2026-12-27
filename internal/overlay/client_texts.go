@@ -63,14 +63,16 @@ func (r *Report) Folded() []FileReport {
 
 // Unfolded returns the other files.
 func (r *Report) Unfolded() []FileReport {
-	if r.Folded() == nil {
+	texts, scripts := r.Folded() != nil, r.FoldedScripts() != nil
+	if !texts && !scripts {
 		return r.Files
 	}
 	var out []FileReport
 	for _, f := range r.Files {
-		if !r.folds(f) {
-			out = append(out, f)
+		if texts && r.folds(f) || scripts && r.foldsScript(f) {
+			continue
 		}
+		out = append(out, f)
 	}
 	return out
 }

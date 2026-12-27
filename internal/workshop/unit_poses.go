@@ -354,7 +354,7 @@ func (s *Service) posesResult(env *Env, f Form, params unitsprite.PoseParams, se
 		return nil, ErrNotFound
 	}
 	setKey := strings.Join(shas, "/")
-	resKey := fmt.Sprint(setKey, params, seqs, timing.Hits, timing.End, tall)
+	resKey := fmt.Sprint(setKey, params, seqs, timing, tall)
 	posesMemo.Lock()
 	defer posesMemo.Unlock()
 	if posesMemo.res != nil && posesMemo.resKey == resKey {

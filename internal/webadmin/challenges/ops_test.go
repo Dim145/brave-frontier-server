@@ -330,3 +330,102 @@ func TestOpsRecordAndReload(t *testing.T) {
 	checkPage(t, "report", r, 200, "The game files are reloaded", "admin manager", "1,234 object(s): 3 added, 0 removed, 0 changed",
 		"900 file(s), 850 name(s): 2 new, 0 gone")
 }
+
+// TestOpsStandIns checks the files a stand-in serves (extension X42) on the missing files page:
+// they stay among the files still wanted, apart from the missing ones and from those found
+// again, with their kind and since when; the state filter; the text list names them; what the
+// phones were told only when a phone had asked for the image; what the declarations leave to
+// look at. And without a record, the stand-ins of the index next to the list in memory.
+func TestOpsStandIns(t *testing.T) {
+	e := newEnv(t)
+	at := func(s int64) time.Time { return time.Unix(t0+s, 0) }
+	e.setRecord([]content.MissRecord{
+		{Path: "/content/unit/u1.png", FirstSeen: at(-7200), LastSeen: at(-60), Requests: 4},
+		{Path: "/content/event/2019_Winter_M02.txt", FirstSeen: at(-7200), LastSeen: at(-3600), Requests: 6, Found: at(-1800), StandIn: content.KindEmptyScene},
+		{Path: "/content/event/Easter2018_01.txt", FirstSeen: at(-1800), LastSeen: at(-1800), Found: at(-1800), StandIn: content.KindEmptyScene},
+		{Path: "/content/event/FR7_2_1c.txt", FirstSeen: at(-1800), LastSeen: at(-1800), Found: at(-1800), StandIn: content.KindCopy,
+			Declared: true, Note: "byte copy of FR7_2_1a.txt"},
+		{Path: "/content/unit/asked.png", FirstSeen: at(-9000), LastSeen: at(-3600), Requests: 2, Found: at(-1800), StandIn: content.KindFillerImage, Announced: 10200},
+		{Path: "/content/unit/never.png", FirstSeen: at(-1800), LastSeen: at(-1800), Found: at(-1800), StandIn: content.KindFillerImage},
+		{Path: "/content/unit/u2.png", FirstSeen: at(-9000), LastSeen: at(-3600), Requests: 2, Found: at(-600), Announced: 10123},
+		// A better stand-in took the place of an empty scene; an original, of its stand-in.
+		{Path: "/content/event/Easter2018_02.txt", FirstSeen: at(-9000), LastSeen: at(-9000), Found: at(-900), StandIn: content.KindAssembled,
+			Replaced: content.KindEmptyScene, Announced: 10250},
+		{Path: "/content/event/FT2_Outro.txt", FirstSeen: at(-9000), LastSeen: at(-9000), Found: at(-300), Replaced: content.KindAssembled},
+	})
+	e.setStandIns(nil, []string{"game/content/event/old.txt: the file served has another content"},
+		[]string{`game/stand-ins.json: file 2 ("x"): sha256 must be the SHA-256 of the stand-in, 64 hexadecimal digits`})
+	v := e.viewer()
+	r := v.get("/operations/missing-files")
+	checkPage(t, "stand-ins", r, 200, "still wanted: missing, or served by a stand-in", "served, the original still wanted",
+		"original wanted", "empty scene", "copy of another file", "filler image", "declared in stand-ins.json", "byte copy of FR7_2_1a.txt",
+		"never while it was missing", "stand-in since", "phones told (F_RELOAD_FILE_MST row 10200)",
+		"assembled scene", "phones told (F_RELOAD_FILE_MST row 10250)", "in place of a stand-in", "phones told within 5 minutes",
+		"A phone keeps a stand-in it downloaded too, script or image.",
+		"Download the list of the files still wanted (text)", `href="/operations/missing-files?state=stand-in"`,
+		"the file served has another content", "declarations not used", "sha256 must be the SHA-256",
+		"then those a stand-in serves")
+	// Seven files still wanted (one missing, six served by a stand-in), two found again.
+	for _, tile := range []string{`<span class="stat-value">7</span><span class="stat-hint">still wanted`, `<span class="stat-value">6</span><span class="stat-hint">served, the original still wanted`,
+		`<span class="stat-value">2</span><span class="stat-hint">served since`} {
+		if !strings.Contains(r.body, tile) {
+			t.Errorf("tile %q missing", tile)
+		}
+	}
+	before(t, "missing first", r.body, "u1.png</th>", "2019_Winter_M02.txt</th>")
+	before(t, "stand-ins, the most requested first", r.body, "2019_Winter_M02.txt</th>", "asked.png</th>")
+	before(t, "then found again", r.body, "never.png</th>", "u2.png</th>")
+	// The phones: told for the image they asked for and for the one found again, not for the
+	// image nobody asked for (no phone holds a replacement); told for the two scripts that took
+	// the place of a stand-in, not for the other scripts.
+	if n := strings.Count(r.body, "phones told"); n != 4 {
+		t.Errorf("%d phone notes, want 4", n)
+	}
+	// The original that took the place of a stand-in nobody had asked for while the file was
+	// missing: the phones received that stand-in, not a 404.
+	if i := strings.Index(r.body, "FT2_Outro.txt</th>"); i < 0 {
+		t.Error("row of FT2_Outro.txt missing")
+	} else if row := r.body[i : i+strings.Index(r.body[i:], "</tr>")]; !strings.Contains(row, "assembled scene") || strings.Contains(row, "404") {
+		t.Errorf("row of FT2_Outro.txt: %s", row)
+	}
+
+	// The state filter, alone and with the path filter.
+	r = v.get("/operations/missing-files?state=stand-in")
+	checkPage(t, "state filter", r, 200, "Easter2018_01.txt</th>", "6 file(s) out of 9", `aria-current="true"`, `name="state" value="stand-in"`)
+	absent(t, "state filter", r, "u1.png</th>", "u2.png</th>")
+	r = v.get("/operations/missing-files?state=stand-in&filter=event")
+	checkPage(t, "both filters", r, 200, "FR7_2_1c.txt</th>", "4 file(s) out of 9")
+	absent(t, "both filters", r, "asked.png</th>")
+	checkPage(t, "unknown state", v.get("/operations/missing-files?state=nope"), 200, "u1.png</th>", "u2.png</th>")
+	absent(t, "missing only", v.get("/operations/missing-files?state=missing"), "2019_Winter_M02.txt</th>", "u2.png</th>")
+
+	res, err := v.c.Get(e.srv.URL + "/operations/missing-files.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	want := "6\t/content/event/2019_Winter_M02.txt\tstand-in:empty-scene\n0\t/content/event/Easter2018_01.txt\tstand-in:empty-scene\n" +
+		"0\t/content/event/Easter2018_02.txt\tstand-in:assembled\n0\t/content/event/FR7_2_1c.txt\tstand-in:copy\n2\t/content/unit/asked.png\tstand-in:filler-image\n" +
+		"0\t/content/unit/never.png\tstand-in:filler-image\n4\t/content/unit/u1.png\n"
+	if string(body) != want {
+		t.Errorf("text list: %q, want %q", body, want)
+	}
+
+	// Without a record: the list in memory, and the stand-ins the index knows.
+	e2 := newEnv(t)
+	e2.setMisses(map[string]int{"/content/unit/u9.png": 3})
+	e2.setStandIns([]content.StandIn{{Path: "/content/event/GuiltyGear17_01.txt", Kind: content.KindEmptyScene},
+		{Path: "/content/dungeon/d.jpg", Kind: content.KindCopy, Declared: true}}, nil, nil)
+	r = e2.viewer().get("/operations/missing-files")
+	checkPage(t, "without a record", r, 200, "u9.png</th>", "GuiltyGear17_01.txt</th>", "d.jpg</th>", "original wanted", "empty scene",
+		"declared in stand-ins.json", `<span class="stat-value">3</span><span class="stat-hint">still wanted`)
+	absent(t, "without a record", r, "Found again", "stand-in since")
+
+	// No stand-in: the page of before X42.
+	e3 := newEnv(t)
+	e3.setRecord([]content.MissRecord{{Path: "/content/unit/u1.png", FirstSeen: at(-7200), LastSeen: at(-60), Requests: 4}})
+	r = e3.viewer().get("/operations/missing-files")
+	checkPage(t, "no stand-in", r, 200, "still missing", "Download the list of the files still missing (text)")
+	absent(t, "no stand-in", r, "original wanted", "state=stand-in", "title-stand-ins")
+}

@@ -1,16 +1,19 @@
 {{template "layout/admin" .}}
 {{define "content"}}{{$csrf := .CSRF}}{{with .Data}}{{$v := .}}
-<p class="lead">{{range trParts "The game files that clients requested and that the server did not find: the equivalent of %s, with the number of requests. For a missing image, the client receives a replacement image (a 404 can crash a scene); for %s and %s, an empty response; for the rest, a 404." "dlc_404.log" ".DS_Store" "Thumbs.db"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</p>
+<p class="lead">{{range trParts "The game files that clients requested and that the server did not find: the equivalent of %s, with the number of requests. For a missing image, the client receives a replacement image (a 404 can crash a scene); for %s and %s, an empty response; for the rest, a 404." "dlc_404.log" ".DS_Store" "Thumbs.db"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}} {{tr "A file the server serves with a stand-in (an empty scene, a filler image, a copy of another file) stays in the list: the game is served, the original is still wanted."}}</p>
 {{template "df-tabs" .Tabs}}
 {{- if .Known}}
 
 <section class="section" aria-labelledby="title-figures">
   <h2 id="title-figures" class="visually-hidden">{{tr "Missing files figures"}}</h2>
   <div class="grid-tiles">
-    <div class="stat"><span class="stat-label">{{icon "file-json"}}{{tr "Files"}}</span><span class="stat-value">{{num lang .Files}}</span><span class="stat-hint">{{tr "still missing"}}</span></div>
+    <div class="stat"><span class="stat-label">{{icon "file-json"}}{{tr "Files"}}</span><span class="stat-value">{{num lang .Files}}</span><span class="stat-hint">{{if .StandIns}}{{tr "still wanted: missing, or served by a stand-in"}}{{else}}{{tr "still missing"}}{{end}}</span></div>
     <div class="stat"><span class="stat-label">{{icon "refresh-cw"}}{{tr "Requests##files"}}</span><span class="stat-value">{{num lang .Requests}}</span><span class="stat-hint">{{if .Recorded}}{{tr "since the record began"}}{{else}}{{tr "since the startup"}}{{end}}</span></div>
     <div class="stat"><span class="stat-label">{{icon "image"}}{{tr "Images replaced"}}</span><span class="stat-value">{{num lang .Images}}</span><span class="stat-hint">{{tr ".png or .jpg files"}}</span></div>
     <div class="stat"><span class="stat-label">{{icon "circle-x"}}{{tr "As 404"}}</span><span class="stat-value">{{num lang .NotFound}}</span><span class="stat-hint">{{tr "files without a replacement"}}</span></div>
+    {{- if .StandIns}}
+    <div class="stat"><span class="stat-label">{{icon "copy"}}{{tr "Stand-ins"}}</span><span class="stat-value">{{num lang .StandIns}}</span><span class="stat-hint">{{tr "served, the original still wanted"}}</span></div>
+    {{- end}}
     {{- if .Recorded}}
     <div class="stat"><span class="stat-label">{{icon "circle-check"}}{{tr "Found again"}}</span><span class="stat-value">{{num lang .Found}}</span><span class="stat-hint">{{tr "served since"}}</span></div>
     {{- end}}
@@ -25,17 +28,25 @@
       <label for="filter">{{tr "Filter by path"}}</label>
       <input class="input" id="filter" name="filter" value="{{.Filter}}" autocomplete="off">
     </div>
+    {{- if .State}}<input type="hidden" name="state" value="{{.State}}">{{end}}
     <button type="submit" class="btn btn-blue btn-sm">{{icon "funnel"}}{{tr "Filter"}}</button>
-    {{- if .Filter}}<a class="btn btn-ghost btn-sm" href="{{url "/operations/missing-files"}}">{{tr "All the files"}}</a>{{end}}
+    {{- if or .Filter .State}}<a class="btn btn-ghost btn-sm" href="{{url "/operations/missing-files"}}">{{tr "All the files"}}</a>{{end}}
   </form>
+  {{- if gt (len .States) 2}}
+  <nav class="cluster cluster-sm" aria-label="{{tr "State of the files"}}">
+    {{- range .States}}
+    <a class="btn btn-sm {{if .Current}}btn-blue{{else}}btn-ghost{{end}}" href="{{url .Href}}"{{if .Current}} aria-current="true"{{end}}>{{tr .Label}} <span class="subtle">{{num lang .Count}}</span></a>
+    {{- end}}
+  </nav>
+  {{- end}}
   {{- if .Files}}
-  <p class="mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/operations/missing-files.txt"}}" download>{{icon "download"}}{{tr "Download the list of the files still missing (text)"}}</a></p>
+  <p class="mb-0"><a class="btn btn-ghost btn-sm" href="{{url "/operations/missing-files.txt"}}" download>{{icon "download"}}{{if .StandIns}}{{tr "Download the list of the files still wanted (text)"}}{{else}}{{tr "Download the list of the files still missing (text)"}}{{end}}</a></p>
   {{- end}}
   {{- if .Rows}}
-  <p class="hint">{{if .Filter}}{{tr "%s file(s) out of %s." (num lang .Shown) (num lang .Total)}} {{end}}{{tr "The files still missing first, the most requested first; then those found again, the latest first."}}</p>
+  <p class="hint">{{if or .Filter .State}}{{tr "%s file(s) out of %s." (num lang .Shown) (num lang .Total)}} {{end}}{{if .StandIns}}{{tr "The files still missing first, the most requested first; then those a stand-in serves; then those found again, the latest first."}}{{else}}{{tr "The files still missing first, the most requested first; then those found again, the latest first."}}{{end}}</p>
   <div class="table-wrap" role="region" aria-labelledby="title-files" tabindex="0">
     <table class="table table-stack">
-      <thead><tr><th scope="col">{{tr "Path"}}</th><th scope="col" class="num">{{tr "Requests##files"}}</th><th scope="col">{{tr "The client received"}}</th>{{if .Recorded}}<th scope="col">{{tr "Requested"}}</th><th scope="col">{{tr "State##file"}}</th>{{end}}</tr></thead>
+      <thead><tr><th scope="col">{{tr "Path"}}</th><th scope="col" class="num">{{tr "Requests##files"}}</th><th scope="col">{{tr "The client received"}}</th>{{if .Recorded}}<th scope="col">{{tr "Requested"}}</th><th scope="col">{{tr "State##file"}}</th>{{else if .StandIns}}<th scope="col">{{tr "State##file"}}</th>{{end}}</tr></thead>
       <tbody>
         {{- range .Rows}}
         <tr>
@@ -43,9 +54,14 @@
           <td data-label="{{tr "Requests##files"}}" class="num">{{num lang .Count}}</td>
           <td data-label="{{tr "The client received"}}">{{template "df-served" .}}</td>
           {{- if $v.Recorded}}
-          <td data-label="{{tr "Requested"}}">{{tr "first %s##requested" (dt lang .FirstSeen)}}<br><span class="subtle">{{tr "last %s##requested" (dt lang .LastSeen)}}</span></td>
-          <td data-label="{{tr "State##file"}}">{{if .Missing}}{{template "c-pill" (dict "kind" "warn" "text" (trs "missing") "icon" "triangle-alert")}}{{else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "found again") "icon" "circle-check")}} <span class="subtle">{{dt lang .Found}}</span>
-            {{- if eq .Served "image"}}<br><span class="subtle">{{if .Announced}}{{tr "phones told (F_RELOAD_FILE_MST row %d)" .Announced}}{{else if $v.Repair}}{{tr "phones told within 5 minutes"}}{{else}}{{tr "phones not told (BF_PLACEHOLDER_REPAIR=false)"}}{{end}}</span>{{end}}{{end}}</td>
+          <td data-label="{{tr "Requested"}}">{{if .Count}}{{tr "first %s##requested" (dt lang .FirstSeen)}}<br><span class="subtle">{{tr "last %s##requested" (dt lang .LastSeen)}}</span>{{else}}<span class="subtle">{{tr "never while it was missing"}}</span>{{end}}</td>
+          <td data-label="{{tr "State##file"}}">{{if .Missing}}{{template "c-pill" (dict "kind" "warn" "text" (trs "missing") "icon" "triangle-alert")}}
+            {{- else if .StandIn}}{{template "c-pill" (dict "kind" "warn" "text" (trs "original wanted") "icon" "search")}} <span class="subtle">{{tr "stand-in since %s" (dt lang .Found)}}{{if .Declared}} · {{tr "declared in stand-ins.json"}}{{end}}</span>
+            {{- with .Note}}<br><span class="subtle">{{.}}</span>{{end}}
+            {{- else}}{{template "c-pill" (dict "kind" "ok" "text" (trs "found again") "icon" "circle-check")}} <span class="subtle">{{dt lang .Found}}{{if .Replaced}} · {{tr "in place of a stand-in"}}{{end}}</span>{{end}}
+            {{- if .PhoneNote}}<br><span class="subtle">{{if .Announced}}{{tr "phones told (F_RELOAD_FILE_MST row %d)" .Announced}}{{else if $v.Repair}}{{tr "phones told within 5 minutes"}}{{else}}{{tr "phones not told (BF_PLACEHOLDER_REPAIR=false)"}}{{end}}</span>{{end}}</td>
+          {{- else if $v.StandIns}}
+          <td data-label="{{tr "State##file"}}">{{if .StandIn}}{{template "c-pill" (dict "kind" "warn" "text" (trs "original wanted") "icon" "search")}}{{if .Declared}} <span class="subtle">{{tr "declared in stand-ins.json"}}</span>{{end}}{{else}}{{template "c-pill" (dict "kind" "warn" "text" (trs "missing") "icon" "triangle-alert")}}{{end}}</td>
           {{- end}}
         </tr>
         {{- end}}
@@ -54,7 +70,7 @@
   </div>
   {{template "c-pagination" .Pager}}
   {{- else}}
-  {{template "c-empty" (dict "icon" "search" "title" (trs "No file matches") "text" (trs "No missing path contains this text.") "href" "/operations/missing-files" "link" (trs "All the files"))}}
+  {{template "c-empty" (dict "icon" "search" "title" (trs "No file matches") "text" (trs "No path of the list matches this filter.") "href" "/operations/missing-files" "link" (trs "All the files"))}}
   {{- end}}
   {{- else}}
   {{template "c-empty" (dict "icon" "circle-check" "title" (trs "No missing file") "text" (trs "No client has requested a missing file."))}}
@@ -74,6 +90,9 @@
     {{- end}}
     <dt>{{tr "Content names"}}</dt><dd>{{tr "%s file(s), %s name(s): %s new, %s gone" (num lang .Last.Files) (num lang .Last.Names) (num lang .Last.NamesAdded) (num lang .Last.NamesRemoved)}}</dd>
     <dt>{{tr "Found again"}}</dt><dd>{{num lang .FoundCount}}</dd>
+    {{- if .Last.StandInFiles}}
+    <dt>{{tr "Stand-ins"}}</dt><dd>{{tr "%s file(s) served in place of a game file still wanted, %s newly known" (num lang .Last.StandInFiles) (num lang (len .Last.StandIns))}}</dd>
+    {{- end}}
     {{- range .Last.Errors}}
     <dt>{{tr "Error"}}</dt><dd><span lang="en">{{.}}</span></dd>
     {{- end}}
@@ -90,12 +109,36 @@
 </section>
 {{- end}}{{end}}
 
+{{- if or .StandIns .Stale .Problems}}
+<section class="section stack-sm" aria-labelledby="title-stand-ins">
+  <h2 id="title-stand-ins">{{icon "copy"}} {{tr "Stand-ins"}}</h2>
+  <p>{{tr "A stand-in is a file put under the name of a game file nobody has, so that the game does not stop on a failed download: an empty scene in place of a mission's story, an empty image, a copy of another file. The server serves it as any other file and keeps its path in this list until the original takes its place (extension X42)."}}</p>
+  <ul class="stack-sm">
+    <li>{{tr "It tells the known fillers by their content, whatever their name: nothing to declare."}}</li>
+    <li>{{range trParts "A stand-in the content does not give away (a copy of another file, an assembled scene) is declared in the file %s at the top of the game folder, next to %s, with its path, its SHA-256 and its kind. The declaration only holds for that very content: the day the original is uploaded, the path is found again by itself." "stand-ins.json" "content/"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</li>
+  </ul>
+  {{- if .Problems}}
+  <div class="stack-sm">
+    <p class="mb-0">{{template "c-pill" (dict "kind" "err" "text" (trs "declarations not used") "icon" "circle-alert")}}</p>
+    <ul>{{range .Problems}}<li class="mono" lang="en">{{.}}</li>{{end}}</ul>
+  </div>
+  {{- end}}
+  {{- if .Stale}}
+  <div class="stack-sm">
+    <p class="mb-0">{{tr "Declared files the server no longer serves as declared (the original took the place, or the file left): their entries can go."}}</p>
+    <ul>{{range .Stale}}<li class="mono" lang="en">{{.}}</li>{{end}}</ul>
+  </div>
+  {{- end}}
+</section>
+{{- end}}
+
 <section class="section stack-sm" aria-labelledby="title-fill">
   <h2 id="title-fill">{{icon "info"}} {{tr "Filling a gap"}}</h2>
   <ul class="stack-sm">
     <li>{{tr "Upload the file at this exact path in the game folder: on a disk (data volume), the server serves it from the next request on; in an S3 bucket, after the next reload of the game files."}}</li>
     <li>{{range trParts "Put elsewhere under %s, it is found by its name after the next reload of the game files." "content/"}}{{if .Value}}<span class="mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</li>
     <li>{{tr "A phone keeps the replacement image it received. When the reload finds the image again, the server tells the phones to delete theirs (extension X25): they download the real one at their next launch, two launches without the client mod."}}</li>
+    <li>{{tr "A phone keeps a stand-in it downloaded too, script or image. When the original takes its place, the server tells the phones the same way."}}</li>
   </ul>
 </section>
 {{- else}}

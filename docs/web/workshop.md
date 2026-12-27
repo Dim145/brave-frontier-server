@@ -36,7 +36,7 @@ step links to it.
   (`unit_stats_reference`: the middle 80% of the game's units). An unusual figure is only pointed out.
 - **Skills**: leader skill, bursts, extra skill, each the game's or a copy.
 - **Pictures**: the files, "Take the model's pictures" while some are missing, the crop, the four ways to make an
-  animation, "Generate with AI" when it is on.
+  animation, "Generate with AI" when it is on, the effect on the enemy.
 - **Check**: the unit as the game shows it, the read-back and the publication of this unit alone.
 
 The checklist of the draft (`workshop_check`, [diagnostics.md](diagnostics.md)) stays beside every step.
@@ -424,7 +424,7 @@ Maintainer's decision 6 (a working note outside the repository, outside git): **
 - a file uploaded for a slot the import produces is rejected ("upload one or the other"); "Copy from the template" copies only the rest (the artworks);
 - **adjustments, without sending the frames again** (`reglage_<sequence>_x`, `_y`, `_durations`): the anchor is placed in the composited frame of the preview, by shifting the sequence's steps (dx and dy columns of the CGS, which the game uses in 4% of its steps); the durations are rewritten. Same source, new hash, the old one leaves the store. **A published sequence no longer changes.**
 
-**The attack's hits: the template's timing is kept, not retimed to the length of the imported attack.** The unit's row copies the template's, `6Aou5M9r` (timing, share of the damage…) and `eyUo6a8c` (timing of the effects) included. Why:
+**The attack's hits: the template's timing is kept, not retimed to the length of the imported attack.** The unit's row copies the template's, `6Aou5M9r` (timing, share of the damage…) and `eyUo6a8c` (the effects the game plays on the enemy, and their timing) included; the second can be changed since 2026-12-26 (§ "The effect on the enemy"), the first cannot. Why:
 - these are battle data, not image data: the split of the damage between the hits, the sparks between units that strike at the same moment, the BC drops. The new unit fights like its template;
 - the Brave Burst replays the same animation, with the hits of its own `skill_mst` row (Flare Ride of 10011: 5 hits from 26 to 110, for an attack of 117). A "game's own" Brave Burst is shared with the game's unit and the workshop does not change it; a modified copy only changes its texts and its numbers. Retiming the attack alone would put it out of step with the Brave Burst;
 - a proportional retiming would not find the gestures of a new drawing either. The page therefore shows the timings of the hits ("at 26, 44 and 62 sixtieths from the start of the animation"), those of the Brave Burst, and the duration of the template's attack, to time the drawing on them;
@@ -517,6 +517,7 @@ All facing left, 64 to 4,096 pixels per side, 8 MiB at most. Rejected, each on i
 - **reduction** to the unit's height (32 to 256 pixels), by exact area averaging; without a size, it follows the **build**: on foot, 65 pixels; mounted or massive, 120; or the template's own height when it is one of a unit of that build (up to 75 on foot, from 90 otherwise). The template's height alone cannot tell: half the sprites of the game are more than 80 pixels high, many because of a mount, a companion or scenery (820748, a girl on a dolphin among waves, is 116 pixels high; alone, she would be a giant next to her squad); then the look of the game: hard edges, a darkened outline, few colours shared by every pose;
 - **lining up**: every pose on the ground of its row, except a real jump (10% of the height); sideways on what looks the same as the resting pose, the head and the body weighing more than the weapon;
 - **the attack** is played from a **score**, one per kind of attack: which pose and which effects go with the wind-up, the blow, the follow-through and the second blow, where the effects appear, how far the unit moves. The score is stretched on the template's hits (they stay the template's, as in UN4 and UN5) and the attack lasts as long as the template's. The hits are shared between the two blows at the first long silence;
+- **effects on the enemy**: next to the unit when the template goes to the enemy to attack (attack move type 1 or 2, `mv4o39Uz` of `unit_mst`), at least 150 pixels away when it attacks from its place (type 3: casters, archers; `Timing.Stays`). The animation does not know which enemy is aimed at: "Distance of the effects" adjusts it, and the effect the game itself plays on the enemy (`eyUo6a8c`, § "The effect on the enemy") is always in place;
 - the pieces, the shadow and the effects (additive blending) are packed in one sheet of 2,048 pixels per side at most.
 
 **The settings** (fields `poses_<key>` of the page, formatted into the hidden field `poses_settings`, "size:0|build:foot|flip:0|attack:strike|advance:16|reach:0|lift:0|effects:100|light:100|outline:25"): size (0 or empty: automatic), build (`foot`, `large`), flip (the idle sheet faces right; the attack sheet follows by itself, its first pose being compared to the resting one), kind of attack (`strike`, `shot`, `spell`), advance (0 to 60% of the height), distance and height of the effects (−60 to 60%), intensity of the effects (0 to 100%), light (50 to 150%), outline (0 to 80%).
@@ -533,7 +534,30 @@ All facing left, 64 to 4,096 pixels per side, 8 MiB at most. Rejected, each on i
 
 **Tests**: `internal/unitsprite` (`poses_test.go`; `poses_real_test.go` runs on real sheets with `BF_POSES_DATA`), synthetic sheets for the other packages in `internal/unitsprite/spritetest`; `internal/workshop`: `TestUnitPoses`, `TestPosesDelete`, `TestGenerationPoses`; `internal/webadmin/workshop`: `TestPosesPages`; `internal/webadmin/imagegen`: `TestPoseSheetForms`, `TestSheetPrompts`.
 
-**Checked on 2026-12-25** on a throwaway stack whose image server was a fake one answering with the pilots' sheets (no paid call): two units from the draft to the publication, axe-core and the keyboard at 1280 and 375 pixels, French; then both units in a real fight on the emulator: on their shadow, facing the enemy, light effects without a black rectangle, damage numbers during the blows, Brave Burst. The size by build comes from that fight. The same day, with the real model (GPT Image 2.6, five images, $0.50 of estimates): Noxa (860758), a spell, from the draft to the publication; the shot's sheet drawn too. Not seen: a spell in a fight, the unit's death, the smoothness on a phone.
+**Checked on 2026-12-25** on a throwaway stack whose image server was a fake one answering with the pilots' sheets (no paid call): two units from the draft to the publication, axe-core and the keyboard at 1280 and 375 pixels, French; then both units in a real fight on the emulator: on their shadow, facing the enemy, light effects without a black rectangle, damage numbers during the blows, Brave Burst. The size by build comes from that fight. The same day, with the real model (GPT Image 2.6, five images, $0.50 of estimates): Noxa (860758), a spell, from the draft to the publication; the shot's sheet drawn too. That evening Noxa was seen in a real fight: her spell burst short of the enemy, hence the rule of the units that attack from their place, checked in the same fight. Not seen: her Brave Burst, a unit's death, the smoothness on a phone.
+
+### The effect on the enemy (2026-12-26)
+
+At each hit of an ordinary attack, the game plays an effect of its own on the enemy: a light and a sound. Until then a workshop unit had its template's, whatever its look (a caster drawn with purple lights hit with a green halo). Section "Effect on the enemy" of the unit form (`internal/workshop/unit_hit.go`), in the step of the pictures:
+
+| Choice (`hit_effect`) | What the unit's `eyUo6a8c` becomes |
+|---|---|
+| the template's (empty, the default) | the template's column, as it is |
+| an effect of the game: slash, blow, shot, sparks, small spell, large spell, by element (38 choices, listed under their element and its color) | that effect at the template's hits: at each hit for the first three; 6, 12 and 24 frames apart at least for the last three, which last longer |
+| that of another unit (`hit_effect_unit`, unit picker) | the other unit's column, moved so that its first hit falls on the template's first hit |
+| none | `0`: no light and **no sound** |
+
+- **The column**: "frame:effect group:kind", separated by commas (sixtieths of a second from the start of the attack). A group is a row of the client's `F_EFFECT_GROUP_MST`, which names its particles (`F_EFFECT_MST`) and its sounds: everything is already in the client, nothing is downloaded. The 2,622 units of the game use 1,924 groups; the 38 offered are its simplest ones, used by hundreds of units, and start on the hit like theirs. The others are reached through a unit that has them.
+- **Not changed**: the hits (`6Aou5M9r`: moments, damage shares), which stay the template's; the effect of the Brave Bursts, which belongs to their skill (`skill_mst`); the effects drawn in the unit's animation (its pictures, or the "effects" pose sheet, § "IG7").
+- **After the publication**: it can still be changed (a row of a table, not a file the phone keeps): publish again, restart the server.
+- **Refused**: another unit missing, unknown to `unit_mst`, or the unit itself. Naming a unit is choosing it; choosing something else forgets it.
+- **MCP**: the two fields are in `workshop_new_form` and `workshop_save` like the others; `workshop_kinds` with `kind` = `unit` lists the choices, the empty one included.
+
+**Core**: `Field.Empty` (what the empty choice of an optional list means) and `Field.Groups` (the titles of a long list).
+
+**Tests**: `TestHitEffect` (each kind of choice, on Noxa's twelve hits), `TestHitChoices`, `TestUnitHitEffect` (refusals, agreement of the two fields, what is published: `unit_mst` and the archive record), `TestUnitPages`.
+
+**Checked on 2026-12-26** on a throwaway stack: the section on the full page and in the step of the pictures, at 1280 and 390 pixels (axe-core: 0 violation); a missing unit refused on its field; the choice of a unit already published changed twice, published, server restarted. In a real fight on the emulator, with Noxa of § "IG7": "Large spell, Dark" plays the game's dark rings at the hits instead of the template's green halo; "none" leaves only the lights drawn in her animation; damage numbers unchanged, no crash. Not checked: another unit's effect in a fight, the sounds (the emulator is silent), the page in French.
 
 ### AA4: alternate artwork of a workshop unit (2026-12-19)
 

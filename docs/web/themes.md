@@ -173,7 +173,7 @@ When two enabled themes are active together, the one with the highest priority i
 
 ## Repair rows (extension X25)
 
-The same table repairs the replacement images the phones kept. When an image that the server answered with its replacement is found again ([challenges.md](challenges.md#missing-files)), the re-examination that follows the end of the replacement's cache lifetime (5 minutes) writes a row naming the file (900 names per row at most), audited (`files.repair`), with the next id of the switches' sequence. The published table carries the dump's rows, the last switch's row and every repair row; its version is the largest id. `BF_PLACEHOLDER_REPAIR=false` writes no new row; those written stay published. Table `admin_reload_repairs`; details in [../intended-deviations.md](../intended-deviations.md).
+The same table repairs the replacement images the phones kept. When an image that the server answered with its replacement is found again ([challenges.md](challenges.md#missing-files)), the re-examination that follows the end of the replacement's cache lifetime (5 minutes) writes a row naming the file (900 names per row at most), audited (`files.repair`), with the next id of the switches' sequence. A file that takes the place of a stand-in, script or image, is named the same way (extension X42): a phone that downloaded the stand-in holds it. The published table carries the dump's rows, the last switch's row and every repair row; its version is the largest id. `BF_PLACEHOLDER_REPAIR=false` writes no new row; those written stay published. Table `admin_reload_repairs`; details in [../intended-deviations.md](../intended-deviations.md).
 
 ## The game and what goes with it (batches T2 and T4)
 

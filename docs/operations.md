@@ -139,6 +139,7 @@ On S3, the file is uploaded to the bucket under the same path (see `docs/s3.md`)
 | `bf_sessions_active` | | unexpired game sessions |
 | `bf_content_missing_paths` | | game files requested and not found, still missing: the admin's list (Operations › Missing files, record X24) |
 | `bf_content_missing_requests_total` | | requests for a missing game file since startup |
+| `bf_content_stand_in_files` | | game files served by a stand-in, the original still wanted (extension X42); not counted in `bf_content_missing_paths` |
 | `bf_push_registered`, `bf_push_queued` | | push notifications (`BF_PUSH`): registered players, queued messages |
 | `bf_push_sent_total`, `bf_push_failed_total`, `bf_push_filtered_total`, `bf_push_dropped_total` | | push notifications since startup: accepted by ntfy, failed, held back (category disabled, player in game, hourly limit), dropped (queue full) ([push-notifications.md](push-notifications.md)) |
 | `bf_backup_enabled`, `bf_backup_interval_seconds`, `bf_backup_restore_test_interval_seconds` | | backup settings of the admin (§ 4) |
@@ -417,7 +418,7 @@ The details are in [web.md](web.md) and in `docs/web/`. What matters for running
 - A campaign in progress resumes at the next startup, in batches of 200 players, if the admin is active ([web/gifts.md](web/gifts.md)).
 
 **Regression against the oracle**
-- Always with `BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_TILE_PAD=false BF_TZ=Etc/GMT+8` (`BF_LOCK_FIXES` since batch 112, [intended-deviations.md](intended-deviations.md) E27 and E28; `BF_GACHA_PRELOAD` since batch 134b, E43; `BF_SCENARIO_REPLAY` since 2026-11-27, E47; `BF_VORTEX_COUNTDOWN` since 2026-12-12, E52; `BF_TILE_PAD` since 2026-12-14, E60; `TZ=Etc/GMT+8` since 2026-11-21, E44, with the oracle launched in the same time zone) and an empty overlay. Last result: 999/999 on SQLite, PostgreSQL and S3 ([web/acceptance.md](web/acceptance.md)).
+- Always with `BF_ACCOUNT_REMINDER=false BF_WEB_PUBLIC=false BF_WEB_GAME_PAGES=false BF_LOCK_FIXES=false BF_GACHA_PRELOAD=false BF_SCENARIO_REPLAY=false BF_VORTEX_COUNTDOWN=false BF_VORTEX_ORDER=false BF_TILE_PAD=false BF_KEEP_UNIT_CHOICES=false BF_TZ=Etc/GMT+8` (`BF_LOCK_FIXES` since batch 112, [intended-deviations.md](intended-deviations.md) E27 and E28; `BF_GACHA_PRELOAD` since batch 134b, E43; `BF_SCENARIO_REPLAY` since 2026-11-27, E47; `BF_VORTEX_COUNTDOWN` since 2026-12-12, E52; `BF_TILE_PAD` since 2026-12-14, E60; `BF_KEEP_UNIT_CHOICES` since 2026-12-27, E62; `TZ=Etc/GMT+8` since 2026-11-21, E44, with the oracle launched in the same time zone) and an empty overlay. Last result: 999/999 on SQLite, PostgreSQL and S3 ([web/acceptance.md](web/acceptance.md)).
 
 ## 7. Tests
 

@@ -903,6 +903,35 @@ func registerExtensionMigrations(m *[]migrationEntry) {
 	// French version of the announcements and of the gift campaigns (docs/web/news.md,
 	// docs/web/gifts.md): '' for the rows already there, which stay in English.
 	migrate("25122026_FrenchTexts", addFrenchTexts)
+
+	// Stand-ins (extension X42, docs/intended-deviations.md): content_misses.stand_in, the kind
+	// of the stand-in the server serves at this path ('': none). Such a row has a found_at (the
+	// game is served) and its original is still wanted.
+	migrate("26122026_ContentStandIn", addContentStandIn)
+
+	// content_misses.stand_in_sum: the SHA-256 of the stand-in served ('': none, or a row older
+	// than the column); replaced_stand_in: the kind of the stand-in the file served took the
+	// place of ('': none). The phones may hold that stand-in: a repair row names the file (X42).
+	migrate("27122026_ContentStandInReplaced", addContentStandInReplaced)
+}
+
+// addContentStandIn adds content_misses.stand_in if it is missing (26122026_ContentStandIn).
+func addContentStandIn(p *migrationClient) {
+	if _, err := p.db.Exec(p.ctx, "SELECT stand_in FROM content_misses WHERE 0;"); err == nil {
+		return
+	}
+	p.execSqlSync("ALTER TABLE content_misses ADD COLUMN stand_in TEXT NOT NULL DEFAULT '';")
+}
+
+// addContentStandInReplaced adds content_misses.stand_in_sum and replaced_stand_in if they are
+// missing (27122026_ContentStandInReplaced).
+func addContentStandInReplaced(p *migrationClient) {
+	if _, err := p.db.Exec(p.ctx, "SELECT stand_in_sum FROM content_misses WHERE 0;"); err != nil {
+		p.execSqlSync("ALTER TABLE content_misses ADD COLUMN stand_in_sum TEXT NOT NULL DEFAULT '';")
+	}
+	if _, err := p.db.Exec(p.ctx, "SELECT replaced_stand_in FROM content_misses WHERE 0;"); err != nil {
+		p.execSqlSync("ALTER TABLE content_misses ADD COLUMN replaced_stand_in TEXT NOT NULL DEFAULT '';")
+	}
 }
 
 // frenchTexts are the columns of 25122026_FrenchTexts, per table.

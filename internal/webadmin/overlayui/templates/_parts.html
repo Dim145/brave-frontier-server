@@ -78,21 +78,27 @@
   </article>
   {{- end}}{{end}}
   {{- with .Folded}}
-  <details><summary id="title-folded">{{tr "Client texts, one file per dictionary: %d files" (len .)}}</summary>
-  <div class="table-wrap" role="region" aria-labelledby="title-folded" tabindex="0">
+  {{template "ov-folded" (dict "id" "title-folded" "files" . "title" (trs "Client texts, one file per dictionary: %d files" (len .)))}}
+  {{- end}}
+  {{- with .FoldedScripts}}
+  {{template "ov-folded" (dict "id" "title-folded-scripts" "files" . "title" (trs "Quest dialogues, one file per map, quest or event: %d files" (len .)))}}
+  {{- end}}
+</div>{{end}}
+
+{{/* The files of a family in the preview of a change, folded. Arguments: id (of the title), title, files ([]overlay.FileReport). */}}
+{{define "ov-folded"}}<details><summary id="{{.id}}">{{.title}}</summary>
+  <div class="table-wrap" role="region" aria-labelledby="{{.id}}" tabindex="0">
     <table class="table table-stack">
       <thead><tr><th scope="col">{{tr "File"}}</th><th scope="col">{{tr "After the change"}}</th><th scope="col">{{tr "Differences"}}</th></tr></thead>
       <tbody>
-        {{- range .}}
+        {{- range .files}}
         <tr><td data-label="{{tr "File"}}" class="mono">{{.Spec.Path}}</td>
           <td data-label="{{tr "After the change"}}">{{template "ov-verdict" .After}}</td>
           <td data-label="{{tr "Differences"}}">{{if .Delete}}{{tr "deletion"}}{{else if .NoChange}}{{tr "identical"}}{{else if .Changed}}{{tr .Diff.Summary}}{{else}}{{tr "depends on the change"}}{{end}}</td></tr>
         {{- end}}
       </tbody>
     </table>
-  </div></details>
-  {{- end}}
-</div>{{end}}
+  </div></details>{{end}}
 
 {{/* A difference in words. Argument: changesView (golive.go). */}}
 {{define "ov-changes"}}{{if .Unknown}}<p class="subtle mb-0">{{tr "What changed can no longer be shown: the content before is not kept."}}</p>

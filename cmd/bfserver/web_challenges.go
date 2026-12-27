@@ -58,6 +58,8 @@ func buildChallengeModules(d WebModuleDeps) (webadmin.Module, webadmin.Module) {
 		// Extensions X23 to X25: the record in the database, the reload of the game files
 		// (reload.go; started by serve, read on each request) and the repair of the placeholders.
 		cfg.Record = d.Content.Record
+		// Extension X42: the stand-ins the index knows, and what their declarations leave to look at.
+		cfg.StandIns, cfg.StandInIssues = d.Content.StandIns, d.Content.StandInIssues
 		cfg.Reload = func(ctx context.Context, actor admincore.Actor) content.ReloadReport {
 			return reloadFilesAudited(ctx, d.DB, d.Log, actor)
 		}

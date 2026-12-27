@@ -121,6 +121,12 @@ func (s *Service) Health(ctx context.Context, at time.Time) Health {
 		}
 		out.Figures = append(out.Figures, f)
 	}
+	if s.cfg.StandIns != nil {
+		// Not a problem: the game is served. The figure says how many originals are wanted.
+		if n := s.cfg.StandIns(); n > 0 {
+			out.Figures = append(out.Figures, Figure{Code: "files.stand_ins", Group: "game", Value: float64(n), Unit: "count", State: FigureOK})
+		}
+	}
 	if v := s.BackupState(at); !v.Healthy {
 		if v.Verdict.Code == "backup.unknown" {
 			skip("backups", v.Verdict.Text)

@@ -78,6 +78,9 @@ func TestUnitPages(t *testing.T) {
 		`data-pick="skills"`, `<legend>Brave Burst</legend>`, `<summary>Artwork frames</summary>`,
 		`<summary>Evolutions (optional)</summary>`, `<select class="select" id="f-bb_copy" name="bb_copy" required`,
 		`<option value="game" selected>`, `value="Fencer Vargas"`, `name="bb_levels"`, `value="-34,146,808,630"`, `<option value="2" selected>2★</option>`)
+	checkPage(t, "effect on the enemy", page, `<legend>Effect on the enemy</legend>`, `id="f-hit_effect" name="hit_effect"`,
+		`<option value="">The template&#39;s</option>`, `</option><optgroup label="No element (white)"><option value="120">No element: slash</option>`,
+		`<option value="370">Dark: large spell</option></optgroup>`, `data-fold-when="hit_effect=unit"`, `name="hit_effect_unit" value=""`)
 	// The form as the browser sends it.
 	form := url.Values{"workshop_kind": {"unit"}}
 	for _, m := range fieldRe.FindAllStringSubmatch(page.body, -1) {

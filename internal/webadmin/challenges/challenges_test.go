@@ -99,9 +99,20 @@ type env struct {
 	recordOn bool
 	reloads  []string
 	last     *content.ReloadReport
+	// standIns, stale, problems: the stand-ins of the index and their declarations (X42).
+	standIns        []content.StandIn
+	stale, problems []string
 }
 
 func (e *env) setMisses(m map[string]int) { e.opsMu.Lock(); e.misses = m; e.opsMu.Unlock() }
+
+// setStandIns sets the stand-ins of the index and what their declarations leave to look at
+// (extension X42).
+func (e *env) setStandIns(list []content.StandIn, stale, problems []string) {
+	e.opsMu.Lock()
+	e.standIns, e.stale, e.problems = list, stale, problems
+	e.opsMu.Unlock()
+}
 func (e *env) setRecord(rec []content.MissRecord) {
 	e.opsMu.Lock()
 	e.record, e.recordOn = rec, true
@@ -202,6 +213,16 @@ func newEnvOn(t *testing.T, c *cache.ServerCache, root, mst, archive string) *en
 			e.opsMu.Lock()
 			defer e.opsMu.Unlock()
 			return slices.Clone(e.record), e.recordOn, nil
+		},
+		StandIns: func() []content.StandIn {
+			e.opsMu.Lock()
+			defer e.opsMu.Unlock()
+			return slices.Clone(e.standIns)
+		},
+		StandInIssues: func() ([]string, []string) {
+			e.opsMu.Lock()
+			defer e.opsMu.Unlock()
+			return slices.Clone(e.stale), slices.Clone(e.problems)
 		},
 		Reload: func(_ context.Context, actor admincore.Actor) content.ReloadReport {
 			by := "admin " + actor.Name

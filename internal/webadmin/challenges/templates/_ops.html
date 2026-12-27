@@ -40,7 +40,8 @@
 
 {{/* What the client received instead of an absent file. Argument: missRow. */}}
 {{define "df-served"}}
-{{- if eq .Served "404"}}{{template "c-pill" (dict "kind" "err" "text" "404" "icon" "circle-x")}}
+{{- if eq .Served "stand-in"}}{{template "c-pill" (dict "kind" "info" "text" (trs .Label) "icon" "copy")}}
+{{- else if eq .Served "404"}}{{template "c-pill" (dict "kind" "err" "text" "404" "icon" "circle-x")}}
 {{- else if eq .Served "empty"}}{{template "c-pill" (dict "kind" "off" "text" (trs .Label) "icon" "minus")}}
 {{- else}}{{template "c-pill" (dict "kind" "warn" "text" (trs .Label) "icon" "image")}}{{end}}
 {{- end}}

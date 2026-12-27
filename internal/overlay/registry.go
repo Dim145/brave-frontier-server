@@ -85,7 +85,7 @@ var kinds = []Kind{
 		tr.N("page and posts (UTC times)"), Raw("W9")},
 	{KindManifest, tr.N("Published client table"), "content/<TABLE>/…", ApplyHot, tr.N("at each Initialize"),
 		tr.N("manifest and .dat (AES)"), tr.N("W15 (read only)")},
-	// The Go extensions, in the order of docs/web/overlay.md: X6, X7, X8, X9, X13, X17, X20, X21, then X18, X27 and X29.
+	// The Go extensions, in the order of docs/web/overlay.md: X6, X7, X8, X9, X13, X17, X20, X21, then X18, X27, X29 and X41.
 	// Declared here, not by the init() of their file: the order does not depend on file names.
 	{KindVortex, tr.N("Vortex days (extension X6)"), PathVortex, ApplyBoot, tr.N("at startup"),
 		tr.N("strict: \"format\": 1, days, always_open, weekend_opens_all; 64 KiB at most"), Raw("W6")},
@@ -112,6 +112,8 @@ var kinds = []Kind{
 		tr.N("strict: \"format\": 1 and enabled, then share, level, stats, rarities, style, elements and names; 16 KiB at most"), Raw("Arena")},
 	{KindComebackGift, tr.N("Comeback gift (extension X29)"), PathComebackGift, ApplyHot, tr.N("when it changes, at the next login"),
 		tr.N("strict: \"format\": 1, enabled and gifts (1 to 12), then absent_days and text; 16 KiB at most"), Raw("Gifts")},
+	{KindClientScripts, tr.N("Quest dialogues by language (extension X41)"), ClientScriptsDir + "/<language>/<group>.json", ApplyHot, tr.N("when it changes, within 2 s"),
+		tr.N("strict: \"format\": 1, language (the folder), group (the file's name) and scripts (by script name: names of the speakers, and lines with the English to the byte, its text and the occurrence n); 4 MiB at most"), Raw("import")},
 	// The last one: the fallback of KindByID.
 	{KindUnread, tr.N("File the server does not read"), "", ApplyBoot, tr.N("never"), i18n.Msg{}, i18n.Msg{}},
 }
@@ -400,6 +402,9 @@ func Lookup(p string) (Spec, bool) {
 	}
 	if strings.HasPrefix(p, ClientTextsDir+"/") {
 		return clientTextsSpec(s), true
+	}
+	if strings.HasPrefix(p, ClientScriptsDir+"/") {
+		return clientScriptsSpec(s), true
 	}
 	if strings.HasPrefix(p, "content/") {
 		s.Kind = KindByID(KindManifest)
